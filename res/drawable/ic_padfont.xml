@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<!-- PadFont mark: a white A on a blue tile with a yellow accent dot (same motif as the launcher icon). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+  <path
+      android:fillColor="#FF2F6BFF"
+      android:pathData="M10,0h28a10,10 0 0 1 10,10v28a10,10 0 0 1 -10,10H10a10,10 0 0 1 -10,-10V10a10,10 0 0 1 10,-10z"/>
+  <path
+      android:fillColor="#FFFFFFFF"
+      android:fillType="evenOdd"
+      android:pathData="M24,8 L14,33 H18.6 L20.9,27.3 H27.1 L29.4,33 H34 Z M24,16.6 L26.2,22 H21.8 Z"/>
+  <path
+      android:strokeColor="#FFFFFFFF"
+      android:strokeWidth="2"
+      android:strokeLineCap="round"
+      android:pathData="M16,36.5 H32"/>
+  <path
+      android:fillColor="#FFFFD166"
+      android:pathData="M33.5,10 m-1.9,0 a1.9,1.9 0 1,0 3.8,0 a1.9,1.9 0 1,0 -3.8,0"/>
+</vector>

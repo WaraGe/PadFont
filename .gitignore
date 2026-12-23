@@ -1,0 +1,13 @@
+# Build artifacts
+/build/
+/padfont-unsigned.apk
+/PadFont-*.apk
+*.idsig
+# IDE
+/.gradle/
+/.idea/
+*.iml
+# Local secrets — never commit keystores
+*.jks
+*.keystore
+keystore.properties
