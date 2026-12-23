@@ -1,11 +1,14 @@
 # PadFont
 
+<img src="docs/icon.png" width="108" align="right" alt="PadFont 아이콘" style="border-radius:24px;">
+
 OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시스템 폰트를 바꾸는** 경량 안드로이드 앱입니다.
 
 - **Xposed · Vector · Zygisk · 런처 훅 전부 없음** — Ember(`wolfdate25/ember`)에서 발생하던 `system_server`(`oplus.fg`) `DeadObjectException` 소프트 리부트 크래시의 원인이던 훅 계열 코드를 완전히 배제했습니다.
 - **권한 0개** — `INTERNET`조차 요청하지 않습니다. 루트는 오직 `su -c` 명령 실행에만 사용합니다.
 - **`/system` 파티션 무수정** — 글꼴 파일과 패치한 폰트 XML을 임시 `mount --bind`로 덮어쓰기만 합니다. **완전 재부팅하면 항상 순정 폰트로 자동 복귀**하므로 벽돌(bootloop) 위험이 없습니다.
 - UI/UX는 Ember의 디자인 시스템(시맨틱 팔레트, **다크 기본 + 라이트 토글**, 둥근 카드, 상태 필(pill), 콜아웃, 읽기 좋은 타입 스케일)을 그대로 계승했습니다.
+- 앱 아이콘: 옵시디언 슬레이트 타일 위에 빛나는 앰버 `A` × 만년필 촉(Ember 로고와 같은 다크+앰버 계열). 어댑티브 아이콘 · 모노크롬(테마 아이콘) 지원.
 
 버전: **v0.1.0** (실기기 검증 전 첫 공개 빌드)
 
@@ -84,7 +87,7 @@ apksigner sign --ks padfont-release.jks --ks-key-alias padfont \
   --out PadFont-0.1.0.apk padfont-unsigned.apk
 ```
 
-GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌드 → 아티팩트 업로드를 수행합니다.
+GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌드 → 아티팩트 업로드를 수행합니다. (워크플로 사본을 `ci/build.yml`에도 두었습니다 — GitHub 연결 앱에 `workflows` 권한이 없을 때는 이 파일을 `.github/workflows/build.yml`로 한 번 옮겨 주세요.)
 저장소 시크릿에 `PADFONT_KEYSTORE_BASE64`, `PADFONT_KEYSTORE_PASSWORD`, `PADFONT_KEY_ALIAS`, `PADFONT_KEY_PASSWORD`가 있으면 서명 APK까지 만들어 업로드합니다. **키스토어와 비밀번호는 절대 커밋하지 마세요.**
 
 ---
@@ -102,6 +105,7 @@ GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌�
 ## 변경점 (v0.1.0)
 
 - 첫 공개 빌드: `dev.warage.padfont` v0.1.0 (versionCode 1), minSdk 28, targetSdk 35
+- 커스텀 앱 아이콘(옵시디언 + 앰버 `A` 니브) — 어댑티브/모노크롬 아이콘, mipmap 5종 해상도, 상단바 로고 통일
 - 순수 Java 코어: SFNT/TTF·OTF 검증, `.ttc`·48MB 초과 거부, `fvar`(wght/ital) 감지, `cmap` format 4·12 한글/영문 커버리지, ColorOS XML 패처
 - `font.sh`: `apply | restore | status`, PID 1 네임스페이스 재진입, 허용 목록·경로 검증, chcon/바인드/읽기 검증/롤백, 부팅 훅
 - Ember 스타일 UI: 다크 기본 + 라이트 토글, 상태 카드(필), 폰트 선택 + 실제 폰트 미리보기, 적용 범위 선택과 호환성 경고, 실행 카드, 안내 카드

@@ -1,24 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
-<!-- PadFont mark: a white A on a blue tile with a yellow accent dot (same motif as the launcher icon). -->
+<!-- PadFont mark: the glowing amber nib "A" on an obsidian tile (same motif as the launcher icon). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="48dp"
     android:height="48dp"
     android:viewportWidth="48"
     android:viewportHeight="48">
   <path
-      android:fillColor="#FF2F6BFF"
+      android:fillColor="#FF1C2027"
       android:pathData="M10,0h28a10,10 0 0 1 10,10v28a10,10 0 0 1 -10,10H10a10,10 0 0 1 -10,-10V10a10,10 0 0 1 10,-10z"/>
   <path
-      android:fillColor="#FFFFFFFF"
+      android:fillColor="#FFFF9E45"
       android:fillType="evenOdd"
-      android:pathData="M24,8 L14,33 H18.6 L20.9,27.3 H27.1 L29.4,33 H34 Z M24,16.6 L26.2,22 H21.8 Z"/>
+      android:pathData="M24,8 L14,35 H18.6 L20.9,29.3 H27.1 L29.4,35 H34 Z M24,17.6 L26.2,23 H21.8 Z"/>
   <path
-      android:strokeColor="#FFFFFFFF"
-      android:strokeWidth="2"
-      android:strokeLineCap="round"
-      android:pathData="M16,36.5 H32"/>
+      android:fillColor="#FFFF9E45"
+      android:pathData="M24,20 H25.2 V27.2 H24 Z"/>
   <path
       android:fillColor="#FFFFD166"
+      android:pathData="M24.6,28.2 m-2.2,0 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0"/>
+  <path
+      android:fillColor="#FFFF9E45"
       android:pathData="M33.5,10 m-1.9,0 a1.9,1.9 0 1,0 3.8,0 a1.9,1.9 0 1,0 -3.8,0"/>
 </vector>
