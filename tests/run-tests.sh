@@ -23,5 +23,8 @@ echo "== Running JVM unit tests =="
 echo "== Running font.sh tests =="
 sh tests/font-sh-test.sh
 
+echo "== Running CI helper tests =="
+sh tests/ci-test.sh
+
 echo ""
 echo "ALL TESTS PASSED"

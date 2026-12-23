@@ -115,6 +115,14 @@ public final class MainActivity extends Activity {
     out.putString("scope", scope);
     out.putString("pickedName", pickedName);
     out.putString("pickedPath", pickedFile == null ? null : pickedFile.getAbsolutePath());
+    if (pickedInfo != null) {
+      out.putString("infoFormat", pickedInfo.format);
+      out.putBoolean("infoWght", pickedInfo.hasWghtAxis);
+      out.putBoolean("infoItal", pickedInfo.hasItalAxis);
+      out.putBoolean("infoKorean", pickedInfo.hasKorean);
+      out.putBoolean("infoLatin", pickedInfo.hasLatin);
+      out.putLong("infoSize", pickedInfo.sizeBytes);
+    }
     out.putString("notice", notice);
     out.putString("problem", problem);
   }
@@ -130,26 +138,58 @@ public final class MainActivity extends Activity {
       File f = new File(path);
       if (f.isFile()) {
         pickedFile = f;
-        worker.submit(
-            () -> {
-              final FontInspector.Info info;
-              final String err;
-              try {
-                info = FontInspector.inspect(f);
-                err = null;
-              } catch (Exception e) {
-                main.post(() -> { pickedFile = null; pickedError = e.getMessage(); render(); });
-                return;
-              }
-              main.post(
-                  () -> {
-                    pickedInfo = info;
-                    pickedError = err;
-                    render();
-                  });
-            });
+        String fmt = state.getString("infoFormat");
+        if (fmt != null) {
+          // Restore the already-inspected metadata immediately (no flicker after a theme toggle /
+          // recreation while the worker inspects the cached file again).
+          pickedInfo =
+              new FontInspector.Info(
+                  fmt,
+                  state.getBoolean("infoWght", false),
+                  state.getBoolean("infoItal", false),
+                  state.getBoolean("infoKorean", false),
+                  state.getBoolean("infoLatin", false),
+                  state.getLong("infoSize", f.length()));
+        } else {
+          worker.submit(
+              () -> {
+                final FontInspector.Info info;
+                final String err;
+                try {
+                  info = FontInspector.inspect(f);
+                  err = null;
+                } catch (Exception e) {
+                  postUi(
+                      () -> {
+                        pickedFile = null;
+                        pickedError = e.getMessage();
+                        render();
+                      });
+                  return;
+                }
+                postUi(
+                    () -> {
+                      pickedInfo = info;
+                      pickedError = err;
+                      render();
+                    });
+              });
+        }
       }
     }
+  }
+
+  /**
+   * Posts a UI update onto the main thread, dropping it when the activity is already finishing or
+   * destroyed (e.g. the user left while a su command was still running). Without this guard the
+   * completion dialog could be shown on a dead activity window (BadTokenException).
+   */
+  private void postUi(Runnable r) {
+    main.post(
+        () -> {
+          if (isDestroyed() || isFinishing()) return;
+          r.run();
+        });
   }
 
   @Override
@@ -510,7 +550,7 @@ public final class MainActivity extends Activity {
     Views.caption(more, "• 영문 대상: Roboto-Regular · RobotoStatic-Regular · SysSans-En-Regular, 기기에 있을 때만 OPSans-En-Regular · SysFont-Regular.");
     Views.caption(more, "• 적용이 꼬여도 완전 재부팅 한 번이면 항상 순정으로 돌아옵니다.");
 
-    Views.caption(page, "PadFont v0.1.0 · GPL-3.0-only · 폰트 패치 규칙 참고: wolfdate25/ember");
+    Views.caption(page, "PadFont v0.1.1 · GPL-3.0-only · 폰트 패치 규칙 참고: wolfdate25/ember");
   }
 
   private TextView previewLine(
@@ -577,7 +617,7 @@ public final class MainActivity extends Activity {
             err = null;
           } catch (Throwable t) {
             final String msg = t.getMessage() == null ? t.toString() : t.getMessage();
-            main.post(
+            postUi(
                 () -> {
                   statusLoading = false;
                   statusReadError = msg;
@@ -585,7 +625,7 @@ public final class MainActivity extends Activity {
                 });
             return;
           }
-          main.post(
+          postUi(
               () -> {
                 status = st;
                 statusLoading = false;
@@ -605,7 +645,7 @@ public final class MainActivity extends Activity {
           } catch (Throwable t) {
             return;
           }
-          main.post(
+          postUi(
               () -> {
                 status = st;
                 statusReadError = null;
@@ -659,7 +699,7 @@ public final class MainActivity extends Activity {
               (displayName == null || displayName.trim().isEmpty())
                   ? "picked-font.ttf"
                   : displayName;
-          main.post(
+          postUi(
               () -> {
                 busy = false;
                 if (ferr != null) {
@@ -777,7 +817,7 @@ public final class MainActivity extends Activity {
                     false, "적용 중 오류: " + (t.getMessage() == null ? t.toString() : t.getMessage()), 0);
           }
           final FontRepository.ApplyResult fr = r;
-          main.post(
+          postUi(
               () -> {
                 busy = false;
                 if (fr.ok) {
@@ -829,7 +869,7 @@ public final class MainActivity extends Activity {
                     false, "복구 중 오류: " + (t.getMessage() == null ? t.toString() : t.getMessage()), 0);
           }
           final FontRepository.ApplyResult fr = r;
-          main.post(
+          postUi(
               () -> {
                 busy = false;
                 if (fr.ok) {
@@ -875,7 +915,7 @@ public final class MainActivity extends Activity {
                     false, "재적용 중 오류: " + (t.getMessage() == null ? t.toString() : t.getMessage()), 0);
           }
           final FontRepository.ApplyResult fr = r;
-          main.post(
+          postUi(
               () -> {
                 busy = false;
                 if (fr.ok) {
@@ -928,7 +968,7 @@ public final class MainActivity extends Activity {
     worker.submit(
         () -> {
           final FontRepository.ApplyResult r = repo.softReboot();
-          main.post(
+          postUi(
               () -> {
                 busy = false;
                 if (!r.ok) {

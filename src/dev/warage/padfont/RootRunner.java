@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit;
  * exit code, stdout and stderr with a timeout.
  */
 public final class RootRunner {
-  private static final int MAX_CAPTURE_BYTES = 2 * 1024 * 1024;
+  private static final int MAX_CAPTURE_BYTES = 16 * 1024 * 1024;
 
   public static final class Result {
     public final boolean launched;

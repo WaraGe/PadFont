@@ -126,6 +126,58 @@ else
   fail "script paths/header"
 fi
 
+echo "[15] status uses fixed-string mount matching (regex dots cannot collide)"
+cat > "$MOUNTS" <<MAP
+/data/adb/padfont/custom.ttf /system/etc/fontsXxml ext4 rw 0 0
+/data/adb/padfont/custom.ttf /system/etc/fonts.xml.bak ext4 rw 0 0
+/data/adb/padfont/custom.ttf /system/fonts/OPSans-En-Regular.ttf ext4 rw 0 0
+MAP
+run status
+if [ "$rc" -eq 0 ] && contains "$out" "count:1" && contains "$out" "mount:/system/fonts/OPSans-En-Regular.ttf" && ! contains "$out" "mount:/system/etc/fonts.xml"; then
+  ok "look-alike targets (fontsXxml / fonts.xml.bak) are not counted"
+else
+  fail "fixed-string status rc=$rc out=$out"
+fi
+
+echo "[16] FONT_LIST override + staging slot sources are allowlisted"
+mkdir -p "$D/stage/xml"
+printf 'FONT' > "$D/stage/custom.ttf"
+printf '<familyset/>' > "$D/stage/xml/fonts.xml"
+printf '%s\n' "$D/stage/custom.ttf|/system/fonts/SysSans-En-Regular.ttf" "$D/stage/xml/fonts.xml|/system/etc/fonts.xml" > "$TMP/stage.list"
+out=$(FONT_DRY=1 FONT_DIR="$D" FONT_MOUNTS="$MOUNTS" FONT_LIST="$TMP/stage.list" sh "$SCRIPT" apply 2>&1)
+rc=$?
+if [ "$rc" -eq 0 ] && contains "$out" "applied 2"; then ok "FONT_LIST staging list applied (2)"; else fail "FONT_LIST rc=$rc out=$out"; fi
+
+# restore default list for the hook tests
+cat > "$D/mounts.list" <<LIST
+$D/custom.ttf|/system/fonts/SysSans-En-Regular.ttf
+LIST
+
+BOOT="$TMP/boot"
+mkdir -p "$BOOT"
+run_boot() {
+  out=$(FONT_DRY=1 FONT_DIR="$D" FONT_MOUNTS="$MOUNTS" FONT_BOOT_DIR="$BOOT" sh "$SCRIPT" "$@" 2>&1)
+  rc=$?
+}
+
+echo "[17] boot hook installed by apply"
+run_boot apply
+if [ "$rc" -eq 0 ] && [ -f "$BOOT/padfont.sh" ] && grep -qF '# PadFont: system font' "$BOOT/padfont.sh" && grep -qF '[ -f /data/adb/padfont/font.sh ]' "$BOOT/padfont.sh"; then
+  ok "apply installs padfont.sh hook"
+else
+  fail "hook install rc=$rc out=$out"
+fi
+if [ "$(stat -c '%a' "$BOOT/padfont.sh" 2>/dev/null || stat -f '%Lp' "$BOOT/padfont.sh" 2>/dev/null)" = "755" ]; then ok "hook is executable (755)"; else fail "hook mode: $(ls -l "$BOOT/padfont.sh")"; fi
+
+echo "[18] restore removes only our hook"
+run_boot restore
+if [ "$rc" -eq 0 ] && [ ! -f "$BOOT/padfont.sh" ]; then ok "restore removes our hook"; else fail "restore hook rc=$rc"; fi
+printf '#!/system/bin/sh\n# Someone else\necho other\n' > "$BOOT/padfont.sh"
+run_boot restore
+if [ -f "$BOOT/padfont.sh" ] && grep -qF '# Someone else' "$BOOT/padfont.sh"; then ok "restore keeps a foreign padfont.sh"; else fail "foreign hook removed"; fi
+run_boot apply
+if [ -f "$BOOT/padfont.sh" ] && grep -qF '# Someone else' "$BOOT/padfont.sh"; then ok "apply never overwrites a foreign padfont.sh"; else fail "foreign hook overwritten"; fi
+
 echo ""
 if [ "$fails" -gt 0 ]; then
   echo "FAIL: font.sh tests ($passes passed, $fails failed)" >&2

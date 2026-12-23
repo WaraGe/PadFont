@@ -10,7 +10,7 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 - UI/UX는 Ember의 디자인 시스템(시맨틱 팔레트, **다크 기본 + 라이트 토글**, 둥근 카드, 상태 필(pill), 콜아웃, 읽기 좋은 타입 스케일)을 그대로 계승했습니다.
 - 앱 아이콘: 옵시디언 슬레이트 타일 위에 빛나는 앰버 `A` × 만년필 촉(Ember 로고와 같은 다크+앰버 계열). 어댑티브 아이콘 · 모노크롬(테마 아이콘) 지원.
 
-버전: **v0.1.0** (실기기 검증 전 첫 공개 빌드)
+버전: **v0.1.1** (실기기 검증 전 프리릴리스 · v0.1.0 심층 감사/수정 빌드)
 
 ---
 
@@ -42,19 +42,30 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 ```
 /data/adb/padfont/                  ← PadFont 전용 스테이징 (Ember의 /data/adb/oppopilot/ 과 분리)
   font.sh                           ← apply | restore | status (앱 assets에서 배포)
-  custom.ttf                        ← 선택한 폰트 사본
+  stage/                            ← 새 폰트·패치 XML을 먼저 준비하는 슬롯 (실패 시 폐기)
+  custom.ttf                        ← 선택한 폰트 사본 (마지막 성공 설정)
   xml/fonts.xml · font_fallback.xml · fonts_base.xml · fonts_ule.xml  ← 패치한 ColorOS 폰트 XML
-  mounts.list                       ← src|dst 목록
+  mounts.list                       ← src|dst 목록 (재적용·부팅 훅용, 마지막 성공 설정)
   meta · status
 /data/adb/post-fs-data.d/padfont.sh ← "# PadFont: system font" 헤더의 선택적 부팅 훅
 ```
 
 적용 시 앱이 하는 일:
 
-1. `su`로 이전 마운트를 해제(`font.sh restore`)하고 폰트 사본을 스테이징합니다.
-2. `/system/bin/nsenter -t 1 -m`로 **PID 1 전역 마운트 네임스페이스**의 순정 폰트 XML 4개를 읽어 옵니다.
-3. Java에서 XML을 패치하고(일본어·중국어·이모지·세리프 폴백은 그대로 보존) `mounts.list`에 대상 목록을 기록합니다.
-4. `font.sh apply`가 각 파일을 `chmod 644` · `chown root:root` · `chcon u:object_r:system_file:s0` 후 `mount --bind`하고 `cmp -s`로 읽기 검증합니다. 실패하면 즉시 롤백합니다.
+1. `su`로 이전 마운트를 해제(`font.sh restore`)하고 새 폰트를 `stage/custom.ttf`로 복사합니다.
+   기존 `custom.ttf`·`xml/*`·`mounts.list`는 이 단계에서 건드리지 않습니다.
+2. `/system/bin/nsenter -t 1 -m`(없으면 `PATH`의 `nsenter`)으로 **PID 1 전역 마운트 네임스페이스**의
+   순정 폰트 XML 4개와 `/system/fonts/*.ttf` 존재 여부를 읽어 옵니다.
+3. Java에서 XML을 패치하고(일본어·중국어·이모지·세리프 폴백은 그대로 보존) 존재하는 폰트 대상만
+   `mounts.list`에 넣습니다. `<family lang="ko">`가 가리키는 파일명도 실제 존재하는 대상 중에서 고릅니다.
+4. 패치한 XML을 **32KB 단위로 쪼갠 heredoc/printf 스크립트**로 `stage/xml/`에 기록합니다(200KB+ XML,
+   커널 128KB 인자 한도 대응).
+5. `FONT_LIST=mounts.list.stage`로 `font.sh apply`를 실행해 스테이징 파일을 먼저 마운트하고,
+   `chmod 644` · `chown root:root` · `chcon u:object_r:system_file:s0` 후 `mount --bind`하고
+   `cmp -s`로 읽기 검증합니다. 실패하면 즉시 롤백합니다.
+6. 성공하면 `stage/` 파일을 정식 경로(`custom.ttf`, `xml/*`)로 rename하고 `mounts.list`·`meta`를
+   교체합니다(같은 파일시스템 rename이라 활성 바인드 마운트는 그대로 유지).
+7. **어느 단계에서든 실패하면** 기존 설정을 그대로 다시 마운트해 이전 폰트로 자동 롤백합니다.
 
 ### 대상 파일
 
@@ -64,8 +75,9 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 | 한글만 | `/system/fonts/OplusOSUI-XThin.ttf` (한글 패밀리만 교체, 영문은 순정 유지) |
 | 공통 | `/system/etc/font_fallback.xml`, `/system/etc/fonts.xml`, `/system_ext/etc/fonts_base.xml`, `/system_ext/etc/fonts_ule.xml` (기기에 있는 것만) |
 
-- `font.sh`는 **허용 목록에 있는 대상**만 마운트하고, 소스는 `/data/adb/padfont/` 안의 파일만 허용합니다(`..` 경로 차단).
-- 패치 규칙(`patchFontXml`, `ko` 패밀리 교체, `sans-serif`/`roboto`/`sans-serif-condensed`의 `supportedAxes` 조정)은 Ember가 실기기에서 검증한 규칙을 그대로 유지했습니다.
+- `font.sh`는 **허용 목록에 있는 대상**만 마운트하고, 소스는 `/data/adb/padfont/` 안의 파일만 허용합니다(`..` 경로 차단). 마운트 여부 판정은 `grep -F` 고정 문자열입니다.
+- 부팅 훅(`/data/adb/post-fs-data.d/padfont.sh`)은 `# PadFont: system font` 헤더가 있는 우리 파일만 교체/삭제하며, 다른 스크립트는 건드리지 않습니다.
+- 패치 규칙(`patchFontXml`, 주석·속성 순서·자기 닫힘 태그 처리, `ko` 패밀리 교체, `sans-serif`/`roboto`/`sans-serif-condensed`의 `supportedAxes`·`<axis>` 정규화)은 Ember가 실기기에서 검증한 규칙을 바탕으로 심층 감사에서 안전성을 보강했습니다.
 - **Google Play · Chrome · Gmail** 등은 자체 다운로드 폰트(`FontsProvider`)를 사용해 `/system/fonts`를 거치지 않으므로, 해당 앱 안의 글자는 원래 폰트가 유지될 수 있습니다(정상 동작).
 
 ---
@@ -75,7 +87,7 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 Android SDK(platforms;android-35, build-tools;35.0.0)와 JDK 17만 있으면 됩니다. Gradle 의존성은 없습니다.
 
 ```bash
-# 1) 테스트 (JVM 단위 테스트 + font.sh 드라이런)
+# 1) 테스트 (JVM 208체크 + font.sh 드라이런 23체크 + CI 도우미 19체크)
 sh tests/run-tests.sh
 
 # 2) APK 빌드 → padfont-unsigned.apk
@@ -84,10 +96,11 @@ bash build.sh
 
 # 3) (선택) 서명
 apksigner sign --ks padfont-release.jks --ks-key-alias padfont \
-  --out PadFont-0.1.0.apk padfont-unsigned.apk
+  --out PadFont-0.1.1.apk padfont-unsigned.apk
 ```
 
 GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌드 → 아티팩트 업로드를 수행합니다. (워크플로 사본을 `ci/build.yml`에도 두었습니다 — GitHub 연결 앱에 `workflows` 권한이 없을 때는 이 파일을 `.github/workflows/build.yml`로 한 번 옮겨 주세요.)
+`test-and-build` 잡 뒤에는 **Android 에뮬레이터 UI 스모크 테스트** 잡(`emulator-ui-smoke`, API 35 `google_apis` x86_64, KVM)이 이어서 실행됩니다: 디버그 키로 서명한 APK를 설치해 `MainActivity`를 띄우고, 로그캣 크래시 버퍼를 확인하고, 다크/라이트 테마 토글과 재실행 지속성, 태블릿 폭 레이아웃을 점검하며 스크린샷·UI 덤프·로그캣을 아티팩트(`padfont-emulator-ui`)로 올립니다.
 저장소 시크릿에 `PADFONT_KEYSTORE_BASE64`, `PADFONT_KEYSTORE_PASSWORD`, `PADFONT_KEY_ALIAS`, `PADFONT_KEY_PASSWORD`가 있으면 서명 APK까지 만들어 업로드합니다. **키스토어와 비밀번호는 절대 커밋하지 마세요.**
 
 ---
@@ -101,6 +114,19 @@ GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌�
 - **Ember 잔여물과 충돌 없음** — PadFont는 `/data/adb/padfont/`와 `/data/adb/post-fs-data.d/padfont.sh`만 사용합니다.
 
 ---
+
+## 변경점 (v0.1.1)
+
+- 심층 감사·수정 빌드: `dev.warage.padfont` v0.1.1 (versionCode 2), minSdk 28, targetSdk 35
+- **적용 실패 시 자동 롤백**: `stage/` 슬롯에 새 폰트·패치 XML을 준비·마운트·검증한 뒤에만 정식 파일을 교체. 실패하면 이전 폰트 설정을 다시 마운트
+- **200KB+ XML 대응**: 파일 쓰기를 32KB 단위 heredoc/`printf` 스크립트로 분할(커널 128KB 인자 한도 회피)
+- **기기 존재 대상 기반 선택**: 존재하는 폰트 대상만 마운트하고 `<family lang="ko">` 참조 파일명도 실제 존재하는 대상 중에서 선택
+- `font.sh`: `grep -F` 고정 문자열 마운트 판정, nsenter 경로 폴백, `chown`/`chcon` 실패 롤백 + SELinux Permissive/Enforcing 구분, 부팅 훅은 남의 파일을 덮지/지우지 않음, 훅 설치 실패는 적용을 중단하지 않음
+- `FontInspector`: 주석 속 태그 무시, 속성 순서 무관 family 매칭, 자기 닫힘 태그 안전 처리, `supportedAxes` 공백/순서/중복/알 수 없는 토큰 정규화, 정적 폰트 시 모든 `<axis>` 자식 제거, 잘린 SFNT/fvar 오프셋 안전 처리
+- `MainActivity`: 종료된 Activity에 결과 다이얼로그를 띄우던 `BadTokenException` 위험 제거(`isDestroyed()/isFinishing()` 가드), 테마 전환·재생성 시 폰트 메타데이터 즉시 복원
+- 테스트: JVM 208체크 + `font.sh` 23체크 + CI 도우미 19체크
+- CI: `ci/build.yml`에 Android 에뮬레이터 UI 스모크 테스트 잡(`emulator-ui-smoke`, API 35 x86_64) 추가 — `ci/emulator-smoke.sh` + `ci/emulator-ui-check.py`, 스크린샷·UI 덤프·로그캣 아티팩트
+- 알려진 미검증: OPD2515 실기기 적용·소프트 리부팅(정식 `v1.0.0` 보류 사유), 에뮬레이터 잡의 실제 실행(로컬 환경에 KVM/에뮬레이터 없음)
 
 ## 변경점 (v0.1.0)
 

@@ -8,15 +8,17 @@
 # without touching any read-only partition. A cold reboot always returns to stock fonts.
 #
 # Usage: font.sh apply | restore | status
-# FONT_DIR / FONT_MOUNTS / FONT_DRY exist for JVM tests only.
+# FONT_DIR / FONT_MOUNTS / FONT_DRY / FONT_LIST / FONT_BOOT_DIR / FONT_POST_FS exist for tests.
 
 set -eu
 
 D=${FONT_DIR:-/data/adb/padfont}
 MOUNTS=${FONT_MOUNTS:-/proc/1/mounts}
-LIST=$D/mounts.list
+LIST=${FONT_LIST:-$D/mounts.list}
 STATUS=$D/status
-POST_FS=${FONT_POST_FS:-/data/adb/post-fs-data.d/padfont.sh}
+BOOT_DIR=${FONT_BOOT_DIR:-/data/adb/post-fs-data.d}
+POST_FS=${FONT_POST_FS:-$BOOT_DIR/padfont.sh}
+HOOK_HEADER='# PadFont: system font'
 
 # Android apps (including PadFont's su shell) run in an isolated per-app mount namespace.
 # Re-enter PID 1's global mount namespace so bind mounts are inherited by zygote on soft reboot.
@@ -24,12 +26,16 @@ if [ -z "${FONT_DRY:-}" ] && [ -z "${FONT_IN_GLOBAL_NS:-}" ]; then
   self_ns=$(readlink /proc/self/ns/mnt 2>/dev/null || true)
   init_ns=$(readlink /proc/1/ns/mnt 2>/dev/null || true)
   if [ -n "$self_ns" ] && [ -n "$init_ns" ] && [ "$self_ns" != "$init_ns" ]; then
-    if [ ! -x /system/bin/nsenter ]; then
+    NSENTER=/system/bin/nsenter
+    if [ ! -x "$NSENTER" ]; then
+      NSENTER=$(command -v nsenter 2>/dev/null || true)
+    fi
+    if [ -z "$NSENTER" ] || [ ! -x "$NSENTER" ]; then
       echo "nsenter not found; cannot enter PID 1 mount namespace" >&2
       exit 70
     fi
     export FONT_IN_GLOBAL_NS=1
-    exec /system/bin/nsenter -t 1 -m -- /system/bin/sh "$0" "$@"
+    exec "$NSENTER" -t 1 -m -- /system/bin/sh "$0" "$@"
   fi
 fi
 
@@ -51,11 +57,18 @@ ALL_TARGETS="
 
 set_status() {
   mkdir -p "$D"
-  printf '%s\n' "$1" > "$STATUS"
+  printf '%s\n' "$1" > "$STATUS.tmp"
+  mv -f "$STATUS.tmp" "$STATUS"
 }
 
 is_mounted() {
-  grep -q " $1 " "$MOUNTS" 2>/dev/null
+  # Fixed-string match on the full target field so regex metacharacters and look-alike paths
+  # (/system/etc/fonts.xml.bak, fontsXxml) can never collide.
+  grep -qF " $1 " "$MOUNTS" 2>/dev/null
+}
+
+selinux_enforcing() {
+  [ "$(getenforce 2>/dev/null || echo Permissive)" = "Enforcing" ]
 }
 
 is_allowed_target() {
@@ -96,24 +109,29 @@ unmount_all() {
 }
 
 install_boot_hook() {
-  if [ -n "${FONT_DRY:-}" ] || [ ! -d /data/adb/post-fs-data.d ]; then return 0; fi
-  if [ -f "$POST_FS" ] && ! head -n 3 "$POST_FS" | grep -qF '# PadFont: system font'; then
+  if [ -z "${FONT_BOOT_DIR:-}" ]; then
+    if [ -n "${FONT_DRY:-}" ] || [ ! -d "$BOOT_DIR" ]; then return 0; fi
+  fi
+  [ -d "$BOOT_DIR" ] || return 0
+  if [ -f "$POST_FS" ] && ! head -n 3 "$POST_FS" | grep -qF "$HOOK_HEADER"; then
     return 0
   fi
-  cat > "$POST_FS.new" <<'EOF'
+  cat > "$POST_FS.new" <<'EOF' || return 1
 #!/system/bin/sh
 # PadFont: system font
 [ -f /data/adb/padfont/font.sh ] && [ -f /data/adb/padfont/mounts.list ] || exit 0
 sh /data/adb/padfont/font.sh apply >/dev/null 2>&1 || true
 EOF
-  chmod 755 "$POST_FS.new"
-  mv -f "$POST_FS.new" "$POST_FS"
+  chmod 755 "$POST_FS.new" || return 1
+  mv -f "$POST_FS.new" "$POST_FS" || return 1
 }
 
 remove_boot_hook() {
-  if [ -n "${FONT_DRY:-}" ]; then return 0; fi
-  if [ -f "$POST_FS" ] && head -n 3 "$POST_FS" | grep -qF '# PadFont: system font'; then
-    rm -f "$POST_FS"
+  if [ -z "${FONT_BOOT_DIR:-}" ]; then
+    if [ -n "${FONT_DRY:-}" ]; then return 0; fi
+  fi
+  if [ -f "$POST_FS" ] && head -n 3 "$POST_FS" | grep -qF "$HOOK_HEADER"; then
+    rm -f "$POST_FS" || return 1
   fi
 }
 
@@ -127,36 +145,68 @@ case "$cmd" in
     while IFS='|' read -r src dst; do
       [ -n "$src" ] && [ -n "$dst" ] || continue
       if ! is_allowed_target "$dst"; then
+        unmount_all
         set_status "error: disallowed target $dst"
         echo "Disallowed target: $dst" >&2
         exit 1
       fi
       if ! is_allowed_source "$src"; then
+        unmount_all
         set_status "error: disallowed source $src"
         echo "Disallowed source: $src" >&2
         exit 1
       fi
-      [ -f "$src" ] || { set_status "error: missing staged file $src"; echo "Missing staged file: $src" >&2; exit 1; }
+      if [ ! -f "$src" ]; then
+        unmount_all
+        set_status "error: missing staged file $src"
+        echo "Missing staged file: $src" >&2
+        exit 1
+      fi
       if [ -z "${FONT_DRY:-}" ]; then
         [ -f "$dst" ] || continue
       fi
       chmod 644 "$src" 2>/dev/null || true
       if [ -z "${FONT_DRY:-}" ]; then
-        chown root:root "$src"
-        chcon u:object_r:system_file:s0 "$src"
-        mount --bind "$src" "$dst" || { unmount_all; set_status "error: bind mount failed for $dst"; echo "Bind mount failed: $dst" >&2; exit 1; }
-        cmp -s "$src" "$dst" || { unmount_all; set_status "error: readback mismatch for $dst"; echo "Readback mismatch: $dst" >&2; exit 1; }
+        if ! chown root:root "$src" 2>/dev/null; then
+          unmount_all
+          set_status "error: chown failed for $src"
+          echo "chown failed: $src" >&2
+          exit 1
+        fi
+        if ! chcon u:object_r:system_file:s0 "$src" 2>/dev/null; then
+          if selinux_enforcing; then
+            unmount_all
+            set_status "error: chcon failed for $src"
+            echo "chcon failed: $src (SELinux enforcing)" >&2
+            exit 1
+          fi
+          echo "warning: chcon failed for $src (SELinux permissive, continuing)" >&2
+        fi
+        if ! mount --bind "$src" "$dst"; then
+          unmount_all
+          set_status "error: bind mount failed for $dst"
+          echo "Bind mount failed: $dst" >&2
+          exit 1
+        fi
+        if ! cmp -s "$src" "$dst"; then
+          unmount_all
+          set_status "error: readback mismatch for $dst"
+          echo "Readback mismatch: $dst" >&2
+          exit 1
+        fi
       fi
       count=$((count + 1))
     done < "$LIST"
     [ "$count" -gt 0 ] || { set_status "error: no mounts applied"; echo "No mounts applied" >&2; exit 1; }
-    install_boot_hook
+    if ! install_boot_hook; then
+      echo "warning: boot hook not installed (mounts are active)" >&2
+    fi
     set_status "active $count"
     echo "applied $count"
     ;;
   restore)
     unmount_all
-    remove_boot_hook
+    remove_boot_hook || true
     set_status off
     echo "restored"
     ;;

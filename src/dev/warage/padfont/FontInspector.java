@@ -363,12 +363,18 @@ public final class FontInspector {
       if (koreanTargetFilename == null || !koreanTargetFilename.matches("[A-Za-z0-9._-]+\\.ttf")) {
         throw new IllegalArgumentException("올바르지 않은 한글 대상 폰트 파일명이에요.");
       }
+      // Attribute order can vary between ColorOS XML files (<family lang="ko"> is the usual
+      // form, but accept lang="ko" anywhere in the open tag). Commented-out samples are ignored,
+      // and a self-closing tag is never matched because it cannot contain font entries.
       Pattern koPat =
-          Pattern.compile("(<family\\s+lang=\"ko\"[^>]*>)(.*?)(</family>)", Pattern.DOTALL);
+          Pattern.compile(
+              "(<family\\b[^>]*\\slang=\"ko\"[^>]*?(?<!/)>)(.*?)(</family>)", Pattern.DOTALL);
+      List<int[]> comments = commentRanges(result);
       Matcher m = koPat.matcher(result);
       StringBuffer sb = new StringBuffer();
       boolean foundKo = false;
       while (m.find()) {
+        if (inRanges(comments, m.start())) continue;
         foundKo = true;
         String open = m.group(1);
         String body = m.group(2);
@@ -433,10 +439,14 @@ public final class FontInspector {
 
   private static String patchKoreanFamilyBody(
       String body, String targetFile, boolean isFallbackXml, boolean hasWght) {
-    // Preserve any fallbackFor="serif" font (NotoSerifCJK-Regular.ttc) untouched.
+    // Preserve any fallbackFor="serif" font (NotoSerifCJK-Regular.ttc) untouched. Skip
+    // commented-out entries and never let a self-closing <font/> swallow the next </font>.
     StringBuilder preserved = new StringBuilder();
-    Matcher fontTag = Pattern.compile("<font\\b[^>]*>.*?</font>", Pattern.DOTALL).matcher(body);
+    List<int[]> comments = commentRanges(body);
+    Matcher fontTag =
+        Pattern.compile("<font\\b[^>]*?(?<!/)>.*?</font>", Pattern.DOTALL).matcher(body);
     while (fontTag.find()) {
+      if (inRanges(comments, fontTag.start())) continue;
       String entry = fontTag.group();
       if (entry.contains("fallbackFor=\"serif\"")) {
         preserved.append("\n    ").append(entry.trim());
@@ -473,49 +483,114 @@ public final class FontInspector {
   }
 
   private static String patchPrimarySansAxes(String xml, boolean hasWght, boolean hasItal) {
+    // Accept name="sans-serif" etc. anywhere in the open tag, ignore commented-out families and
+    // self-closing family tags (they carry no font entries).
     Pattern famPat =
         Pattern.compile(
-            "(<family\\s+name=\"(?:sans-serif|roboto|sans-serif-condensed)\"[^>]*>)(.*?)(</family>)",
+            "(<family\\b[^>]*\\sname=\"(?:sans-serif|roboto|sans-serif-condensed)\"[^>]*?(?<!/)>)(.*?)(</family>)",
             Pattern.DOTALL);
-    Pattern fontOpenPat = Pattern.compile("<font\\b([^>]*)>");
-    Pattern hasWeightPat = Pattern.compile("\\bweight\\s*=");
-    Pattern hasStylePat = Pattern.compile("\\bstyle\\s*=");
-    Pattern supportedAxesPat = Pattern.compile("\\s*supportedAxes=\"([^\"]*)\"");
+    List<int[]> comments = commentRanges(xml);
     Matcher m = famPat.matcher(xml);
     StringBuffer sb = new StringBuffer();
     while (m.find()) {
+      if (inRanges(comments, m.start())) continue;
       String open = m.group(1);
       String body = m.group(2);
       String close = m.group(3);
-      if (!hasWght) {
-        // Static font: drop supportedAxes and axis children without duplicating existing
-        // weight/style attributes on <font> tags.
-        Matcher fm = fontOpenPat.matcher(body);
-        StringBuffer fbuf = new StringBuffer();
-        while (fm.find()) {
-          String attrs = fm.group(1);
-          if (supportedAxesPat.matcher(attrs).find()) {
-            String stripped = supportedAxesPat.matcher(attrs).replaceAll("").trim();
-            StringBuilder rebuilt = new StringBuilder();
-            if (!stripped.isEmpty()) rebuilt.append(' ').append(stripped);
-            if (!hasWeightPat.matcher(stripped).find()) rebuilt.append(" weight=\"400\"");
-            if (!hasStylePat.matcher(stripped).find()) rebuilt.append(" style=\"normal\"");
-            fm.appendReplacement(fbuf, Matcher.quoteReplacement("<font" + rebuilt + ">"));
-          } else {
-            fm.appendReplacement(fbuf, Matcher.quoteReplacement(fm.group(0)));
-          }
-        }
-        fm.appendTail(fbuf);
-        body = fbuf.toString();
-        body = body.replaceAll("<axis\\s+tag=\"(?:wght|ital|wdth)\"[^>]*/>", "");
-      } else if (!hasItal) {
-        body = body.replace("supportedAxes=\"wght,ital\"", "supportedAxes=\"wght\"");
-        body = body.replace("supportedAxes=\"ital,wght\"", "supportedAxes=\"wght\"");
-        body = body.replaceAll("<axis\\s+tag=\"ital\"[^>]*/>", "");
-      }
+      body = patchFamilyFontTags(body, hasWght, hasItal);
       m.appendReplacement(sb, Matcher.quoteReplacement(open + body + close));
     }
     m.appendTail(sb);
     return sb.toString();
+  }
+
+  /**
+   * Rewrites the {@code supportedAxes} attribute of each {@code <font>} tag in a primary sans
+   * family so it only lists axes the replacement font really has. When no dynamic axis remains
+   * (static replacement font, or a variable font that lacks the stock family's axes) the tag is
+   * turned into a static instance with mandatory {@code weight}/{@code style} attributes.
+   */
+  private static String patchFamilyFontTags(String body, boolean hasWght, boolean hasItal) {
+    Pattern fontTagPat = Pattern.compile("<font\\b([^>]*?)(/?)>", Pattern.DOTALL);
+    Pattern supportedAxesPat = Pattern.compile("supportedAxes\\s*=\\s*\"([^\"]*)\"");
+    Pattern hasWeightPat = Pattern.compile("\\bweight\\s*=");
+    Pattern hasStylePat = Pattern.compile("\\bstyle\\s*=");
+    List<int[]> comments = commentRanges(body);
+    Matcher fm = fontTagPat.matcher(body);
+    StringBuffer fbuf = new StringBuffer();
+    while (fm.find()) {
+      if (inRanges(comments, fm.start())) continue;
+      String attrs = fm.group(1);
+      boolean selfClosing = "/".equals(fm.group(2));
+      Matcher ax = supportedAxesPat.matcher(attrs);
+      if (!ax.find()) {
+        fm.appendReplacement(fbuf, Matcher.quoteReplacement(fm.group(0)));
+        continue;
+      }
+      String kept = keptSupportedAxes(ax.group(1), hasWght, hasItal);
+      String stripped = ax.replaceAll("").trim();
+      List<String> parts = new ArrayList<>();
+      if (!stripped.isEmpty()) parts.add(stripped);
+      if (!kept.isEmpty()) {
+        parts.add("supportedAxes=\"" + kept + "\"");
+      } else {
+        if (!hasWeightPat.matcher(stripped).find()) parts.add("weight=\"400\"");
+        if (!hasStylePat.matcher(stripped).find()) parts.add("style=\"normal\"");
+      }
+      String rebuilt = parts.isEmpty() ? "" : " " + String.join(" ", parts);
+      fm.appendReplacement(
+          fbuf, Matcher.quoteReplacement("<font" + rebuilt + (selfClosing ? " />" : ">")));
+    }
+    fm.appendTail(fbuf);
+    String out = fbuf.toString();
+    if (!hasWght) {
+      // Static replacement: the stock family's variable-font instance settings no longer apply.
+      out = out.replaceAll("<axis\\b[^>]*?(?:/>|>\\s*</axis>)", "");
+    } else if (!hasItal) {
+      out =
+          out.replaceAll(
+              "<axis\\b[^>]*?\\btag\\s*=\\s*\"ital\"[^>]*?(?:/>|>\\s*</axis>)", "");
+    }
+    return out;
+  }
+
+  /**
+   * Keeps only {@code wght}/{@code ital} tokens the replacement font actually supports, tolerating
+   * whitespace, duplicates and token order (Android only understands those two axis tags).
+   */
+  static String keptSupportedAxes(String axes, boolean hasWght, boolean hasItal) {
+    if (axes == null) return "";
+    List<String> kept = new ArrayList<>();
+    for (String raw : axes.split(",")) {
+      String t = raw.trim();
+      boolean keep = ("wght".equals(t) && hasWght) || ("ital".equals(t) && hasItal);
+      if (keep && !kept.contains(t)) kept.add(t);
+    }
+    return String.join(",", kept);
+  }
+
+  /** Half-open [start, end) ranges of XML comments ({@code <!-- ... -->}) in {@code s}. */
+  private static List<int[]> commentRanges(String s) {
+    List<int[]> ranges = new ArrayList<>();
+    int from = 0;
+    while (true) {
+      int start = s.indexOf("<!--", from);
+      if (start < 0) break;
+      int end = s.indexOf("-->", start + 4);
+      if (end < 0) {
+        ranges.add(new int[] {start, s.length()});
+        break;
+      }
+      ranges.add(new int[] {start, end + 3});
+      from = end + 3;
+    }
+    return ranges;
+  }
+
+  private static boolean inRanges(List<int[]> ranges, int pos) {
+    for (int[] r : ranges) {
+      if (pos >= r[0] && pos < r[1]) return true;
+    }
+    return false;
   }
 }

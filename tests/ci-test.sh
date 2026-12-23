@@ -1,0 +1,66 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-only
+# Syntax + offline checks for the CI emulator smoke-test helpers (no emulator needed).
+set -u
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+cd "$ROOT"
+
+passes=0
+fails=0
+ok() { passes=$((passes + 1)); echo "  ok: $1"; }
+fail() { fails=$((fails + 1)); echo "  FAIL: $1" >&2; }
+
+echo "[1] shell syntax"
+if command -v bash >/dev/null 2>&1; then
+  if bash -n ci/emulator-smoke.sh; then ok "bash -n emulator-smoke.sh"; else fail "bash -n emulator-smoke.sh"; fi
+else
+  fail "bash not found (emulator-smoke.sh needs bash)"
+fi
+if sh -n tests/ci-test.sh; then ok "sh -n ci-test.sh"; else fail "sh -n ci-test.sh"; fi
+
+echo "[2] ci/build.yml contains the emulator job + KVM steps"
+BUILD=ci/build.yml
+SMOKE=ci/emulator-smoke.sh
+for needle in "emulator-ui-smoke" "reactivecircus/android-emulator-runner@v2" "api-level: 35" "x86_64" "google_apis" "swiftshader_indirect" "upload-artifact"; do
+  if grep -qF "$needle" "$BUILD"; then ok "build.yml has: $needle"; else fail "build.yml missing: $needle"; fi
+done
+for needle in "adb install -r" "am start -W" "screencap" "logcat -d -b crash" "wm size"; do
+  if grep -qF "$needle" "$SMOKE"; then ok "emulator-smoke.sh has: $needle"; else fail "emulator-smoke.sh missing: $needle"; fi
+done
+if grep -qF "ci/emulator-smoke.sh" "$BUILD" && grep -qF "ui-artifacts/" "$BUILD"; then
+  ok "build.yml runs the smoke script and uploads ui-artifacts"
+else
+  fail "build.yml smoke script / artifacts wiring"
+fi
+
+echo "[3] emulator-ui-check.py against a synthetic uiautomator dump"
+if command -v python3 >/dev/null 2>&1; then
+  FIX=tests/emulator-ui-sample.xml
+  if python3 ci/emulator-ui-check.py require "$FIX" "PadFont" "지금 상태" "폰트 선택" "임시 루팅이 필요해요" >/dev/null; then
+    ok "require accepts present text"
+  else
+    fail "require rejected present text"
+  fi
+  if python3 ci/emulator-ui-check.py require "$FIX" "없는 문구" >/dev/null 2>&1; then
+    fail "require accepted missing text"
+  else
+    ok "require rejects missing text"
+  fi
+  POS=$(python3 ci/emulator-ui-check.py center-desc "$FIX" "라이트 테마로 전환" 2>/dev/null)
+  if [ "$POS" = "1044 84" ]; then ok "center-desc prints tap coordinates: $POS"; else fail "center-desc got: '$POS'"; fi
+  if python3 ci/emulator-ui-check.py center-desc "$FIX" "없는 버튼" >/dev/null 2>&1; then
+    fail "center-desc accepted missing content-desc"
+  else
+    ok "center-desc rejects missing content-desc"
+  fi
+else
+  echo "  skip: python3 not available"
+fi
+
+echo ""
+if [ "$fails" -gt 0 ]; then
+  echo "FAIL: CI helper tests ($passes passed, $fails failed)" >&2
+  exit 1
+fi
+echo "PASS: CI helper tests ($passes checks)"

@@ -8,8 +8,10 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Manages temporary-root-safe system font bind mounts on ColorOS 17 (OPD2515).
@@ -25,6 +27,16 @@ public final class FontRepository {
   public static final String META_FILE = DIR + "/meta";
   public static final String STATUS_FILE = DIR + "/status";
   public static final String HOOK_FILE = "/data/adb/post-fs-data.d/padfont.sh";
+
+  /** Staging slot used while a new font/XML set is prepared; never touched by font.sh reapply. */
+  public static final String STAGE_DIR = DIR + "/stage";
+
+  public static final String STAGE_FONT_FILE = STAGE_DIR + "/custom.ttf";
+  public static final String STAGE_XML_DIR = STAGE_DIR + "/xml";
+  public static final String STAGE_LIST_FILE = DIR + "/mounts.list.stage";
+
+  /** Max bytes of file content in a single su script argument (kernel limit is 128KB). */
+  static final int WRITE_CHUNK_BYTES = 32 * 1024;
 
   public static final String[] XML_TARGETS = {
     "/system/etc/font_fallback.xml",
@@ -47,6 +59,18 @@ public final class FontRepository {
   };
 
   public static final String KOREAN_ONLY_FONT_TARGET = "/system/fonts/OplusOSUI-XThin.ttf";
+
+  /**
+   * XML font reference preference when Korean + Latin (or Latin only) is replaced: SysSans first
+   * (the file Ember tested on OPD2515), then the remaining targets that exist on the device.
+   */
+  private static final String[] XML_FONT_PREFERENCE = {
+    "/system/fonts/SysSans-En-Regular.ttf",
+    "/system/fonts/Roboto-Regular.ttf",
+    "/system/fonts/RobotoStatic-Regular.ttf",
+    "/system/fonts/OPSans-En-Regular.ttf",
+    "/system/fonts/SysFont-Regular.ttf",
+  };
 
   public static final String[] ALL_FONT_TARGETS = {
     "/system/fonts/Roboto-Regular.ttf",
@@ -101,11 +125,12 @@ public final class FontRepository {
     Status s = new Status();
     StringBuilder script = new StringBuilder();
     script.append("echo @@uid\nid -u 2>/dev/null || echo none\n");
-    script.append("echo @@nsenter\n[ -x /system/bin/nsenter ] && echo yes || echo no\n");
+    script.append(
+        "echo @@nsenter\nif [ -x /system/bin/nsenter ] || command -v nsenter >/dev/null 2>&1; then echo yes; else echo no; fi\n");
     script.append("echo @@mounts\nfor t in");
     for (String t : ALL_FONT_TARGETS) script.append(' ').append(t);
     for (String t : XML_TARGETS) script.append(' ').append(t);
-    script.append("; do grep -q \" $t \" /proc/1/mounts 2>/dev/null && echo \"$t\" || true; done\n");
+    script.append("; do grep -qF \" $t \" /proc/1/mounts 2>/dev/null && echo \"$t\" || true; done\n");
     script.append("echo @@saved\nif [ -s ")
         .append(FONT_FILE)
         .append(" ] && [ -f ")
@@ -173,43 +198,73 @@ public final class FontRepository {
     }
     String cleanName = sanitizeDisplayName(displayName);
 
-    // 1. Deploy font.sh, remove earlier bind mounts so stock XMLs are read cleanly, copy the font.
+    // 1. Deploy font.sh, unmount earlier bind mounts so stock XMLs are read cleanly, copy the new
+    //    font into the staging slot and dump the stock XMLs + present font targets. The previously
+    //    working saved configuration stays untouched until the new one is validated and committed,
+    //    so any failure can roll back to it.
     StringBuilder prep = new StringBuilder();
-    prep.append("mkdir -p ").append(DIR).append("/xml || exit 11\n");
+    prep.append("NS=/system/bin/nsenter; [ -x \"$NS\" ] || NS=nsenter\n");
+    prep.append("mkdir -p ").append(DIR).append("/xml ").append(STAGE_XML_DIR).append(" || exit 11\n");
     prep.append("chmod 700 ").append(DIR).append(" || exit 11\n");
     prep.append(writeHereDoc(DIR + "/font.sh", fontShAsset));
     prep.append("chmod 700 ").append(DIR).append("/font.sh || exit 12\n");
-    prep.append("sh ").append(DIR).append("/font.sh restore >/dev/null 2>&1 || true\n");
+    prep.append("echo '@@had'\n");
+    prep.append("if [ -s ")
+        .append(FONT_FILE)
+        .append(" ] && [ -f ")
+        .append(LIST_FILE)
+        .append(" ]; then echo yes; else echo no; fi\n");
+    prep.append("sh ")
+        .append(DIR)
+        .append("/font.sh restore >/dev/null; rrc=$?; echo '@@restore_rc'; echo \"$rrc\"\n");
+    prep.append("rm -rf ").append(STAGE_DIR).append(" || exit 13\n");
+    prep.append("mkdir -p ").append(STAGE_XML_DIR).append(" || exit 13\n");
     prep.append("cp ")
         .append(RootRunner.q(localFont.getAbsolutePath()))
         .append(' ')
-        .append(DIR)
-        .append("/custom.ttf.new || exit 13\n");
-    prep.append("chmod 644 ").append(DIR).append("/custom.ttf.new || exit 14\n");
-    prep.append("mv -f ")
-        .append(DIR)
-        .append("/custom.ttf.new ")
-        .append(DIR)
-        .append("/custom.ttf || exit 15\n");
+        .append(STAGE_FONT_FILE)
+        .append(" || exit 13\n");
+    prep.append("chmod 644 ").append(STAGE_FONT_FILE).append(" || exit 14\n");
+    prep.append("for t in");
+    for (String t : ALL_FONT_TARGETS) prep.append(' ').append(t);
+    prep.append("; do \"$NS\" -t 1 -m -- test -f \"$t\" && echo \"@@font:$t\" || true; done\n");
     for (String xmlPath : XML_TARGETS) {
       String key = baseName(xmlPath);
-      prep.append("if /system/bin/nsenter -t 1 -m -- test -f ")
+      prep.append("if \"$NS\" -t 1 -m -- test -f ")
           .append(xmlPath)
           .append("; then echo '@@xml:")
           .append(key)
-          .append("'; /system/bin/nsenter -t 1 -m -- cat ")
+          .append("'; \"$NS\" -t 1 -m -- cat ")
           .append(xmlPath)
           .append("; echo ''; echo '@@end'; fi\n");
     }
-    RootRunner.Result prepRes = root.su(prep.toString(), 60);
+    RootRunner.Result prepRes = root.su(prep.toString(), 90);
+    Map<String, List<String>> prepSec = sections(prepRes.stdout);
+    boolean hadSaved = "yes".equals(first(prepSec, "had", "no"));
+    String restoreRc = first(prepSec, "restore_rc", "");
     if (!prepRes.ok()) {
-      return new ApplyResult(false, "준비 단계 실패: " + prepRes.failureDetail(), 0);
+      return failAndRollback(hadSaved, "준비 단계 실패: " + prepRes.failureDetail());
+    }
+    if (!"0".equals(restoreRc)) {
+      return new ApplyResult(
+          false,
+          "이전 임시 마운트 해제 실패 (restore exit " + restoreRc + "): " + prepRes.failureDetail(),
+          0);
     }
 
-    // 2. Patch each present stock XML in Java and build mounts.list.
+    Set<String> presentTargets = parseFontTargets(prepRes.stdout);
+    if (presentTargets.isEmpty()) {
+      return failAndRollback(
+          hadSaved,
+          "기기에서 대상 폰트 파일(/system/fonts/*.ttf)을 찾지 못했어요. 임시 루팅과 nsenter 상태를 확인해 주세요.");
+    }
+    String koreanFile = pickXmlFontTarget(scope, presentTargets);
+    if (koreanFile == null) {
+      return failAndRollback(hadSaved, "이 적용 범위에 사용할 폰트 대상 파일을 기기에서 찾지 못했어요.");
+    }
+
+    // 2. Patch each present stock XML in Java.
     Map<String, String> stockXmls = parseXmlDump(prepRes.stdout);
-    String koreanFile =
-        FontInspector.SCOPE_KOREAN.equals(scope) ? "OplusOSUI-XThin.ttf" : "SysSans-En-Regular.ttf";
     LinkedHashMap<String, String> staged = new LinkedHashMap<>(); // key -> patched xml
     LinkedHashMap<String, String> stagedPaths = new LinkedHashMap<>(); // key -> target path
     for (String xmlPath : XML_TARGETS) {
@@ -224,84 +279,113 @@ public final class FontRepository {
                 raw, scope, koreanFile, isFallback, info.hasWghtAxis, info.hasItalAxis);
       } catch (RuntimeException e) {
         String msg = e.getMessage() == null ? e.toString() : e.getMessage();
-        return new ApplyResult(false, "폰트 XML 패치 실패 (" + key + "): " + msg, 0);
+        return failAndRollback(hadSaved, "폰트 XML 패치 실패 (" + key + "): " + msg);
       }
       staged.put(key, patched);
       stagedPaths.put(key, xmlPath);
     }
     if (staged.isEmpty()) {
-      return new ApplyResult(
-          false,
-          "기기에서 ColorOS 폰트 XML을 읽지 못했어요. 임시 루팅과 nsenter 상태를 확인해 주세요.",
-          0);
+      return failAndRollback(
+          hadSaved,
+          "기기에서 ColorOS 폰트 XML을 읽지 못했어요. 임시 루팅과 nsenter 상태를 확인해 주세요.");
     }
 
-    StringBuilder mountsList = new StringBuilder();
-    if (FontInspector.SCOPE_KOREAN.equals(scope)) {
-      mountsList.append(DIR).append("/custom.ttf|").append(KOREAN_ONLY_FONT_TARGET).append('\n');
-    } else {
-      for (String target : LATIN_TARGETS) {
-        mountsList.append(DIR).append("/custom.ttf|").append(target).append('\n');
+    List<String> fontTargets = fontTargetsForScope(scope, presentTargets);
+    if (fontTargets.isEmpty()) {
+      return failAndRollback(hadSaved, "이 적용 범위에 마운트할 폰트 대상 파일이 없어요.");
+    }
+
+    // 3. Stage each patched XML in the staging slot with chunked heredoc/printf scripts. No single
+    //    su argument ever approaches the kernel's 128KB limit, even for 200KB+ XML files.
+    List<String> stagedKeys = new ArrayList<>(staged.keySet());
+    for (String key : stagedKeys) {
+      String err = writeFileChunked(STAGE_XML_DIR + "/" + key, staged.get(key), 30);
+      if (err != null) {
+        return failAndRollback(hadSaved, "XML 준비 실패 (" + key + "): " + err);
       }
     }
-    for (String key : staged.keySet()) {
-      mountsList.append(DIR).append("/xml/").append(key).append('|').append(stagedPaths.get(key)).append('\n');
+    String stageList =
+        buildMountsList(fontTargets, stagedKeys, STAGE_FONT_FILE, STAGE_XML_DIR, stagedPaths);
+    String listErr = writeFileChunked(STAGE_LIST_FILE, stageList, 30);
+    if (listErr != null) {
+      return failAndRollback(hadSaved, "마운트 목록 준비 실패: " + listErr);
     }
 
-    // 3. Stage each patched XML in its own su call so no single command-line argument can get
-    //    near the kernel's 128KB per-argument limit.
-    int idx = 0;
-    for (Map.Entry<String, String> e : staged.entrySet()) {
-      String key = e.getKey();
-      String path = DIR + "/xml/" + key;
-      String script =
-          writeHereDoc(path + ".new", e.getValue())
-              + "chmod 644 "
-              + path
-              + ".new || exit 21\n"
-              + "mv -f "
-              + path
-              + ".new "
-              + path
-              + " || exit 22\n"
-              + "chmod 644 "
-              + path
-              + " || exit 23\n";
-      RootRunner.Result rr = root.su(script, 30);
-      if (!rr.ok()) {
-        return new ApplyResult(false, "XML 준비 실패 (" + key + "): " + rr.failureDetail(), 0);
-      }
-      idx++;
+    // 4. Apply the staged configuration. FONT_LIST points font.sh at the staging list; the old
+    //    canonical files are still intact if anything below fails.
+    StringBuilder applyScript = new StringBuilder();
+    applyScript
+        .append("FONT_LIST=")
+        .append(RootRunner.q(STAGE_LIST_FILE))
+        .append(" sh ")
+        .append(DIR)
+        .append("/font.sh apply\n");
+    applyScript.append("rc=$?\n");
+    applyScript.append("echo \"@@rc=$rc\"\n");
+    applyScript.append("exit $rc\n");
+    RootRunner.Result applyRes = root.su(applyScript.toString(), 60);
+    int mounts = parseAppliedCount(applyRes.stdout);
+    if (!applyRes.ok() || mounts <= 0) {
+      return failAndRollback(hadSaved, "마운트 적용 실패: " + applyRes.failureDetail());
     }
 
-    // 4. Write mounts.list + meta, then run font.sh apply.
+    // 5. Commit the staged files into the canonical slots. Same-filesystem renames keep the active
+    //    bind mounts pointing at the same inodes; mounts.list/meta are written for reapply and the
+    //    boot hook.
+    String canonicalList =
+        buildMountsList(fontTargets, stagedKeys, FONT_FILE, DIR + "/xml", stagedPaths);
     String meta =
         "name=" + cleanName + "\nscope=" + scope + "\nsummary=" + info.summary() + "\n";
-    StringBuilder stage = new StringBuilder();
-    stage.append(writeHereDoc(DIR + "/mounts.list.new", mountsList.toString()));
-    stage.append("mv -f ")
-        .append(DIR)
-        .append("/mounts.list.new ")
-        .append(DIR)
-        .append("/mounts.list || exit 31\n");
-    stage.append(writeHereDoc(DIR + "/meta.new", meta));
-    stage.append("mv -f ")
-        .append(DIR)
-        .append("/meta.new ")
-        .append(DIR)
-        .append("/meta || exit 32\n");
-    stage.append("chmod 644 ").append(DIR).append("/mounts.list ").append(DIR).append("/meta || exit 33\n");
-    stage.append("sh ").append(DIR).append("/font.sh apply\n");
-    stage.append("rc=$?\n");
-    stage.append("echo \"@@rc=$rc\"\n");
-    stage.append("exit $rc\n");
-    RootRunner.Result stageRes = root.su(stage.toString(), 60);
-    if (!stageRes.ok()) {
-      return new ApplyResult(false, "마운트 적용 실패: " + stageRes.failureDetail(), 0);
+    String metaErr = writeFileChunked(META_FILE + ".new", meta, 30);
+    if (metaErr != null) {
+      return failAndRollback(hadSaved, "메타 저장 실패: " + metaErr);
     }
-    int mounts = parseAppliedCount(stageRes.stdout);
-    if (mounts <= 0) {
-      return new ApplyResult(false, "마운트 적용 실패: " + stageRes.failureDetail(), 0);
+    String newListErr = writeFileChunked(LIST_FILE + ".new", canonicalList, 30);
+    if (newListErr != null) {
+      return failAndRollback(hadSaved, "마운트 목록 저장 실패: " + newListErr);
+    }
+
+    StringBuilder commit = new StringBuilder();
+    commit.append("mv -f ").append(STAGE_FONT_FILE).append(' ').append(FONT_FILE).append(" || exit 51\n");
+    for (String key : stagedKeys) {
+      commit
+          .append("mv -f ")
+          .append(STAGE_XML_DIR)
+          .append('/')
+          .append(key)
+          .append(' ')
+          .append(DIR)
+          .append("/xml/")
+          .append(key)
+          .append(" || exit 52\n");
+    }
+    for (String xmlPath : XML_TARGETS) {
+      String key = baseName(xmlPath);
+      if (!staged.containsKey(key)) {
+        commit.append("rm -f ").append(DIR).append("/xml/").append(key).append("\n");
+      }
+    }
+    commit.append("mv -f ").append(LIST_FILE).append(".new ").append(LIST_FILE).append(" || exit 53\n");
+    commit.append("mv -f ").append(META_FILE).append(".new ").append(META_FILE).append(" || exit 54\n");
+    commit.append("rm -rf ").append(STAGE_DIR).append(' ').append(STAGE_LIST_FILE).append(" || true\n");
+    commit
+        .append("chmod 644 ")
+        .append(FONT_FILE)
+        .append(' ')
+        .append(LIST_FILE)
+        .append(' ')
+        .append(META_FILE)
+        .append(' ')
+        .append(DIR)
+        .append("/xml/*.xml 2>/dev/null || true\n");
+    RootRunner.Result commitRes = root.su(commit.toString(), 30);
+    if (!commitRes.ok()) {
+      return new ApplyResult(
+          false,
+          "폰트는 적용됐지만 저장 파일 정리 실패: "
+              + commitRes.failureDetail()
+              + "\n소프트 리부팅 전에 [순정 복구]나 [저장된 폰트 재적용]이 동작하지 않을 수 있어요.",
+          0);
     }
     return new ApplyResult(
         true,
@@ -309,6 +393,41 @@ public final class FontRepository {
             + mounts
             + "개 파일을 임시 마운트했어요. 소프트 리부팅하면 모든 앱에 적용됩니다.",
         mounts);
+  }
+
+  /**
+   * Cleans the staging files and, when a previously saved configuration exists, re-mounts it so a
+   * failed apply never leaves the device without the working font.
+   */
+  private ApplyResult failAndRollback(boolean hadSaved, String message) {
+    StringBuilder s = new StringBuilder();
+    s.append("rm -f ")
+        .append(LIST_FILE)
+        .append(".new ")
+        .append(META_FILE)
+        .append(".new ")
+        .append(STAGE_LIST_FILE)
+        .append(" || true\n");
+    s.append("sh ").append(DIR).append("/font.sh restore >/dev/null 2>&1 || true\n");
+    if (!hadSaved) {
+      s.append("rm -rf ").append(STAGE_DIR).append(" || true\n");
+      root.su(s.toString(), 60);
+      return new ApplyResult(false, message, 0);
+    }
+    s.append("rm -rf ").append(STAGE_DIR).append(" || true\n");
+    s.append("sh ").append(DIR).append("/font.sh apply\n");
+    s.append("rc=$?\n");
+    s.append("echo \"@@rc=$rc\"\n");
+    s.append("exit $rc\n");
+    RootRunner.Result rr = root.su(s.toString(), 60);
+    int mounts = parseAppliedCount(rr.stdout);
+    String suffix;
+    if (rr.ok() && mounts > 0) {
+      suffix = "\n이전에 적용하던 폰트 설정으로 되돌렸어요(" + mounts + "개 마운트).";
+    } else {
+      suffix = "\n이전 폰트 설정으로 되돌리지 못했어요. [저장된 폰트 재적용]을 눌러 보세요.";
+    }
+    return new ApplyResult(false, message + suffix, 0);
   }
 
   /** Re-applies the previously saved font after a soft reboot or a reboot + re-root. */
@@ -423,6 +542,190 @@ public final class FontRepository {
     while (content.contains(marker)) marker += "X";
     String body = content.endsWith("\n") ? content : content + "\n";
     return "cat > " + path + " <<'" + marker + "'\n" + body + marker + "\n";
+  }
+
+  /** Writes {@code content} to {@code path} with one or more small su scripts. Null = success. */
+  private String writeFileChunked(String path, String content, long timeoutSec) {
+    for (String script : writeFileChunkScripts(path, content)) {
+      RootRunner.Result rr = root.su(script, timeoutSec);
+      if (!rr.ok()) return rr.failureDetail();
+    }
+    return null;
+  }
+
+  /**
+   * Splits {@code content} into a list of shell scripts, each well below the kernel's 128KB limit
+   * on a single exec argument. Running the scripts in order recreates the file byte-for-byte:
+   * line-aligned chunks use quoted heredocs, overlong single lines (or a missing trailing newline)
+   * use single-quoted {@code printf '%s'} pieces so no extra newline is ever added.
+   */
+  static List<String> writeFileChunkScripts(String path, String content) {
+    String text = content == null ? "" : content;
+    List<String> scripts = new ArrayList<>();
+    StringBuilder chunk = new StringBuilder();
+    int chunkBytes = 0;
+    int i = 0;
+    int n = text.length();
+    while (i < n) {
+      int nl = text.indexOf('\n', i);
+      String line = nl < 0 ? text.substring(i) : text.substring(i, nl + 1);
+      int lineBytes = utf8Len(line);
+      boolean endsWithNewline = line.endsWith("\n");
+      if (lineBytes > WRITE_CHUNK_BYTES || !endsWithNewline) {
+        if (chunk.length() > 0) {
+          scripts.add(heredocScript(path, chunk.toString(), scripts.isEmpty()));
+          chunk.setLength(0);
+          chunkBytes = 0;
+        }
+        scripts.addAll(printfScripts(path, line, scripts.isEmpty()));
+      } else if (chunkBytes + lineBytes > WRITE_CHUNK_BYTES) {
+        scripts.add(heredocScript(path, chunk.toString(), scripts.isEmpty()));
+        chunk.setLength(0);
+        chunkBytes = 0;
+        chunk.append(line);
+        chunkBytes = lineBytes;
+      } else {
+        chunk.append(line);
+        chunkBytes += lineBytes;
+      }
+      i = nl < 0 ? n : nl + 1;
+    }
+    if (chunk.length() > 0) {
+      scripts.add(heredocScript(path, chunk.toString(), scripts.isEmpty()));
+    }
+    if (scripts.isEmpty()) {
+      scripts.add(": > " + RootRunner.q(path) + "\n");
+    }
+    return scripts;
+  }
+
+  private static String heredocScript(String path, String chunk, boolean first) {
+    String marker = "PADFONT_EOF_" + Integer.toHexString(chunk.hashCode());
+    while (chunk.contains(marker)) marker += "X";
+    return "cat "
+        + (first ? ">" : ">>")
+        + " "
+        + RootRunner.q(path)
+        + " <<'"
+        + marker
+        + "'\n"
+        + chunk
+        + marker
+        + "\n";
+  }
+
+  private static List<String> printfScripts(String path, String text, boolean first) {
+    List<String> scripts = new ArrayList<>();
+    boolean isFirst = first;
+    int i = 0;
+    int n = text.length();
+    while (i < n) {
+      StringBuilder piece = new StringBuilder();
+      int bytes = 0;
+      while (i < n) {
+        int cp = text.codePointAt(i);
+        int cc = Character.charCount(cp);
+        int cpBytes = utf8LenOfCodePoint(cp);
+        // Conservative escaped-size bound: a single quote becomes '"'"' (6 bytes incl. quotes).
+        int add = cp == '\'' ? 6 : cpBytes;
+        if (bytes + add > WRITE_CHUNK_BYTES / 2 && piece.length() > 0) break;
+        piece.appendCodePoint(cp);
+        bytes += add;
+        i += cc;
+      }
+      String esc = piece.toString().replace("'", "'\"'\"'");
+      scripts.add(
+          "printf '%s' '"
+              + esc
+              + "' "
+              + (isFirst ? ">" : ">>")
+              + " "
+              + RootRunner.q(path)
+              + "\n");
+      isFirst = false;
+    }
+    return scripts;
+  }
+
+  private static int utf8Len(String s) {
+    int total = 0;
+    for (int i = 0; i < s.length(); ) {
+      int cp = s.codePointAt(i);
+      total += utf8LenOfCodePoint(cp);
+      i += Character.charCount(cp);
+    }
+    return total;
+  }
+
+  private static int utf8LenOfCodePoint(int cp) {
+    if (cp <= 0x7F) return 1;
+    if (cp <= 0x7FF) return 2;
+    if (cp <= 0xFFFF) return 3;
+    return 4;
+  }
+
+  /** Font target paths that font.sh reported as present on the device ({@code @@font:<path>}). */
+  static Set<String> parseFontTargets(String dump) {
+    Set<String> out = new LinkedHashSet<>();
+    if (dump == null) return out;
+    for (String line : dump.split("\n")) {
+      String t = line.trim();
+      if (t.startsWith("@@font:")) {
+        String p = t.substring("@@font:".length()).trim();
+        if (p.startsWith("/system/fonts/")) out.add(p);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Picks the font filename the patched {@code <family lang="ko">} should reference. It must be a
+   * file that actually exists on the device and is bind-mounted, so the XML never points at a
+   * missing font (which would render Korean text blank).
+   */
+  static String pickXmlFontTarget(String scope, Set<String> present) {
+    if (present == null || present.isEmpty()) return null;
+    if (FontInspector.SCOPE_KOREAN.equals(scope) && present.contains(KOREAN_ONLY_FONT_TARGET)) {
+      return baseName(KOREAN_ONLY_FONT_TARGET);
+    }
+    for (String t : XML_FONT_PREFERENCE) {
+      if (present.contains(t)) return baseName(t);
+    }
+    return null;
+  }
+
+  /** Font target paths to bind-mount for the chosen scope, restricted to files present on device. */
+  static List<String> fontTargetsForScope(String scope, Set<String> present) {
+    List<String> out = new ArrayList<>();
+    if (present == null || present.isEmpty()) return out;
+    if (FontInspector.SCOPE_KOREAN.equals(scope)) {
+      String pick = pickXmlFontTarget(scope, present);
+      if (pick != null) out.add("/system/fonts/" + pick);
+      return out;
+    }
+    for (String t : LATIN_TARGETS) {
+      if (present.contains(t)) out.add(t);
+    }
+    return out;
+  }
+
+  /** Builds a {@code src|dst} mounts.list body for font.sh. */
+  static String buildMountsList(
+      List<String> fontTargets,
+      List<String> stagedKeys,
+      String fontSrc,
+      String xmlSrcDir,
+      Map<String, String> xmlTargetPaths) {
+    StringBuilder sb = new StringBuilder();
+    for (String target : fontTargets) {
+      sb.append(fontSrc).append('|').append(target).append('\n');
+    }
+    for (String key : stagedKeys) {
+      String target = xmlTargetPaths.get(key);
+      if (target == null) continue;
+      sb.append(xmlSrcDir).append('/').append(key).append('|').append(target).append('\n');
+    }
+    return sb.toString();
   }
 
   private static Map<String, List<String>> sections(String out) {

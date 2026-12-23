@@ -8,8 +8,13 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Desktop JVM tests for PadFont's pure-Java core (FontInspector + FontRepository helpers). No test
@@ -129,6 +134,39 @@ public final class FontInspectorTest {
     FontInspector.Info zero = FontInspector.inspect(otfGlyphZero);
     check(!zero.hasKorean, "format 12 glyph 0 is not coverage");
 
+    // Truncated SFNT payloads are reported as IOException, never as a runtime crash.
+    File truncated = new File(tmp, "truncated.ttf");
+    writeSfnt(
+        truncated,
+        0x00010000,
+        tables("cmap", cmapFormat4(new int[][] {{0xAC00, 0xD7A3, 1 - 0xAC00}})));
+    byte[] fullBytes = Files.readAllBytes(truncated.toPath());
+    write(truncated, Arrays.copyOf(fullBytes, fullBytes.length / 2));
+    expectIoError(truncated, "truncated cmap body");
+    File truncatedHeader = new File(tmp, "truncated-header.ttf");
+    write(truncatedHeader, Arrays.copyOf(fullBytes, 20));
+    expectIoError(truncatedHeader, "truncated table directory");
+
+    // fvar with an out-of-range axesArrayOffset just reports no axes (no overflow/crash).
+    byte[] weirdFvar = new byte[16];
+    weirdFvar[1] = 1; // majorVersion
+    weirdFvar[4] = (byte) 0xFF;
+    weirdFvar[5] = (byte) 0xFF; // axesArrayOffset = 65535
+    weirdFvar[9] = 1; // axisCount
+    weirdFvar[11] = 20; // axisSize
+    File weirdFvarFont = new File(tmp, "weird-fvar.ttf");
+    writeSfnt(
+        weirdFvarFont,
+        0x00010000,
+        tables(
+            "cmap",
+            cmapFormat4(
+                new int[][] {{0x0020, 0x007E, 1 - 0x0020}, {0xAC00, 0xD7A3, 1 - 0xAC00}}),
+            "fvar",
+            weirdFvar));
+    FontInspector.Info weird = FontInspector.inspect(weirdFvarFont);
+    check(!weird.hasWghtAxis && !weird.hasItalAxis && !weird.isVariable(), "out-of-range fvar offset -> static");
+
     // ---- 4. Variable font axes (fvar) ----
     File varWght = new File(tmp, "var-wght.ttf");
     writeSfnt(
@@ -156,6 +194,20 @@ public final class FontInspectorTest {
     FontInspector.Info vb = FontInspector.inspect(varBoth);
     check(vb.hasWghtAxis && vb.hasItalAxis, "wght+ital variable");
     check(vb.summary().contains("가변") && vb.summary().contains("한글 지원"), "Korean summary: " + vb.summary());
+
+    File varItal = new File(tmp, "var-ital.ttf");
+    writeSfnt(
+        varItal,
+        0x00010000,
+        tables(
+            "cmap",
+            cmapFormat4(
+                new int[][] {{0x0020, 0x007E, 1 - 0x0020}, {0xAC00, 0xD7A3, 1 - 0xAC00}}),
+            "fvar",
+            fvar(new String[] {"ital"})));
+    FontInspector.Info vi = FontInspector.inspect(varItal);
+    check(!vi.hasWghtAxis && vi.hasItalAxis, "ital-only variable detected");
+    check(vi.summary().contains("가변 (ital)"), "ital-only summary: " + vi.summary());
 
     // ---- 5. Scope compatibility ----
     check(FontInspector.compatibilityError(lat, FontInspector.SCOPE_LATIN) == null, "latin-only can apply latin");
@@ -367,7 +419,262 @@ public final class FontInspectorTest {
     }
     check(FontRepository.LATIN_TARGETS.length == 5, "latin target count 5 (3 proven + 2 optional)");
 
+    // ---- 8. XML edge cases: attribute order, comments, self-closing tags, supportedAxes ----
+    String attrOrderXml =
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+            + "<familyset>\n"
+            + "  <family lang=\"und\" name=\"sans-serif\">\n"
+            + "    <font supportedAxes=\"wght,ital\">Roboto-Regular.ttf\n"
+            + "      <axis tag=\"wdth\" stylevalue=\"100\"/>\n"
+            + "    </font>\n"
+            + "  </family>\n"
+            + "  <family name=\"Noto Sans CJK KR\" lang=\"ko\">\n"
+            + "    <font weight=\"400\" style=\"normal\" index=\"1\">NotoSansCJK-Regular.ttc</font>\n"
+            + "    <font weight=\"400\" style=\"normal\" index=\"1\" fallbackFor=\"serif\">NotoSerifCJK-Regular.ttc</font>\n"
+            + "  </family>\n"
+            + "</familyset>\n";
+    String attrPatched =
+        FontInspector.patchFontXml(
+            attrOrderXml, FontInspector.SCOPE_ALL, "SysSans-En-Regular.ttf", true, false, false);
+    check(attrPatched.contains("<family name=\"Noto Sans CJK KR\" lang=\"ko\">"), "attr-order ko open tag kept");
+    check(attrPatched.contains("SysSans-En-Regular.ttf</font>"), "attr-order ko family patched");
+    check(attrPatched.contains("NotoSerifCJK-Regular.ttc"), "attr-order serif preserved");
+    check(!attrPatched.contains("supportedAxes=\"wght,ital\""), "attr-order sans-serif static patched");
+    check(attrPatched.contains("<font weight=\"400\" style=\"normal\">Roboto-Regular.ttf"), "attr-order sans-serif font rebuilt");
+
+    // Commented-out ko family must not be patched or counted as found.
+    String commentedKoXml =
+        "<?xml version=\"1.0\"?>\n<familyset>\n"
+            + "  <!-- <family lang=\"ko\"><font>OldServer.ttf</font></family> -->\n"
+            + "  <family lang=\"ko\">\n    <font weight=\"400\" style=\"normal\">NotoSansCJK-Regular.ttc</font>\n  </family>\n"
+            + "</familyset>\n";
+    String commentedPatched =
+        FontInspector.patchFontXml(
+            commentedKoXml, FontInspector.SCOPE_KOREAN, "OplusOSUI-XThin.ttf", true, false, false);
+    check(commentedPatched.contains("<!-- <family lang=\"ko\"><font>OldServer.ttf</font></family> -->"), "commented ko family untouched");
+    check(commentedPatched.contains("<font weight=\"400\" style=\"normal\">OplusOSUI-XThin.ttf</font>"), "real ko family patched despite comment");
+    expectIllegalState(
+        () ->
+            FontInspector.patchFontXml(
+                "<familyset><!-- <family lang=\"ko\"><font>x.ttf</font></family> --><family lang=\"ja\"><font>j.ttf</font></family></familyset>",
+                FontInspector.SCOPE_KOREAN,
+                "OplusOSUI-XThin.ttf",
+                true,
+                false,
+                false),
+        "only commented ko family -> not found");
+
+    // Commented-out serif entry and self-closing <font/> inside the ko family.
+    String koEdgeXml =
+        "<?xml version=\"1.0\"?>\n<familyset>\n"
+            + "  <family lang=\"ko\">\n"
+            + "    <font weight=\"400\" style=\"normal\" />\n"
+            + "    <font weight=\"700\" style=\"normal\">NotoSansCJK-Bold.ttc</font>\n"
+            + "    <!-- <font weight=\"400\" style=\"normal\" fallbackFor=\"serif\">CommentedSerif.ttc</font> -->\n"
+            + "    <font weight=\"400\" style=\"normal\" fallbackFor=\"serif\">RealSerif.ttc</font>\n"
+            + "  </family>\n"
+            + "</familyset>\n";
+    String koEdge =
+        FontInspector.patchFontXml(
+            koEdgeXml, FontInspector.SCOPE_KOREAN, "OplusOSUI-XThin.ttf", true, false, false);
+    check(koEdge.contains("OplusOSUI-XThin.ttf</font>"), "ko edge family patched");
+    check(koEdge.contains("RealSerif.ttc"), "real serif entry preserved");
+    check(!koEdge.contains("CommentedSerif.ttc"), "commented serif entry dropped, not activated");
+    // Exactly one serif <font> entry survives (not duplicated by the self-closing tag swallowing).
+    int serifCount = 0;
+    for (int p = koEdge.indexOf("fallbackFor=\"serif\""); p >= 0; p = koEdge.indexOf("fallbackFor=\"serif\"", p + 1)) serifCount++;
+    check(serifCount == 1, "exactly one serif entry preserved: " + serifCount);
+    check(!koEdge.contains("NotoSansCJK-Bold.ttc"), "non-serif ko entries replaced");
+
+    // supportedAxes variants + self-closing font tags in the primary sans family.
+    String axesXml =
+        "<?xml version=\"1.0\"?>\n<familyset>\n"
+            + "  <family lang=\"und\" name=\"sans-serif\">\n"
+            + "    <font supportedAxes=\"ital, wght\">Roboto-Regular.ttf</font>\n"
+            + "    <!-- <font supportedAxes=\"wght,ital\">Commented.ttf</font> -->\n"
+            + "  </family>\n"
+            + "  <family name=\"sans-serif-condensed\">\n"
+            + "    <font supportedAxes=\"wght,ital\" />\n"
+            + "  </family>\n"
+            + "  <family name=\"roboto\">\n"
+            + "    <font weight=\"400\" style=\"normal\" supportedAxes=\"wght,ital,wdth\">\n"
+            + "      Roboto-Regular.ttf\n"
+            + "      <axis tag=\"ital\" stylevalue=\"0\"/>\n"
+            + "      <axis tag=\"opsz\" stylevalue=\"14\"/>\n"
+            + "      <axis tag=\"slnt\" stylevalue=\"0\"/>\n"
+            + "    </font>\n"
+            + "  </family>\n"
+            + "</familyset>\n";
+    String axesWghtOnly =
+        FontInspector.patchFontXml(axesXml, FontInspector.SCOPE_LATIN, "SysSans-En-Regular.ttf", true, true, false);
+    check(axesWghtOnly.contains("supportedAxes=\"wght\">Roboto-Regular.ttf"), "spaced/ordered supportedAxes normalized to wght");
+    check(axesWghtOnly.contains("<!-- <font supportedAxes=\"wght,ital\">Commented.ttf</font> -->"), "commented font tag untouched");
+    check(!axesWghtOnly.contains("<axis tag=\"ital\""), "ital axis child removed");
+    check(axesWghtOnly.contains("<axis tag=\"opsz\""), "non-ital axis child kept for wght-only variable font");
+
+    String axesStatic =
+        FontInspector.patchFontXml(axesXml, FontInspector.SCOPE_LATIN, "SysSans-En-Regular.ttf", true, false, false);
+    check(axesStatic.contains("<font weight=\"400\" style=\"normal\">Roboto-Regular.ttf</font>"), "static rebuild of font without attrs");
+    check(axesStatic.contains("<font weight=\"400\" style=\"normal\" />"), "self-closing font tag stays self-closing");
+    String axesStaticNoComments = axesStatic.replaceAll("(?s)<!--.*?-->", "");
+    check(!axesStaticNoComments.contains("supportedAxes"), "static strips every active supportedAxes attribute");
+    check(!axesStaticNoComments.contains("<axis"), "static removes every axis child (opsz/slnt included)");
+    check(axesStatic.contains("weight=\"400\" style=\"normal\">\n      Roboto-Regular.ttf"), "static rebuild keeps existing weight/style once");
+
+    // ital-only stock supportedAxes with a wght-only replacement becomes a static instance.
+    String italOnlyXml =
+        "<?xml version=\"1.0\"?>\n<familyset>\n"
+            + "  <family name=\"sans-serif\">\n"
+            + "    <font supportedAxes=\"ital\">Roboto-Regular.ttf\n      <axis tag=\"ital\" stylevalue=\"0\"/>\n      <axis tag=\"wght\" stylevalue=\"400\"/>\n    </font>\n"
+            + "  </family>\n"
+            + "  <family lang=\"ko\"><font>NotoSansCJK-Regular.ttc</font></family>\n"
+            + "</familyset>\n";
+    String italOnlyOut =
+        FontInspector.patchFontXml(italOnlyXml, FontInspector.SCOPE_LATIN, "SysSans-En-Regular.ttf", true, true, false);
+    check(!italOnlyOut.contains("supportedAxes"), "ital-only supportedAxes dropped for wght-only font");
+    check(italOnlyOut.contains("<font weight=\"400\" style=\"normal\">Roboto-Regular.ttf"), "ital-only tag becomes static instance");
+    check(!italOnlyOut.contains("<axis tag=\"ital\""), "ital-only axis child removed");
+    check(italOnlyOut.contains("<axis tag=\"wght\" stylevalue=\"400\"/>"), "wght axis child kept");
+
+    // Large 200KB+ font XML still patches cleanly and validates.
+    StringBuilder big = new StringBuilder("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<familyset>\n");
+    for (int i = 0; i < 3000; i++) {
+      big.append("  <family lang=\"xx")
+          .append(i)
+          .append("\">\n    <font weight=\"400\" style=\"normal\">Font")
+          .append(i)
+          .append(".ttf</font>\n  </family>\n");
+    }
+    big.append("  <family name=\"sans-serif\">\n    <font supportedAxes=\"wght,ital\">Roboto-Regular.ttf</font>\n  </family>\n");
+    big.append("  <family lang=\"ko\">\n    <font weight=\"400\" style=\"normal\" index=\"1\">NotoSansCJK-Regular.ttc</font>\n  </family>\n</familyset>\n");
+    String bigXml = big.toString();
+    check(bigXml.length() > 200_000, "big XML fixture is 200KB+: " + bigXml.length());
+    long t0 = System.nanoTime();
+    String bigOut =
+        FontInspector.patchFontXml(
+            bigXml, FontInspector.SCOPE_ALL, "SysSans-En-Regular.ttf", true, false, false);
+    long elapsedMs = (System.nanoTime() - t0) / 1_000_000L;
+    check(bigOut.contains("SysSans-En-Regular.ttf</font>"), "200KB+ XML ko family patched");
+    check(bigOut.contains("<font weight=\"400\" style=\"normal\">Roboto-Regular.ttf"), "200KB+ XML sans-serif patched");
+    check(bigOut.length() > 200_000, "200KB+ XML output size preserved");
+    check(elapsedMs < 10_000, "200KB+ XML patched in reasonable time: " + elapsedMs + "ms");
+    System.out.println("  info: 200KB+ XML patched in " + elapsedMs + " ms");
+
+    // ---- 9. Repository helpers: target selection, mounts list, chunked writer, RootRunner ----
+    check(FontInspector.keptSupportedAxes("wght,ital", true, false).equals("wght"), "kept axes wght only");
+    check(FontInspector.keptSupportedAxes("ital, wght", true, false).equals("wght"), "kept axes order/space");
+    check(FontInspector.keptSupportedAxes("wght,wght,ital", true, true).equals("wght,ital"), "kept axes de-duplicated");
+    check(FontInspector.keptSupportedAxes("ital", false, true).equals("ital"), "kept axes ital only");
+    check(FontInspector.keptSupportedAxes("wght,ital,wdth", true, true).equals("wght,ital"), "kept axes drops unknown token");
+    check(FontInspector.keptSupportedAxes("wght,ital", false, false).isEmpty(), "kept axes static empty");
+
+    Set<String> allTargets =
+        new LinkedHashSet<>(
+            Arrays.asList(
+                "/system/fonts/Roboto-Regular.ttf",
+                "/system/fonts/RobotoStatic-Regular.ttf",
+                "/system/fonts/SysSans-En-Regular.ttf",
+                "/system/fonts/OplusOSUI-XThin.ttf",
+                "/system/fonts/OPSans-En-Regular.ttf",
+                "/system/fonts/SysFont-Regular.ttf"));
+    check("SysSans-En-Regular.ttf".equals(FontRepository.pickXmlFontTarget(FontInspector.SCOPE_ALL, allTargets)), "ALL prefers SysSans");
+    Set<String> noSysSans = new LinkedHashSet<>(allTargets);
+    noSysSans.remove("/system/fonts/SysSans-En-Regular.ttf");
+    check("Roboto-Regular.ttf".equals(FontRepository.pickXmlFontTarget(FontInspector.SCOPE_ALL, noSysSans)), "ALL falls back to Roboto");
+    check("OplusOSUI-XThin.ttf".equals(FontRepository.pickXmlFontTarget(FontInspector.SCOPE_KOREAN, allTargets)), "KOREAN prefers OplusOSUI");
+    Set<String> onlyOpsans = new LinkedHashSet<>(Arrays.asList("/system/fonts/OPSans-En-Regular.ttf"));
+    check("OPSans-En-Regular.ttf".equals(FontRepository.pickXmlFontTarget(FontInspector.SCOPE_KOREAN, onlyOpsans)), "KOREAN falls back to a present target");
+    check(FontRepository.pickXmlFontTarget(FontInspector.SCOPE_ALL, new LinkedHashSet<String>()) == null, "no present targets -> null");
+    check(FontRepository.fontTargetsForScope(FontInspector.SCOPE_ALL, allTargets).size() == 5, "ALL mounts all present Latin targets");
+    check(FontRepository.fontTargetsForScope(FontInspector.SCOPE_KOREAN, allTargets).equals(Arrays.asList("/system/fonts/OplusOSUI-XThin.ttf")), "KOREAN mounts OplusOSUI");
+    check(FontRepository.fontTargetsForScope(FontInspector.SCOPE_KOREAN, onlyOpsans).equals(Arrays.asList("/system/fonts/OPSans-En-Regular.ttf")), "KOREAN fallback target present in mounts");
+    check(FontRepository.fontTargetsForScope(FontInspector.SCOPE_LATIN, onlyOpsans).size() == 1, "LATIN mounts only present targets");
+    check(FontRepository.fontTargetsForScope(FontInspector.SCOPE_ALL, new LinkedHashSet<String>()).isEmpty(), "empty present -> no targets");
+
+    Set<String> parsedTargets =
+        FontRepository.parseFontTargets(
+            "@@had=yes\n@@font:/system/fonts/SysSans-En-Regular.ttf\n@@font:/system/fonts/OplusOSUI-XThin.ttf\n@@xml:fonts.xml\n@@end\n");
+    check(parsedTargets.size() == 2 && parsedTargets.contains("/system/fonts/SysSans-En-Regular.ttf"), "parseFontTargets");
+    check(FontRepository.parseFontTargets("@@font:/etc/passwd\n").isEmpty(), "parseFontTargets ignores non-font paths");
+    check(FontRepository.parseFontTargets(null).isEmpty(), "parseFontTargets null");
+
+    Map<String, String> xmlTargets = new LinkedHashMap<>();
+    xmlTargets.put("fonts.xml", "/system/etc/fonts.xml");
+    xmlTargets.put("font_fallback.xml", "/system/etc/font_fallback.xml");
+    String listBody =
+        FontRepository.buildMountsList(
+            Arrays.asList("/system/fonts/SysSans-En-Regular.ttf"),
+            Arrays.asList("fonts.xml", "font_fallback.xml"),
+            FontRepository.STAGE_FONT_FILE,
+            FontRepository.STAGE_XML_DIR,
+            xmlTargets);
+    check(
+        listBody.equals(
+            FontRepository.STAGE_FONT_FILE
+                + "|/system/fonts/SysSans-En-Regular.ttf\n"
+                + FontRepository.STAGE_XML_DIR
+                + "/fonts.xml|/system/etc/fonts.xml\n"
+                + FontRepository.STAGE_XML_DIR
+                + "/font_fallback.xml|/system/etc/font_fallback.xml\n"),
+        "buildMountsList stage sources");
+    check(listBody.endsWith("\n"), "mounts list ends with newline (font.sh read loop)");
+
+    File writeDir = new File("build/jvm-tests/writes");
+    deleteRec(writeDir);
+    writeDir.mkdirs();
+    testChunkedWrite(writeDir, "small.txt", "hello\nworld\n");
+    testChunkedWrite(writeDir, "no-newline.txt", "last line without newline");
+    testChunkedWrite(writeDir, "quotes.txt", "line with 'single' \"double\" $HOME `id` \\ backslash\nsecond\n");
+    StringBuilder hugeText = new StringBuilder();
+    for (int i = 0; i < 4000; i++) {
+      hugeText
+          .append("  <font weight=\"400\" style=\"normal\" index=\"")
+          .append(i % 7)
+          .append("\">Pretendard 가나다라-Regular.ttf</font>\n");
+    }
+    testChunkedWrite(writeDir, "big-200k.xml", hugeText.toString());
+    List<String> bigScripts = FontRepository.writeFileChunkScripts("/tmp/x", hugeText.toString());
+    check(bigScripts.size() > 1, "200KB+ content split into multiple su scripts: " + bigScripts.size());
+    for (String s : bigScripts) {
+      check(s.getBytes(StandardCharsets.UTF_8).length < 120_000, "each su script stays below 120KB");
+    }
+    StringBuilder longLine = new StringBuilder();
+    for (int i = 0; i < 8000; i++) longLine.append("가나다abc\"'");
+    testChunkedWrite(writeDir, "long-line.txt", longLine.append('\n').toString());
+    testChunkedWrite(writeDir, "empty.txt", "");
+    check(runSh("printf '%s' " + RootRunner.q("a'b c")).stdout.equals("a'b c"), "RootRunner.q quoting");
+
+    RootRunner rrLocal = new RootRunner();
+    RootRunner.Result echoRes = rrLocal.sh("echo hello-out; echo err-out >&2", 5);
+    check(echoRes.ok() && echoRes.stdout.trim().equals("hello-out") && echoRes.stderr.trim().equals("err-out"), "RootRunner captures stdout/stderr");
+    RootRunner.Result exitRes = rrLocal.sh("exit 3", 5);
+    check(!exitRes.ok() && exitRes.exitCode == 3 && exitRes.failureDetail().contains("exit code 3"), "RootRunner exit code");
+    RootRunner.Result toRes = rrLocal.sh("exec sleep 5", 1);
+    check(toRes.timedOut && !toRes.ok() && toRes.failureDetail().contains("시간 초과"), "RootRunner timeout");
+
     System.out.println("PASS: FontInspector + FontRepository JVM tests (" + checks + " checks)");
+  }
+
+  private static void testChunkedWrite(File dir, String name, String content) throws Exception {
+    File out = new File(dir, name);
+    List<String> scripts = FontRepository.writeFileChunkScripts(out.getAbsolutePath(), content);
+    check(!scripts.isEmpty(), "chunk scripts non-empty for " + name);
+    for (String script : scripts) {
+      RootRunner.Result r = runSh(script);
+      if (!r.ok()) {
+        throw new AssertionError("chunk script failed for " + name + ": " + r.failureDetail());
+      }
+    }
+    byte[] expected = content.getBytes(StandardCharsets.UTF_8);
+    byte[] actual = Files.readAllBytes(out.toPath());
+    check(Arrays.equals(expected, actual), "chunked write exact bytes for " + name + " (" + expected.length + ")");
+    for (String script : scripts) {
+      check(script.getBytes(StandardCharsets.UTF_8).length < 120_000, "script size bounded for " + name);
+    }
+  }
+
+  private static RootRunner.Result runSh(String script) throws Exception {
+    return new RootRunner().sh(script, 20);
   }
 
   private static String axesStatic(FontInspector.Info i) {
