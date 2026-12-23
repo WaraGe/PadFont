@@ -10,7 +10,7 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 - UI/UX는 Ember의 디자인 시스템(시맨틱 팔레트, **다크 기본 + 라이트 토글**, 둥근 카드, 상태 필(pill), 콜아웃, 읽기 좋은 타입 스케일)을 그대로 계승했습니다.
 - 앱 아이콘: 옵시디언 슬레이트 타일 위에 빛나는 앰버 `A` × 만년필 촉(Ember 로고와 같은 다크+앰버 계열). 어댑티브 아이콘 · 모노크롬(테마 아이콘) 지원.
 
-버전: **v0.1.4** (실기기 검증 전 프리릴리스 · 오류 상태 유지·뒤로가기 가드 빌드)
+버전: **v0.1.5** (실기기 검증 전 프리릴리스 · 하단 버전 표기 동적화 빌드)
 
 ---
 
@@ -87,7 +87,7 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 Android SDK(platforms;android-35, build-tools;35.0.0)와 JDK 17만 있으면 됩니다. Gradle 의존성은 없습니다.
 
 ```bash
-# 1) 테스트 (JVM 233체크 + font.sh 드라이런 23체크 + CI 도우미 25체크)
+# 1) 테스트 (JVM 233체크 + font.sh 드라이런 23체크 + CI 도우미 27체크)
 sh tests/run-tests.sh
 
 # 2) APK 빌드 → padfont-unsigned.apk
@@ -96,7 +96,7 @@ bash build.sh
 
 # 3) (선택) 서명
 apksigner sign --ks padfont-release.jks --ks-key-alias padfont \
-  --out PadFont-0.1.4.apk padfont-unsigned.apk
+  --out PadFont-0.1.5.apk padfont-unsigned.apk
 ```
 
 GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌드 → 아티팩트 업로드를 수행합니다. (워크플로 사본을 `ci/build.yml`에도 두었습니다 — GitHub 연결 앱에 `workflows` 권한이 없을 때는 이 파일을 `.github/workflows/build.yml`로 한 번 옮겨 주세요.)
@@ -114,6 +114,13 @@ GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌�
 - **Ember 잔여물과 충돌 없음** — PadFont는 `/data/adb/padfont/`와 `/data/adb/post-fs-data.d/padfont.sh`만 사용합니다.
 
 ---
+
+## 변경점 (v0.1.5)
+
+- 하단 버전 표기 동적화 빌드: `dev.warage.padfont` v0.1.5 (versionCode 6), minSdk 28, targetSdk 35
+- **하단 버전 캡션이 손으로 적은 리터럴이던 문제**: `"PadFont v0.1.4 · GPL-3.0-only · …"`처럼 버전이 소스에 하드코딩되어 다음 범프에서 실제 `versionName`과 어긋날 수 있었음 → `MainActivity.versionLabel()`이 설치된 패키지의 `versionName`을 읽어(API 33+ `PackageInfoFlags.of(0)`, 그 아래 `getPackageInfo(pkg, 0)`) 캡션을 조립
+- 테스트: JVM 233체크, `font.sh` 23체크, CI 도우미 25 → **27체크**(하단 표기 패키지 버전 사용·리터럴 금지, 캡션 조립, 매니페스트 0.1.5/6)
+- 알려진 미검증: OPD2515 실기기 적용·소프트 리부팅(정식 `v1.0.0` 보류 사유)
 
 ## 변경점 (v0.1.4)
 

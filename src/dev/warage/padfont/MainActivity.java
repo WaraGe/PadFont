@@ -6,6 +6,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.database.Cursor;
@@ -568,7 +569,31 @@ public final class MainActivity extends Activity {
     Views.caption(more, "• 영문 대상: Roboto-Regular · RobotoStatic-Regular · SysSans-En-Regular, 기기에 있을 때만 OPSans-En-Regular · SysFont-Regular.");
     Views.caption(more, "• 적용이 꼬여도 완전 재부팅 한 번이면 항상 순정으로 돌아옵니다.");
 
-    Views.caption(page, "PadFont v0.1.4 · GPL-3.0-only · 폰트 패치 규칙 참고: wolfdate25/ember");
+    String ver = versionLabel();
+    Views.caption(
+        page,
+        "PadFont"
+            + (ver.isEmpty() ? "" : " " + ver)
+            + " · GPL-3.0-only · 폰트 패치 규칙 참고: wolfdate25/ember");
+  }
+
+  /**
+   * "v0.1.5" taken from the installed APK's versionName. The footer used to be a hand-edited literal,
+   * so any version bump that forgot to edit it (as happened to PadCTS v0.1.5) would show the wrong
+   * version; read it from the package so the footer can never drift from the manifest version again.
+   */
+  private String versionLabel() {
+    try {
+      String v =
+          Build.VERSION.SDK_INT >= 33
+              ? getPackageManager()
+                  .getPackageInfo(getPackageName(), PackageManager.PackageInfoFlags.of(0))
+                  .versionName
+              : getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+      return v == null || v.trim().isEmpty() ? "" : "v" + v.trim();
+    } catch (PackageManager.NameNotFoundException | RuntimeException e) {
+      return "";
+    }
   }
 
   private TextView previewLine(
