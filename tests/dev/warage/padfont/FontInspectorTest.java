@@ -687,6 +687,23 @@ public final class FontInspectorTest {
     for (int i = 0; i < 60; i++) longErr.append("0123456789");
     check(FontRepository.restoreFailureMessage("2", longErr.toString()).length() <= 340, "restore failure message is bounded");
 
+    // ---- staging cleanup: a failed pre-apply restore must not leave the 48MB stage copy behind ----
+    String stageCleanup = FontRepository.stagingCleanupScript();
+    check(
+        stageCleanup.equals(
+            "rm -rf " + FontRepository.STAGE_DIR + " || true\n"
+                + "rm -f " + FontRepository.STAGE_LIST_FILE + " " + FontRepository.LIST_FILE + ".new "
+                + FontRepository.META_FILE + ".new || true\n"),
+        "staging cleanup removes only the stage slot and half-written canonical files");
+    check(!stageCleanup.contains(FontRepository.FONT_FILE), "staging cleanup keeps the saved font copy");
+    check(!stageCleanup.contains(FontRepository.DIR + "/xml"), "staging cleanup keeps the saved xml dir");
+    check(!stageCleanup.contains(FontRepository.META_FILE + " "), "staging cleanup keeps canonical meta");
+    check(!stageCleanup.contains(FontRepository.LIST_FILE + " "), "staging cleanup keeps canonical mounts list");
+    File scf = new File(writeDir, "staging-cleanup.sh");
+    write(scf, stageCleanup.getBytes(StandardCharsets.UTF_8));
+    RootRunner.Result scSyntax = runSh("sh -n " + RootRunner.q(scf.getAbsolutePath()));
+    check(scSyntax.ok(), "staging cleanup script is valid sh: " + scSyntax.failureDetail());
+
     System.out.println("PASS: FontInspector + FontRepository JVM tests (" + checks + " checks)");
   }
 

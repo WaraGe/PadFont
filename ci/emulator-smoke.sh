@@ -141,8 +141,13 @@ sleep 2
 log "final health checks"
 PID=$(adb shell pidof "$PKG" | tr -d '\r' || true)
 [ -n "$PID" ] || { log "app process is not alive at the end"; exit 1; }
-adb shell dumpsys activity activities | grep -q "$PKG" || { log "activity no longer in activity stack"; exit 1; }
-if adb logcat -d -b crash | grep -qE "FATAL EXCEPTION|$PKG"; then
+# Write the dumps to files before grepping: under `set -o pipefail`, piping a large adb dump into
+# `grep -q` lets grep exit at the first match, adb hits SIGPIPE, and the pipeline reports a false
+# failure (or hides a real crash match).
+adb shell dumpsys activity activities > "$OUT/activities-final.txt" 2>/dev/null || true
+grep -q "$PKG" "$OUT/activities-final.txt" || { log "activity no longer in activity stack"; exit 1; }
+adb logcat -d -b crash > "$OUT/crash-final.txt" 2>/dev/null || true
+if grep -qE "FATAL EXCEPTION|$PKG" "$OUT/crash-final.txt"; then
   log "fatal crash found in crash buffer"
   exit 1
 fi

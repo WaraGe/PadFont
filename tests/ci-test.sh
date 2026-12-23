@@ -58,6 +58,18 @@ else
   echo "  skip: python3 not available"
 fi
 
+echo "[4] pipefail-safe checks in emulator-smoke.sh"
+# grep -q exits at the first match; piping a large adb dump into it under pipefail lets adb hit
+# SIGPIPE and the pipeline reports a false failure (or hides a crash match).
+if grep -qE '\|[[:space:]]*grep -q' "$SMOKE"; then
+  fail "emulator-smoke.sh pipes into grep -q under pipefail (SIGPIPE false failure)"
+else
+  ok "emulator-smoke.sh avoids piping into grep -q"
+fi
+for needle in 'activities-final.txt' 'crash-final.txt'; do
+  if grep -qF "$needle" "$SMOKE"; then ok "emulator-smoke.sh has: $needle"; else fail "emulator-smoke.sh missing: $needle"; fi
+done
+
 echo ""
 if [ "$fails" -gt 0 ]; then
   echo "FAIL: CI helper tests ($passes passed, $fails failed)" >&2

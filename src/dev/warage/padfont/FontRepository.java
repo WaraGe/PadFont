@@ -246,6 +246,9 @@ public final class FontRepository {
       return failAndRollback(hadSaved, "준비 단계 실패: " + prepRes.failureDetail());
     }
     if (!"0".equals(restoreRc)) {
+      // The prep script continues after the failed restore and still copies the picked font into
+      // stage/, so drop that copy here; the saved configuration and any remaining mounts stay.
+      root.su(stagingCleanupScript(), 15);
       return new ApplyResult(false, restoreFailureMessage(restoreRc, prepRes.stderr), 0);
     }
 
@@ -503,6 +506,24 @@ public final class FontRepository {
           .append(" || exit 14\n");
     }
     return s.toString();
+  }
+
+  /**
+   * Removes the staging slot and any half-written canonical files without touching the saved
+   * configuration or the active mounts. Used when the pre-apply {@code font.sh restore} fails:
+   * the prep script still copied the picked font into {@code stage/} after that failure, so
+   * without this the copy (up to 48MB) would stay under {@code /data/adb/padfont}.
+   */
+  static String stagingCleanupScript() {
+    return "rm -rf "
+        + STAGE_DIR
+        + " || true\nrm -f "
+        + STAGE_LIST_FILE
+        + ' '
+        + LIST_FILE
+        + ".new "
+        + META_FILE
+        + ".new || true\n";
   }
 
   /**

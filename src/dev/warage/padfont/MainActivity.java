@@ -550,7 +550,7 @@ public final class MainActivity extends Activity {
     Views.caption(more, "• 영문 대상: Roboto-Regular · RobotoStatic-Regular · SysSans-En-Regular, 기기에 있을 때만 OPSans-En-Regular · SysFont-Regular.");
     Views.caption(more, "• 적용이 꼬여도 완전 재부팅 한 번이면 항상 순정으로 돌아옵니다.");
 
-    Views.caption(page, "PadFont v0.1.2 · GPL-3.0-only · 폰트 패치 규칙 참고: wolfdate25/ember");
+    Views.caption(page, "PadFont v0.1.3 · GPL-3.0-only · 폰트 패치 규칙 참고: wolfdate25/ember");
   }
 
   private TextView previewLine(
