@@ -92,10 +92,20 @@ if grep -qF '(ver.isEmpty() ? "" : " " + ver)' "$MAIN"; then
 else
   fail "footer caption does not use the package version label"
 fi
-if grep -qF 'android:versionName="0.1.5"' AndroidManifest.xml && grep -qF 'android:versionCode="6"' AndroidManifest.xml; then
-  ok "manifest version 0.1.5 / code 6"
+if awk '/protected void onResume\(\)/{f=1} f&&/if \(firstResume\)/{seen=1} f&&/!busy && !statusLoading\) refreshStatusQuiet\(\);/{ref=1} f&&/^  }/{f=0} END{exit seen&&ref?0:1}' "$MAIN"; then
+  ok "status is re-read quietly when the app returns to the foreground"
 else
-  fail "manifest version is not 0.1.5 / code 6"
+  fail "MainActivity has no onResume quiet status refresh"
+fi
+if awk '/private void runSoftReboot\(\)/{f=1} f&&/notice = null;/{n=1} f&&/problem = null;/{p=1} f&&/render\(\);/{f=0} END{exit n&&p?0:1}' "$MAIN"; then
+  ok "soft reboot clears stale result/error callouts"
+else
+  fail "runSoftReboot leaves previous notice/problem on screen"
+fi
+if grep -qF 'android:versionName="0.1.6"' AndroidManifest.xml && grep -qF 'android:versionCode="7"' AndroidManifest.xml; then
+  ok "manifest version 0.1.6 / code 7"
+else
+  fail "manifest version is not 0.1.6 / code 7"
 fi
 
 echo ""

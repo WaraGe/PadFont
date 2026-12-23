@@ -64,6 +64,7 @@ public final class MainActivity extends Activity {
   private boolean statusLoading;
   private String statusReadError;
   private boolean busy;
+  private boolean firstResume = true;
   private String busyText = "";
   private String notice;
   private String problem;
@@ -194,6 +195,20 @@ public final class MainActivity extends Activity {
           if (isDestroyed() || isFinishing()) return;
           r.run();
         });
+  }
+
+  @Override
+  protected void onResume() {
+    super.onResume();
+    if (firstResume) {
+      firstResume = false;
+      return;
+    }
+    // GUIDE step 1 sends the user to Shark-en / KernelSU and back: without a re-read on return
+    // the status card and buttons stay on the old "권한 필요" state until the refresh icon is
+    // tapped. Runs after a cancelled picker too; a picked file already set busy in
+    // onActivityResult, so this does not race the copy/inspect task.
+    if (!busy && !statusLoading) refreshStatusQuiet();
   }
 
   @Override
@@ -1007,6 +1022,8 @@ public final class MainActivity extends Activity {
     if (busy) return;
     busy = true;
     busyText = "소프트 리부팅 중…";
+    notice = null;
+    problem = null;
     render();
     worker.submit(
         () -> {

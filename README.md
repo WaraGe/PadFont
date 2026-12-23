@@ -10,7 +10,7 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 - UI/UX는 Ember의 디자인 시스템(시맨틱 팔레트, **다크 기본 + 라이트 토글**, 둥근 카드, 상태 필(pill), 콜아웃, 읽기 좋은 타입 스케일)을 그대로 계승했습니다.
 - 앱 아이콘: 옵시디언 슬레이트 타일 위에 빛나는 앰버 `A` × 만년필 촉(Ember 로고와 같은 다크+앰버 계열). 어댑티브 아이콘 · 모노크롬(테마 아이콘) 지원.
 
-버전: **v0.1.5** (실기기 검증 전 프리릴리스 · 하단 버전 표기 동적화 빌드)
+버전: **v0.1.6** (실기기 검증 전 프리릴리스 · 복귀 시 상태 자동 새로고침 빌드)
 
 ---
 
@@ -87,7 +87,7 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 Android SDK(platforms;android-35, build-tools;35.0.0)와 JDK 17만 있으면 됩니다. Gradle 의존성은 없습니다.
 
 ```bash
-# 1) 테스트 (JVM 233체크 + font.sh 드라이런 23체크 + CI 도우미 27체크)
+# 1) 테스트 (JVM 233체크 + font.sh 드라이런 23체크 + CI 도우미 29체크)
 sh tests/run-tests.sh
 
 # 2) APK 빌드 → padfont-unsigned.apk
@@ -96,7 +96,7 @@ bash build.sh
 
 # 3) (선택) 서명
 apksigner sign --ks padfont-release.jks --ks-key-alias padfont \
-  --out PadFont-0.1.5.apk padfont-unsigned.apk
+  --out PadFont-0.1.6.apk padfont-unsigned.apk
 ```
 
 GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌드 → 아티팩트 업로드를 수행합니다. (워크플로 사본을 `ci/build.yml`에도 두었습니다 — GitHub 연결 앱에 `workflows` 권한이 없을 때는 이 파일을 `.github/workflows/build.yml`로 한 번 옮겨 주세요.)
@@ -114,6 +114,14 @@ GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌�
 - **Ember 잔여물과 충돌 없음** — PadFont는 `/data/adb/padfont/`와 `/data/adb/post-fs-data.d/padfont.sh`만 사용합니다.
 
 ---
+
+## 변경점 (v0.1.6)
+
+- 복귀 시 상태 자동 새로고침 빌드: `dev.warage.padfont` v0.1.6 (versionCode 7), minSdk 28, targetSdk 35
+- **Shark-en·KernelSU에서 돌아와도 "권한 필요" 상태가 남아 있던 문제**: 상태는 처음 화면을 열을 때와 새로고침 아이콘을 누를 때만 읽어서, GUIDE 1단계대로 Shark-en으로 임시 루팅하고 KernelSU에서 `su`를 허용한 뒤 PadFont로 돌아와도 상태 카드와 버튼이 이전 상태 그대로였음 → `onResume()`에서 첫 실행을 제외하고 `busy`·`statusLoading`이 아니면 `refreshStatusQuiet()`로 상태를 다시 읽음(파일 선택을 취소하고 돌아올 때도 갱신, 파일을 고른 경우에는 `onActivityResult`가 이미 `busy=true`로 복사·검사 작업을 시작하므로 충돌 없음)
+- **소프트 리부팅 실패 시 이전 완료 콜아웃이 남던 문제**: `runSoftReboot()`만 `notice`/`problem`을 비우지 않았음 → 다른 작업과 같게 시작 시 초기화
+- 테스트: JVM 233체크, `font.sh` 23체크, CI 도우미 27 → **29체크**(`onResume` 재확인, 소프트 리부팅 콜아웃 초기화, 매니페스트 0.1.6/7)
+- 알려진 미검증: OPD2515 실기기 적용·소프트 리부팅(정식 `v1.0.0` 보류 사유)
 
 ## 변경점 (v0.1.5)
 
