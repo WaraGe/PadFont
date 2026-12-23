@@ -102,10 +102,15 @@ if awk '/private void runSoftReboot\(\)/{f=1} f&&/notice = null;/{n=1} f&&/probl
 else
   fail "runSoftReboot leaves previous notice/problem on screen"
 fi
-if grep -qF 'android:versionName="0.1.6"' AndroidManifest.xml && grep -qF 'android:versionCode="7"' AndroidManifest.xml; then
-  ok "manifest version 0.1.6 / code 7"
+if grep -qF 'android:configChanges="uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|fontScale|density|locale|layoutDirection"' AndroidManifest.xml; then
+  ok "MainActivity keeps busy state across font scale / display size / locale changes (no recreation)"
 else
-  fail "manifest version is not 0.1.6 / code 7"
+  fail "configChanges lacks fontScale|density|locale|layoutDirection: a background config change destroys the activity mid-apply and lets a second apply overlap the running su script"
+fi
+if grep -qF 'android:versionName="0.1.7"' AndroidManifest.xml && grep -qF 'android:versionCode="8"' AndroidManifest.xml; then
+  ok "manifest version 0.1.7 / code 8"
+else
+  fail "manifest version is not 0.1.7 / code 8"
 fi
 
 echo ""

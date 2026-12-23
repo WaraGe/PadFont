@@ -10,7 +10,7 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 - UI/UX는 Ember의 디자인 시스템(시맨틱 팔레트, **다크 기본 + 라이트 토글**, 둥근 카드, 상태 필(pill), 콜아웃, 읽기 좋은 타입 스케일)을 그대로 계승했습니다.
 - 앱 아이콘: 옵시디언 슬레이트 타일 위에 빛나는 앰버 `A` × 만년필 촉(Ember 로고와 같은 다크+앰버 계열). 어댑티브 아이콘 · 모노크롬(테마 아이콘) 지원.
 
-버전: **v0.1.6** (실기기 검증 전 프리릴리스 · 복귀 시 상태 자동 새로고침 빌드)
+버전: **v0.1.7** (실기기 검증 전 프리릴리스 · 구성 변경 시 진행 중 작업 유지 빌드)
 
 ---
 
@@ -87,7 +87,7 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 Android SDK(platforms;android-35, build-tools;35.0.0)와 JDK 17만 있으면 됩니다. Gradle 의존성은 없습니다.
 
 ```bash
-# 1) 테스트 (JVM 233체크 + font.sh 드라이런 23체크 + CI 도우미 29체크)
+# 1) 테스트 (JVM 233체크 + font.sh 드라이런 23체크 + CI 도우미 30체크)
 sh tests/run-tests.sh
 
 # 2) APK 빌드 → padfont-unsigned.apk
@@ -96,7 +96,7 @@ bash build.sh
 
 # 3) (선택) 서명
 apksigner sign --ks padfont-release.jks --ks-key-alias padfont \
-  --out PadFont-0.1.6.apk padfont-unsigned.apk
+  --out PadFont-0.1.7.apk padfont-unsigned.apk
 ```
 
 GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌드 → 아티팩트 업로드를 수행합니다. (워크플로 사본을 `ci/build.yml`에도 두었습니다 — GitHub 연결 앱에 `workflows` 권한이 없을 때는 이 파일을 `.github/workflows/build.yml`로 한 번 옮겨 주세요.)
@@ -114,6 +114,13 @@ GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌�
 - **Ember 잔여물과 충돌 없음** — PadFont는 `/data/adb/padfont/`와 `/data/adb/post-fs-data.d/padfont.sh`만 사용합니다.
 
 ---
+
+## 변경점 (v0.1.7)
+
+- 구성 변경 생명주기 수정 빌드: `dev.warage.padfont` v0.1.7 (versionCode 8), minSdk 28, targetSdk 35
+- **글꼴 크기·화면 배율·언어 변경으로 액티비티가 재생성되면 진행 중인 적용이 끊기고 두 번째 적용과 겹칠 수 있던 문제**: `configChanges`에 `fontScale|density|locale|layoutDirection`이 없어, 백그라운드에서 이 설정들을 바꾸면 액티비티가 파괴(`worker.shutdown()`, 실행 중인 `su` 스크립트는 계속 돌고 결과는 버려짐)되고 다시 열면 `busy=false`로 시작해 같은 `stage/`에 두 번째 적용을 겹쳐 실행할 수 있었음 → 네 항목을 `configChanges`에 추가해 재생성 없이 `onConfigurationChanged()`→`render()`로 다시 그림(작업·`busy`·결과 유지)
+- 테스트: JVM 233체크, `font.sh` 23체크, CI 도우미 29 → **30체크**(`configChanges` 검사, 매니페스트 0.1.7/8)
+- 알려진 미검증: OPD2515 실기기 적용·소프트 리부팅(정식 `v1.0.0` 보류 사유)
 
 ## 변경점 (v0.1.6)
 
