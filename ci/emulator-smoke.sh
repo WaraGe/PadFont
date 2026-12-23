@@ -93,7 +93,8 @@ $CHECK require "$OUT/ui-home-dark.xml" "PadFont" "지금 상태" "폰트 선택"
 $CHECK require "$OUT/ui-home-dark.xml" "라이트 테마로 전환"
 
 log "toggle dark -> light"
-read -r TAPX TAPY <<< "$($CHECK center-desc "$OUT/ui-home-dark.xml" "라이트 테마로 전환")"
+POS=$($CHECK center-desc "$OUT/ui-home-dark.xml" "라이트 테마로 전환")
+read -r TAPX TAPY <<< "$POS"
 adb shell input tap "$TAPX" "$TAPY"
 sleep 4
 PID=$(adb shell pidof "$PKG" | tr -d '\r' || true)
@@ -111,7 +112,8 @@ dump_ui "$OUT/ui-relaunch-light.xml"
 $CHECK require "$OUT/ui-relaunch-light.xml" "다크 테마로 전환"
 
 log "toggle light -> dark"
-read -r TAPX TAPY <<< "$($CHECK center-desc "$OUT/ui-relaunch-light.xml" "다크 테마로 전환")"
+POS=$($CHECK center-desc "$OUT/ui-relaunch-light.xml" "다크 테마로 전환")
+read -r TAPX TAPY <<< "$POS"
 adb shell input tap "$TAPX" "$TAPY"
 sleep 4
 screenshot "$OUT/ui-home-dark-again.png"
