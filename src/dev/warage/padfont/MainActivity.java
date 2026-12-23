@@ -30,6 +30,7 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -125,12 +126,14 @@ public final class MainActivity extends Activity {
     }
     out.putString("notice", notice);
     out.putString("problem", problem);
+    out.putString("pickedError", pickedError);
   }
 
   private void restoreState(Bundle state) {
     String sc = state.getString("scope");
     if (FontInspector.validScope(sc)) scope = sc;
     pickedName = state.getString("pickedName");
+    pickedError = state.getString("pickedError");
     notice = state.getString("notice");
     problem = state.getString("problem");
     String path = state.getString("pickedPath");
@@ -196,6 +199,21 @@ public final class MainActivity extends Activity {
   protected void onDestroy() {
     super.onDestroy();
     worker.shutdown();
+  }
+
+  /**
+   * Leaving while a root action (apply / restore / reapply) is still running would destroy this
+   * activity while its worker keeps the su script going; reopening PadFont could then start a
+   * second apply over the same staging files under /data/adb/padfont. Keep the screen and let the
+   * user go back to the home screen (Home keeps the activity alive) until the action finishes.
+   */
+  @Override
+  public void onBackPressed() {
+    if (busy) {
+      Toast.makeText(this, "작업이 진행 중이에요. 끝날 때까지 기다려 주세요.", Toast.LENGTH_SHORT).show();
+      return;
+    }
+    super.onBackPressed();
   }
 
   @Override
@@ -550,7 +568,7 @@ public final class MainActivity extends Activity {
     Views.caption(more, "• 영문 대상: Roboto-Regular · RobotoStatic-Regular · SysSans-En-Regular, 기기에 있을 때만 OPSans-En-Regular · SysFont-Regular.");
     Views.caption(more, "• 적용이 꼬여도 완전 재부팅 한 번이면 항상 순정으로 돌아옵니다.");
 
-    Views.caption(page, "PadFont v0.1.3 · GPL-3.0-only · 폰트 패치 규칙 참고: wolfdate25/ember");
+    Views.caption(page, "PadFont v0.1.4 · GPL-3.0-only · 폰트 패치 규칙 참고: wolfdate25/ember");
   }
 
   private TextView previewLine(
