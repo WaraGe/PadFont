@@ -162,7 +162,7 @@ public final class MainActivity extends Activity {
                   postUi(
                       () -> {
                         pickedFile = null;
-                        pickedError = e.getMessage();
+                        pickedError = e.getMessage() == null ? e.toString() : e.getMessage();
                         render();
                       });
                   return;
@@ -550,7 +550,7 @@ public final class MainActivity extends Activity {
     Views.caption(more, "• 영문 대상: Roboto-Regular · RobotoStatic-Regular · SysSans-En-Regular, 기기에 있을 때만 OPSans-En-Regular · SysFont-Regular.");
     Views.caption(more, "• 적용이 꼬여도 완전 재부팅 한 번이면 항상 순정으로 돌아옵니다.");
 
-    Views.caption(page, "PadFont v0.1.1 · GPL-3.0-only · 폰트 패치 규칙 참고: wolfdate25/ember");
+    Views.caption(page, "PadFont v0.1.2 · GPL-3.0-only · 폰트 패치 규칙 참고: wolfdate25/ember");
   }
 
   private TextView previewLine(
@@ -846,7 +846,7 @@ public final class MainActivity extends Activity {
     new AlertDialog.Builder(this)
         .setTitle("순정 폰트로 복구할까요?")
         .setMessage(
-            "임시 마운트를 모두 해제하고 저장된 폰트 사본을 삭제해요.\n소프트 리부팅 후 모든 앱이 순정 폰트로 돌아갑니다.")
+            "임시 마운트를 모두 해제하고 저장된 폰트 사본과 남은 준비 파일을 삭제해요.\n소프트 리부팅 후 모든 앱이 순정 폰트로 돌아갑니다.")
         .setNegativeButton("취소", null)
         .setPositiveButton("복구", (d, w) -> runRestore())
         .show();

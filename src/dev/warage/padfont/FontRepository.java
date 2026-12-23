@@ -246,10 +246,7 @@ public final class FontRepository {
       return failAndRollback(hadSaved, "준비 단계 실패: " + prepRes.failureDetail());
     }
     if (!"0".equals(restoreRc)) {
-      return new ApplyResult(
-          false,
-          "이전 임시 마운트 해제 실패 (restore exit " + restoreRc + "): " + prepRes.failureDetail(),
-          0);
+      return new ApplyResult(false, restoreFailureMessage(restoreRc, prepRes.stderr), 0);
     }
 
     Set<String> presentTargets = parseFontTargets(prepRes.stdout);
@@ -455,6 +452,29 @@ public final class FontRepository {
 
   /** Unmounts all font bind mounts and optionally deletes the saved font copy. */
   public ApplyResult restore(String fontShAsset, boolean deleteSaved) {
+    RootRunner.Result r = root.su(restoreScript(fontShAsset, deleteSaved), 60);
+    if (!r.ok()) return new ApplyResult(false, "복구 실패: " + r.failureDetail(), 0);
+    return new ApplyResult(
+        true,
+        deleteSaved
+            ? "순정 폰트로 복구했어요. 소프트 리부팅하면 모든 앱이 순정 폰트로 돌아갑니다."
+            : "임시 마운트를 해제했어요. 소프트 리부팅하면 순정 폰트로 돌아갑니다.",
+        0);
+  }
+
+  public ApplyResult softReboot() {
+    RootRunner.Result r = root.su("setprop ctl.restart zygote", 8);
+    if (r.ok()) return new ApplyResult(true, "소프트 리부팅을 시작했어요.", 0);
+    return new ApplyResult(false, "소프트 리부팅 실패: " + r.failureDetail(), 0);
+  }
+
+  /**
+   * Script for {@link #restore}. With {@code deleteSaved} it also clears every leftover of an
+   * interrupted apply (the {@code stage/} slot, the staged mounts list and the {@code *.new}
+   * files) so a restored device has no stale copy of the old font left under
+   * {@code /data/adb/padfont}.
+   */
+  static String restoreScript(String fontShAsset, boolean deleteSaved) {
     StringBuilder s = new StringBuilder();
     s.append("mkdir -p ").append(DIR).append(" || exit 11\n");
     s.append(writeHereDoc(DIR + "/font.sh", fontShAsset));
@@ -469,22 +489,34 @@ public final class FontRepository {
           .append(LIST_FILE)
           .append(' ')
           .append(META_FILE)
+          .append(' ')
+          .append(STAGE_DIR)
+          .append(' ')
+          .append(STAGE_LIST_FILE)
+          .append(' ')
+          .append(LIST_FILE)
+          .append(".new ")
+          .append(META_FILE)
+          .append(".new ")
+          .append(STATUS_FILE)
+          .append(".tmp")
           .append(" || exit 14\n");
     }
-    RootRunner.Result r = root.su(s.toString(), 60);
-    if (!r.ok()) return new ApplyResult(false, "복구 실패: " + r.failureDetail(), 0);
-    return new ApplyResult(
-        true,
-        deleteSaved
-            ? "순정 폰트로 복구했어요. 소프트 리부팅하면 모든 앱이 순정 폰트로 돌아갑니다."
-            : "임시 마운트를 해제했어요. 소프트 리부팅하면 순정 폰트로 돌아갑니다.",
-        0);
+    return s.toString();
   }
 
-  public ApplyResult softReboot() {
-    RootRunner.Result r = root.su("setprop ctl.restart zygote", 8);
-    if (r.ok()) return new ApplyResult(true, "소프트 리부팅을 시작했어요.", 0);
-    return new ApplyResult(false, "소프트 리부팅 실패: " + r.failureDetail(), 0);
+  /**
+   * Message for a failed {@code font.sh restore} inside {@link #apply}. Only stderr is shown
+   * (that is where font.sh writes its error); stdout holds the XML dump and must never leak into
+   * the message when stderr is empty.
+   */
+  static String restoreFailureMessage(String restoreRc, String stderr) {
+    String err = stderr == null ? "" : stderr.trim();
+    if (err.length() > 300) err = err.substring(err.length() - 300);
+    return "이전 임시 마운트 해제 실패 (restore exit "
+        + restoreRc
+        + ")"
+        + (err.isEmpty() ? "" : ": " + err);
   }
 
   // ---- helpers ----

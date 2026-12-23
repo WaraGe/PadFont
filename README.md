@@ -10,7 +10,7 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 - UI/UX는 Ember의 디자인 시스템(시맨틱 팔레트, **다크 기본 + 라이트 토글**, 둥근 카드, 상태 필(pill), 콜아웃, 읽기 좋은 타입 스케일)을 그대로 계승했습니다.
 - 앱 아이콘: 옵시디언 슬레이트 타일 위에 빛나는 앰버 `A` × 만년필 촉(Ember 로고와 같은 다크+앰버 계열). 어댑티브 아이콘 · 모노크롬(테마 아이콘) 지원.
 
-버전: **v0.1.1** (실기기 검증 전 프리릴리스 · v0.1.0 심층 감사/수정 빌드)
+버전: **v0.1.2** (실기기 검증 전 프리릴리스 · 순정 복구 잔여 파일 정리 빌드)
 
 ---
 
@@ -96,7 +96,7 @@ bash build.sh
 
 # 3) (선택) 서명
 apksigner sign --ks padfont-release.jks --ks-key-alias padfont \
-  --out PadFont-0.1.1.apk padfont-unsigned.apk
+  --out PadFont-0.1.2.apk padfont-unsigned.apk
 ```
 
 GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌드 → 아티팩트 업로드를 수행합니다. (워크플로 사본을 `ci/build.yml`에도 두었습니다 — GitHub 연결 앱에 `workflows` 권한이 없을 때는 이 파일을 `.github/workflows/build.yml`로 한 번 옮겨 주세요.)
@@ -114,6 +114,14 @@ GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌�
 - **Ember 잔여물과 충돌 없음** — PadFont는 `/data/adb/padfont/`와 `/data/adb/post-fs-data.d/padfont.sh`만 사용합니다.
 
 ---
+
+## 변경점 (v0.1.2)
+
+- 순정 복구·오류 문구 정리 빌드: `dev.warage.padfont` v0.1.2 (versionCode 3), minSdk 28, targetSdk 35
+- **[순정 복구]가 중단된 적용의 준비 파일을 남기던 문제**: `stage/`, `mounts.list.stage`, `mounts.list.new`, `meta.new`, `status.tmp`까지 함께 삭제하도록 `restoreScript` 정리(`font.sh restore` 뒤 삭제, 실패 시 exit 14)
+- **오류 문구 정확성**: 이전 마운트 해제 실패 시 XML 덤프(stdout)가 메시지에 섞이던 것을 `font.sh` stderr만 보여 주도록 수정(`restoreFailureMessage`), 상태 복원 중 예외 메시지가 null이면 오류가 사라지던 것을 폴백 처리
+- 테스트: JVM 208 → **227체크**, `font.sh` 23체크, CI 도우미 19체크
+- 알려진 미검증: OPD2515 실기기 적용·소프트 리부팅(정식 `v1.0.0` 보류 사유)
 
 ## 변경점 (v0.1.1)
 

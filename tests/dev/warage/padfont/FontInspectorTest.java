@@ -652,6 +652,41 @@ public final class FontInspectorTest {
     RootRunner.Result toRes = rrLocal.sh("exec sleep 5", 1);
     check(toRes.timedOut && !toRes.ok() && toRes.failureDetail().contains("시간 초과"), "RootRunner timeout");
 
+    // ---- restore script: removes leftover staging artifacts, stays valid sh ----
+    String restoreFull = FontRepository.restoreScript("#!/system/bin/sh\necho test-font-sh\n", true);
+    String rmLine = null;
+    for (String line : restoreFull.split("\n")) {
+      if (line.startsWith("rm -rf ")) rmLine = line;
+    }
+    check(rmLine != null, "restore script has an rm -rf cleanup line");
+    check(rmLine.contains(FontRepository.DIR + "/xml "), "restore removes saved xml dir");
+    check(rmLine.contains(FontRepository.FONT_FILE), "restore removes saved font copy");
+    check(rmLine.contains(FontRepository.LIST_FILE), "restore removes canonical mounts list");
+    check(rmLine.contains(FontRepository.META_FILE), "restore removes meta file");
+    check(rmLine.contains(FontRepository.STAGE_DIR + " "), "restore removes leftover stage/ slot");
+    check(rmLine.contains(FontRepository.STAGE_LIST_FILE + " "), "restore removes staged mounts list");
+    check(rmLine.contains(FontRepository.LIST_FILE + ".new "), "restore removes mounts.list.new");
+    check(rmLine.contains(FontRepository.META_FILE + ".new "), "restore removes meta.new");
+    check(rmLine.contains(FontRepository.STATUS_FILE + ".tmp"), "restore removes status.tmp");
+    check(rmLine.endsWith(" || exit 14"), "restore cleanup failure is reported as exit 14");
+    check(restoreFull.indexOf("font.sh restore") < restoreFull.indexOf("rm -rf "), "restore unmounts before deleting saved files");
+    String restoreKeep = FontRepository.restoreScript("#!/system/bin/sh\necho test-font-sh\n", false);
+    check(!restoreKeep.contains("rm -rf "), "unmount-only restore deletes no files");
+    for (String script : new String[] {restoreFull, restoreKeep}) {
+      File sf = new File(writeDir, "restore-script.sh");
+      write(sf, script.getBytes(StandardCharsets.UTF_8));
+      RootRunner.Result syntax = runSh("sh -n " + RootRunner.q(sf.getAbsolutePath()));
+      check(syntax.ok(), "generated restore script is valid sh: " + syntax.failureDetail());
+    }
+    String restoreNoStderr = FontRepository.restoreFailureMessage("1", "");
+    check(restoreNoStderr.equals("이전 임시 마운트 해제 실패 (restore exit 1)"), "restore failure message without stderr: " + restoreNoStderr);
+    String restoreWithStderr = FontRepository.restoreFailureMessage("1", "Could not unmount /system/etc/fonts.xml\n");
+    check(restoreWithStderr.endsWith(": Could not unmount /system/etc/fonts.xml") && !restoreWithStderr.contains("@@"), "restore failure message carries font.sh stderr: " + restoreWithStderr);
+    check(FontRepository.restoreFailureMessage("1", null).equals("이전 임시 마운트 해제 실패 (restore exit 1)"), "restore failure message tolerates null stderr");
+    StringBuilder longErr = new StringBuilder();
+    for (int i = 0; i < 60; i++) longErr.append("0123456789");
+    check(FontRepository.restoreFailureMessage("2", longErr.toString()).length() <= 340, "restore failure message is bounded");
+
     System.out.println("PASS: FontInspector + FontRepository JVM tests (" + checks + " checks)");
   }
 
