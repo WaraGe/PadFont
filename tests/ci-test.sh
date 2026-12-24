@@ -144,9 +144,14 @@ else
   fail "MainActivity does not save/restore the scroll position across recreate"
 fi
 if awk '/private void render\(\)/{f=1} f&&/int oldY = currentScrollY\(\);/{a=1} f&&/pendingScrollY = oldY;/{b=1} f&&/if \(target == scroll\) target\.scrollTo\(0, oldY\);/{c=1} f&&/^  }/{f=0} END{exit a&&b&&c?0:1}' "$MAIN" && ! grep -qF 'pendingScrollY = 0;' "$MAIN"; then
-  ok "render() keeps the restored offset across onCreate's second render before layout and drops a stale posted scrollTo"
+  ok "render() keeps the restored offset across onCreate's second render before layout"
 else
   fail "render() clears pendingScrollY before the rebuilt ScrollView is laid out, so recreate() still jumps to top"
+fi
+if grep -qF 'if (oldY > 0) {' "$MAIN" && grep -qF 'target.addOnLayoutChangeListener(' "$MAIN" && grep -qF 'new View.OnLayoutChangeListener()' "$MAIN" && grep -qF 'target.removeOnLayoutChangeListener(this);' "$MAIN" && ! grep -qF 'target.post(' "$MAIN"; then
+  ok "restored scroll offset is applied after the rebuilt ScrollView is laid out, not in a pre-layout post()"
+else
+  fail "render() applies the scroll offset in a post() that runs before the rebuilt ScrollView is laid out (ScrollView clamps it to 0)"
 fi
 if awk '/public void onBackPressed\(\)/{f=1} f&&/if \(busy\)/{found=1} f&&/super\.onBackPressed\(\)/{f=0} END{exit found?0:1}' "$MAIN"; then
   ok "back is blocked while a root action is running"
@@ -178,10 +183,10 @@ if grep -qF 'android:configChanges="uiMode|orientation|screenSize|screenLayout|s
 else
   fail "configChanges lacks fontScale|density|locale|layoutDirection: a background config change destroys the activity mid-apply and lets a second apply overlap the running su script"
 fi
-if grep -qF 'android:versionName="0.2.2"' AndroidManifest.xml && grep -qF 'android:versionCode="13"' AndroidManifest.xml; then
-  ok "manifest version 0.2.2 / code 13"
+if grep -qF 'android:versionName="0.2.3"' AndroidManifest.xml && grep -qF 'android:versionCode="14"' AndroidManifest.xml; then
+  ok "manifest version 0.2.3 / code 14"
 else
-  fail "manifest version is not 0.2.2 / code 13"
+  fail "manifest version is not 0.2.3 / code 14"
 fi
 if grep -qF '<uses-permission' AndroidManifest.xml; then
   fail "manifest declares a permission (PadFont must stay at zero permissions)"
@@ -472,6 +477,11 @@ if [ -f docs/releases/v0.2.2.md ] && grep -qF 'v0.2.2' docs/releases/v0.2.2.md; 
   ok "docs/releases/v0.2.2.md exists"
 else
   fail "docs/releases/v0.2.2.md is missing"
+fi
+if [ -f docs/releases/v0.2.3.md ] && grep -qF 'v0.2.3' docs/releases/v0.2.3.md; then
+  ok "docs/releases/v0.2.3.md exists"
+else
+  fail "docs/releases/v0.2.3.md is missing"
 fi
 if grep -qF '한국어' README.md && grep -qF 'Русский' README.md && grep -qF 'ไทย' README.md && grep -qF '中文' README.md && grep -qF '日本語' README.md; then
   ok "README mentions all six language names"
