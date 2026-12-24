@@ -2,81 +2,203 @@
 
 [한국어](../README.md) | [English](README.en.md) | [中文](README.zh.md) | **日本語** | [Русский](README.ru.md) | [ไทย](README.th.md)
 
-OPPO Pad Mini（OPD2515 · ColorOS 17）で**一時 root（`su`）だけでシステムフォントを変更する**軽量 Android アプリです。
+<img src="icon.png" width="108" align="right" alt="PadFont アイコン" style="border-radius:24px;">
 
-- **Xposed・Vector・Zygisk・ランチャーフックは一切なし** — Ember（`wolfdate25/ember`）で `system_server`（`oplus.fg`）の `DeadObjectException` ソフトリブートクラッシュを引き起こしていたフック系コードを完全に排除しました。
-- **権限 0 個** — `INTERNET` すら要求しません。root は `su -c` コマンドの実行のみに使用します。
-- **`/system` パーティションは無変更** — フォントファイルとパッチしたフォント XML を一時的な `mount --bind` で覆うだけです。**完全再起動で必ず純正フォントに戻る**ため、ブリック（bootloop）のリスクはありません。
-- **5 種類のカスタムランチャーアイコン** — アンバー（既定）・コバルト・セージ・チタン・バーガンディ。`ICON · アプリアイコン` カードでタップすると `<activity-alias>` の切り替えで即座にアイコンが変わります。
-- **6 言語対応** — 한국어 · English · 中文 · 日本語 · Русский · ไทย。端末の言語に従う自動モード（非対応言語は必ず English）と手動選択の両方に対応します。
+OPPO Pad Mini（OPD2515 · ColorOS 17）で**一時 root（`su`）だけを使ってシステムフォントを変更する**軽量 Android アプリです。
 
-バージョン：**v0.2.3**（実機検証前のプレリリース）
+- **Xposed・Vector・Zygisk・Ember フックは一切不要** — Ember（`wolfdate25/ember`）で起きた `system_server`（`oplus.fg`）`DeadObjectException` ソフトリブート クラッシュの原因だったフック系コードを完全に排除しました。
+- **権限 0 個** — `INTERNET` すら要求しません。root は `su -c` コマンドの実行にだけ使います。
+- **`/system` パーティションは変更しません** — フォントファイルとパッチしたフォント XML を一時的な `mount --bind` で上書きするだけです。**完全再起動で必ず純正フォントに戻る**ので、ブートループの心配はありません。
+- **アプリ内詳しい説明書（`GUIDE`）** — 準備物へのショートカットボタン 8 個（公式ページをブラウザで開く）、初心者向け 6 ステップ、PowerShell・CMD のコピーボタン、`-Lang` の例、FAQ を 6 言語で提供します。
+- **Windows ワンクリックインストール（`tools/setup-windows.ps1`）** — ADB がなければ自動取得し、KernelSU v3.3.1・Shizuku・Shark-en・PadFont を自動でダウンロード・インストール、必要ならタブレットで Google Play を開き、最後に `PASS / FAIL / SKIP / UNKNOWN` のチェック表を出します。出力は 6 言語（`ko`/`en`/`zh`/`ja`/`ru`/`th`）。
+- **ランチャー アイコン 5 種** — アンバー（既定）・コバルト・セージ・チタン・バーガンディ。
+- **UI は 6 言語対応** — 한국어 · English · 中文 · 日本語 · Русский · ไทย（端末言語の自動検出、その他の言語は English にフォールバック、手動選択も可）。
+
+バージョン: **v0.2.4**（実機検証前のプレリリース）
 
 ---
 
-## 使い方（3 ステップ）
+## 5 分でわかる概要
 
-1. **Shark-en v2.6.1** で一時 root を取得し、**KernelSU v3.3.1** で PadFont の `su` リクエストを許可します。
-2. PadFont でフォントファイル（`.ttf` / `.otf`）を選び、**適用範囲**（`韓国語 + 英語` / `韓国語のみ` / `英語のみ`）を選択して **[フォントを適用]** を押します。
-3. **[ソフトリブート]** を押すと、10〜20 秒後にシステム全体に反映されます。
+| 順番 | やること | 場所 |
+|---|---|---|
+| 1 | （任意）PowerShell か CMD で**1 行**実行し、KernelSU v3.3.1・Shizuku・Shark-en・PadFont を自動インストール | PC |
+| 2 | Shizuku を起動（ワイヤレスデバッグ / PC ADB）→ Shark-en `Root manager: KernelSU` → **[One-click root]** → KernelSU `[スーパーユーザー]` で PadFont を許可 | タブレット（自分でタップ） |
+| 3 | PadFont でフォントを選択 → 適用範囲を選択 → **[フォントを適用]** → **[ソフトリブート]** | タブレット |
 
 > ⚠️ **通常の再起動（電源オフ→オン）は使わないでください。** 一時 root が解除され、フォントも純正に戻ります。
-> フォントの適用には必ず **[ソフトリブート]**（上部アイコンまたは実行カードのボタン）だけを使ってください。
-> 通常再起動してしまった場合は、もう一度一時 root してから **[保存済みフォントを再適用]** を押します。
-
-### 画面のカード
-
-| カード | 内容 |
-|---|---|
-| ヘッダー | `PadFont` · ソフトリブートアイコン · ダーク/ライトテーマ切替 · **`再確認`** |
-| LANGUAGE · 言語 | `自動（端末の言語）` + `한국어` · `English` · `中文` · `日本語` · `Русский` · `ไทย`。タップすると `SharedPreferences("ui").lang` に保存され、即座に画面を再生成（root 処理中はロック） |
-| STATUS · 現在の状態 | `N/M 準備完了` または `N/M · 対応が必要` の要約バッジ + タップ可能な 4 項目：`一時 root(su)` · `マウント · フォルダ書き込み` · `適用フォント · バックアップ` · `SELinux`。行をタップするとその項目だけ再確認 |
-| FONT · フォントを選択 | `.ttf/.otf` ファイル選択、ファミリー名・形式・可変/静的・サイズ・韓国語/英語対応チップ、**選択フォントで描くライブプレビュー** |
-| SCOPE · 適用範囲 | 韓国語 + 英語 / 韓国語のみ / 英語のみ。非対応の組み合わせは警告を出して適用ボタンをロック |
-| APPLY · 実行 | フォントを適用 · 純正に復元 · ソフトリブート · 保存済みフォントを再適用、進行表示、結果・エラー表示 |
-| ICON · アプリアイコン | 5 つのプレビューサムネイル（`アンバー` · `コバルト` · `セージ` · `チタン` · `バーガンディ`）をタップして即座に切替 |
-| GUIDE | Shark-en 一時 root の 3 ステップ、通常再起動禁止の警告、折りたたみ式「知っておくと便利なこと」 |
+> フォント適用には必ず **[ソフトリブート]**（上部アイコンまたは実行カードのボタン）だけを使ってください。
+> もう一度一時 root したあと **[保存済みフォントを再適用]** を押せば保存済みフォントに戻せます。
 
 ---
 
-## 5 種類のランチャーアイコン
+## ① PadFont と Ember の比較
 
-| Id | 名前 | 外観 |
+| 項目 | PadFont | Ember（`wolfdate25/ember`） |
 |---|---|---|
-| `amber`（既定） | アンバー | オブシディアン + 光るアンバーの `A` × 万年筆のペン先 |
-| `cobalt` | コバルト | 明るいグレーのタイル + コバルトブルーのセリフ `A` |
-| `sage` | セージ | セージグリーンのグラデーション + 白いカリグラフィー `A` × 万年筆 |
-| `titanium` | チタン | メタリックシルバーの角丸タイル + ダークメタルの `A` |
-| `burgundy` | バーガンディ | バーガンディのグラデーション + クリーム色のスクリプト `A` |
+| フックモジュール | **なし**（Zygisk Next・Vector 不要） | Zygisk Next・Vector が必要（DCInside 原文ガイド基準） |
+| root の用途 | `su` コマンド実行のみ | Vector デーモン・ランチャーフック |
+| Android 権限 | **0 個**（`INTERNET` もなし） | — |
+| システムパーティション | 変更しない（一時 `mount --bind`） | — |
+| 完全再起動後 | 一時 root とフォントが解除 → 純正フォントに自動復帰（アプリ・設定は維持） | — |
+| 再適用 | Shark-en → KernelSU → PadFont の順でもう一度 | — |
+| アプリ内説明書 | `GUIDE` カード（準備ボタン・6 ステップ・FAQ） | — |
 
-各バリアントは legacy / round / アダプティブ前景 / モノクローム（テーマアイコン）とアプリ内プレビューを備え、すべて WebP でエンコードされています。
+PadFont は Zygisk Next・Vector・Ember フックなしで、`su`（KernelSU）だけでシステムフォントを変更します。ずっと軽く、フック関連のクラッシュもありません。ただし完全再起動すると一時 root とフォントが解除されるので、Shark-en → KernelSU → PadFont の順でもう一度適用してください（インストールしたアプリと設定はそのまま残ります）。
+
+### PadFont が絶対にしないこと（安全境界）
+
+- **Breeno の無効化、デフォルト アシスタントの変更、`safecenter_system_optimization` の修正は一切行いません。** それは [`PadCTS`](https://github.com/WaraGe/PadCTS/releases/latest) の役割です。
+- システムフォント以外の設定（パッケージの有効/無効、`settings put`、アクセシビリティなど）には触れません。
 
 ---
 
-## 6 言語
+## ② 準備するもの（公式リンクのみ）
 
-- **한국어 (`ko`)** · **English (`en`)** · **中文 (`zh`)** · **日本語 (`ja`)** · **Русский (`ru`)** · **ไทย (`th`)**
-- **自動判定**：保存値がない、または `自動（端末の言語）`（`system`）のときは端末ロケールに従います。`zh-CN`・`zh-TW`・`zh-Hans`・`zh-Hant` はすべて `zh` として一致し、**この 6 言語以外（fr・de・es・vi・ar など）は必ず English にフォールバック**します。
-- **手動選択**：`LANGUAGE · 言語` カードで選んだ値は `SharedPreferences("ui").lang` に保存され、端末の言語より常に優先されます。自動モード中に端末言語が変わると、`onConfigurationChanged()` が画面を再生成せずに再適用します。
-- すべての UI 文字列（チェックリスト・コールアウト・要約バッジ・プレビューチップ・ダイアログ・トースト・エラーメッセージ・アイコンラベル・アクセシビリティ説明）は純粋 Java の `src/dev/warage/padfont/Lang.java` に集約され、JVM テストで 6 言語すべてのキー欠落 0・空文字列 0 を検証しています。
+| 項目 | 用途 | ダウンロード |
+|---|---|---|
+| **Shizuku** | Shark-en の接続（ワイヤレスデバッグ / PC ADB）に使用 | [Play ストア](https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api) · [GitHub 最新](https://github.com/RikkaApps/Shizuku/releases/latest) |
+| **KernelSU v3.3.1**（固定） | `su` 権限管理。**v3.3.2 以上への更新は禁止** | [v3.3.1 リリース](https://github.com/tiann/KernelSU/releases/tag/v3.3.1) |
+| **Shark-en 最新** | 一時 root（`One-click root`） | [GitHub 最新](https://github.com/kpgc10kai/Shark-en/releases/latest) |
+| **PadFont**（本アプリ） | システムフォントの変更 | [GitHub 最新リリース](https://github.com/WaraGe/PadFont/releases/latest) |
+| **PadCTS**（任意・相棒アプリ） | サークル トゥ サーチ・Gemini 呼び出し | [GitHub 最新](https://github.com/WaraGe/PadCTS/releases/latest) |
+| **Google Platform Tools（ADB）** | Windows からインストールするときに必要（スクリプトが自動取得） | [公式 zip](https://dl.google.com/android/repository/platform-tools-latest-windows.zip) |
+| 参考: DCInside 原文ガイド | OPD2515 ColorOS 17.0.1.201 CN の一時 root 原典 | [dcinside andtabcus #26504](https://gall.dcinside.com/mgallery/board/view/?id=andtabcus&no=26504) |
 
-他の言語版：[한국어](../README.md) · [English](README.en.md) · [中文](README.zh.md) · [Русский](README.ru.md) · [ไทย](README.th.md)。
+> **Zygisk Next・Vector・Ember は不要です。** 一時 root（`Shark-en` + `KernelSU`）まで準備すれば大丈夫です。
+
+---
+
+## ③ Windows ワンクリック自動インストール
+
+### Windows PowerShell（推奨）
+
+```powershell
+irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex
+```
+
+### コマンド プロンプト（CMD）
+
+```cmd
+powershell -NoProfile -Command "irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex"
+```
+
+PowerShell（または CMD）を開いて上の 1 行を貼り付け、Enter を押します。スクリプトの流れ:
+
+1. **リリース確認** — KernelSU **v3.3.1**（固定）、Shizuku（最新）、Shark-en（最新安定版）、PadFont（最新・プレリリース含む）、`-InstallPadCTS` で PadCTS も。
+2. **ADB 準備** — `adb` がなければ **Google 公式 Platform Tools** zip を `%LOCALAPPDATA%\PadTools\platform-tools` に自動ダウンロード・展開。
+3. **端末確認とインストール** — `adb devices` で許可済みの USB デバッグ端末を待ち（`unauthorized` ならタブレットの許可ポップアップを案内）、`adb install -r` でインストール。
+4. **Google Play を自動で開く** — Shizuku のインストールに失敗し、タブレットに Google Play（`com.android.vending`）がある場合は `am start -a android.intent.action.VIEW -d market://details?id=moe.shizuku.privileged.api -p com.android.vending` でタブレットに **Shizuku の Play ページをすぐ開きます**（`-UsePlayStore` なら最初からこの方法）。
+5. **最終チェック表** — インストール済みパッケージを確認し、`PASS / FAIL / SKIP / UNKNOWN` 表（adb・端末接続・KernelSU v3.3.1・Shizuku・Shark-en・PadFont・PadCTS）と `PASS n / FAIL n / SKIP n / UNKNOWN n` の集計を表示。
+6. **次のステップ** — タブレットで直接押す 3 ステップを案内。
+
+### 出力言語（`-Lang`）
+
+案内・警告・エラー・チェック表の項目と状態はすべて **6 言語（ko · en · zh · ja · ru · th）** で出力されます。`-Lang` を省略すると PC の UI 言語（`Get-UICulture`）を自動検出し、6 言語以外は English にフォールバックします。
+
+```powershell
+# 日本語で固定（ほか: -Lang ko | en | zh | ru | th、既定: -Lang auto）
+iex "& { $(irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1) } -Lang ja"
+```
+
+### オプション
+
+オプションは `iex "& { $(irm <スクリプト URL>) } -オプション"` の形で渡します。
+例: `iex "& { $(irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1) } -DryRun -Lang ja"`
+
+| オプション | 説明 |
+|---|---|
+| `-Lang auto\|ko\|en\|zh\|ja\|ru\|th` | 出力言語（既定 `auto` = PC の UI 言語、それ以外は `en`） |
+| `-InstallPadCTS` | 相棒アプリ PadCTS も一緒にインストール |
+| `-SkipKernelSU` / `-SkipShizuku` / `-SkipShark` | そのアプリのインストールを省略（チェック表は `SKIP`） |
+| `-IncludeShark` | Shark-en を明示的に含める（既定で含みます） |
+| `-UsePlayStore` | Shizuku の APK を入れず、タブレットで Google Play ページを開く |
+| `-DryRun` | ダウンロード・インストールせず、どのリリース/ファイルを入れるかだけ表示 |
+
+### タブレットで直接押す必要があること（スクリプトでは自動化できない）
+
+Android のセキュリティ上、以下はタブレットで直接押す必要があります。スクリプトはアプリのインストールまでを自動化します。
+
+1. USB デバッグ許可ポップアップ → **許可**
+2. **Shizuku** を起動（ワイヤレスデバッグまたは PC ADB）して `authorized` にする
+3. **Shark-en** の `Root manager: KernelSU` → **[One-click root]** → ログに `DONE`（失敗したら連打せず、再起動後に一度だけ再試行）
+4. KernelSU **[スーパーユーザー]** で PadFont を許可 → PadFont でフォント適用 → **[ソフトリブート]**
+
+### 署名の競合
+
+`INSTALL_FAILED_UPDATE_INCOMPATIBLE` は、署名の異なる（または新しいバージョンの）同じアプリが既に入っている場合に出ます。一度削除してから再実行してください。
+
+```powershell
+adb uninstall me.weishu.kernelsu         # KernelSU
+adb uninstall moe.shizuku.privileged.api # Shizuku
+adb uninstall dev.warage.padfont         # PadFont
+adb uninstall dev.warage.padcts          # PadCTS（入れた場合）
+```
+
+---
+
+## ④ 手動インストール・ステップごとの手順（初心者向け）
+
+同じ内容はアプリ内 **`GUIDE`** カードにも 6 言語で入っています。
+
+1. **開発者オプション・USB（またはワイヤレス）デバッグ** — 設定 → デバイス情報 → `ビルド番号` を 7 回タップ → 開発者オプション → **USB デバッグ** をオン。PC とケーブルで接続するか、同じ Wi-Fi でワイヤレスデバッグをオンにします。（PC のワンクリックインストールを使う場合は必須）
+2. **Shizuku・KernelSU v3.3.1・Shark-en をインストール** — 上の準備表のリンクまたは PC のワンクリックインストールを使います。ColorOS のセキュリティ警告（提供元不明のアプリなど）やスライド認証が出たら許可して進めます。KernelSU は必ず **v3.3.1**。
+3. **Shizuku 起動 + Shark-en [One-click root]** — ワイヤレスデバッグ（または PC ADB）で Shizuku を起動し `authorized` にします。Shark-en で Shizuku（`authorized`）を確認し、`Root manager` を **KernelSU** にして **[One-click root]** → ログに `DONE` と出れば成功。失敗したら同じ起動中に連打せず、再起動後に一度だけ再試行してください。
+4. **KernelSU で PadFont を許可** — KernelSU マネージャー → **[スーパーユーザー]** タブ → PadFont を許可。PadFont に戻り上部の **[再確認]** →「一時 root(su) 接続済み」を確認。
+5. **PadFont でフォントを選んで適用** — `FONT` カードで `.ttf`/`.otf` を選び、適用範囲（`韓国語 + 英語` / `韓国語のみ` / `英語のみ`）を選んで **[フォントを適用]**。
+6. **ソフトリブート** — **[ソフトリブート]** を押すと 10〜20 秒後にシステム全体へ反映。**通常の再起動は禁止！**
+
+> 参考原文: [오패미 임시 루팅 + 서클 투 서치 — dcinside andtabcus #26504](https://gall.dcinside.com/mgallery/board/view/?id=andtabcus&no=26504)（OPD2515 · ColorOS 17.0.1.201 CN。原文は Ember/CTS 向けで Zygisk Next・Vector・Ember のインストールを含みますが、**PadFont には不要**です。）
+
+---
+
+## ⑤ 注意事項・よくある質問
+
+- **Q. KernelSU を最新版に更新してもいいですか？** — だめです。v3.3.2 以上はカーネル LKM とバージョンが合わず、ソフトリブートが効かなくなることがあります。**v3.3.1 のまま**にしてください。
+- **Q. うっかり完全再起動しました。** — Shark-en で一時 root → KernelSU で PadFont を許可 → **[保存済みフォントを再適用]** → **[ソフトリブート]**。アプリと設定はそのまま残ります。
+- **Q. フォントの表示がおかしい、または適用されません。** — **[純正に復元]** → **[ソフトリブート]** ですぐ戻せます。韓国語グリフのないフォントで韓国語範囲を適用すると `□□□` になるため、アプリが警告してボタンをロックします。
+- **Q. Shark-en [One-click root] が失敗します。** — 同じ起動中に連打せず、再起動後に一度だけ再試行し、Shizuku が `authorized` か確認し直してください。
+- **Q. Google Play・Chrome・Gmail の中の文字が変わらないのはなぜ？** — これらのアプリは独自のダウンロードフォント（`FontsProvider`）を使い、システムフォントを通らないためです（正常な動作）。
+- **Q. Ember がすでに入っていても大丈夫ですか？** — はい。PadFont は `/data/adb/padfont/` だけを使い、Ember（`/data/adb/oppopilot/`）とは混ざりません。ただ両方を同時に適用する必要はありません。
+- **Q. PadFont は Breeno やデフォルト アシスタント、safecenter の設定も変えますか？** — **いいえ。** PadFont はシステムフォントだけを変更します。Breeno の無効化、デフォルト アシスタントの変更、`safecenter_system_optimization` の修正は一切行いません（それは PadCTS の役割です）。
+- **Q. ボタンを押してもアプリ内でダウンロードされないのですか？** — はい。PadFont の権限は **0 個**（`INTERNET` なし）のため、ボタンはブラウザで公式ページを開くだけです。ブラウザを開けない場合はリンクをクリップボードにコピーします。
+
+---
+
+## ⑥ PadCTS（相棒アプリ）
+
+[`PadCTS`](https://github.com/WaraGe/PadCTS/releases/latest) は同じ一時 root（`su`）の上で **サークル トゥ サーチ（CTS）・Gemini 呼び出し**を担当する相棒アプリです。PadFont はフォントだけ、PadCTS はアシスタント呼び出しだけを行います。
+
+- 一緒に入れる: `iex "& { $(irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1) } -InstallPadCTS"`
+- PadCTS は Google アプリ・デフォルト アシスタント・Breeno 無効化などを扱い、保存フォルダーは PadFont と完全に分離されています。
+
+---
+
+## ⑦ 権限 0 個・セキュリティ
+
+- **Android 権限 0 個** — マニフェストに `<uses-permission>` が 1 つもありません。`INTERNET` もないためアプリ自身はファイルを取得せず、ガイドのボタンは `Intent.ACTION_VIEW` でブラウザを開くだけです。
+- **フックなし** — Xposed・Zygisk Next・Vector・ランチャーフックのコードはありません。
+- **`/system` は変更しない** — 一時 `mount --bind` のみ。完全再起動で必ず純正に戻ります。
+- **書き込み範囲** — `/data/adb/padfont/` と（任意の）`/data/adb/post-fs-data.d/padfont.sh` のみ。
+- **PC スクリプト** — 書き込むのは `%TEMP%` と `%LOCALAPPDATA%\PadTools` だけで、接続先は公式 https ホスト（`api.github.com`・`github.com`・`raw.githubusercontent.com`・`dl.google.com`・`play.google.com`）のみ。Breeno・アシスタント・`safecenter_system_optimization`・`settings put` には一切触れません。
 
 ---
 
 ## 注意事項
 
-- **通常の再起動は禁止** — 完全再起動すると一時 root が解除され、純正フォントに戻ります。適用がおかしくなっても完全再起動 1 回で必ず純正に戻ります。
-- **独自のダウンロードフォントを使うアプリ** — Google Play・Chrome・Gmail などは `FontsProvider` を使うため、アプリ内の文字はそのままのことがあります。
-- **フォントの制限** — 単一の `.ttf` / `.otf`、最大 48MB。`.ttc` コレクションは非対応です。
-- **グリフ不足** — 韓国語のないフォントでは警告を出して適用ボタンをロックします（`□□□` 防止）。
+- **通常の再起動は禁止** — 完全再起動で一時 root が解除され、純正フォントに戻ります。壊れても完全再起動 1 回で必ず復帰します。
+- **独自フォントを使うアプリ** — Google Play、Chrome、Gmail などは `FontsProvider` を使うため、アプリ内の文字は変わらないことがあります。
+- **フォントの制限** — 単一の `.ttf` / `.otf`、最大 48MB。`.ttc` は非対応です。
 - **SELinux** — Enforcing でも動作します（マウント前に `system_file` へ `chcon`）。Permissive/Disabled では警告を表示します。
-- **Ember との競合なし** — PadFont は `/data/adb/padfont/` と `/data/adb/post-fs-data.d/padfont.sh` のみ使用します。
-- **ライセンス** — GPL-3.0-only。[`wolfdate25/ember`](https://github.com/wolfdate25/ember) を継承。[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) を参照。
+- **Ember と競合しません** — PadFont は `/data/adb/padfont/` と `/data/adb/post-fs-data.d/padfont.sh` のみを使います。
+- **ライセンス** — GPL-3.0-only。[`wolfdate25/ember`](https://github.com/wolfdate25/ember) を参考にしています。[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) を参照。
 
-## 実機で未検証の項目
+## 実機ではまだ未検証
 
-- **OPD2515 · ColorOS 17 実機**：フォント適用・ソフトリブート・OTF（CFF）レンダリングは未検証です（v1.0.0 を保留している理由）。
-- **実機での 6 言語表示・切替**：タイ語・ロシア語・中国語・日本語の文字幅、折り返し、フォント対応は未検証です。中国語は共通の `zh` 翻訳を使用しています。
-- **ランチャーアイコン切替**：実際の ColorOS ランチャーでの別名切替、キャッシュ遅延、テーマアイコン（モノクローム）描画は未検証です。
-- **エミュレーター UI スモークテスト**：この環境には `/dev/kvm` がないためローカル実行できず、スクリプト構文・オフライン補助チェック・JVM 単体テストのみ通過しています。
+- **OPD2515 · ColorOS 17 実機**: フォント適用、ソフトリブート、OTF（CFF）の描画は未検証です（v1.0.0 を保留している理由）。
+- **Windows PowerShell 5.1 / 7 での `tools/setup-windows.ps1` 実行**: ビルド環境に `pwsh` がないため、トークン化した構文・静的チェックのみ。ADB の自動取得、インストール、チェック表、Google Play を開く動作は未検証です。
+- **アプリ内ガイドのボタン**: `Intent.ACTION_VIEW` でブラウザを開く動作とクリップボードへのコピーは実機未検証です。
+- **6 言語の実機表示**: タイ語・ロシア語・中国語・日本語の文字幅、折り返し、フォントカバレッジは未検証です。
+- **エミュレーター UI スモークテスト**: ローカルでは実行できません（`/dev/kvm` なし）。スクリプト構文・オフライン補助チェック・JVM 単体テストのみ実行しました。
+
+この文書の他の言語: [한국어](../README.md) · [English](README.en.md) · [中文](README.zh.md) · [Русский](README.ru.md) · [ไทย](README.th.md).

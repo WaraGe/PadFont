@@ -142,6 +142,14 @@ final class Views {
     return t;
   }
 
+  /** Section title inside a card (GUIDE sections, step titles): body-sized, emphasized, top gap. */
+  static TextView subheading(LinearLayout parent, String value) {
+    Context c = parent.getContext();
+    TextView t = styled(parent, value, HEADING - 2, R.color.op_text, true);
+    t.setPadding(0, dp(c, 14), 0, dp(c, 2));
+    return t;
+  }
+
   static TextView body(LinearLayout parent, String value) {
     TextView t = styled(parent, value, BODY, R.color.op_text_secondary, false);
     t.setPadding(0, dp(parent.getContext(), 2), 0, dp(parent.getContext(), 6));

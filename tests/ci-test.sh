@@ -183,10 +183,10 @@ if grep -qF 'android:configChanges="uiMode|orientation|screenSize|screenLayout|s
 else
   fail "configChanges lacks fontScale|density|locale|layoutDirection: a background config change destroys the activity mid-apply and lets a second apply overlap the running su script"
 fi
-if grep -qF 'android:versionName="0.2.3"' AndroidManifest.xml && grep -qF 'android:versionCode="14"' AndroidManifest.xml; then
-  ok "manifest version 0.2.3 / code 14"
+if grep -qF 'android:versionName="0.2.4"' AndroidManifest.xml && grep -qF 'android:versionCode="15"' AndroidManifest.xml; then
+  ok "manifest version 0.2.4 / code 15"
 else
-  fail "manifest version is not 0.2.3 / code 14"
+  fail "manifest version is not 0.2.4 / code 15"
 fi
 if grep -qF '<uses-permission' AndroidManifest.xml; then
   fail "manifest declares a permission (PadFont must stay at zero permissions)"
@@ -483,11 +483,186 @@ if [ -f docs/releases/v0.2.3.md ] && grep -qF 'v0.2.3' docs/releases/v0.2.3.md; 
 else
   fail "docs/releases/v0.2.3.md is missing"
 fi
+if [ -f docs/releases/v0.2.4.md ] && grep -qF 'v0.2.4' docs/releases/v0.2.4.md; then
+  ok "docs/releases/v0.2.4.md exists"
+else
+  fail "docs/releases/v0.2.4.md is missing"
+fi
 if grep -qF '한국어' README.md && grep -qF 'Русский' README.md && grep -qF 'ไทย' README.md && grep -qF '中文' README.md && grep -qF '日本語' README.md; then
   ok "README mentions all six language names"
 else
   fail "README does not list all six languages"
 fi
+
+echo "[10] v0.2.4 GUIDE card: detailed manual, prepare links, 6-language PowerShell/CMD setup"
+GUIDE=src/dev/warage/padfont/Guide.java
+PS1=tools/setup-windows.ps1
+if [ -f "$GUIDE" ] && ! grep -q 'import android' "$GUIDE"; then
+  ok "Guide.java is pure Java (no Android imports)"
+else
+  fail "Guide.java is missing or imports Android"
+fi
+for needle in \
+  'public static final String REPO = "WaraGe/PadFont";' \
+  'public static final String BRANCH = "main";' \
+  'public static final String SCRIPT_NAME = "setup-windows.ps1";' \
+  'public static final String SCRIPT_PATH = "tools/" + SCRIPT_NAME;' \
+  '"https://raw.githubusercontent.com/" + REPO + "/" + BRANCH + "/" + SCRIPT_PATH;' \
+  'public static final String SETUP_COMMAND = "irm " + SCRIPT_RAW_URL + " | iex";' \
+  'public static final String SETUP_COMMAND_CMD =' \
+  '"powershell -NoProfile -Command \"irm " + SCRIPT_RAW_URL + " | iex\"";' \
+  'public static String setupCommandWithLang(String lang) {' \
+  '"iex \"& { $(irm " + SCRIPT_RAW_URL + ") } -Lang " + code + "\"";' \
+  'public static final String[] SCRIPT_LANGS = {Lang.KO, Lang.EN, Lang.ZH, Lang.JA, Lang.RU, Lang.TH};' \
+  '"-Lang <ko|en|zh|ja|ru|th>",' '"-InstallPadCTS",' \
+  '"-SkipKernelSU",' '"-SkipShizuku",' '"-SkipShark",' '"-IncludeShark",' '"-UsePlayStore",' '"-DryRun"' \
+  '"https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api"' \
+  '"https://github.com/RikkaApps/Shizuku/releases/latest"' \
+  '"https://github.com/tiann/KernelSU/releases/tag/v3.3.1"' \
+  '"https://github.com/kpgc10kai/Shark-en/releases/latest"' \
+  '"https://github.com/WaraGe/PadCTS/releases/latest"' \
+  '"https://github.com/WaraGe/PadFont/releases/latest"' \
+  '"https://gall.dcinside.com/mgallery/board/view/?id=andtabcus&no=26504"' \
+  '"https://github.com/WaraGe/PadFont#readme"' \
+  '"https://dl.google.com/android/repository/platform-tools-latest-windows.zip"' \
+  '"guide_link_shizuku_play"' '"guide_link_shizuku_github"' '"guide_link_kernelsu"' '"guide_link_shark"' \
+  '"guide_link_padcts"' '"guide_link_padfont"' '"guide_link_dc"' '"guide_link_readme"' \
+  '"guide_step1_title", "guide_step1_body"' '"guide_step6_title", "guide_step6_body"' \
+  '"guide_faq1"' '"guide_faq8"'; do
+  if grep -qF "$needle" "$GUIDE"; then ok "Guide.java has: $needle"; else fail "Guide.java missing: $needle"; fi
+done
+if grep -q 'http://' "$GUIDE" "$MAIN"; then
+  fail "cleartext http:// URL found in Guide.java or MainActivity.java"
+else
+  ok "Guide.java and MainActivity.java use https only"
+fi
+for needle in \
+  'buildGuideCard(page);' \
+  'private void buildGuideCard(LinearLayout page) {' \
+  'Guide.LINKS' \
+  'Guide.STEPS' \
+  'Guide.FAQ' \
+  'Guide.NOTES' \
+  'Guide.SETUP_COMMAND' \
+  'Guide.SETUP_COMMAND_CMD' \
+  'Guide.setupCommandWithLang(Lang.current())' \
+  'Lang.f("guide_pc_lang_note"' \
+  'Views.subheading(guideCard' \
+  'Views.output(guideCard, Guide.SETUP_COMMAND);' \
+  'Views.output(guideCard, Guide.SETUP_COMMAND_CMD);' \
+  'pairRow(guideCard)' \
+  'Intent.ACTION_VIEW' \
+  'Uri.parse(link.url)' \
+  'Intent.CATEGORY_BROWSABLE' \
+  'ClipboardManager' \
+  'ClipData.newPlainText("PadFont", text)' \
+  'getSystemService(CLIPBOARD_SERVICE)' \
+  'Lang.t("guide_link_copied")' \
+  'Lang.t("guide_pc_copied")' \
+  'this::copySetupCommand' \
+  'this::copyCmdCommand' \
+  'private void copyCmdCommand() {'; do
+  if grep -qF "$needle" "$MAIN"; then ok "MainActivity guide wiring: $needle"; else fail "MainActivity guide wiring missing: $needle"; fi
+done
+if awk '/private void openGuideLink\(Guide.Link link\)/{f=1} f&&/Intent.ACTION_VIEW/{a=1} f&&/startActivity\(view\)/{s=1} f&&/catch \(RuntimeException e\)/{c=1} f&&/copyToClipboard\(link.url\)/{p=1} f&&/^  }/{f=0} END{exit a&&s&&c&&p?0:1}' "$MAIN"; then
+  ok "openGuideLink opens ACTION_VIEW and falls back to copying the URL"
+else
+  fail "openGuideLink is missing the browser intent or its copy fallback"
+fi
+if awk '/private void copyToClipboard\(String text\)/{f=1} f&&/ClipboardManager/{c=1} f&&/setPrimaryClip/{s=1} f&&/^  }/{f=0} END{exit c&&s?0:1}' "$MAIN"; then
+  ok "copyToClipboard writes to the clipboard"
+else
+  fail "copyToClipboard does not use ClipboardManager.setPrimaryClip"
+fi
+if awk '/private void copySetupCommand\(\)/{f=1} f&&/Guide.SETUP_COMMAND/{a=1} f&&/guide_pc_copied/{t=1} f&&/^  }/{f=0} END{exit a&&t?0:1}' "$MAIN" && awk '/private void copyCmdCommand\(\)/{f=1} f&&/Guide.SETUP_COMMAND_CMD/{a=1} f&&/guide_pc_copied/{t=1} f&&/^  }/{f=0} END{exit a&&t?0:1}' "$MAIN"; then
+  ok "both the PowerShell and the CMD command have their own copy button handler"
+else
+  fail "copySetupCommand / copyCmdCommand wiring is incomplete"
+fi
+if grep -qF 'static TextView subheading(LinearLayout parent, String value) {' "$VIEWS"; then
+  ok "Views.subheading exists"
+else
+  fail "Views.subheading is missing"
+fi
+if grep -qF 'private LinearLayout pairRow(LinearLayout parent) {' "$MAIN" && ! grep -qF 'langRow(' "$MAIN"; then
+  ok "language card and guide links share the two-button pairRow"
+else
+  fail "pairRow is missing or langRow is still referenced"
+fi
+if [ -f "$LANG" ]; then
+  for needle in \
+    '"guide_title", "사용 설명서", "User guide", "使用说明", "ユーザーガイド", "Руководство пользователя", "คู่มือการใช้งาน"' \
+    '"guide_summary", "처음 쓰는 분도' \
+    '"guide_diff_title"' '"guide_diff_text"' '"guide_req_title"' '"guide_perm_note"' \
+    '"guide_steps_title"' '"guide_pc_title"' '"guide_pc_desc"' '"guide_pc_copy", "명령어 복사", "Copy command"' \
+    '"guide_pc_copy_cmd"' '"guide_pc_cmd_desc"' '"guide_pc_lang_note"' \
+    '"guide_pc_copied"' '"guide_pc_manual"' '"guide_faq_title"' '"guide_faq1"' '"guide_faq8"' \
+    '"guide_link_copied"'; do
+    if grep -qF "$needle" "$LANG"; then ok "Lang table has guide key: $needle"; else fail "Lang table missing guide key: $needle"; fi
+  done
+else
+  fail "Lang.java is missing"
+fi
+if grep -qF 'src/dev/warage/padfont/Guide.java' tests/run-tests.sh && grep -qF 'dev.warage.padfont.GuideTest' tests/run-tests.sh && [ -f tests/dev/warage/padfont/GuideTest.java ]; then
+  ok "Guide + GuideTest are compiled and run by tests/run-tests.sh"
+else
+  fail "GuideTest is not wired into tests/run-tests.sh"
+fi
+if grep -qF 'SETUP_COMMAND is irm <raw url> | iex' tests/dev/warage/padfont/GuideTest.java && grep -qF 'allowed host for' tests/dev/warage/padfont/GuideTest.java && grep -qF 'six detailed steps' tests/dev/warage/padfont/GuideTest.java && grep -qF 'eight FAQ entries' tests/dev/warage/padfont/GuideTest.java && grep -qF 'has Q. and A.' tests/dev/warage/padfont/GuideTest.java && grep -qF 'SETUP_COMMAND_CMD wraps the PowerShell one-liner' tests/dev/warage/padfont/GuideTest.java && grep -qF 'lang command passes -Lang' tests/dev/warage/padfont/GuideTest.java; then
+  ok "GuideTest covers the commands, hosts, steps, FAQ, Q/A format and -Lang examples"
+else
+  fail "GuideTest is missing expected checks"
+fi
+if [ -s "$PS1" ]; then
+  ok "tools/setup-windows.ps1 exists ($(wc -c < "$PS1") bytes)"
+else
+  fail "tools/setup-windows.ps1 is missing"
+fi
+if [ -f tests/ps1-static-check.py ]; then
+  if command -v python3 >/dev/null 2>&1; then
+    if PS1_OUT=$(python3 tests/ps1-static-check.py "$PS1" 2>&1); then
+      ok "setup-windows.ps1 static checks: $(printf '%s\n' "$PS1_OUT" | tail -1)"
+    else
+      fail "setup-windows.ps1 static checks failed: $(printf '%s\n' "$PS1_OUT" | grep FAIL | head -5 | tr '\n' ';')"
+    fi
+  else
+    echo "  skip: python3 not available (setup-windows.ps1 static checks)"
+  fi
+else
+  fail "tests/ps1-static-check.py is missing"
+fi
+if grep -qF 'irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex' README.md; then
+  ok "README has the PowerShell one-liner"
+else
+  fail "README is missing the PowerShell one-liner"
+fi
+if grep -qF 'powershell -NoProfile -Command "irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex"' README.md; then
+  ok "README has the CMD one-liner"
+else
+  fail "README is missing the CMD one-liner"
+fi
+for needle in \
+  'tools/setup-windows.ps1' '-InstallPadCTS' '-DryRun' '-SkipKernelSU' '-UsePlayStore' '-Lang ko' \
+  'https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api' \
+  'https://github.com/RikkaApps/Shizuku/releases/latest' \
+  'https://github.com/tiann/KernelSU/releases/tag/v3.3.1' \
+  'https://github.com/kpgc10kai/Shark-en/releases/latest' \
+  'https://github.com/WaraGe/PadCTS/releases/latest' \
+  'https://github.com/WaraGe/PadFont/releases/latest' \
+  'https://gall.dcinside.com/mgallery/board/view/?id=andtabcus&no=26504' \
+  'https://dl.google.com/android/repository/platform-tools-latest-windows.zip' \
+  'PASS' 'FAIL' 'SKIP' 'UNKNOWN' 'market://details' \
+  'v0.2.4' '사용 설명서' 'GUIDE' 'Ember' 'safecenter_system_optimization'; do
+  if grep -qF -- "$needle" README.md; then ok "README has: $needle"; else fail "README missing: $needle"; fi
+done
+for code in en zh ja ru th; do
+  f="docs/README.$code.md"
+  if [ -f "$f" ] && grep -qF 'irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex' "$f" && grep -qF 'powershell -NoProfile -Command "irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex"' "$f" && grep -qF -- '-InstallPadCTS' "$f" && grep -qF -- '-DryRun' "$f" && grep -qF -- '-UsePlayStore' "$f" && grep -qF -- '-Lang' "$f" && grep -qF 'https://github.com/kpgc10kai/Shark-en/releases/latest' "$f" && grep -qF 'https://github.com/tiann/KernelSU/releases/tag/v3.3.1' "$f" && grep -qF 'https://github.com/WaraGe/PadCTS/releases/latest' "$f" && grep -qF 'v0.2.4' "$f" && grep -qF 'https://gall.dcinside.com/mgallery/board/view/?id=andtabcus&no=26504' "$f" && grep -qF 'PASS' "$f" && grep -qF 'safecenter_system_optimization' "$f"; then
+    ok "docs/README.$code.md has the new guide, links, one-liners, -Lang/-UsePlayStore, summary table and v0.2.4"
+  else
+    fail "docs/README.$code.md is missing the new guide sections / links / v0.2.4"
+  fi
+done
 
 echo ""
 if [ "$fails" -gt 0 ]; then

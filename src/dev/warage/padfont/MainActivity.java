@@ -4,6 +4,8 @@ package dev.warage.padfont;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -710,23 +712,8 @@ public final class MainActivity extends Activity {
     // ---- Card 5: Launcher icon (five activity-alias variants) ----
     buildIconCard(page);
 
-    // ---- Card 6: Guide ----
-    LinearLayout guideCard = Views.card(page);
-    Views.cardHeader(guideCard, Lang.t("guide_overline"), Lang.t("guide_title"), null);
-    Views.body(guideCard, Lang.t("guide_step1"));
-    Views.body(guideCard, Lang.t("guide_step2"));
-    Views.body(guideCard, Lang.t("guide_step3"));
-    Views.callout(
-        guideCard,
-        Views.Tone.WARNING,
-        Lang.t("guide_warn_title"),
-        Lang.t("guide_warn_text"));
-    LinearLayout more = Views.disclosure(guideCard, Lang.t("guide_more"), "guide.notes", false);
-    Views.caption(more, Lang.t("guide_note1"));
-    Views.caption(more, Lang.t("guide_note2"));
-    Views.caption(more, Lang.t("guide_note3"));
-    Views.caption(more, Lang.t("guide_note4"));
-    Views.caption(more, Lang.t("guide_note5"));
+    // ---- Card 6: Guide (detailed manual, prepare-item links, Windows one-click setup) ----
+    buildGuideCard(page);
 
     String ver = versionLabel();
     Views.caption(
@@ -735,6 +722,100 @@ public final class MainActivity extends Activity {
             + (ver.isEmpty() ? "" : " " + ver)
             + " · "
             + Lang.t("footer_credit"));
+  }
+
+  /**
+   * GUIDE card: a detailed, beginner-friendly manual for the whole temporary-root flow. PadFont has
+   * zero permissions, so the prepare buttons never download anything themselves — they hand the
+   * verified URL to the browser with {@link Intent#ACTION_VIEW} (falling back to copying the link
+   * to the clipboard when no browser can open it). The Windows one-liner is copied with
+   * {@link ClipboardManager}.
+   */
+  private void buildGuideCard(LinearLayout page) {
+    LinearLayout guideCard = Views.card(page);
+    Views.cardHeader(
+        guideCard, Lang.t("guide_overline"), Lang.t("guide_title"), Lang.t("guide_summary"));
+
+    Views.callout(guideCard, Views.Tone.INFO, Lang.t("guide_diff_title"), Lang.t("guide_diff_text"));
+    Views.body(guideCard, Lang.t("guide_step1"));
+    Views.body(guideCard, Lang.t("guide_step2"));
+    Views.body(guideCard, Lang.t("guide_step3"));
+    Views.callout(
+        guideCard,
+        Views.Tone.WARNING,
+        Lang.t("guide_warn_title"),
+        Lang.t("guide_warn_text"));
+
+    // Prepare-item shortcuts: two buttons per row, each opens its verified URL in the browser.
+    Views.subheading(guideCard, Lang.t("guide_req_title"));
+    for (int i = 0; i < Guide.LINKS.length; i += 2) {
+      LinearLayout row = pairRow(guideCard);
+      for (int j = i; j < Math.min(i + 2, Guide.LINKS.length); j++) {
+        final Guide.Link link = Guide.LINKS[j];
+        Button b = Views.button(row, Lang.t(link.labelKey) + " ↗", () -> openGuideLink(link));
+        b.setContentDescription(Lang.t(link.labelKey));
+      }
+    }
+    Views.caption(guideCard, Lang.t("guide_perm_note"));
+
+    // Detailed steps for first-time users.
+    Views.subheading(guideCard, Lang.t("guide_steps_title"));
+    for (String[] step : Guide.STEPS) {
+      Views.subheading(guideCard, Lang.t(step[0]));
+      Views.body(guideCard, Lang.t(step[1]));
+    }
+
+    // Windows PC one-click setup: PowerShell one-liner + CMD one-liner, each with a copy button.
+    Views.subheading(guideCard, Lang.t("guide_pc_title"));
+    Views.body(guideCard, Lang.t("guide_pc_desc"));
+    Views.output(guideCard, Guide.SETUP_COMMAND);
+    LinearLayout psRow = Views.actions(guideCard);
+    Views.button(psRow, Lang.t("guide_pc_copy"), this::copySetupCommand);
+    Views.caption(guideCard, Lang.t("guide_pc_cmd_desc"));
+    Views.output(guideCard, Guide.SETUP_COMMAND_CMD);
+    LinearLayout cmdRow = Views.actions(guideCard);
+    Views.button(cmdRow, Lang.t("guide_pc_copy_cmd"), this::copyCmdCommand);
+    Views.caption(guideCard, Lang.f("guide_pc_lang_note", Guide.setupCommandWithLang(Lang.current())));
+    Views.caption(guideCard, Lang.t("guide_pc_manual"));
+
+    // FAQ + cautions, then the original "good to know" notes.
+    LinearLayout faq = Views.disclosure(guideCard, Lang.t("guide_faq_title"), "guide.faq", false);
+    for (String key : Guide.FAQ) Views.caption(faq, Lang.t(key));
+    LinearLayout more = Views.disclosure(guideCard, Lang.t("guide_more"), "guide.notes", false);
+    for (String key : Guide.NOTES) Views.caption(more, Lang.t(key));
+  }
+
+  /** Opens a guide link in the browser; with no browser available, copies the URL instead. */
+  private void openGuideLink(Guide.Link link) {
+    Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(link.url));
+    view.addCategory(Intent.CATEGORY_BROWSABLE);
+    try {
+      startActivity(view);
+    } catch (RuntimeException e) {
+      // ActivityNotFoundException (no browser), or a SecurityException on unusual ROMs.
+      copyToClipboard(link.url);
+      Toast.makeText(this, Lang.t("guide_link_copied"), Toast.LENGTH_LONG).show();
+    }
+  }
+
+  /** Copies the Windows PowerShell one-line setup command and tells the user what to do next. */
+  private void copySetupCommand() {
+    copyToClipboard(Guide.SETUP_COMMAND);
+    Toast.makeText(this, Lang.t("guide_pc_copied"), Toast.LENGTH_LONG).show();
+  }
+
+  /** Copies the Windows Command Prompt (CMD) one-line setup command. */
+  private void copyCmdCommand() {
+    copyToClipboard(Guide.SETUP_COMMAND_CMD);
+    Toast.makeText(this, Lang.t("guide_pc_copied"), Toast.LENGTH_LONG).show();
+  }
+
+  private void copyToClipboard(String text) {
+    try {
+      ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+      if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("PadFont", text));
+    } catch (RuntimeException ignored) {
+    }
   }
 
   /**
@@ -748,7 +829,7 @@ public final class MainActivity extends Activity {
         langCard, Lang.t("lang_overline"), Lang.t("lang_title"), Lang.t("lang_summary"));
     final String stored = Lang.selectedValue(langStore());
     final boolean locked = working();
-    LinearLayout autoRow = langRow(langCard);
+    LinearLayout autoRow = pairRow(langCard);
     Button autoBtn =
         Lang.AUTO.equals(stored)
             ? Views.primaryButton(
@@ -757,7 +838,7 @@ public final class MainActivity extends Activity {
     autoBtn.setEnabled(!locked);
     autoBtn.setAlpha(locked ? 0.5f : 1f);
     for (int r = 0; r < 3; r++) {
-      LinearLayout row = langRow(langCard);
+      LinearLayout row = pairRow(langCard);
       for (int c = 0; c < 2; c++) {
         int idx = r * 2 + c;
         final String code = Lang.CODES[idx];
@@ -773,8 +854,11 @@ public final class MainActivity extends Activity {
     }
   }
 
-  /** Always-horizontal button row for the language picker (2 buttons per row on any screen). */
-  private LinearLayout langRow(LinearLayout parent) {
+  /**
+   * Always-horizontal two-button row (language picker and guide links: 2 buttons per row on any
+   * screen).
+   */
+  private LinearLayout pairRow(LinearLayout parent) {
     LinearLayout row = new LinearLayout(this);
     row.setOrientation(LinearLayout.HORIZONTAL);
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);

@@ -2,65 +2,185 @@
 
 [한국어](../README.md) | **English** | [中文](README.zh.md) | [日本語](README.ja.md) | [Русский](README.ru.md) | [ไทย](README.th.md)
 
+<img src="icon.png" width="108" align="right" alt="PadFont icon" style="border-radius:24px;">
+
 A lightweight Android app that changes the **system font** on the OPPO Pad Mini (OPD2515 · ColorOS 17) using **temporary root (`su`) only**.
 
-- **No Xposed, Vector, Zygisk or launcher hooks** — none of the hook code that caused the `system_server` (`oplus.fg`) `DeadObjectException` soft-reboot crash in Ember (`wolfdate25/ember`).
+- **No Xposed, Vector, Zygisk or Ember hooks** — none of the hook code that caused the `system_server` (`oplus.fg`) `DeadObjectException` soft-reboot crash in Ember (`wolfdate25/ember`).
 - **Zero permissions** — it does not even request `INTERNET`. Root is used only to run `su -c` commands.
 - **`/system` is never modified** — fonts and patched font XMLs are only overlaid with temporary `mount --bind`. A full reboot always brings the stock font back, so there is no bootloop risk.
-- **Five custom launcher icons** — Amber (default), Cobalt, Sage, Titanium and Burgundy. Tap one in the `ICON · App icon` card and the launcher icon switches immediately via `<activity-alias>`.
+- **In-app detailed guide (`GUIDE`)** — eight prepare-item buttons that open the official pages in your browser, six beginner steps, PowerShell and CMD copy buttons, a `-Lang` example and an FAQ, all in six languages.
+- **Windows one-click setup script (`tools/setup-windows.ps1`)** — installs ADB if missing, downloads and installs KernelSU v3.3.1 · Shizuku · Shark-en · PadFont, opens Google Play when needed and prints a `PASS / FAIL / SKIP / UNKNOWN` summary table. Output in six languages (`ko`/`en`/`zh`/`ja`/`ru`/`th`).
+- **Five custom launcher icons** — Amber (default), Cobalt, Sage, Titanium and Burgundy.
 - **Six UI languages** — 한국어 · English · 中文 · 日本語 · Русский · ไทย, with automatic device-language detection (any other language falls back to English) and a manual picker.
 
-Version: **v0.2.3** (pre-release, not yet verified on a physical OPD2515)
+Version: **v0.2.4** (pre-release, not yet verified on a physical OPD2515)
 
 ---
 
-## How to use (3 steps)
+## Quick summary (5 minutes)
 
-1. Get temporary root with **Shark-en v2.6.1** and allow PadFont's `su` request in **KernelSU v3.3.1**.
-2. In PadFont, choose a font file (`.ttf` / `.otf`), pick the **apply scope** (`Korean + English` / `Korean only` / `English only`) and tap **[Apply font]**.
-3. Tap **[Soft reboot]**. The font takes effect system-wide after 10–20 seconds.
+| Step | What to do | Where |
+|---|---|---|
+| 1 | (Optional) Run **one line** in PowerShell or CMD to auto-install KernelSU v3.3.1 · Shizuku · Shark-en · PadFont | PC |
+| 2 | Start Shizuku (wireless debugging / PC ADB) → Shark-en `Root manager: KernelSU` → **[One-click root]** → allow PadFont in KernelSU `[Superuser]` | Tablet (tap it yourself) |
+| 3 | In PadFont choose a font → pick the scope → **[Apply font]** → **[Soft reboot]** | Tablet |
 
 > ⚠️ **Do not use a normal reboot (power off and on).** It clears temporary root and returns the font to stock.
 > Only use **[Soft reboot]** (top bar icon or the button in the Actions card) to apply a font.
 > After re-rooting temporarily, tap **[Reapply saved font]** to restore your saved font.
 
-### What the screen contains
-
-| Card | Contents |
-|---|---|
-| Header | `PadFont` · soft reboot icon · dark/light theme toggle · **`Check again`** |
-| LANGUAGE · Language | `Auto (device language)` plus `한국어` · `English` · `中文` · `日本語` · `Русский` · `ไทย`. Tapping saves to `SharedPreferences("ui").lang` and recreates the screen immediately (locked while a root action is running) |
-| STATUS · Current status | `N/M ready` or `N/M · action needed` summary badge + four tappable checklist rows: `Temporary root (su)` · `Mount · folder write` · `Applied font · backup` · `SELinux`. Tap a row to re-check just that item |
-| FONT · Choose a font | Pick a `.ttf/.otf` file, see family name, format, variable/static, size, Korean/Latin chips and a **live preview drawn with the chosen font** |
-| SCOPE · Apply scope | Korean + English / Korean only / English only. Incompatible combinations show a warning and lock the apply button |
-| APPLY · Actions | Apply font · Restore stock · Soft reboot · Reapply saved font, progress, result and error callouts |
-| ICON · App icon | Tap one of five preview thumbnails (`Amber` · `Cobalt` · `Sage` · `Titanium` · `Burgundy`) to switch the launcher icon immediately |
-| GUIDE | Three Shark-en root steps, the no-normal-reboot warning and a collapsible "Good to know" section |
-
 ---
 
-## Five launcher icons
+## ① PadFont vs Ember at a glance
 
-| Id | Name | Look |
+| Item | PadFont | Ember (`wolfdate25/ember`) |
 |---|---|---|
-| `amber` (default) | Amber | Obsidian slate + glowing amber `A` with a fountain-pen nib |
-| `cobalt` | Cobalt | Light grey tile + cobalt-blue serif `A` |
-| `sage` | Sage | Sage-green gradient + white calligraphy `A` × fountain pen |
-| `titanium` | Titanium | Metallic silver rounded tile + dark metal `A` |
-| `burgundy` | Burgundy | Burgundy gradient + cream script `A` |
+| Hook modules | **None** (no Zygisk Next · Vector) | Needs Zygisk Next · Vector (per the original DCInside guide) |
+| Root usage | `su` commands only | Vector daemon · launcher hooks |
+| Android permissions | **Zero** (not even `INTERNET`) | — |
+| System partition | Never modified (temporary `mount --bind`) | — |
+| After a full reboot | Temporary root and font are cleared → stock font returns (apps and settings stay) | — |
+| Re-applying | Shark-en → KernelSU → PadFont again | — |
+| In-app guide | `GUIDE` card (prepare buttons · 6 steps · FAQ) | — |
 
-Each variant ships legacy / round / adaptive foreground / monochrome (themed icon) in `mipmap-{mdpi..xxxhdpi}`, adaptive XML in `mipmap-anydpi-v26/`, and an in-app preview thumbnail. All are WebP-encoded, so the whole five-icon set is smaller than the old single PNG set.
+PadFont changes the system font with su (KernelSU) alone — no Zygisk Next, Vector or Ember hooks. It is much lighter and avoids hook-related crashes. A full reboot clears temporary root and the font, so just apply again in the order Shark-en → KernelSU → PadFont; installed apps and settings stay.
+
+### What PadFont never does (safety boundary)
+
+- **It never disables Breeno, never changes the default digital assistant and never edits `safecenter_system_optimization`.** That is [`PadCTS`](https://github.com/WaraGe/PadCTS/releases/latest)'s job.
+- It never touches settings other than the system font (package enable/disable, `settings put`, accessibility, ...).
 
 ---
 
-## Six languages
+## ② Requirements (official links only)
 
-- **한국어 (`ko`)** · **English (`en`)** · **中文 (`zh`)** · **日本語 (`ja`)** · **Русский (`ru`)** · **ไทย (`th`)**
-- **Automatic detection**: when no manual choice is stored, or the stored value is `Auto (device language)` (`system`), the app follows the device locale. `zh-CN`, `zh-TW`, `zh-Hans` and `zh-Hant` all match `zh`; **any language outside these six (fr, de, es, vi, ar, …) always falls back to English**.
-- **Manual choice**: pick a language in the `LANGUAGE · Language` card. The manual value is stored in `SharedPreferences("ui").lang` and always wins over the device locale. If the device language changes while in auto mode, `onConfigurationChanged()` re-applies it without recreating the screen.
-- Every UI string (checklist, callouts, summary badge, preview chips, dialogs, toasts, error messages, icon labels, accessibility descriptions) is centralized in the pure-Java table `src/dev/warage/padfont/Lang.java`; JVM tests verify 0 missing keys and 0 empty strings across all six languages.
+| Item | Purpose | Download |
+|---|---|---|
+| **Shizuku** | Connects Shark-en (wireless debugging / PC ADB) | [Play Store](https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api) · [GitHub latest](https://github.com/RikkaApps/Shizuku/releases/latest) |
+| **KernelSU v3.3.1** (pinned) | `su` permission manager. **Never update to v3.3.2+** | [v3.3.1 release](https://github.com/tiann/KernelSU/releases/tag/v3.3.1) |
+| **Shark-en latest** | Temporary root (`One-click root`) | [GitHub latest](https://github.com/kpgc10kai/Shark-en/releases/latest) |
+| **PadFont** (this app) | System font change | [GitHub latest release](https://github.com/WaraGe/PadFont/releases/latest) |
+| **PadCTS** (optional companion) | Circle to Search · Gemini | [GitHub latest](https://github.com/WaraGe/PadCTS/releases/latest) |
+| **Google Platform Tools (ADB)** | Needed on Windows (the script downloads it) | [official zip](https://dl.google.com/android/repository/platform-tools-latest-windows.zip) |
+| Reference: original DCInside guide | OPD2515 ColorOS 17.0.1.201 CN temporary root guide | [dcinside andtabcus #26504](https://gall.dcinside.com/mgallery/board/view/?id=andtabcus&no=26504) |
 
-Other languages of this document: [한국어](../README.md) · [中文](README.zh.md) · [日本語](README.ja.md) · [Русский](README.ru.md) · [ไทย](README.th.md).
+> **Zygisk Next · Vector · Ember are NOT needed.** Temporary root (`Shark-en` + `KernelSU`) is all you need to prepare.
+
+---
+
+## ③ Windows one-click setup
+
+### Windows PowerShell (recommended)
+
+```powershell
+irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex
+```
+
+### Command Prompt (CMD)
+
+```cmd
+powershell -NoProfile -Command "irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex"
+```
+
+Open PowerShell (or CMD), paste the line and press Enter. The script:
+
+1. **Resolves releases** — KernelSU **v3.3.1** (pinned), Shizuku (latest), Shark-en (latest stable), PadFont (latest, prereleases included), plus PadCTS with `-InstallPadCTS`.
+2. **Prepares ADB** — if `adb` is missing, downloads Google's official Platform Tools zip into `%LOCALAPPDATA%\PadTools\platform-tools`.
+3. **Waits for the device and installs** — waits for an authorized USB-debugging device (`adb devices`, explains the `unauthorized` popup) and installs the APKs with `adb install -r`.
+4. **Opens Google Play when needed** — if the Shizuku APK cannot be installed and Google Play (`com.android.vending`) exists on the tablet, it opens Shizuku's Play page on the tablet with `am start -a android.intent.action.VIEW -d market://details?id=moe.shizuku.privileged.api -p com.android.vending`. With `-UsePlayStore` this is used instead of the GitHub download.
+5. **Final summary table** — verifies the installed packages and prints a `PASS / FAIL / SKIP / UNKNOWN` table (adb · device · KernelSU v3.3.1 · Shizuku · Shark-en · PadFont · PadCTS) plus `PASS n / FAIL n / SKIP n / UNKNOWN n` counts.
+6. **Next steps** — the three steps to tap on the tablet itself.
+
+### Output language (`-Lang`)
+
+Every message, warning, error, table item and status is printed in **six languages (ko · en · zh · ja · ru · th)**. Without `-Lang` the script follows the PC UI language (`Get-UICulture`); anything else falls back to English.
+
+```powershell
+# Force Korean (others: -Lang en | zh | ja | ru | th, default: -Lang auto)
+iex "& { $(irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1) } -Lang ko"
+```
+
+### Options
+
+Pass options with `iex "& { $(irm <script url>) } -Option"`.
+Example: `iex "& { $(irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1) } -DryRun -Lang ko"`
+
+| Option | Meaning |
+|---|---|
+| `-Lang auto\|ko\|en\|zh\|ja\|ru\|th` | Output language (default `auto` = PC UI language, otherwise `en`) |
+| `-InstallPadCTS` | Also install the companion app PadCTS |
+| `-SkipKernelSU` / `-SkipShizuku` / `-SkipShark` | Skip that app (shown as `SKIP` in the table) |
+| `-IncludeShark` | Explicitly include Shark-en (included by default) |
+| `-UsePlayStore` | Open Shizuku's Google Play page on the tablet instead of installing its APK |
+| `-DryRun` | Preview which release/asset would be installed; nothing is downloaded |
+
+### What must still be tapped on the tablet
+
+For Android security the following are always tapped on the tablet itself; the script only automates installing the apps.
+
+1. USB debugging allow popup → **Allow**
+2. Start **Shizuku** (wireless debugging or PC ADB) until it says `authorized`
+3. In **Shark-en**: `Root manager: KernelSU` → **[One-click root]** → wait for `DONE` (if it fails, do not tap repeatedly; reboot and try once more)
+4. Allow PadFont in KernelSU **[Superuser]** → in PadFont apply a font → **[Soft reboot]**
+
+### Signature conflict
+
+`INSTALL_FAILED_UPDATE_INCOMPATIBLE` means the same app is already installed with a different signature (or a newer version). Remove it once and run again:
+
+```powershell
+adb uninstall me.weishu.kernelsu         # KernelSU
+adb uninstall moe.shizuku.privileged.api # Shizuku
+adb uninstall dev.warage.padfont         # PadFont
+adb uninstall dev.warage.padcts          # PadCTS (if installed)
+```
+
+---
+
+## ④ Manual install — step by step (for beginners)
+
+The same content is in the app's **`GUIDE`** card in six languages.
+
+1. **Developer options · USB (or wireless) debugging** — Settings → About device → tap Build number 7 times → Developer options → turn on **USB debugging**. Connect the tablet to the PC with a cable, or turn on wireless debugging on the same Wi-Fi. (Needed for the PC one-click setup.)
+2. **Install Shizuku · KernelSU v3.3.1 · Shark-en** — download from the requirements table above or use the PC one-click setup. If ColorOS security warnings (unknown sources) or a slide verification appear, just allow and continue. Use KernelSU **v3.3.1** only.
+3. **Start Shizuku + Shark-en [One-click root]** — start Shizuku via wireless debugging (or PC ADB) until it shows `authorized`. In Shark-en confirm Shizuku (`authorized`), choose **KernelSU** as the Root manager and tap **[One-click root]** → `DONE` in the log means success. If it fails, do not keep tapping in the same boot — reboot and try once more.
+4. **Allow PadFont in KernelSU** — KernelSU Manager → **[Superuser]** tab → allow PadFont. Back in PadFont tap **[Check again]** at the top and confirm Temporary root (su) turns Connected.
+5. **Pick and apply a font in PadFont** — in the `FONT` card pick a `.ttf`/`.otf`, choose the scope (`Korean + English` / `Korean only` / `English only`) and tap **[Apply font]**.
+6. **Soft reboot** — tap **[Soft reboot]**; the font applies system-wide after 10–20 seconds. **Never a normal reboot!**
+
+> Original reference: [오패미 임시 루팅 + 서클 투 서치 — dcinside andtabcus #26504](https://gall.dcinside.com/mgallery/board/view/?id=andtabcus&no=26504) (OPD2515 · ColorOS 17.0.1.201 CN. That guide is for Ember/CTS and includes Zygisk Next · Vector · Ember — **PadFont does not need them**.)
+
+---
+
+## ⑤ FAQ and cautions
+
+- **Q. Can I update KernelSU to the newest version?** — No. v3.3.2 or newer can mismatch the kernel LKM and break soft reboot. Stay on **v3.3.1**.
+- **Q. I rebooted fully by mistake.** — Shark-en temporary root → allow PadFont in KernelSU → **[Reapply saved font]** → **[Soft reboot]**. Installed apps and settings stay.
+- **Q. The font looks wrong or does not apply.** — **[Restore stock]** → **[Soft reboot]** brings everything back. A font without Korean glyphs would show `□□□`, so the app warns you and locks the apply button.
+- **Q. Shark-en [One-click root] fails.** — Do not tap repeatedly in the same boot: reboot and try once more. Check that Shizuku is `authorized` again.
+- **Q. Why does text inside Google Play, Chrome or Gmail stay the same?** — Those apps use their own downloadable fonts (`FontsProvider`) instead of the system font. This is normal.
+- **Q. Is it OK if Ember is already installed?** — Yes. PadFont only writes to `/data/adb/padfont/`, separate from Ember (`/data/adb/oppopilot/`). You do not need to apply both.
+- **Q. Does PadFont change Breeno, the default assistant or safecenter settings?** — **No.** PadFont only changes system fonts. It never disables Breeno, changes the default assistant or edits `safecenter_system_optimization` (that is PadCTS's job).
+- **Q. Tapping a button does not download anything inside the app?** — Right. PadFont has zero permissions (no `INTERNET`), so the buttons only open the official page in your browser; if no browser can open, the link is copied to the clipboard.
+
+---
+
+## ⑥ PadCTS (companion app)
+
+[`PadCTS`](https://github.com/WaraGe/PadCTS/releases/latest) handles **Circle to Search (CTS) · Gemini** on top of the same temporary root (`su`). PadFont only changes fonts; PadCTS only launches the assistant.
+
+- Add it to the one-click setup: `iex "& { $(irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1) } -InstallPadCTS"`
+- PadCTS manages the Google app, the default assistant and Breeno; its storage folder is fully separate from PadFont.
+
+---
+
+## ⑦ Zero permissions · security
+
+- **Zero Android permissions** — the manifest has no `<uses-permission>` at all, not even `INTERNET`. The guide buttons only open the browser via `Intent.ACTION_VIEW`; the app itself never downloads files.
+- **No hooks** — no Xposed, Zygisk Next, Vector or launcher hook code.
+- **`/system` untouched** — temporary `mount --bind` only; a full reboot always restores stock.
+- **Write scope** — only `/data/adb/padfont/` and (optional) `/data/adb/post-fs-data.d/padfont.sh`.
+- **PC script** — writes only to `%TEMP%` and `%LOCALAPPDATA%\PadTools`, and only contacts official https hosts (`api.github.com` · `github.com` · `raw.githubusercontent.com` · `dl.google.com` · `play.google.com`). It never touches Breeno, the assistant, `safecenter_system_optimization` or `settings put`.
 
 ---
 
@@ -69,14 +189,16 @@ Other languages of this document: [한국어](../README.md) · [中文](README.z
 - **No normal reboot** — a full reboot clears temporary root and returns the stock font. One full reboot always recovers a broken state.
 - **Apps with their own downloadable fonts** — Google Play, Chrome, Gmail etc. use `FontsProvider`, so text inside those apps may stay unchanged.
 - **Font limits** — single `.ttf` / `.otf` up to 48 MB; `.ttc` collections are not supported.
-- **Missing glyphs** — if a font has no Korean glyphs, the app warns you and locks the apply button (prevents `□□□`).
-- **SELinux** — the app works under Enforcing (it runs `chcon` to `system_file` before mounting), but Permissive/Disabled shows a warning.
+- **SELinux** — the app works under Enforcing (`chcon` to `system_file` before mounting); Permissive/Disabled shows a warning.
 - **No conflict with Ember** — PadFont only uses `/data/adb/padfont/` and `/data/adb/post-fs-data.d/padfont.sh`.
 - **License** — GPL-3.0-only, following [`wolfdate25/ember`](https://github.com/wolfdate25/ember). See [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
 ## Not yet verified on a real device
 
 - **OPD2515 · ColorOS 17 physical device**: applying a font, soft reboot and OTF (CFF) rendering are still unverified (the reason v1.0.0 is on hold).
-- **All six languages on a physical device**: text width, line wrapping and font coverage for Thai/Russian/Chinese/Japanese are unverified; Chinese uses one generic `zh` translation.
-- **Launcher icon switching**: alias switching, launcher cache delay and themed (monochrome) icon rendering are unverified on a real ColorOS launcher.
+- **Windows PowerShell 5.1 / 7 run of `tools/setup-windows.ps1`**: no `pwsh` in the build sandbox — only tokenized syntax and static checks were run; a real run on Windows (ADB download, install, summary table, Google Play open) is unverified.
+- **In-app guide buttons**: opening the browser via `Intent.ACTION_VIEW` and the clipboard copy are unverified on a real device.
+- **All six languages on a physical device**: text width, line wrapping and font coverage for Thai/Russian/Chinese/Japanese are unverified.
 - **Emulator UI smoke test**: could not run locally (no `/dev/kvm`); only script syntax, offline helper checks and the JVM unit tests were run here.
+
+Other languages of this document: [한국어](../README.md) · [中文](README.zh.md) · [日本語](README.ja.md) · [Русский](README.ru.md) · [ไทย](README.th.md).
