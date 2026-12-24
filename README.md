@@ -14,7 +14,7 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 - **앱 아이콘 5종** — 앰버(기본) · 코발트 · 세이지 · 티타늄 · 버건디. `ICON · 앱 아이콘` 카드에서 누르면 즉시 바뀝니다.
 - **6개 언어 지원** — 한국어 · English · 中文 · 日本語 · Русский · ไทย (기기 언어 자동 + 직접 선택).
 
-버전: **v0.2.9** (실기기 검증 전 프리릴리스 · Shark-en을 디시 가이드 확인 버전 v2.6.1로 고정 · ColorOS 보안 경고/슬라이드 인증 안내 추가)
+버전: **v0.2.10** (실기기 검증 전 프리릴리스 · EBUSY 수정: 적용 커밋 순서를 마운트 해제 → 정식 경로 이동 → 정식 마운트 적용으로 변경)
 
 ---
 
@@ -279,7 +279,7 @@ bash build.sh
 
 # 3) (선택) 서명
 apksigner sign --ks padfont-release.jks --ks-key-alias padfont \
-  --out PadFont-0.2.9.apk padfont-unsigned.apk
+  --out PadFont-0.2.10.apk padfont-unsigned.apk
 
 # (선택) 아이콘 5종 리소스 재생성 — 마스터 PNG 5장이 있는 폴더를 넘깁니다
 python3 tools/make_icons.py /workspace/downloads
@@ -300,6 +300,12 @@ GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌�
 - **Ember 잔여물과 충돌 없음** — PadFont는 `/data/adb/padfont/`와 `/data/adb/post-fs-data.d/padfont.sh`만 사용합니다.
 
 ---
+
+## 변경점 (v0.2.10)
+
+- **적용 직후 `EBUSY` 오류로 저장 파일 정리가 실패하던 치명 버그 수정 — `FontRepository.apply()`**: 임시 목록(`mounts.list.stage`)으로 `font.sh apply`를 실행하면 `stage/custom.ttf`·`stage/xml/*`가 `/system`에 **bind-mount된 상태**가 되는데, 그 직후 정식 경로로 `mv`를 실행해 커널이 `mv: bad '/data/adb/padfont/stage/custom.ttf': Device or resource busy`(EBUSY)로 거부했습니다. 이제 ① `font.sh restore`로 stage 마운트를 먼저 해제하고 ② `stage/`의 폰트·XML을 정식 경로(`custom.ttf`, `xml/*`)로 원자적 `mv`(쓰지 않는 이전 XML은 `rm -f`, `mounts.list.new`/`meta.new` 교체, `chmod 644`, `stage/` 정리)한 뒤 ③ `FONT_LIST` 없이 정식 `mounts.list`로 `font.sh apply`를 실행해 `/data/adb/padfont/custom.ttf`와 `/data/adb/padfont/xml/*`가 깔끔하게 bind-mount되도록 바꿨습니다. 해제(`restore`)가 실패하면 기존 `failAndRollback`으로 이전 폰트 설정을 복구하고, 마지막 정식 `apply`가 실패하면 파일은 정식 위치에 남아 있으므로 안내 메시지와 함께 [저장된 폰트 재적용]/부팅 훅으로 다시 시도할 수 있습니다.
+- **테스트**: JVM 396 → **445체크** — `commitUnmountScript` → `commitMoveScript` → `canonicalApplyScript` 순서와 스크립트 검증, 그리고 임시 `/data/adb` 트리에서 실제 셸 스크립트를 돌리며 활성 bind-mount 원본에 대한 `mv`를 커널처럼 EBUSY로 거부하는 샌드박스 테스트(성공·restore 실패 롤백·저장 폰트 위 재적용) 추가. CI 도우미 323 → **324체크**(순서 회귀 검사).
+- 알려진 미검증: OPD2515 실기기에서 v0.2.10 적용 확인 전(v1.0.0 보류 유지)
 
 ## 변경점 (v0.2.9)
 
