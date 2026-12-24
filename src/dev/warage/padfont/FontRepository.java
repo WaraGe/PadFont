@@ -489,25 +489,26 @@ public final class FontRepository {
 
     // 4. Apply the staged configuration. FONT_LIST points font.sh at the staging list; the old
     //    canonical files are still intact if anything below fails.
-    StringBuilder applyScript = new StringBuilder();
-    applyScript
-        .append("FONT_LIST=")
-        .append(RootRunner.q(STAGE_LIST_FILE))
-        .append(" sh ")
-        .append(DIR)
-        .append("/font.sh apply\n");
-    applyScript.append("rc=$?\n");
-    applyScript.append("echo \"@@rc=$rc\"\n");
-    applyScript.append("exit $rc\n");
-    RootRunner.Result applyRes = root.su(applyScript.toString(), 60);
+    RootRunner.Result applyRes = root.su(listApplyScript(STAGE_LIST_FILE), 60);
     int mounts = parseAppliedCount(applyRes.stdout);
     if (!applyRes.ok() || mounts <= 0) {
       return failAndRollback(hadSaved, Lang.f("repo_mount_apply_failed", applyRes.failureDetail()));
     }
 
-    // 5. Commit the staged files into the canonical slots. Same-filesystem renames keep the active
-    //    bind mounts pointing at the same inodes; mounts.list/meta are written for reapply and the
-    //    boot hook.
+    // 5. The staged list just bind-mounted stage/custom.ttf and stage/xml/* as sources. Linux
+    //    refuses rename(2) on a file that is the source of an active bind mount with EBUSY
+    //    (toybox: "mv: bad '...': Device or resource busy"), so unmount the staged mounts first.
+    //    After the unmount the staged files are ordinary files and can be moved into their
+    //    canonical slots with atomic same-filesystem renames.
+    RootRunner.Result unmountRes = root.su(commitUnmountScript(), 60);
+    if (!unmountRes.ok()) {
+      return failAndRollback(
+          hadSaved, Lang.f("repo_commit_unmount_failed", unmountRes.failureDetail()));
+    }
+
+    // 6. Commit the staged files into the canonical slots, then mount the canonical
+    //    mounts.list (font.sh apply without FONT_LIST) so the live bind mounts use
+    //    /data/adb/padfont/custom.ttf and /data/adb/padfont/xml/*.
     String canonicalList =
         buildMountsList(fontTargets, stagedKeys, FONT_FILE, DIR + "/xml", stagedPaths);
     String meta =
@@ -520,48 +521,20 @@ public final class FontRepository {
     if (newListErr != null) {
       return failAndRollback(hadSaved, Lang.f("repo_mount_list_save_failed", newListErr));
     }
-
-    StringBuilder commit = new StringBuilder();
-    commit.append("mv -f ").append(STAGE_FONT_FILE).append(' ').append(FONT_FILE).append(" || exit 51\n");
-    for (String key : stagedKeys) {
-      commit
-          .append("mv -f ")
-          .append(STAGE_XML_DIR)
-          .append('/')
-          .append(key)
-          .append(' ')
-          .append(DIR)
-          .append("/xml/")
-          .append(key)
-          .append(" || exit 52\n");
-    }
-    for (String xmlPath : XML_TARGETS) {
-      String key = baseName(xmlPath);
-      if (!staged.containsKey(key)) {
-        commit.append("rm -f ").append(DIR).append("/xml/").append(key).append("\n");
-      }
-    }
-    commit.append("mv -f ").append(LIST_FILE).append(".new ").append(LIST_FILE).append(" || exit 53\n");
-    commit.append("mv -f ").append(META_FILE).append(".new ").append(META_FILE).append(" || exit 54\n");
-    commit.append("rm -rf ").append(STAGE_DIR).append(' ').append(STAGE_LIST_FILE).append(" || true\n");
-    commit
-        .append("chmod 644 ")
-        .append(FONT_FILE)
-        .append(' ')
-        .append(LIST_FILE)
-        .append(' ')
-        .append(META_FILE)
-        .append(' ')
-        .append(DIR)
-        .append("/xml/*.xml 2>/dev/null || true\n");
-    RootRunner.Result commitRes = root.su(commit.toString(), 30);
+    RootRunner.Result commitRes = root.su(commitMoveScript(stagedKeys), 30);
     if (!commitRes.ok()) {
-      return new ApplyResult(
-          false,
-          Lang.f("repo_commit_cleanup_failed", commitRes.failureDetail()),
-          0);
+      return failAndRollback(
+          hadSaved, Lang.f("repo_commit_move_failed", commitRes.failureDetail()));
     }
-    return new ApplyResult(true, Lang.f("repo_applied", mounts), mounts);
+    RootRunner.Result finalRes = root.su(canonicalApplyScript(), 60);
+    int finalMounts = parseAppliedCount(finalRes.stdout);
+    if (!finalRes.ok() || finalMounts <= 0) {
+      // The files are already in their canonical slots, so a later [Reapply saved font] or the
+      // boot hook can still mount them.
+      return new ApplyResult(
+          false, Lang.f("repo_final_apply_failed", finalRes.failureDetail()), 0);
+    }
+    return new ApplyResult(true, Lang.f("repo_applied", finalMounts), finalMounts);
   }
 
   /**
@@ -694,6 +667,107 @@ public final class FontRepository {
         + ".new "
         + META_FILE
         + ".new || true\n";
+  }
+
+  /**
+   * Runs {@code font.sh apply} with an explicit mounts list (the staged list while the new font is
+   * being validated). The exit status is echoed as {@code @@rc=N} and also becomes the script's
+   * exit code.
+   */
+  static String listApplyScript(String listPath) {
+    return "FONT_LIST="
+        + RootRunner.q(listPath)
+        + " sh "
+        + DIR
+        + "/font.sh apply\n"
+        + "rc=$?\n"
+        + "echo \"@@rc=$rc\"\n"
+        + "exit $rc\n";
+  }
+
+  /**
+   * Runs {@code font.sh apply} with the default canonical {@code mounts.list} (no FONT_LIST
+   * override). Used after the staged files have been committed to their canonical paths.
+   */
+  static String canonicalApplyScript() {
+    return "sh "
+        + DIR
+        + "/font.sh apply\n"
+        + "rc=$?\n"
+        + "echo \"@@rc=$rc\"\n"
+        + "exit $rc\n";
+  }
+
+  /**
+   * Unmounts the staged bind mounts before the staged files are moved. A file that is the source
+   * of an active bind mount cannot be renamed (the kernel rejects it with EBUSY), so this restore
+   * must succeed before {@link #commitMoveScript(List)} runs.
+   */
+  static String commitUnmountScript() {
+    return "sh "
+        + DIR
+        + "/font.sh restore\n"
+        + "rc=$?\n"
+        + "echo \"@@rc=$rc\"\n"
+        + "exit $rc\n";
+  }
+
+  /**
+   * Moves the staged font and patched XMLs into their canonical slots with same-filesystem
+   * renames, drops XMLs that are no longer staged, installs the new {@code mounts.list}/{@code
+   * meta}, fixes permissions and removes the staging slot. It must run only after {@link
+   * #commitUnmountScript()} released the bind mounts whose sources were the staged files.
+   */
+  static String commitMoveScript(List<String> stagedKeys) {
+    StringBuilder commit = new StringBuilder();
+    commit
+        .append("mv -f ")
+        .append(STAGE_FONT_FILE)
+        .append(' ')
+        .append(FONT_FILE)
+        .append(" || exit 51\n");
+    for (String key : stagedKeys) {
+      commit
+          .append("mv -f ")
+          .append(STAGE_XML_DIR)
+          .append('/')
+          .append(key)
+          .append(' ')
+          .append(DIR)
+          .append("/xml/")
+          .append(key)
+          .append(" || exit 52\n");
+    }
+    for (String xmlPath : XML_TARGETS) {
+      String key = baseName(xmlPath);
+      if (!stagedKeys.contains(key)) {
+        commit.append("rm -f ").append(DIR).append("/xml/").append(key).append('\n');
+      }
+    }
+    commit
+        .append("mv -f ")
+        .append(LIST_FILE)
+        .append(".new ")
+        .append(LIST_FILE)
+        .append(" || exit 53\n");
+    commit
+        .append("mv -f ")
+        .append(META_FILE)
+        .append(".new ")
+        .append(META_FILE)
+        .append(" || exit 54\n");
+    commit
+        .append("chmod 644 ")
+        .append(FONT_FILE)
+        .append(' ')
+        .append(LIST_FILE)
+        .append(' ')
+        .append(META_FILE)
+        .append(' ')
+        .append(DIR)
+        .append("/xml/*.xml 2>/dev/null || true\n");
+    commit.append("rm -rf ").append(STAGE_DIR).append(' ').append(STAGE_LIST_FILE).append(" || true\n");
+    return commit.toString();
   }
 
   /**

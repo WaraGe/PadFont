@@ -17,6 +17,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Desktop JVM tests for PadFont's pure-Java core (FontInspector + FontRepository helpers). No test
@@ -1019,6 +1020,276 @@ public final class FontInspectorTest {
         IconChoice.PREFS.equals("ui") && IconChoice.KEY.equals("icon"),
         "SharedPreferences file/key constants");
 
+    // ---- 13. Apply commit order: unmount staged mounts -> atomic mv -> canonical mounts.list ----
+    // v0.2.9 renamed stage/custom.ttf while it was the source of an active bind mount, so the
+    // kernel refused with EBUSY. The scripts below must unmount first, move the staged files into
+    // their canonical slots, and only then apply the canonical mounts.list.
+    check(
+        FontRepository.canonicalApplyScript()
+            .equals(
+                "sh /data/adb/padfont/font.sh apply\nrc=$?\necho \"@@rc=$rc\"\nexit $rc\n"),
+        "canonical apply script runs font.sh apply without FONT_LIST");
+    check(
+        !FontRepository.canonicalApplyScript().contains("FONT_LIST"),
+        "canonical apply script has no FONT_LIST override");
+    check(
+        FontRepository.listApplyScript(FontRepository.STAGE_LIST_FILE)
+            .equals(
+                "FONT_LIST='/data/adb/padfont/mounts.list.stage' sh /data/adb/padfont/font.sh apply\n"
+                    + "rc=$?\necho \"@@rc=$rc\"\nexit $rc\n"),
+        "staged apply script sets FONT_LIST to mounts.list.stage");
+    check(
+        FontRepository.commitUnmountScript()
+            .equals("sh /data/adb/padfont/font.sh restore\nrc=$?\necho \"@@rc=$rc\"\nexit $rc\n"),
+        "commit unmount script runs font.sh restore first");
+    check(
+        !FontRepository.commitUnmountScript().contains("apply"),
+        "commit unmount script never applies a mounts list");
+    List<String> commitKeys = Arrays.asList("fonts.xml", "font_fallback.xml");
+    String commitMove = FontRepository.commitMoveScript(commitKeys);
+    int cFont =
+        commitMove.indexOf(
+            "mv -f " + FontRepository.STAGE_FONT_FILE + " " + FontRepository.FONT_FILE + " || exit 51");
+    int cXml =
+        commitMove.indexOf(
+            "mv -f "
+                + FontRepository.STAGE_XML_DIR
+                + "/fonts.xml "
+                + FontRepository.DIR
+                + "/xml/fonts.xml || exit 52");
+    int cUnused =
+        commitMove.indexOf("rm -f " + FontRepository.DIR + "/xml/fonts_base.xml");
+    int cList =
+        commitMove.indexOf(
+            "mv -f " + FontRepository.LIST_FILE + ".new " + FontRepository.LIST_FILE + " || exit 53");
+    int cMeta =
+        commitMove.indexOf(
+            "mv -f " + FontRepository.META_FILE + ".new " + FontRepository.META_FILE + " || exit 54");
+    int cChmod =
+        commitMove.indexOf(
+            "chmod 644 "
+                + FontRepository.FONT_FILE
+                + " "
+                + FontRepository.LIST_FILE
+                + " "
+                + FontRepository.META_FILE
+                + " ");
+    int cRmStage =
+        commitMove.indexOf(
+            "rm -rf " + FontRepository.STAGE_DIR + " " + FontRepository.STAGE_LIST_FILE);
+    check(cFont >= 0 && cXml > cFont, "commit moves custom.ttf then the staged xml files");
+    check(cList > cXml && cMeta > cList, "commit moves mounts.list.new then meta.new");
+    check(cUnused > cXml && cUnused < cList, "commit removes canonical xml files that are no longer staged");
+    check(
+        commitMove.contains("rm -f " + FontRepository.DIR + "/xml/fonts_ule.xml")
+            && !commitMove.contains("rm -f " + FontRepository.DIR + "/xml/fonts.xml"),
+        "commit removes only unstaged canonical xml files");
+    check(cChmod > cMeta && cRmStage > cChmod, "commit chmods canonical files before removing stage/");
+    for (String script :
+        new String[] {
+          commitMove,
+          FontRepository.commitUnmountScript(),
+          FontRepository.canonicalApplyScript(),
+          FontRepository.listApplyScript(FontRepository.STAGE_LIST_FILE)
+        }) {
+      File sf = new File(writeDir, "commit-script.sh");
+      write(sf, script.getBytes(StandardCharsets.UTF_8));
+      RootRunner.Result syn = runSh("sh -n " + RootRunner.q(sf.getAbsolutePath()));
+      check(syn.ok(), "generated commit/apply script is valid sh: " + syn.failureDetail());
+    }
+
+    String stockXml =
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+            + "<familyset>\n"
+            + "  <family name=\"sans-serif\">\n"
+            + "    <font weight=\"400\" style=\"normal\" supportedAxes=\"wght,ital\">Roboto-Regular.ttf</font>\n"
+            + "  </family>\n"
+            + "  <family lang=\"ko\">\n"
+            + "    <font weight=\"400\" style=\"normal\" index=\"1\">NotoSansCJK-Regular.ttc</font>\n"
+            + "  </family>\n"
+            + "</familyset>\n";
+    String fontSh =
+        new String(
+            Files.readAllBytes(new File("assets/padfont/font.sh").toPath()),
+            StandardCharsets.UTF_8);
+
+    // Sandbox run: real shell scripts against a temp /data/adb tree; the fake su emulates the
+    // kernel's EBUSY when mv renames a file that is currently a bind-mount source.
+    File sandbox = new File("build/jvm-tests/apply-sandbox");
+    deleteRec(sandbox);
+    sandboxStock(sandbox, stockXml);
+    SandboxRootRunner fake = new SandboxRootRunner(sandbox);
+    FontRepository.ApplyResult appliedResult =
+        new FontRepository(fake)
+            .apply(bothStatic, "Pretendard.ttf", both, FontInspector.SCOPE_ALL, fontSh);
+    check(appliedResult.ok, "sandbox apply succeeds without EBUSY: " + appliedResult.message);
+    check(
+        appliedResult.mounts == 6,
+        "sandbox apply reports 6 canonical mounts (2 fonts + 4 xml): " + appliedResult.mounts);
+    check(appliedResult.message.contains("6"), "applied message carries the canonical mount count");
+    check(fake.ebusyHits == 0, "no rename of an active bind-mount source was attempted");
+
+    int prepIdx = -1;
+    int stageIdx = -1;
+    int unmountIdx = -1;
+    int moveIdx = -1;
+    int finalIdx = -1;
+    for (int i = 0; i < fake.scripts.size(); i++) {
+      String s = fake.scripts.get(i);
+      if (s.contains("cat > " + FontRepository.DIR + "/font.sh <<")) prepIdx = i;
+      else if (s.startsWith("FONT_LIST='") && s.contains("/font.sh apply")) stageIdx = i;
+      else if (s.equals(FontRepository.commitUnmountScript())) unmountIdx = i;
+      else if (s.startsWith("mv -f " + FontRepository.STAGE_FONT_FILE)) moveIdx = i;
+      else if (s.equals(FontRepository.canonicalApplyScript())) finalIdx = i;
+    }
+    check(prepIdx >= 0 && stageIdx > prepIdx, "prep runs before the staged apply");
+    check(unmountIdx > stageIdx, "staged mounts are unmounted after the staged apply");
+    check(moveIdx > unmountIdx, "stage files are moved only after the unmount");
+    check(finalIdx > moveIdx, "canonical mounts.list is applied only after the move");
+    check(
+        finalIdx == fake.scripts.size() - 1,
+        "canonical apply is the final su call (got " + finalIdx + " of " + fake.scripts.size() + ")");
+    check(
+        !fake.scripts.get(finalIdx).contains("FONT_LIST"),
+        "final apply uses the default canonical mounts.list");
+
+    File pf = new File(sandbox, "data/adb/padfont");
+    check(
+        Arrays.equals(
+            Files.readAllBytes(bothStatic.toPath()),
+            Files.readAllBytes(new File(pf, "custom.ttf").toPath())),
+        "canonical custom.ttf holds the picked font");
+    check(
+        new File(pf, "xml/fonts.xml").isFile()
+            && new File(pf, "xml/font_fallback.xml").isFile()
+            && new File(pf, "xml/fonts_base.xml").isFile()
+            && new File(pf, "xml/fonts_ule.xml").isFile(),
+        "all four patched xml files are in the canonical xml/ dir");
+    String canonicalFontsXml = read(new File(pf, "xml/fonts.xml"));
+    check(
+        canonicalFontsXml.contains("SysSans-En-Regular.ttf") && canonicalFontsXml.contains("familyset"),
+        "canonical fonts.xml is the patched xml");
+    String canonicalList = read(new File(pf, "mounts.list"));
+    String[] listLines = canonicalList.trim().split("\n");
+    String canonicalFontPath = new File(pf, "custom.ttf").getAbsolutePath();
+    String canonicalXmlPrefix = new File(pf, "xml").getAbsolutePath() + "/";
+    boolean allCanonical = listLines.length == 6;
+    for (String line : listLines) {
+      int bar = line.indexOf('|');
+      String src = bar > 0 ? line.substring(0, bar) : "";
+      if (!(src.equals(canonicalFontPath) || src.startsWith(canonicalXmlPrefix))) allCanonical = false;
+      if (line.contains("/stage/") || line.contains("mounts.list.stage")) allCanonical = false;
+    }
+    check(allCanonical, "canonical mounts.list lists 6 entries and references only canonical sources");
+    check(
+        canonicalList.contains("|/system/fonts/SysSans-En-Regular.ttf")
+            && canonicalList.contains("|/system/fonts/Roboto-Regular.ttf")
+            && canonicalList.contains("|/system/etc/fonts.xml"),
+        "canonical mounts.list keeps the system font/xml targets");
+    check(read(new File(pf, "meta")).contains("name=Pretendard.ttf"), "canonical meta saved the display name");
+    check(
+        !new File(pf, "stage").exists() && !new File(pf, "mounts.list.stage").exists(),
+        "stage/ and mounts.list.stage are removed after commit");
+    check(
+        !new File(pf, "mounts.list.new").exists() && !new File(pf, "meta.new").exists(),
+        "half-written .new files are gone");
+    check("active 6".equals(read(new File(pf, "status")).trim()), "status file says active 6");
+    check(
+        new File(sandbox, "data/adb/post-fs-data.d/padfont.sh").isFile(),
+        "boot hook is installed for the canonical list");
+    // The same font source is mounted to two targets, so the unique sources are 1 font + 4 XML.
+    boolean mountedCanonical =
+        fake.mountedSources.size() == 5 && fake.mountedSources.contains(canonicalFontPath);
+    for (String src : fake.mountedSources) {
+      if (src.contains("/stage/") || !src.startsWith(pf.getAbsolutePath() + "/")) mountedCanonical = false;
+    }
+    check(mountedCanonical, "live bind-mount sources are the canonical files: " + fake.mountedSources);
+    // Sanity: the fake su really rejects renaming an active bind-mount source (the v0.2.9 bug).
+    int hitsBefore = fake.ebusyHits;
+    RootRunner.Result ebusyProbe =
+        fake.su("mv -f " + FontRepository.FONT_FILE + " " + FontRepository.FONT_FILE + ".probe", 5);
+    check(
+        !ebusyProbe.ok()
+            && fake.ebusyHits == hitsBefore + 1
+            && ebusyProbe.failureDetail().contains("Device or resource busy"),
+        "sandbox fake su reproduces the EBUSY rename rejection: " + ebusyProbe.failureDetail());
+
+    // Commit-time restore failure: failAndRollback runs; with no saved font the stage copy is
+    // removed and the staged font is never moved into the canonical slot.
+    File sandbox2 = new File("build/jvm-tests/apply-sandbox-restore-fail");
+    deleteRec(sandbox2);
+    sandboxStock(sandbox2, stockXml);
+    SandboxRootRunner fake2 = new SandboxRootRunner(sandbox2);
+    fake2.failRestoreWhileStageMounted = true;
+    FontRepository.ApplyResult failedRestore =
+        new FontRepository(fake2)
+            .apply(bothStatic, "Pretendard.ttf", both, FontInspector.SCOPE_ALL, fontSh);
+    check(!failedRestore.ok, "a failed commit-time restore makes apply fail");
+    check(
+        failedRestore.message.contains("새 임시 마운트 해제 실패"),
+        "restore failure uses the commit unmount message: " + failedRestore.message);
+    File pf2 = new File(sandbox2, "data/adb/padfont");
+    check(
+        !new File(pf2, "custom.ttf").exists(),
+        "failed restore never moves the staged font into the canonical slot");
+    check(!new File(pf2, "stage").exists(), "failed restore cleans up stage/ when there is no saved font");
+    check(!new File(pf2, "mounts.list").exists(), "failed restore leaves no canonical mounts.list");
+
+    // Same failure with a previously saved font: failAndRollback re-mounts the old configuration.
+    File sandbox3 = new File("build/jvm-tests/apply-sandbox-rollback");
+    deleteRec(sandbox3);
+    sandboxStock(sandbox3, stockXml);
+    File pf3 = new File(sandbox3, "data/adb/padfont");
+    File oldXmlDir = new File(pf3, "xml");
+    oldXmlDir.mkdirs();
+    write(new File(pf3, "custom.ttf"), "OLD-FONT".getBytes(StandardCharsets.UTF_8));
+    write(new File(oldXmlDir, "fonts.xml"), "<familyset>old</familyset>\n".getBytes(StandardCharsets.UTF_8));
+    write(
+        new File(pf3, "mounts.list"),
+        (new File(pf3, "custom.ttf").getAbsolutePath()
+                + "|/system/fonts/Roboto-Regular.ttf\n"
+                + new File(oldXmlDir, "fonts.xml").getAbsolutePath()
+                + "|/system/etc/fonts.xml\n")
+            .getBytes(StandardCharsets.UTF_8));
+    write(new File(pf3, "meta"), "name=Old.ttf\n".getBytes(StandardCharsets.UTF_8));
+    SandboxRootRunner fake3 = new SandboxRootRunner(sandbox3);
+    fake3.failRestoreWhileStageMounted = true;
+    FontRepository.ApplyResult rolledBack =
+        new FontRepository(fake3)
+            .apply(bothStatic, "Pretendard.ttf", both, FontInspector.SCOPE_ALL, fontSh);
+    check(!rolledBack.ok, "failed commit-time restore with a saved font fails");
+    check(
+        rolledBack.message.contains("이전에 적용하던 폰트 설정으로 되돌렸어요(2개 마운트)"),
+        "failed restore rolls back to the previously saved configuration: " + rolledBack.message);
+    check(
+        "OLD-FONT".equals(read(new File(pf3, "custom.ttf"))),
+        "rollback keeps the previously saved custom.ttf intact");
+    check(
+        read(new File(pf3, "mounts.list")).contains("|/system/fonts/Roboto-Regular.ttf")
+            && !read(new File(pf3, "mounts.list")).contains("SysSans"),
+        "rollback keeps the previously saved mounts.list");
+    check(
+        fake3.mountedSources.size() == 2 && !new File(pf3, "stage").exists(),
+        "rollback re-mounts the old canonical files and removes stage/: " + fake3.mountedSources);
+
+    // Re-apply over the previously saved font: the canonical files are replaced cleanly.
+    fake3.failRestoreWhileStageMounted = false;
+    FontRepository.ApplyResult reapplied =
+        new FontRepository(fake3)
+            .apply(bothStatic, "Pretendard.ttf", both, FontInspector.SCOPE_ALL, fontSh);
+    check(
+        reapplied.ok && reapplied.mounts == 6,
+        "re-apply over a saved font commits cleanly: " + reapplied.message);
+    check(
+        Arrays.equals(
+            Files.readAllBytes(bothStatic.toPath()),
+            Files.readAllBytes(new File(pf3, "custom.ttf").toPath())),
+        "re-apply replaces the saved custom.ttf");
+    check(
+        read(new File(pf3, "meta")).contains("name=Pretendard.ttf")
+            && read(new File(pf3, "mounts.list")).contains("|/system/fonts/SysSans-En-Regular.ttf"),
+        "re-apply replaces the saved meta and mounts.list");
+
     System.out.println("PASS: FontInspector + FontRepository JVM tests (" + checks + " checks)");
   }
 
@@ -1083,6 +1354,188 @@ public final class FontInspectorTest {
 
   private static RootRunner.Result runSh(String script) throws Exception {
     return new RootRunner().sh(script, 20);
+  }
+
+  /** Writes stock font targets and XMLs into a sandbox /system + /system_ext tree. */
+  private static void sandboxStock(File sandbox, String stockXml) throws IOException {
+    String[][] files = {
+      {"system/fonts/SysSans-En-Regular.ttf", "STOCK-SYSSANS"},
+      {"system/fonts/Roboto-Regular.ttf", "STOCK-ROBOTO"},
+      {"system/fonts/OplusOSUI-XThin.ttf", "STOCK-XTHIN"},
+      {"system/etc/fonts.xml", stockXml},
+      {"system/etc/font_fallback.xml", stockXml},
+      {"system_ext/etc/fonts_base.xml", stockXml},
+      {"system_ext/etc/fonts_ule.xml", stockXml}
+    };
+    for (String[] f : files) {
+      File out = new File(sandbox, f[0]);
+      out.getParentFile().mkdirs();
+      write(out, f[1].getBytes(StandardCharsets.UTF_8));
+    }
+    new File(sandbox, "data/adb/post-fs-data.d").mkdirs();
+  }
+
+  private static String read(File f) throws IOException {
+    return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+  }
+
+  private static String readQuiet(File f) {
+    try {
+      return read(f);
+    } catch (IOException e) {
+      return "";
+    }
+  }
+
+  private static String between(String s, String start, String end) {
+    int a = s.indexOf(start);
+    if (a < 0) return null;
+    int b = s.indexOf(end, a + start.length());
+    return b < 0 ? null : s.substring(a + start.length(), b);
+  }
+
+  /**
+   * Fake su for the apply-ordering test. It rewrites /data/adb into a sandbox, runs the real
+   * scripts with /bin/sh (font.sh in FONT_DRY=1 mode, a fake nsenter mapping /system to the
+   * sandbox) and reproduces the kernel's EBUSY when mv renames a file that is currently the
+   * source of an active bind mount.
+   */
+  private static final class SandboxRootRunner extends RootRunner {
+    final File sandbox;
+    final File padfont;
+    final File boot;
+    final File mountsFile;
+    final File bin;
+    final List<String> scripts = new ArrayList<>();
+    final Set<String> mountedSources = new LinkedHashSet<>();
+    boolean failRestoreWhileStageMounted = false;
+    int ebusyHits = 0;
+    int runCount = 0;
+
+    SandboxRootRunner(File sandbox) throws IOException {
+      this.sandbox = sandbox;
+      this.padfont = new File(sandbox, "data/adb/padfont");
+      this.boot = new File(sandbox, "data/adb/post-fs-data.d");
+      this.mountsFile = new File(sandbox, "proc-mounts");
+      this.bin = new File(sandbox, "bin");
+      padfont.mkdirs();
+      boot.mkdirs();
+      bin.mkdirs();
+      if (!mountsFile.isFile()) write(mountsFile, new byte[0]);
+      File ns = new File(bin, "nsenter");
+      write(
+          ns,
+          ("#!/bin/sh\n"
+                  + "sandbox=${PADFONT_SANDBOX:?}\n"
+                  + "while [ \"$#\" -gt 0 ] && [ \"$1\" != \"--\" ]; do shift; done\n"
+                  + "[ \"$#\" -gt 0 ] && shift\n"
+                  + "n=$#; i=0\n"
+                  + "while [ \"$i\" -lt \"$n\" ]; do\n"
+                  + "  a=\"$1\"; shift\n"
+                  + "  case \"$a\" in /system/*|/system_ext/*) a=\"$sandbox$a\" ;; esac\n"
+                  + "  set -- \"$@\" \"$a\"\n"
+                  + "  i=$((i + 1))\n"
+                  + "done\n"
+                  + "exec \"$@\"\n")
+              .getBytes(StandardCharsets.UTF_8));
+      ns.setExecutable(true);
+    }
+
+    @Override
+    public RootRunner.Result su(String script, long timeoutSec) {
+      scripts.add(script);
+      String adbDir = new File(sandbox, "data/adb").getAbsolutePath();
+      String rewritten = script.replace("/data/adb", adbDir);
+      String padfontAbs = padfont.getAbsolutePath();
+      String applyLine = "sh " + padfontAbs + "/font.sh apply";
+      String restoreLine = "sh " + padfontAbs + "/font.sh restore";
+      boolean lineRestore = false;
+      boolean lineApply = false;
+      String listFromLine = null;
+      boolean stageMounted = false;
+      for (String src : mountedSources) if (src.contains("/stage/")) stageMounted = true;
+      for (String line : rewritten.split("\n")) {
+        String t = line.trim();
+        if (t.startsWith("FONT_LIST='") && t.contains("/font.sh apply")) {
+          lineApply = true;
+          listFromLine = between(t, "FONT_LIST='", "'");
+        } else if (t.equals(applyLine)) {
+          lineApply = true;
+          listFromLine = null;
+        } else if (t.startsWith(restoreLine)) {
+          lineRestore = true;
+        }
+        if (t.startsWith("mv -f ")) {
+          String[] parts = t.split("\\s+");
+          if (parts.length >= 3 && mountedSources.contains(parts[2])) {
+            ebusyHits++;
+            return new RootRunner.Result(
+                true, null, 51, false, "", "mv: bad '" + parts[2] + "': Device or resource busy");
+          }
+        }
+      }
+      if (failRestoreWhileStageMounted
+          && script.equals(FontRepository.commitUnmountScript())
+          && stageMounted) {
+        return new RootRunner.Result(
+            true,
+            null,
+            1,
+            false,
+            "",
+            "Could not unmount /system/fonts/SysSans-En-Regular.ttf");
+      }
+      RootRunner.Result r = run(rewritten, timeoutSec);
+      if (r.ok()) {
+        if (lineRestore) mountedSources.clear();
+        if (lineApply) {
+          Set<String> next = new LinkedHashSet<>();
+          File listFile = listFromLine == null ? new File(padfont, "mounts.list") : new File(listFromLine);
+          if (listFile.isFile()) {
+            for (String entry : readQuiet(listFile).split("\n")) {
+              int bar = entry.indexOf('|');
+              if (bar > 0) next.add(entry.substring(0, bar));
+            }
+          }
+          mountedSources.clear();
+          mountedSources.addAll(next);
+        }
+      }
+      return r;
+    }
+
+    private RootRunner.Result run(String script, long timeoutSec) {
+      runCount++;
+      File outFile = new File(sandbox, "out-" + runCount + ".txt");
+      File errFile = new File(sandbox, "err-" + runCount + ".txt");
+      try {
+        ProcessBuilder pb = new ProcessBuilder("/bin/sh", "-c", script);
+        pb.redirectOutput(outFile);
+        pb.redirectError(errFile);
+        Map<String, String> env = pb.environment();
+        env.put("FONT_DRY", "1");
+        env.put("FONT_IN_GLOBAL_NS", "1");
+        env.put("FONT_DIR", padfont.getAbsolutePath());
+        env.put("FONT_MOUNTS", mountsFile.getAbsolutePath());
+        env.put("FONT_BOOT_DIR", boot.getAbsolutePath());
+        env.put("PADFONT_SANDBOX", sandbox.getAbsolutePath());
+        env.put("PATH", bin.getAbsolutePath() + ":" + System.getenv("PATH"));
+        Process p = pb.start();
+        boolean finished = p.waitFor(timeoutSec, TimeUnit.SECONDS);
+        if (!finished) {
+          p.destroyForcibly();
+          return new RootRunner.Result(true, null, -1, true, "", "");
+        }
+        String out = outFile.isFile() ? read(outFile) : "";
+        String err = errFile.isFile() ? read(errFile) : "";
+        return new RootRunner.Result(true, null, p.exitValue(), false, out, err);
+      } catch (IOException e) {
+        return new RootRunner.Result(false, e.getMessage(), -1, false, "", "");
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        return new RootRunner.Result(true, null, -1, true, "", "");
+      }
+    }
   }
 
   private static String axesStatic(FontInspector.Info i) {

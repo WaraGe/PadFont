@@ -11,7 +11,7 @@ import java.util.concurrent.TimeUnit;
  * Runs shell commands through {@code su} (temporary root from Shark-en + KernelSU) and captures
  * exit code, stdout and stderr with a timeout.
  */
-public final class RootRunner {
+public class RootRunner {
   private static final int MAX_CAPTURE_BYTES = 16 * 1024 * 1024;
 
   public static final class Result {
