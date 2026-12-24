@@ -14,7 +14,7 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 - **앱 아이콘 5종** — 앰버(기본) · 코발트 · 세이지 · 티타늄 · 버건디. `ICON · 앱 아이콘` 카드에서 누르면 즉시 바뀝니다.
 - **6개 언어 지원** — 한국어 · English · 中文 · 日本語 · Русский · ไทย (기기 언어 자동 + 직접 선택).
 
-버전: **v0.2.6** (실기기 검증 전 프리릴리스 · Windows 원클릭 `irm | iex` BOM 수정 + CMD 복사 안내·기기 상태 안내 보강)
+버전: **v0.2.7** (실기기 검증 전 프리릴리스 · Windows PowerShell 7.3+ Google Play 열기 따옴표 수정)
 
 ---
 
@@ -270,7 +270,7 @@ adb uninstall dev.warage.padcts          # PadCTS (설치한 경우)
 Android SDK(platforms;android-35, build-tools;35.0.0)와 JDK 17만 있으면 됩니다. Gradle 의존성은 없습니다.
 
 ```bash
-# 1) 테스트 (JVM 396 + Lang 2297체크 + Guide 709체크 + font.sh 드라이런 23체크 + CI 도우미 320체크)
+# 1) 테스트 (JVM 396 + Lang 2304체크 + Guide 717체크 + font.sh 드라이런 23체크 + CI 도우미 323체크 + PowerShell 정적 검사 176체크)
 sh tests/run-tests.sh
 
 # 2) APK 빌드 → padfont-unsigned.apk
@@ -279,7 +279,7 @@ bash build.sh
 
 # 3) (선택) 서명
 apksigner sign --ks padfont-release.jks --ks-key-alias padfont \
-  --out PadFont-0.2.6.apk padfont-unsigned.apk
+  --out PadFont-0.2.7.apk padfont-unsigned.apk
 
 # (선택) 아이콘 5종 리소스 재생성 — 마스터 PNG 5장이 있는 폴더를 넘깁니다
 python3 tools/make_icons.py /workspace/downloads
@@ -300,6 +300,12 @@ GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌�
 - **Ember 잔여물과 충돌 없음** — PadFont는 `/data/adb/padfont/`와 `/data/adb/post-fs-data.d/padfont.sh`만 사용합니다.
 
 ---
+
+## 변경점 (v0.2.7)
+
+- **PowerShell 7.3+에서 Shizuku 실패 시 Google Play 페이지가 열리지 않던 문제 수정 — `tools/setup-windows.ps1`의 `Open-PlayStoreOnTablet`**: 이 스크립트는 `-d` 인자에 따옴표를 직접 넣어(`'"market://details?id=' + $Package + '"'`) 넘기고 있었습니다. Windows PowerShell 5.1에서는 PowerShell이 만든 명령줄을 Windows 런타임이 따옴표를 벗겨 주어 우연히 동작했지만, **PowerShell 7.3+의 새 네이티브 인자 전달(기본 `Windows` 모드)**은 인자 안의 `"`를 그대로 보존합니다. 그러면 `adb shell`이 자기 몫으로 다시 단일 따옴표로 감싸 태블릿의 `am start -d`에는 따옴표가 들어간 URI(`"market://details?id=…"`)가 전달되어 Play 페이지를 열지 못하고 "Could not open Google Play"로 끝났습니다. → PadCTS 스크립트와 같이 **따옴표 없는 URI**를 넘기도록 수정(모든 adb 버전이 `adb shell` 인자를 기기 셸용으로 알아서 인용합니다). PowerShell 5.1·7.3+ 모두에서 동작합니다.
+- 테스트: `tests/ps1-static-check.py` 175 → **176체크**(Play Store 호출이 따옴표 없는 `market://` URI를 넘기는지 검사), Lang 2,304·Guide 717·CI 도우미 323체크 통과.
+- 알려진 미검증: Windows PowerShell 5.1/7.3+ 실제 실행(이 환경에 실행 가능한 `pwsh` 없음 → 정적 검증만), OPD2515 실기기 검증 전(v1.0.0 보류 유지)
 
 ## 변경점 (v0.2.6)
 

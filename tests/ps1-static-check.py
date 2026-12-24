@@ -298,6 +298,14 @@ ck("com.android.vending" in codeq, "targets the Google Play package com.android.
 ck(("-a android.intent.action.VIEW" in codeq) or ("'am', 'start', '-a', 'android.intent.action.VIEW'" in codeq), "opens via am start -a android.intent.action.VIEW")
 ck(("-p com.android.vending" in codeq) or ("'-p', 'com.android.vending'" in codeq), "pins -p com.android.vending")
 ck("Open-PlayStoreOnTablet" in code and "Test-PlayStorePresent" in code, "Play Store open + presence helpers")
+open_fn = codeq[codeq.find("function Open-PlayStoreOnTablet"):codeq.find("function Add-Row")]
+# adb single-quotes every adb-shell argument for the device shell (AOSP adb_utils.cpp escape_arg).
+# Quoting the URI ourselves ("market://..." passed with literal " characters) only worked because
+# Windows PowerShell 5.1 let the CRT strip them; PowerShell 7.3+ (Standard/Windows argument
+# passing) keeps the quotes as part of the argument, so `am start -d` gets a broken URI and the
+# Play page never opens.
+ck("'-d', ('market://details?id=' + $Package)" in open_fn and "market://details?id=' + $Package + '" not in codeq,
+   "passes the bare market:// URI to adb (no embedded quotes: PowerShell 7.3+ keeps them as literal characters)")
 ck("note_playstore_fallback" in codeq and "note_playstore_noapp" in codeq, "falls back to Play Store when Shizuku install fails")
 ck("UsePlayStore" in code and "note_playstore_choice" in codeq, "-UsePlayStore chooses Play Store instead of the APK")
 

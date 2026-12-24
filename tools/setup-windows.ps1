@@ -784,7 +784,10 @@ param(
 
     function Open-PlayStoreOnTablet([string]$Adb, [string]$Serial, [string]$Package) {
         try {
-            $out = (Invoke-AdbCapture $Adb @('-s', $Serial, 'shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', ('"market://details?id=' + $Package + '"'), '-p', 'com.android.vending')).Text
+            # Pass the bare URI: adb itself single-quotes every argument for the device shell, so
+            # embedding quotes (as older Windows-PowerShell-only scripts did) makes PowerShell
+            # 7.3+ pass literal " characters through to `am` and the page no longer opens.
+            $out = (Invoke-AdbCapture $Adb @('-s', $Serial, 'shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', ('market://details?id=' + $Package), '-p', 'com.android.vending')).Text
             if ($out -match 'Error') { return $false }
             if ($out -match 'Exception') { return $false }
             return $true
