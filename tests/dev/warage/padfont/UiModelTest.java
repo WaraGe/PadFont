@@ -113,7 +113,8 @@ public final class UiModelTest {
     check(glass.contains("catch (Throwable"), "RuntimeShader safe fallback");
     check(glass.contains("canvas.drawRoundRect"), "rounded rect drawing");
     check(glass.contains("// 1) Soft outer shadow"), "soft outer shadow layer");
-    check(glass.contains("// 3) Upper-half sheen highlight"), "top-to-bottom sheen highlight");
+    check(glass.contains("highlightPaint.setShader"), "top-to-bottom sheen highlight");
+    check(glass.contains("half4(a, a, a, a)") && !glass.contains("canvas.clipRect"), "premultiplied gloss without a hard seam");
     check(glass.contains("// 5) 1dp gradient specular border"), "1dp gradient specular border");
     check(glass.contains("setStrokeWidth(Math.max(1f, density))"), "border is 1dp");
     check(glass.contains("onBoundsChange(Rect bounds)"), "shaders built in onBoundsChange");
@@ -145,7 +146,7 @@ public final class UiModelTest {
       "buildIconCard(page);",
       "buildUpdateCard(page);",
       "Views.page(this, 108)",
-      "frame.addView(buildNavBar(), navLayoutParams())",
+      "frame.addView(GlassDock.wrap(scroll, buildNavBar(), 3), navLayoutParams())",
       "out.putString(\"tab\", tab);",
       "tab = Tabs.normalize(state.getString(\"tab\"));",
       "private void chooseTheme(boolean dark)",

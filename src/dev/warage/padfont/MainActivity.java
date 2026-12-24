@@ -427,7 +427,7 @@ public final class MainActivity extends Activity {
     frame.addView(shell, new FrameLayout.LayoutParams(-1, -1));
 
     // Floating Liquid Glass capsule navigation bar over the bottom of the page.
-    frame.addView(buildNavBar(), navLayoutParams());
+    frame.addView(GlassDock.wrap(scroll, buildNavBar(), 3), navLayoutParams());
     final ScrollView target = scroll;
     if (oldY > 0) {
       // ScrollView.scrollTo() clamps to the laid-out height of the view and its child. When this

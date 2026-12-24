@@ -31,10 +31,10 @@ public final class LiquidGlassDrawable extends Drawable {
           + "uniform float strength;\n"
           + "half4 main(float2 p) {\n"
           + "  float y = clamp(p.y / max(size.y, 1.0), 0.0, 1.0);\n"
-          + "  float sheen = smoothstep(0.0, 0.16, y) * (1.0 - smoothstep(0.16, 0.52, y));\n"
-          + "  float rim = smoothstep(0.84, 1.0, y);\n"
+          + "  float sheen = smoothstep(0.0, 0.05, y) * (1.0 - smoothstep(0.05, 0.21, y));\n"
+          + "  float rim = smoothstep(0.95, 1.0, y);\n"
           + "  float a = (sheen * 0.10 + rim * 0.06) * strength;\n"
-          + "  return half4(1.0, 1.0, 1.0, a);\n"
+          + "  return half4(a, a, a, a);\n"
           + "}\n";
 
   private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -74,7 +74,7 @@ public final class LiquidGlassDrawable extends Drawable {
   /** Floating capsule navigation bar: strongest glass look, follows the picked transparency. */
   public static LiquidGlassDrawable capsule(Context c) {
     int base = c.getColor(R.color.op_surface);
-    int alpha = Math.min(244, GlassLevel.surfaceAlpha(glassLevel(c)) + 16);
+    int alpha = GlassLevel.surfaceAlpha(glassLevel(c)) - 14;
     return new LiquidGlassDrawable(c, base, alpha, 999f * c.getResources().getDisplayMetrics().density);
   }
 
@@ -144,7 +144,7 @@ public final class LiquidGlassDrawable extends Drawable {
     }
     float r = Math.min(radius, Math.min(rect.width(), rect.height()) * 0.5f);
     boolean light = luminance(tintColor) > 0.62f;
-    int top = withAlpha(mix(tintColor, Color.WHITE, light ? 0.30f : 0.16f), tintAlpha);
+    int top = withAlpha(mix(tintColor, Color.WHITE, light ? 0.08f : 0.035f), tintAlpha);
     int mid = withAlpha(tintColor, tintAlpha);
     int bottom = withAlpha(mix(tintColor, Color.BLACK, light ? 0.04f : 0.14f),
         Math.max(0, tintAlpha - 6));
@@ -153,7 +153,7 @@ public final class LiquidGlassDrawable extends Drawable {
             rect.left, rect.top, rect.left, rect.bottom, new int[] {top, mid, bottom},
             new float[] {0f, 0.46f, 1f}, Shader.TileMode.CLAMP));
 
-    highlightPaint.setColor(light ? 0x40FFFFFF : 0x14FFFFFF);
+    highlightPaint.setShader(new LinearGradient(rect.left, rect.top, rect.left, rect.top + rect.height() * .18f, light ? 0x55FFFFFF : 0x12FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
 
     int specA = light ? 0xCCFFFFFF : 0x99FFFFFF;
     int specB = light ? 0x38FFFFFF : 0x26FFFFFF;
@@ -199,11 +199,7 @@ public final class LiquidGlassDrawable extends Drawable {
     // 2) Translucent tint with top-to-bottom sheen gradient.
     canvas.drawRoundRect(rect, r, r, fillPaint);
 
-    // 3) Upper-half sheen highlight.
-    canvas.save();
-    canvas.clipRect(rect.left, rect.top, rect.right, rect.top + rect.height() * 0.5f);
     canvas.drawRoundRect(rect, r, r, highlightPaint);
-    canvas.restore();
 
     // 4) API 33+ RuntimeShader gloss (safe fallback: skip when unavailable).
     if (runtimeGloss && glossPaint.getShader() != null) {

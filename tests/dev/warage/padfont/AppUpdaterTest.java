@@ -286,8 +286,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.0.0\""), "manifest versionName 1.0.0");
-    check(manifest.contains("android:versionCode=\"22\""), "manifest versionCode 22");
+    check(manifest.contains("android:versionName=\"1.1.0\""), "manifest versionName 1.1.0");
+    check(manifest.contains("android:versionCode=\"23\""), "manifest versionCode 23");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");

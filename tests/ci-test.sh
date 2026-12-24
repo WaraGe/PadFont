@@ -188,10 +188,10 @@ if grep -qF 'android:configChanges="uiMode|orientation|screenSize|screenLayout|s
 else
   fail "configChanges lacks fontScale|density|locale|layoutDirection: a background config change destroys the activity mid-apply and lets a second apply overlap the running su script"
 fi
-if grep -qF 'android:versionName="1.0.0"' AndroidManifest.xml && grep -qF 'android:versionCode="22"' AndroidManifest.xml; then
-  ok "manifest version 1.0.0 / code 22"
+if grep -qF 'android:versionName="1.1.0"' AndroidManifest.xml && grep -qF 'android:versionCode="23"' AndroidManifest.xml; then
+  ok "manifest version 1.1.0 / code 23"
 else
-  fail "manifest version is not 1.0.0 / code 22"
+  fail "manifest version is not 1.1.0 / code 23"
 fi
 if command -v python3 >/dev/null 2>&1; then
   PERM_OUT=$(python3 - <<'PYEOF'
@@ -674,12 +674,12 @@ if grep -qF 'function Invoke-AdbCapture(' "$PS1" && grep -qF "\$ErrorActionPrefe
 else
   fail "setup-windows.ps1 lacks the PowerShell 5.1 stderr-safe adb capture"
 fi
-if grep -qF 'irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex' README.md; then
+if grep -qF 'irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex' GUIDE-v1.0.md; then
   ok "README has the PowerShell one-liner"
 else
   fail "README is missing the PowerShell one-liner"
 fi
-if grep -qF 'powershell -NoProfile -Command "irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex"' README.md; then
+if grep -qF 'powershell -NoProfile -Command "irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex"' GUIDE-v1.0.md; then
   ok "README has the CMD one-liner"
 else
   fail "README is missing the CMD one-liner"
@@ -696,7 +696,7 @@ for needle in \
   'https://dl.google.com/android/repository/platform-tools-latest-windows.zip' \
   'PASS' 'FAIL' 'SKIP' 'UNKNOWN' 'market://details' \
   'v1.0.0' '사용 설명서' 'GUIDE' 'Ember' 'safecenter_system_optimization' 'CHANGELOG.md' 'Liquid Glass' 'REQUEST_INSTALL_PACKAGES' 'OPD2515'; do
-  if grep -qF -- "$needle" README.md; then ok "README has: $needle"; else fail "README missing: $needle"; fi
+  if grep -qF -- "$needle" GUIDE-v1.0.md; then ok "README has: $needle"; else fail "README missing: $needle"; fi
 done
 for code in en zh ja ru th; do
   f="docs/README.$code.md"
@@ -735,7 +735,7 @@ for needle in \
   'RuntimeShader' \
   'Build.VERSION.SDK_INT < 33' \
   '// 1) Soft outer shadow' \
-  '// 3) Upper-half sheen highlight' \
+  'highlightPaint.setShader' \
   '// 5) 1dp gradient specular border' \
   'GlassLevel.surfaceAlpha'; do
   if grep -qF -- "$needle" "$GLASS"; then ok "LiquidGlassDrawable has: $needle"; else fail "LiquidGlassDrawable missing: $needle"; fi
@@ -799,7 +799,7 @@ for needle in \
   'private void buildGuidePage(LinearLayout page)' \
   'buildUpdateCard(page);' \
   'Views.page(this, 108)' \
-  'frame.addView(buildNavBar(), navLayoutParams())' \
+  'frame.addView(GlassDock.wrap(scroll, buildNavBar(), 3), navLayoutParams())' \
   'out.putString("tab", tab);' \
   'private void chooseTheme(boolean dark)' \
   'private void chooseGlass(String id)' \
@@ -830,10 +830,10 @@ if grep -qF '0.1.0' CHANGELOG.md && grep -qF 'v0.2.10' CHANGELOG.md && grep -qF 
 else
   fail "CHANGELOG.md is missing past releases or v1.0.0"
 fi
-if grep -qF 'v1.0.0' README.md && grep -qF 'CHANGELOG.md' README.md && grep -qF 'OPD2515' README.md && grep -qF 'REQUEST_INSTALL_PACKAGES' README.md && grep -qF 'Liquid Glass' README.md; then
-  ok "README.md presents v1.0.0, Liquid Glass, two permissions, device verification and CHANGELOG link"
+if grep -qF 'v1.0.0' GUIDE-v1.0.md && grep -qF 'CHANGELOG.md' GUIDE-v1.0.md && grep -qF 'OPD2515' GUIDE-v1.0.md && grep -qF 'REQUEST_INSTALL_PACKAGES' GUIDE-v1.0.md && grep -qF 'Liquid Glass' GUIDE-v1.0.md; then
+  ok "GUIDE-v1.0.md presents v1.0.0, Liquid Glass, two permissions, device verification and CHANGELOG link"
 else
-  fail "README.md is missing v1.0.0 presentation pieces"
+  fail "GUIDE-v1.0.md is missing v1.0.0 presentation pieces"
 fi
 for code in en zh ja ru th; do
   f="docs/README.$code.md"
