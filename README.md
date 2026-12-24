@@ -13,7 +13,7 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 - 앱 아이콘: **5종 커스텀 아이콘 선택 가능** — 앰버(기본, 옵시디언 슬레이트 + 빛나는 앰버 `A` × 만년필 촉) · 코발트 · 세이지 · 티타늄 · 버건디. 앱 안 `ICON · 앱 아이콘` 카드에서 누르면 `<activity-alias>` 전환으로 런처 아이콘이 즉시 바뀝니다. 어댑티브 아이콘 · 모노크롬(테마 아이콘) 지원, WebP 인코딩으로 5종 전체가 기존 PNG 1종보다 용량이 작습니다.
 - **6개 언어 지원** — 한국어 · English · 中文 · 日本語 · Русский · ไทย. 기기 언어를 따르는 자동 모드(지원하지 않는 언어는 항상 English)와 `LANGUAGE · 언어` 카드에서 직접 고르기 모두 지원합니다. [English](docs/README.en.md) · [中文](docs/README.zh.md) · [日本語](docs/README.ja.md) · [Русский](docs/README.ru.md) · [ไทย](docs/README.th.md)
 
-버전: **v0.2** (실기기 검증 전 프리릴리스 · 6개 언어 지원 빌드)
+버전: **v0.2.1** (실기기 검증 전 프리릴리스 · 6개 언어 지원 + 스크롤 유지 패치)
 
 ---
 
@@ -103,7 +103,7 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 Android SDK(platforms;android-35, build-tools;35.0.0)와 JDK 17만 있으면 됩니다. Gradle 의존성은 없습니다.
 
 ```bash
-# 1) 테스트 (JVM 396 + Lang 1989체크 + font.sh 드라이런 23체크 + CI 도우미 187체크)
+# 1) 테스트 (JVM 396 + Lang 1989체크 + font.sh 드라이런 23체크 + CI 도우미 189체크)
 sh tests/run-tests.sh
 
 # 2) APK 빌드 → padfont-unsigned.apk
@@ -112,7 +112,7 @@ bash build.sh
 
 # 3) (선택) 서명
 apksigner sign --ks padfont-release.jks --ks-key-alias padfont \
-  --out PadFont-0.2.apk padfont-unsigned.apk
+  --out PadFont-0.2.1.apk padfont-unsigned.apk
 
 # (선택) 아이콘 5종 리소스 재생성 — 마스터 PNG 5장이 있는 폴더를 넘깁니다
 python3 tools/make_icons.py /workspace/downloads
@@ -133,6 +133,13 @@ GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌�
 - **Ember 잔여물과 충돌 없음** — PadFont는 `/data/adb/padfont/`와 `/data/adb/post-fs-data.d/padfont.sh`만 사용합니다.
 
 ---
+
+## 변경점 (v0.2.1)
+
+- **스크롤 위치 유지** 패치 빌드: `dev.warage.padfont` v0.2.1 (versionCode 12), minSdk 28, targetSdk 35, 권한 0개
+- **언어 전환·테마 전환(`recreate()`) 때 스크롤이 맨 위로 돌아가던 문제**: `render()`이 새 `ScrollView`를 만들 때마다 오프셋을 `0`에서 시작해, 아래쪽 카드를 보다가 `LANGUAGE · 언어` 카드나 상단 테마 버튼을 누르면 화면이 헤더로 튀었음 → `onSaveInstanceState()`의 `scrollY` · `restoreState()`의 `pendingScrollY`로 오프셋을 옮겨 새 화면 첫 `render()`이 그 위치로 스크롤(이후 `render()`는 기존처럼 현재 오프셋을 이어받고, 범위를 넘으면 `scrollTo()`가 최대치로 맞춤)
+- 테스트: JVM 396 + Lang 1989체크, `font.sh` 23체크 그대로, CI 도우미 187 → **189체크**(매니페스트 0.2.1/12, `docs/releases/v0.2.1.md`, `scrollY` 저장·복원·`render()` 초기 오프셋 검사)
+- 알려진 미검증: OPD2515 실기기에서 `recreate()` 뒤 스크롤 복원이 자연스러운지, 6개 언어 표시·전환·폰트 적용·OTF(CFF) 렌더링은 v0.2와 같은 미검증 항목
 
 ## 변경점 (v0.2)
 

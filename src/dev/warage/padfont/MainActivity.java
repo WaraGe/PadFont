@@ -62,6 +62,8 @@ public final class MainActivity extends Activity {
 
   private FrameLayout frame;
   private ScrollView scroll;
+  /** Scroll offset carried across recreate() (language switch, theme toggle). */
+  private int pendingScrollY;
 
   // ---- UI state ----
   private FontRepository.Status status;
@@ -146,6 +148,7 @@ public final class MainActivity extends Activity {
     out.putString("pickedError", pickedError);
     out.putString("checkedItem", checkedItem);
     out.putString("iconError", iconError);
+    out.putInt("scrollY", scroll == null ? pendingScrollY : scroll.getScrollY());
   }
 
   private void restoreState(Bundle state) {
@@ -154,6 +157,7 @@ public final class MainActivity extends Activity {
     pickedName = state.getString("pickedName");
     pickedError = state.getString("pickedError");
     iconError = state.getString("iconError");
+    pendingScrollY = state.getInt("scrollY", 0);
     notice = state.getString("notice");
     problem = state.getString("problem");
     String ci = state.getString("checkedItem");
@@ -341,7 +345,8 @@ public final class MainActivity extends Activity {
   }
 
   private void render() {
-    int oldY = scroll == null ? 0 : scroll.getScrollY();
+    int oldY = scroll == null ? pendingScrollY : scroll.getScrollY();
+    pendingScrollY = 0;
     styleSystemBars();
     frame.removeAllViews();
 
