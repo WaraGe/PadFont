@@ -44,12 +44,15 @@ jobs:
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;35.0.0' 'platforms;android-35'
           fi
           bash build.sh
-      - name: Verify APK has no permissions and ships font.sh
+      - name: Verify APK has only the two update permissions and ships font.sh
         run: |
           BT="$ANDROID_HOME/build-tools/35.0.0"
-          "$BT/aapt" dump permissions padfont-unsigned.apk
+          PERMS=$("$BT/aapt" dump permissions padfont-unsigned.apk)
+          echo "$PERMS"
           unzip -l padfont-unsigned.apk | grep -q 'assets/padfont/font.sh'
-          ! "$BT/aapt" dump permissions padfont-unsigned.apk | grep -q 'uses-permission'
+          echo "$PERMS" | grep -q 'uses-permission: name=.android.permission.INTERNET.'
+          echo "$PERMS" | grep -q 'uses-permission: name=.android.permission.REQUEST_INSTALL_PACKAGES.'
+          [ "$(echo "$PERMS" | grep -c 'uses-permission')" = "2" ]
       - name: Sign release APK (only when keystore secrets are configured)
         if: env.PADFONT_KEYSTORE_BASE64 != ''
         run: |
