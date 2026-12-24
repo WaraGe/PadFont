@@ -15,6 +15,7 @@ import android.widget.Button;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -179,8 +180,8 @@ final class Views {
     return t;
   }
 
-  /** Page title with a one-line summary and an optional refresh action. */
-  static void header(LinearLayout page, String title, String summary, Runnable refresh) {
+  /** Page title with a one-line summary and an optional trailing action (e.g. "다시 확인"). */
+  static void header(LinearLayout page, String title, String summary, View trailing) {
     Context c = page.getContext();
     LinearLayout row = new LinearLayout(c);
     row.setGravity(Gravity.CENTER_VERTICAL);
@@ -193,10 +194,49 @@ final class Views {
       s.setPadding(0, dp(c, 4), 0, 0);
     }
     row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
-    if (refresh != null) row.addView(iconButton(c, R.drawable.op_ic_refresh, "상태 새로고침", refresh));
+    if (trailing != null) {
+      LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-2, -2);
+      tp.setMargins(dp(c, 10), 0, 0, 0);
+      row.addView(trailing, tp);
+    }
     LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
     p.setMargins(0, 0, 0, dp(c, 20));
     page.addView(row, p);
+  }
+
+  /**
+   * Compact tonal pill with an icon and a text label ("다시 확인"). Kept as a TextView label so
+   * screen readers and uiautomator see the text.
+   */
+  static View tonalTextButton(
+      Context c, String label, int iconRes, String description, Runnable action) {
+    int fg = color(c, R.color.op_on_primary_container);
+    LinearLayout b = new LinearLayout(c);
+    b.setOrientation(LinearLayout.HORIZONTAL);
+    b.setGravity(Gravity.CENTER_VERTICAL);
+    b.setClickable(true);
+    b.setFocusable(true);
+    b.setContentDescription(description == null ? label : description);
+    b.setBackground(
+        new RippleDrawable(
+            ColorStateList.valueOf((fg & 0x00ffffff) | 0x33000000),
+            rounded(c, color(c, R.color.op_primary_container), 999),
+            null));
+    b.setPadding(dp(c, 12), dp(c, 8), dp(c, 14), dp(c, 8));
+    b.setMinimumHeight(dp(c, 40));
+    ImageView i = icon(c, iconRes, fg, 18);
+    b.addView(i);
+    TextView t = new TextView(c);
+    t.setText(label);
+    t.setTextSize(CAPTION);
+    t.setTypeface(medium());
+    t.setTextColor(fg);
+    t.setSingleLine(true);
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+    lp.setMargins(dp(c, 6), 0, 0, 0);
+    b.addView(t, lp);
+    b.setOnClickListener(v -> action.run());
+    return b;
   }
 
   /** Card heading trio used at the top of every card: overline, title, plain-language summary. */
@@ -289,22 +329,40 @@ final class Views {
     return b;
   }
 
-  // ---- Status ----
+  // ---- Status / readiness checklist ----
 
-  /** Colored, text-labeled state: green ON, red OFF, gray for unknown or not applicable. */
-  static TextView pill(Context c, Boolean on, String label) {
-    int fg =
-        color(
-            c,
-            on == null
-                ? R.color.op_text_secondary
-                : on ? R.color.op_success : R.color.op_danger);
-    int bg =
-        color(
-            c,
-            on == null
-                ? R.color.op_surface_high
-                : on ? R.color.op_success_container : R.color.op_danger_container);
+  static int levelColor(Context c, Readiness.Level level) {
+    if (level == null) return color(c, R.color.op_text_secondary);
+    switch (level) {
+      case OK:
+        return color(c, R.color.op_success);
+      case WARN:
+        return color(c, R.color.op_warning);
+      case FAIL:
+        return color(c, R.color.op_danger);
+      default:
+        return color(c, R.color.op_text_secondary);
+    }
+  }
+
+  private static int levelContainer(Context c, Readiness.Level level) {
+    if (level == null) return color(c, R.color.op_surface_high);
+    switch (level) {
+      case OK:
+        return color(c, R.color.op_success_container);
+      case WARN:
+        return color(c, R.color.op_warning_container);
+      case FAIL:
+        return color(c, R.color.op_danger_container);
+      default:
+        return color(c, R.color.op_surface_high);
+    }
+  }
+
+  /** Colored, text-labeled state pill: green OK, amber WARN, red FAIL, gray otherwise. */
+  static TextView levelPill(Context c, Readiness.Level level, String label) {
+    int fg = levelColor(c, level);
+    int bg = levelContainer(c, level);
     TextView t = new TextView(c);
     t.setText(label);
     t.setTextSize(LABEL);
@@ -325,23 +383,82 @@ final class Views {
     return t;
   }
 
-  /** "Label ........ [● value]" row. */
-  static TextView statusRow(LinearLayout parent, String label, Boolean on, String value) {
+  /**
+   * Tappable readiness checklist row: status dot + label + short helper line + state pill and a
+   * refresh hint (or a small spinner while this row is being re-checked). The whole row is the
+   * tap target with a clipped ripple, so tapping anywhere re-runs that one check.
+   */
+  static LinearLayout checkRow(
+      LinearLayout parent,
+      String item,
+      Readiness.Check check,
+      boolean checking,
+      Runnable onTap) {
     Context c = parent.getContext();
     LinearLayout row = new LinearLayout(c);
+    row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setMinimumHeight(dp(c, 40));
+    row.setMinimumHeight(dp(c, 56));
+    row.setPadding(dp(c, 8), dp(c, 8), dp(c, 8), dp(c, 8));
+    row.setClickable(true);
+    row.setFocusable(true);
+    row.setBackground(
+        new RippleDrawable(
+            ColorStateList.valueOf(color(c, R.color.op_outline)),
+            null,
+            rounded(c, 0xffffffff, 12)));
+    row.setContentDescription(
+        check.label + ", " + check.pill + (checking ? ", 확인하는 중" : ", 눌러서 다시 확인"));
+    row.setOnClickListener(v -> onTap.run());
+
+    int dotColor = levelColor(c, check.level);
+    View dot = new View(c);
+    GradientDrawable dotBg = new GradientDrawable();
+    dotBg.setShape(GradientDrawable.OVAL);
+    dotBg.setColor(dotColor);
+    dot.setBackground(dotBg);
+    LinearLayout.LayoutParams dp =
+        new LinearLayout.LayoutParams(dp(c, 9), dp(c, 9));
+    dp.setMargins(dp(c, 2), 0, dp(c, 12), 0);
+    row.addView(dot, dp);
+
+    LinearLayout words = new LinearLayout(c);
+    words.setOrientation(LinearLayout.VERTICAL);
     TextView name = new TextView(c);
-    name.setText(label);
+    name.setText(check.label);
     name.setTextSize(BODY);
+    name.setTypeface(medium());
     name.setTextColor(color(c, R.color.op_text));
-    LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(0, -2, 1);
-    np.setMargins(0, 0, dp(c, 12), 0);
-    row.addView(name, np);
-    TextView state = pill(c, on, value);
-    row.addView(state, new LinearLayout.LayoutParams(-2, -2));
+    name.setSingleLine(true);
+    name.setEllipsize(TextUtils.TruncateAt.END);
+    words.addView(name);
+    TextView detail = new TextView(c);
+    detail.setText(check.detail);
+    detail.setTextSize(CAPTION);
+    detail.setTextColor(color(c, R.color.op_text_muted));
+    detail.setLineSpacing(0, 1.12f);
+    detail.setPadding(0, dp(c, 2), 0, 0);
+    words.addView(detail);
+    LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(0, -2, 1);
+    wp.setMargins(0, 0, dp(c, 10), 0);
+    row.addView(words, wp);
+
+    row.addView(levelPill(c, check.level, check.pill), new LinearLayout.LayoutParams(-2, -2));
+
+    if (checking) {
+      ProgressBar pb = new ProgressBar(c, null, android.R.attr.progressBarStyleSmall);
+      pb.setIndeterminateTintList(ColorStateList.valueOf(color(c, R.color.op_primary)));
+      LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(dp(c, 16), dp(c, 16));
+      pp.setMargins(dp(c, 8), 0, 0, 0);
+      row.addView(pb, pp);
+    } else {
+      ImageView hint = icon(c, R.drawable.op_ic_refresh, color(c, R.color.op_text_muted), 16);
+      LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(dp(c, 16), dp(c, 16));
+      hp.setMargins(dp(c, 8), 0, 0, 0);
+      row.addView(hint, hp);
+    }
     parent.addView(row, new LinearLayout.LayoutParams(-1, -2));
-    return state;
+    return row;
   }
 
   /** Neutral capsule chip for font facts (format, axes, size). */

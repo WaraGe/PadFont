@@ -68,6 +68,10 @@ public final class MainActivity extends Activity {
   private String busyText = "";
   private String notice;
   private String problem;
+  /** Readiness item whose focused re-check is running right now (null when idle). */
+  private String checkingItem;
+  /** Readiness item whose last check result callout is displayed (null = default callout). */
+  private String checkedItem;
 
   // ---- Picked font ----
   private File pickedFile;
@@ -120,6 +124,7 @@ public final class MainActivity extends Activity {
     out.putString("pickedPath", pickedFile == null ? null : pickedFile.getAbsolutePath());
     if (pickedInfo != null) {
       out.putString("infoFormat", pickedInfo.format);
+      out.putString("infoFamily", pickedInfo.familyName);
       out.putBoolean("infoWght", pickedInfo.hasWghtAxis);
       out.putBoolean("infoItal", pickedInfo.hasItalAxis);
       out.putBoolean("infoKorean", pickedInfo.hasKorean);
@@ -129,6 +134,7 @@ public final class MainActivity extends Activity {
     out.putString("notice", notice);
     out.putString("problem", problem);
     out.putString("pickedError", pickedError);
+    out.putString("checkedItem", checkedItem);
   }
 
   private void restoreState(Bundle state) {
@@ -138,6 +144,8 @@ public final class MainActivity extends Activity {
     pickedError = state.getString("pickedError");
     notice = state.getString("notice");
     problem = state.getString("problem");
+    String ci = state.getString("checkedItem");
+    if (Readiness.validItem(ci)) checkedItem = ci;
     String path = state.getString("pickedPath");
     if (path != null) {
       File f = new File(path);
@@ -150,6 +158,7 @@ public final class MainActivity extends Activity {
           pickedInfo =
               new FontInspector.Info(
                   fmt,
+                  state.getString("infoFamily", ""),
                   state.getBoolean("infoWght", false),
                   state.getBoolean("infoItal", false),
                   state.getBoolean("infoKorean", false),
@@ -208,7 +217,7 @@ public final class MainActivity extends Activity {
     // the status card and buttons stay on the old "권한 필요" state until the refresh icon is
     // tapped. Runs after a cancelled picker too; a picked file already set busy in
     // onActivityResult, so this does not race the copy/inspect task.
-    if (!busy && !statusLoading) refreshStatusQuiet();
+    if (!busy && !statusLoading && checkingItem == null) refreshStatusQuiet();
   }
 
   @Override
@@ -312,7 +321,7 @@ public final class MainActivity extends Activity {
             dark ? R.drawable.op_ic_light_mode : R.drawable.op_ic_dark_mode,
             dark ? "라이트 테마로 전환" : "다크 테마로 전환",
             () -> {
-              if (busy) return;
+              if (working()) return;
               ThemePreference.setDark(this, !dark);
               recreate();
             }));
@@ -320,53 +329,55 @@ public final class MainActivity extends Activity {
   }
 
   private void buildPage(LinearLayout page) {
+    View refresh =
+        Views.tonalTextButton(
+            this, "다시 확인", R.drawable.op_ic_refresh, "전체 상태 다시 확인", this::onRefreshClick);
+    refresh.setEnabled(!working() && !statusLoading);
+    refresh.setAlpha((working() || statusLoading) ? 0.5f : 1f);
     Views.header(
-        page,
-        "시스템 폰트",
-        "임시 루팅(su)만으로 시스템 폰트를 바꿔요. Zygisk·Vector·Xposed·런처 훅 없음.",
-        this::onRefreshClick);
+        page, "시스템 폰트", "임시 루팅(su)으로 시스템 폰트만 바꿔요. 훅 없음 · 권한 0개.", refresh);
 
-    // ---- Card 1: Status ----
+    // ---- Card 1: Status + readiness checklist (tap a row to re-check it) ----
     LinearLayout stCard = Views.card(page);
     Views.cardHeader(stCard, "STATUS", "지금 상태", null);
-    Views.statusRow(
-        stCard,
-        "임시 루팅 (su)",
-        status == null ? null : status.rootOk,
-        status == null ? "확인 중…" : status.rootOk ? "연결됨" : "권한 필요");
-    Views.statusRow(
-        stCard,
-        "현재 폰트",
-        status == null ? null : status.mounted(),
-        status == null
-            ? "확인 중…"
-            : status.mounted() ? "적용 중 · " + status.mountedCount + "개 마운트" : "순정");
-    Views.statusRow(
-        stCard,
-        "저장된 폰트",
-        status == null ? null : status.hasSavedFont,
-        status == null ? "확인 중…" : status.hasSavedFont ? "있음" : "없음");
-    if (status != null && status.hasSavedFont && !TextUtils.isEmpty(status.savedName)) {
-      TextView saved = new TextView(this);
-      saved.setText(status.savedName + " · " + FontInspector.scopeLabel(status.savedScope));
-      saved.setTextSize(Views.CAPTION + 1);
-      saved.setTypeface(Views.medium());
-      saved.setTextColor(ink(R.color.op_text));
-      saved.setSingleLine(true);
-      saved.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-      saved.setPadding(0, Views.dp(this, 2), 0, 0);
-      stCard.addView(saved);
-      if (!TextUtils.isEmpty(status.savedSummary)) Views.caption(stCard, status.savedSummary);
+    Readiness.Summary summary = Readiness.overall(status, statusLoading);
+    LinearLayout sumRow = new LinearLayout(this);
+    sumRow.setOrientation(LinearLayout.HORIZONTAL);
+    sumRow.setGravity(Gravity.CENTER_VERTICAL);
+    sumRow.setPadding(0, Views.dp(this, 2), 0, Views.dp(this, 4));
+    sumRow.addView(Views.levelPill(this, summary.level, summary.badge));
+    TextView sumDetail = new TextView(this);
+    sumDetail.setText(summary.detail);
+    sumDetail.setTextSize(Views.CAPTION);
+    sumDetail.setTextColor(ink(R.color.op_text_secondary));
+    sumDetail.setLineSpacing(0, 1.15f);
+    LinearLayout.LayoutParams sdp = new LinearLayout.LayoutParams(0, -2, 1);
+    sdp.setMargins(Views.dp(this, 10), 0, 0, 0);
+    sumRow.addView(sumDetail, sdp);
+    stCard.addView(sumRow);
+    Views.divider(stCard);
+    for (int i = 0; i < Readiness.ITEMS.length; i++) {
+      final String item = Readiness.ITEMS[i];
+      boolean checking = item.equals(checkingItem);
+      Readiness.Check chk = Readiness.evaluate(item, status, checking);
+      Views.checkRow(stCard, item, chk, checking, () -> onItemCheckClick(item));
+      if (i < Readiness.ITEMS.length - 1) Views.divider(stCard);
     }
-    if (statusLoading) Views.caption(stCard, "상태를 확인하는 중…");
-    if (status != null && !status.rootOk) {
-      Views.callout(stCard, Views.Tone.DANGER, "임시 루팅이 필요해요", status.rootError);
-    } else if (status != null && status.rootOk && !status.nsenterOk) {
-      Views.callout(
-          stCard,
-          Views.Tone.WARNING,
-          "nsenter를 찾지 못했어요",
-          "/system/bin/nsenter가 없어 임시 마운트를 적용할 수 없습니다.");
+    if (statusLoading && status != null) Views.caption(stCard, "상태를 확인하는 중…");
+
+    if (checkedItem != null && status != null) {
+      addCheckCallout(stCard, Readiness.callout(checkedItem, status));
+    }
+    boolean needRoot = status != null && !status.rootOk;
+    boolean needStorage =
+        status != null
+            && status.rootOk
+            && status.storageKnown
+            && (!status.nsenterOk || !status.storageWritable);
+    if (needRoot && !Readiness.ITEM_ROOT.equals(checkedItem)) {
+      addCheckCallout(stCard, Readiness.callout(Readiness.ITEM_ROOT, status));
+    } else if (checkedItem == null && needStorage) {
+      addCheckCallout(stCard, Readiness.callout(Readiness.ITEM_STORAGE, status));
     }
     if (status != null && status.lastStatusError()) {
       String detail = status.lastStatus.substring("error:".length()).trim();
@@ -382,11 +393,11 @@ public final class MainActivity extends Activity {
         pickCard,
         "FONT",
         "폰트 선택",
-        "단일 .ttf 또는 .otf 파일을 골라요. .ttc 컬렉션과 48MB가 넘는 파일은 지원하지 않아요.");
+        "단일 .ttf / .otf · 최대 48MB · .ttc는 지원하지 않아요.");
     if (pickedFile != null && pickedInfo != null) {
       TextView fn = new TextView(this);
       fn.setText(pickedName == null ? "선택한 폰트" : pickedName);
-      fn.setTextSize(Views.BODY);
+      fn.setTextSize(Views.HEADING - 1);
       fn.setTypeface(Views.medium());
       fn.setTextColor(ink(R.color.op_text));
       fn.setSingleLine(true);
@@ -394,9 +405,19 @@ public final class MainActivity extends Activity {
       fn.setPadding(0, Views.dp(this, 10), 0, 0);
       pickCard.addView(fn);
 
+      TextView fam = new TextView(this);
+      String family = pickedInfo.familyName == null ? "" : pickedInfo.familyName.trim();
+      fam.setText(family.isEmpty() ? "패밀리 이름을 읽지 못했어요" : "패밀리 · " + family);
+      fam.setTextSize(Views.CAPTION + 1);
+      fam.setTextColor(ink(R.color.op_text_secondary));
+      fam.setSingleLine(true);
+      fam.setEllipsize(TextUtils.TruncateAt.END);
+      fam.setPadding(0, Views.dp(this, 2), 0, 0);
+      pickCard.addView(fam);
+
       LinearLayout chips1 = new LinearLayout(this);
       chips1.setOrientation(LinearLayout.HORIZONTAL);
-      chips1.setPadding(0, Views.dp(this, 6), 0, 0);
+      chips1.setPadding(0, Views.dp(this, 8), 0, 0);
       chips1.addView(
           Views.chip(this, pickedInfo.format, R.color.op_text_secondary, R.color.op_surface_high));
       chips1.addView(
@@ -464,7 +485,7 @@ public final class MainActivity extends Activity {
             "시스템 폰트 엔진이 이 파일을 읽지 못했습니다. 적용은 시도할 수 있지만 권장하지 않아요.");
       }
     } else if (pickedError == null) {
-      Views.body(pickCard, "아직 선택한 폰트가 없어요. 아래에서 파일을 골라 주세요.");
+      Views.body(pickCard, "아직 선택한 폰트가 없어요. 아래에서 파일을 고르세요.");
     }
     if (pickedError != null) {
       Views.callout(pickCard, Views.Tone.DANGER, "이 파일은 쓸 수 없어요", pickedError);
@@ -475,7 +496,7 @@ public final class MainActivity extends Activity {
             pickActions,
             pickedFile == null ? "폰트 파일 선택 (.ttf / .otf)" : "다른 폰트 선택",
             this::pickFont);
-    if (busy) {
+    if (working()) {
       pickBtn.setEnabled(false);
       pickBtn.setAlpha(0.5f);
     }
@@ -495,7 +516,7 @@ public final class MainActivity extends Activity {
       final String sid = sc[0];
       Runnable pick =
           () -> {
-            if (busy || sid.equals(scope)) return;
+            if (working() || sid.equals(scope)) return;
             scope = sid;
             notice = null;
             problem = null;
@@ -533,7 +554,7 @@ public final class MainActivity extends Activity {
 
     boolean rooted = status != null && status.rootOk && status.nsenterOk;
     boolean canApply =
-        !busy && rooted && pickedFile != null && pickedInfo != null && compatErr == null;
+        !working() && rooted && pickedFile != null && pickedInfo != null && compatErr == null;
     LinearLayout applyRow = Views.actions(runCard);
     Button applyBtn = Views.primaryButton(applyRow, "폰트 적용", this::confirmApply);
     applyBtn.setEnabled(canApply);
@@ -544,10 +565,10 @@ public final class MainActivity extends Activity {
     }
 
     boolean canRestore =
-        !busy
+        !working()
             && rooted
             && (status.mounted() || status.hasSavedFont || status.lastStatusError());
-    boolean canReboot = !busy && status != null && status.rootOk;
+    boolean canReboot = !working() && status != null && status.rootOk;
     LinearLayout subRow = Views.actions(runCard);
     Button restoreBtn = Views.dangerButton(subRow, "순정 복구", this::confirmRestore);
     restoreBtn.setEnabled(canRestore);
@@ -559,8 +580,8 @@ public final class MainActivity extends Activity {
     if (rooted && status.hasSavedFont && !status.mounted()) {
       LinearLayout reRow = Views.actions(runCard);
       Button reBtn = Views.button(reRow, "저장된 폰트 재적용", this::confirmReapply);
-      reBtn.setEnabled(!busy);
-      reBtn.setAlpha(busy ? 0.5f : 1f);
+      reBtn.setEnabled(!working());
+      reBtn.setAlpha(working() ? 0.5f : 1f);
       Views.caption(runCard, "재부팅으로 풀린 임시 마운트를 저장된 폰트로 다시 채워요.");
     }
 
@@ -627,6 +648,7 @@ public final class MainActivity extends Activity {
 
   private String applyBlockedReason(boolean rooted, String compatErr) {
     if (status == null) return "상태를 확인하는 중…";
+    if (checkingItem != null) return "확인 중… 끝나면 적용할 수 있어요.";
     if (!status.rootOk) return "임시 루팅(su)을 연결하면 적용할 수 있어요.";
     if (!status.nsenterOk) return "nsenter가 없어 적용할 수 없어요.";
     if (pickedFile == null || pickedInfo == null) return "폰트를 선택하면 적용할 수 있어요.";
@@ -658,9 +680,63 @@ public final class MainActivity extends Activity {
 
   // ---------------------------------------------------------------- status / refresh
 
+  private boolean working() {
+    return busy || checkingItem != null;
+  }
+
   private void onRefreshClick() {
-    if (busy || statusLoading) return;
+    if (busy || statusLoading || checkingItem != null) return;
+    checkedItem = null;
     refreshStatus();
+  }
+
+  /**
+   * Re-checks one readiness checklist item immediately. Ignored while another root action or
+   * check is in flight so two su calls never overlap and the single worker thread stays serial.
+   */
+  private void onItemCheckClick(String item) {
+    if (busy || statusLoading || checkingItem != null) return;
+    if (!Readiness.validItem(item)) return;
+    final FontRepository.Status base = status;
+    checkingItem = item;
+    checkedItem = null;
+    render();
+    worker.submit(
+        () -> {
+          final FontRepository.Status next;
+          try {
+            next = repo.check(item, base);
+          } catch (Throwable t) {
+            final String msg = t.getMessage() == null ? t.toString() : t.getMessage();
+            postUi(
+                () -> {
+                  checkingItem = null;
+                  statusReadError = msg;
+                  render();
+                });
+            return;
+          }
+          postUi(
+              () -> {
+                checkingItem = null;
+                if (next != null) status = next;
+                statusReadError = null;
+                checkedItem = item;
+                render();
+              });
+        });
+  }
+
+  private void addCheckCallout(LinearLayout parent, Readiness.Callout c) {
+    if (c == null) return;
+    Views.callout(parent, toneFor(c.level), c.title, c.text);
+  }
+
+  private static Views.Tone toneFor(Readiness.Level level) {
+    if (level == Readiness.Level.OK) return Views.Tone.SUCCESS;
+    if (level == Readiness.Level.WARN) return Views.Tone.WARNING;
+    if (level == Readiness.Level.FAIL) return Views.Tone.DANGER;
+    return Views.Tone.INFO;
   }
 
   private void refreshStatus() {
@@ -695,6 +771,7 @@ public final class MainActivity extends Activity {
 
   /** Re-reads status after an action without flashing the "loading" caption. */
   private void refreshStatusQuiet() {
+    if (statusLoading || checkingItem != null) return;
     worker.submit(
         () -> {
           final FontRepository.Status st;
@@ -715,7 +792,7 @@ public final class MainActivity extends Activity {
   // ---------------------------------------------------------------- file picking
 
   private void pickFont() {
-    if (busy) return;
+    if (working()) return;
     Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
     i.addCategory(Intent.CATEGORY_OPENABLE);
     i.setType("*/*");
@@ -822,7 +899,7 @@ public final class MainActivity extends Activity {
   // ---------------------------------------------------------------- actions
 
   private void confirmApply() {
-    if (busy || pickedFile == null || pickedInfo == null) return;
+    if (working() || pickedFile == null || pickedInfo == null) return;
     String compat = FontInspector.compatibilityError(pickedInfo, scope);
     if (compat != null) {
       problem = compat;
@@ -895,7 +972,7 @@ public final class MainActivity extends Activity {
   }
 
   private void confirmRestore() {
-    if (busy) return;
+    if (working()) return;
     if (status == null || !status.rootOk) {
       problem = "임시 루팅(su)이 연결되지 않았어요.";
       render();
@@ -947,7 +1024,7 @@ public final class MainActivity extends Activity {
   }
 
   private void confirmReapply() {
-    if (busy) return;
+    if (working()) return;
     new AlertDialog.Builder(this)
         .setTitle("저장된 폰트를 재적용할까요?")
         .setMessage("재부팅으로 풀린 임시 마운트를 저장된 폰트로 다시 채워요.\n재적용 후 [소프트 리부팅]을 하면 반영됩니다.")
@@ -1002,7 +1079,7 @@ public final class MainActivity extends Activity {
   }
 
   private void confirmSoftReboot() {
-    if (busy) return;
+    if (working()) return;
     if (status == null || !status.rootOk) {
       problem = "임시 루팅(su)이 연결되지 않았어요.";
       render();
@@ -1019,7 +1096,7 @@ public final class MainActivity extends Activity {
   }
 
   private void runSoftReboot() {
-    if (busy) return;
+    if (working()) return;
     busy = true;
     busyText = "소프트 리부팅 중…";
     notice = null;

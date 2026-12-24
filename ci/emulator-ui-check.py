@@ -7,6 +7,8 @@ Usage:
       Exit 0 when every given text (or content-desc) appears somewhere in the UI hierarchy.
   emulator-ui-check.py center-desc <window.xml> <content-desc>
       Print "x y" (the center of the first node with that content-desc) for `adb shell input tap`.
+  emulator-ui-check.py center-text <window.xml> <text>
+      Print "x y" (the center of the first node whose text contains <text>) for `adb shell input tap`.
 """
 import sys
 import xml.etree.ElementTree as ET
@@ -27,19 +29,34 @@ def has_text(root, needle):
     return False
 
 
+def center_bounds(node):
+    bounds = node.get("bounds") or ""
+    # uiautomator bounds look like "[x1,y1][x2,y2]"
+    parts = bounds.replace("][", ",").strip("[]").split(",")
+    if len(parts) != 4:
+        return None
+    try:
+        x1, y1, x2, y2 = (int(p) for p in parts)
+    except ValueError:
+        return None
+    return (x1 + x2) // 2, (y1 + y2) // 2
+
+
 def center_of(root, desc):
     for n in nodes(root):
         if (n.get("content-desc") or "") == desc:
-            bounds = n.get("bounds") or ""
-            # uiautomator bounds look like "[x1,y1][x2,y2]"
-            parts = bounds.replace("][", ",").strip("[]").split(",")
-            if len(parts) != 4:
-                continue
-            try:
-                x1, y1, x2, y2 = (int(p) for p in parts)
-            except ValueError:
-                continue
-            return (x1 + x2) // 2, (y1 + y2) // 2
+            pos = center_bounds(n)
+            if pos is not None:
+                return pos
+    return None
+
+
+def center_of_text(root, text):
+    for n in nodes(root):
+        if text in (n.get("text") or ""):
+            pos = center_bounds(n)
+            if pos is not None:
+                return pos
     return None
 
 
@@ -64,6 +81,16 @@ def main(argv):
         pos = center_of(root, argv[3])
         if pos is None:
             print("no node with content-desc: " + argv[3], file=sys.stderr)
+            return 1
+        print("%d %d" % pos)
+        return 0
+    if cmd == "center-text":
+        if len(argv) < 4:
+            print("center-text needs a text", file=sys.stderr)
+            return 2
+        pos = center_of_text(root, argv[3])
+        if pos is None:
+            print("no node with text: " + argv[3], file=sys.stderr)
             return 1
         print("%d %d" % pos)
         return 0

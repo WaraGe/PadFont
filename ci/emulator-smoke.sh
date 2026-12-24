@@ -52,8 +52,10 @@ cleanup() {
   adb shell dumpsys activity activities > "$OUT/activities.txt" 2>/dev/null
   adb shell pidof "$PKG" > "$OUT/pidof.txt" 2>/dev/null
   adb exec-out screencap -p > "$OUT/ui-final.png" 2>/dev/null
-  if [ -s "$OUT/crash.txt" ] && grep -qE "FATAL EXCEPTION|$PKG" "$OUT/crash.txt"; then
-    log "crash buffer mentions a fatal crash"
+  # Scope crash judgment to this package: the emulator image can log unrelated system-process
+  # FATAL EXCEPTIONs in the crash buffer, which must not fail PadFont's smoke test.
+  if [ -s "$OUT/crash.txt" ] && grep -qF "$PKG" "$OUT/crash.txt"; then
+    log "crash buffer mentions $PKG"
     [ "$rc" -eq 0 ] && rc=1
   fi
   if [ "$rc" -eq 0 ]; then log "PASS"; else log "FAIL (rc=$rc)"; fi
@@ -87,10 +89,22 @@ PID=$(adb shell pidof "$PKG" | tr -d '\r' || true)
 [ -n "$PID" ] || { log "app process is not alive after launch"; exit 1; }
 screenshot "$OUT/ui-home-dark.png"
 dump_ui "$OUT/ui-home-dark.xml"
-# UI renders the cards and the no-root state (emulator has no `su`).
+# UI renders the readiness checklist + cards and the no-root state (emulator has no `su`).
 $CHECK require "$OUT/ui-home-dark.xml" "PadFont" "지금 상태" "폰트 선택" "적용 범위" "실행" "임시 루팅이 필요해요"
+$CHECK require "$OUT/ui-home-dark.xml" "다시 확인" "조치 필요" "임시 루팅 (su)" "마운트 · 폴더 쓰기" "적용 폰트 · 백업" "SELinux"
 # Default theme is dark, so the header button offers switching to light.
 $CHECK require "$OUT/ui-home-dark.xml" "라이트 테마로 전환"
+
+log "tap readiness row -> per-item re-check"
+POS=$($CHECK center-text "$OUT/ui-home-dark.xml" "임시 루팅 (su)")
+read -r TAPX TAPY <<< "$POS"
+adb shell input tap "$TAPX" "$TAPY"
+sleep 4
+PID=$(adb shell pidof "$PKG" | tr -d '\r' || true)
+[ -n "$PID" ] || { log "app process died after readiness row tap"; exit 1; }
+screenshot "$OUT/ui-check-root.png"
+dump_ui "$OUT/ui-check-root.xml"
+$CHECK require "$OUT/ui-check-root.xml" "다시 확인" "임시 루팅이 필요해요"
 
 log "toggle dark -> light"
 POS=$($CHECK center-desc "$OUT/ui-home-dark.xml" "라이트 테마로 전환")
@@ -146,9 +160,18 @@ PID=$(adb shell pidof "$PKG" | tr -d '\r' || true)
 # failure (or hides a real crash match).
 adb shell dumpsys activity activities > "$OUT/activities-final.txt" 2>/dev/null || true
 grep -q "$PKG" "$OUT/activities-final.txt" || { log "activity no longer in activity stack"; exit 1; }
+# Crash judgment is package-scoped: only entries naming PadFont fail the test. Unrelated system
+# FATAL EXCEPTION lines in the emulator image's crash buffer are ignored.
 adb logcat -d -b crash > "$OUT/crash-final.txt" 2>/dev/null || true
-if grep -qE "FATAL EXCEPTION|$PKG" "$OUT/crash-final.txt"; then
-  log "fatal crash found in crash buffer"
+if grep -qF "$PKG" "$OUT/crash-final.txt"; then
+  log "crash buffer mentions $PKG"
+  exit 1
+fi
+# A FATAL EXCEPTION in the main logcat only counts when its "Process: <pkg>" line is PadFont.
+adb logcat -d > "$OUT/logcat-final.txt" 2>/dev/null || true
+if grep -qF "Process: $PKG" "$OUT/logcat-final.txt"; then
+  log "FATAL EXCEPTION for $PKG found in logcat"
+  grep -n -A8 "Process: $PKG" "$OUT/logcat-final.txt" || true
   exit 1
 fi
 log "all emulator UI checks passed"

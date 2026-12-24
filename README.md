@@ -10,7 +10,7 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 - UI/UX는 Ember의 디자인 시스템(시맨틱 팔레트, **다크 기본 + 라이트 토글**, 둥근 카드, 상태 필(pill), 콜아웃, 읽기 좋은 타입 스케일)을 그대로 계승했습니다.
 - 앱 아이콘: 옵시디언 슬레이트 타일 위에 빛나는 앰버 `A` × 만년필 촉(Ember 로고와 같은 다크+앰버 계열). 어댑티브 아이콘 · 모노크롬(테마 아이콘) 지원.
 
-버전: **v0.1.7** (실기기 검증 전 프리릴리스 · 구성 변경 시 진행 중 작업 유지 빌드)
+버전: **v0.1.8** (실기기 검증 전 프리릴리스 · 준비 상태 체크리스트·항목별 탭 재검사·미리보기 정리 빌드)
 
 ---
 
@@ -28,9 +28,9 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 
 | 카드 | 내용 |
 |---|---|
-| Header | `PadFont` · 소프트 리부팅 아이콘 · 다크/라이트 테마 토글 · 상태 새로고침 |
-| STATUS · 지금 상태 | `임시 루팅 (su)` 필(연결됨 / 권한 필요), `현재 폰트` 필(순정 / 적용 중 · N개 마운트), `저장된 폰트` 필 + 마지막 적용 폰트명·범위·요약 |
-| FONT · 폰트 선택 | `.ttf/.otf` 파일 선택(SAF), 형식·가변/정적·한글/영문 지원·용량 칩, **실제 폰트로 그린 미리보기** (다람쥐 헌 쳇바퀴에 타고파 / 가나다라마바사 / The quick brown fox 0123456789) |
+| Header | `PadFont` · 소프트 리부팅 아이콘 · 다크/라이트 테마 토글 · **`다시 확인`**(전체 상태 재확인) |
+| STATUS · 지금 상태 | **`N/M 준비됨` 요약 배지**(부족하면 `N/M · 조치 필요` + 이유) + 탭 가능한 4개 체크 항목: `임시 루팅 (su)` · `마운트 · 폴더 쓰기` · `적용 폰트 · 백업` · `SELinux`. 각 줄은 상태 점·짧은 보조 문구·상태 필이고, **누르면 그 항목만 즉시 재검사**(ripple + 스피너 + `확인 중…` → 결과 콜아웃과 다음 행동 안내) |
+| FONT · 폰트 선택 | `.ttf/.otf` 파일 선택(SAF), 파일명 제목 + **`패밀리 · <폰트 패밀리 이름>`**(name 테이블) + 형식(TTF/OTF)·가변/정적·용량·한글/영문 지원 칩, **실제 폰트로 그린 미리보기** (다람쥐 헌 쳇바퀴에 타고파 / 가나다라마바사 / The quick brown fox 0123456789) |
 | SCOPE · 적용 범위 | 한글 + 영문 / 한글만 / 영문만 선택. 글리프가 없는 조합이면 경고를 띄우고 **폰트 적용 버튼을 잠급니다**(한글 없는 폰트로 `□□□` 방지) |
 | APPLY · 실행 | 폰트 적용 · 순정 복구 · 소프트 리부팅 · 저장된 폰트 재적용, 진행 표시, 결과/오류 콜아웃 |
 | GUIDE | Shark-en 임시 루팅 3단계, 일반 재부팅 금지 경고, 접이식 "알아두면 좋은 점" |
@@ -87,7 +87,7 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 Android SDK(platforms;android-35, build-tools;35.0.0)와 JDK 17만 있으면 됩니다. Gradle 의존성은 없습니다.
 
 ```bash
-# 1) 테스트 (JVM 233체크 + font.sh 드라이런 23체크 + CI 도우미 30체크)
+# 1) 테스트 (JVM 331체크 + font.sh 드라이런 23체크 + CI 도우미 53체크)
 sh tests/run-tests.sh
 
 # 2) APK 빌드 → padfont-unsigned.apk
@@ -96,11 +96,11 @@ bash build.sh
 
 # 3) (선택) 서명
 apksigner sign --ks padfont-release.jks --ks-key-alias padfont \
-  --out PadFont-0.1.7.apk padfont-unsigned.apk
+  --out PadFont-0.1.8.apk padfont-unsigned.apk
 ```
 
 GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌드 → 아티팩트 업로드를 수행합니다. (워크플로 사본을 `ci/build.yml`에도 두었습니다 — GitHub 연결 앱에 `workflows` 권한이 없을 때는 이 파일을 `.github/workflows/build.yml`로 한 번 옮겨 주세요.)
-`test-and-build` 잡 뒤에는 **Android 에뮬레이터 UI 스모크 테스트** 잡(`emulator-ui-smoke`, API 35 `google_apis` x86_64, KVM)이 이어서 실행됩니다: 디버그 키로 서명한 APK를 설치해 `MainActivity`를 띄우고, 로그캣 크래시 버퍼를 확인하고, 다크/라이트 테마 토글과 재실행 지속성, 태블릿 폭 레이아웃을 점검하며 스크린샷·UI 덤프·로그캣을 아티팩트(`padfont-emulator-ui`)로 올립니다.
+`test-and-build` 잡 뒤에는 **Android 에뮬레이터 UI 스모크 테스트** 잡(`emulator-ui-smoke`, API 35 `google_apis` x86_64, KVM)이 이어서 실행됩니다: 디버그 키로 서명한 APK를 설치해 `MainActivity`를 띄우고, 준비 상태 체크리스트(`N/M` 배지·`다시 확인`·4개 항목)와 항목 탭 재검사, 다크/라이트 테마 토글과 재실행 지속성, 태블릿 폭 레이아웃을 점검하며 스크린샷·UI 덤프·로그캣을 아티팩트(`padfont-emulator-ui`)로 올립니다. 크래시 판정은 패키지 한정(`grep -qF "$PKG"` / `Process: $PKG`)이라 무관한 시스템 `FATAL EXCEPTION`으로 실패하지 않습니다.
 저장소 시크릿에 `PADFONT_KEYSTORE_BASE64`, `PADFONT_KEYSTORE_PASSWORD`, `PADFONT_KEY_ALIAS`, `PADFONT_KEY_PASSWORD`가 있으면 서명 APK까지 만들어 업로드합니다. **키스토어와 비밀번호는 절대 커밋하지 마세요.**
 
 ---
@@ -114,6 +114,18 @@ GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌�
 - **Ember 잔여물과 충돌 없음** — PadFont는 `/data/adb/padfont/`와 `/data/adb/post-fs-data.d/padfont.sh`만 사용합니다.
 
 ---
+
+## 변경점 (v0.1.8)
+
+- 준비 상태 체크리스트·항목별 탭 재검사·미리보기 정리 빌드: `dev.warage.padfont` v0.1.8 (versionCode 9), minSdk 28, targetSdk 35, 권한 0개
+- **STATUS 체크리스트 + `N/M 준비됨` 요약 배지**: 카드 상단에 통과 개수 배지(부족하면 `N/M · 조치 필요` + 이유)를 두고, `임시 루팅 (su)`·`마운트 · 폴더 쓰기`·`적용 폰트 · 백업`·`SELinux` 4개 항목을 상태 점·보조 문구·상태 필로 표시(`Readiness.java`, `Views.checkRow`, `Views.levelPill`)
+- **항목을 누르면 즉시 그 항목만 재검사**: ripple + 스피너 + `확인 중…` → `FontRepository.check(item, base)`의 집중 프로브(`id -u`, nsenter + `/data/adb` 실제 쓰기 프로브(`.padfont_probe` touch/rm), 마운트·백업·meta 재읽기, `getenforce`는 루트 없이 `sh`) → 결과 콜아웃과 다음 행동 안내(Shark-en·KernelSU 허용, 폴더 권한, 재적용 등). 상단 `[다시 확인]`은 텍스트 필 버튼으로 유지
+- **중복 실행 가드**: `working()` = `busy || checkingItem != null` — 검사·적용 중 항목 탭·전체 새로고침·폰트 선택·적용/복구/재적용/소프트 리부팅·테마 전환이 잠기고, 복귀 시 조용한 상태 새로고침도 검사 중에는 건너뜀. 프로브 결과는 `Status.copy()` 새 스냅샷으로 반영
+- **미리보기 카드**: `FontInspector`가 `name` 테이블(nameID 1)을 읽어 `familyName` 제공(Windows 영어 → Unicode → 기타 Windows → Mac Roman, 제어 문자 정리·64자 제한), 파일명 제목 + `패밀리 · <이름>` + 형식/가변·정적/용량/한글·영문 칩 + 실제 폰트 미리보기. 테마 전환·재생성 시 패밀리 이름도 복원
+- **UI 문구 정리**: 헤더 요약·폰트 선택 안내·빈 상태 문구를 짧게 정리(다크 기본 + 라이트 토글, 20dp 카드, Ember 팔레트 유지)
+- **CI 스모크 크래시 판정 패키지 한정**: `grep -qE "FATAL EXCEPTION|$PKG"` → 크래시 버퍼 `grep -qF "$PKG"`, 메인 로그캣 `grep -qF "Process: $PKG"`로 좁혀 무관한 시스템 FATAL 오탐 제거. `emulator-ui-check.py`에 `center-text` 추가, 스모크가 체크리스트 텍스트 확인 후 `임시 루팅 (su)` 줄을 탭해 재검사 확인
+- 테스트: JVM 233 → **331체크**, `font.sh` 23체크, CI 도우미 30 → **53체크** 통과
+- 알려진 미검증: OPD2515 실기기 적용·소프트 리부팅·항목별 프로브/체크리스트 UI(정식 `v1.0.0` 보류 사유), 에뮬레이터 스모크 로컬 실행 불가(KVM 없음)
 
 ## 변경점 (v0.1.7)
 

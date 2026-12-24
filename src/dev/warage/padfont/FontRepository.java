@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -91,6 +92,11 @@ public final class FontRepository {
     public boolean rootOk;
     public String rootError = "";
     public boolean nsenterOk;
+    /** True once the nsenter / folder-writable probe has actually run as root. */
+    public boolean storageKnown;
+    public boolean storageWritable;
+    /** getenforce output: "Enforcing", "Permissive", "Disabled" or "" when unknown. */
+    public String selinux = "";
     public int mountedCount;
     public List<String> mountedTargets = Collections.emptyList();
     public boolean hasSavedFont;
@@ -106,6 +112,27 @@ public final class FontRepository {
     public boolean lastStatusError() {
       return lastStatus != null && lastStatus.startsWith("error:");
     }
+
+    /** Deep copy so a worker-thread probe never mutates the snapshot the UI is rendering. */
+    public Status copy() {
+      Status c = new Status();
+      c.rootOk = rootOk;
+      c.rootError = rootError;
+      c.nsenterOk = nsenterOk;
+      c.storageKnown = storageKnown;
+      c.storageWritable = storageWritable;
+      c.selinux = selinux;
+      c.mountedCount = mountedCount;
+      c.mountedTargets =
+          new ArrayList<>(
+              mountedTargets == null ? Collections.emptyList() : mountedTargets);
+      c.hasSavedFont = hasSavedFont;
+      c.savedName = savedName;
+      c.savedScope = savedScope;
+      c.savedSummary = savedSummary;
+      c.lastStatus = lastStatus;
+      return c;
+    }
   }
 
   public static final class ApplyResult {
@@ -120,60 +147,163 @@ public final class FontRepository {
     }
   }
 
-  /** Reads root availability, active mounts and saved-font metadata in one su call. */
-  public Status read() {
-    Status s = new Status();
-    StringBuilder script = new StringBuilder();
-    script.append("echo @@uid\nid -u 2>/dev/null || echo none\n");
-    script.append(
-        "echo @@nsenter\nif [ -x /system/bin/nsenter ] || command -v nsenter >/dev/null 2>&1; then echo yes; else echo no; fi\n");
-    script.append("echo @@mounts\nfor t in");
-    for (String t : ALL_FONT_TARGETS) script.append(' ').append(t);
-    for (String t : XML_TARGETS) script.append(' ').append(t);
-    script.append("; do grep -qF \" $t \" /proc/1/mounts 2>/dev/null && echo \"$t\" || true; done\n");
-    script.append("echo @@saved\nif [ -s ")
-        .append(FONT_FILE)
-        .append(" ] && [ -f ")
-        .append(LIST_FILE)
-        .append(" ]; then echo yes; else echo no; fi\n");
-    script.append("echo @@meta\n[ -f ")
-        .append(META_FILE)
-        .append(" ] && cat ")
-        .append(META_FILE)
-        .append(" || true\n");
-    script.append("echo @@status\n[ -f ")
-        .append(STATUS_FILE)
-        .append(" ] && cat ")
-        .append(STATUS_FILE)
-        .append(" || true\n");
-    script.append("echo @@end\n");
+  // ---- status script blocks (shared by the full read and the per-item probes) ----
 
-    RootRunner.Result r = root.su(script.toString(), 25);
-    if (!r.launched) {
-      s.rootOk = false;
-      s.rootError = "su 명령을 실행할 수 없어요. Shark-en으로 임시 루팅(KernelSU v3.3.1) 후 다시 시도하세요.";
-      return s;
+  static String uidBlock() {
+    return "echo @@uid\nid -u 2>/dev/null || echo none\n";
+  }
+
+  static String nsenterBlock() {
+    return "echo @@nsenter\nif [ -x /system/bin/nsenter ] || command -v nsenter >/dev/null 2>&1; then echo yes; else echo no; fi\n";
+  }
+
+  /**
+   * Probes that /data/adb (or the existing /data/adb/padfont folder) can actually be written by
+   * root. A touch+rm probe is used because [ -w ] alone reports true on a read-only mount for uid
+   * 0. The probe file is removed immediately and never touches the saved font files.
+   */
+  static String storageBlock() {
+    return "echo @@storage\n"
+        + "p=/data/adb; [ -d /data/adb/padfont ] && p=/data/adb/padfont\n"
+        + "if [ -d \"$p\" ] && touch \"$p/.padfont_probe\" 2>/dev/null; then rm -f \"$p/.padfont_probe\" 2>/dev/null; echo yes; else echo no; fi\n";
+  }
+
+  static String selinuxBlock() {
+    return "echo @@selinux\ngetenforce 2>/dev/null || echo unknown\n";
+  }
+
+  static String mountsBlock() {
+    StringBuilder b = new StringBuilder();
+    b.append("echo @@mounts\nfor t in");
+    for (String t : ALL_FONT_TARGETS) b.append(' ').append(t);
+    for (String t : XML_TARGETS) b.append(' ').append(t);
+    b.append("; do grep -qF \" $t \" /proc/1/mounts 2>/dev/null && echo \"$t\" || true; done\n");
+    return b.toString();
+  }
+
+  static String savedBlock() {
+    return "echo @@saved\nif [ -s "
+        + FONT_FILE
+        + " ] && [ -f "
+        + LIST_FILE
+        + " ]; then echo yes; else echo no; fi\n";
+  }
+
+  static String metaBlock() {
+    return "echo @@meta\n[ -f " + META_FILE + " ] && cat " + META_FILE + " || true\n";
+  }
+
+  static String statusBlock() {
+    return "echo @@status\n[ -f " + STATUS_FILE + " ] && cat " + STATUS_FILE + " || true\n";
+  }
+
+  /** Full status read script: su uid, nsenter, folder write, SELinux, mounts, saved font, meta. */
+  static String statusScript() {
+    return uidBlock()
+        + nsenterBlock()
+        + storageBlock()
+        + selinuxBlock()
+        + mountsBlock()
+        + savedBlock()
+        + metaBlock()
+        + statusBlock()
+        + "echo @@end\n";
+  }
+
+  /**
+   * Focused re-check script for one checklist item. The root probe only asks for uid; the storage
+   * probe re-runs nsenter + folder write; the font probe re-reads mounts and the saved font/meta.
+   * SELinux is read without root in {@link #check(String, Status)} via {@code sh getenforce}.
+   */
+  static String probeScript(String item) {
+    if (Readiness.ITEM_ROOT.equals(item)) {
+      return uidBlock() + "echo @@end\n";
+    }
+    if (Readiness.ITEM_STORAGE.equals(item)) {
+      return uidBlock() + nsenterBlock() + storageBlock() + "echo @@end\n";
+    }
+    if (Readiness.ITEM_FONT.equals(item)) {
+      return uidBlock() + mountsBlock() + savedBlock() + metaBlock() + statusBlock() + "echo @@end\n";
+    }
+    return null;
+  }
+
+  /** "Enforcing" / "Permissive" / "Disabled", or "" when getenforce printed anything else. */
+  public static String parseSelinux(String raw) {
+    if (raw == null) return "";
+    String t = raw.trim();
+    int nl = t.indexOf('\n');
+    if (nl >= 0) t = t.substring(0, nl).trim();
+    if (t.endsWith("\r")) t = t.substring(0, t.length() - 1).trim();
+    String lower = t.toLowerCase(Locale.US);
+    if ("enforcing".equals(lower)) return "Enforcing";
+    if ("permissive".equals(lower)) return "Permissive";
+    if ("disabled".equals(lower)) return "Disabled";
+    return "";
+  }
+
+  /**
+   * User-facing reason a root script could not run as uid 0. Shared by the full status read and
+   * the per-item probes so the guidance text stays identical everywhere.
+   */
+  static String rootErrorFor(RootRunner.Result r, String uid) {
+    if (r == null || !r.launched) {
+      return "su 명령을 실행할 수 없어요. Shark-en으로 임시 루팅(KernelSU v3.3.1) 후 다시 시도하세요.";
     }
     if (r.timedOut) {
+      return "su 응답 시간이 초과됐어요. KernelSU 알림에서 PadFont의 su 요청을 허용했는지 확인하세요.";
+    }
+    if (r.exitCode != 0 || !"0".equals(uid)) {
+      return "su 권한이 거부되었거나 임시 루팅이 꺼져 있어요. Shark-en으로 임시 루팅 후 KernelSU에서 PadFont를 허용하세요.";
+    }
+    return "";
+  }
+
+  /** Parses one su probe result onto a copy of {@code base} (pure; desktop-testable). */
+  static Status applyProbe(String item, RootRunner.Result r, Status base) {
+    Status s = base == null ? new Status() : base.copy();
+    if (r == null || !r.launched || r.timedOut) {
       s.rootOk = false;
-      s.rootError = "su 응답 시간이 초과됐어요. KernelSU 알림에서 PadFont의 su 요청을 허용했는지 확인하세요.";
+      s.rootError = rootErrorFor(r, "");
+      if (Readiness.ITEM_STORAGE.equals(item)) {
+        s.storageWritable = false;
+        s.storageKnown = false;
+      }
       return s;
     }
     Map<String, List<String>> sec = sections(r.stdout);
     String uid = first(sec, "uid", "");
     if (r.exitCode != 0 || !"0".equals(uid)) {
       s.rootOk = false;
-      s.rootError =
-          "su 권한이 거부되었거나 임시 루팅이 꺼져 있어요. Shark-en으로 임시 루팅 후 KernelSU에서 PadFont를 허용하세요.";
+      s.rootError = rootErrorFor(r, uid);
+      if (Readiness.ITEM_STORAGE.equals(item)) {
+        s.storageWritable = false;
+        s.storageKnown = false;
+      }
       return s;
     }
     s.rootOk = true;
-    s.nsenterOk = "yes".equals(first(sec, "nsenter", "no"));
-    List<String> mounts = new ArrayList<>(sec.getOrDefault("mounts", Collections.emptyList()));
-    s.mountedTargets = mounts;
-    s.mountedCount = mounts.size();
-    s.hasSavedFont = "yes".equals(first(sec, "saved", "no"));
-    for (String line : sec.getOrDefault("meta", Collections.emptyList())) {
+    s.rootError = "";
+    if (Readiness.ITEM_STORAGE.equals(item)) {
+      s.nsenterOk = "yes".equals(first(sec, "nsenter", "no"));
+      s.storageWritable = "yes".equals(first(sec, "storage", "no"));
+      s.storageKnown = true;
+    } else if (Readiness.ITEM_FONT.equals(item)) {
+      List<String> mounts = new ArrayList<>(sec.getOrDefault("mounts", Collections.emptyList()));
+      s.mountedTargets = mounts;
+      s.mountedCount = mounts.size();
+      s.hasSavedFont = "yes".equals(first(sec, "saved", "no"));
+      applyMeta(s, sec.getOrDefault("meta", Collections.emptyList()));
+      s.lastStatus = first(sec, "status", "");
+    }
+    return s;
+  }
+
+  private static void applyMeta(Status s, List<String> metaLines) {
+    s.savedName = "";
+    s.savedScope = FontInspector.SCOPE_ALL;
+    s.savedSummary = "";
+    for (String line : metaLines) {
       int eq = line.indexOf('=');
       if (eq <= 0) continue;
       String k = line.substring(0, eq).trim();
@@ -182,6 +312,52 @@ public final class FontRepository {
       else if ("scope".equals(k) && FontInspector.validScope(v)) s.savedScope = v;
       else if ("summary".equals(k)) s.savedSummary = v;
     }
+  }
+
+  /**
+   * Re-checks a single readiness item immediately. Root/storage/font probes run through su;
+   * SELinux reads getenforce from a plain shell (no root needed) so it can still report a mode
+   * while su is unavailable.
+   */
+  public Status check(String item, Status base) {
+    if (Readiness.ITEM_SELINUX.equals(item)) {
+      Status s = base == null ? new Status() : base.copy();
+      RootRunner.Result r = root.sh("getenforce 2>/dev/null || true", 8);
+      s.selinux = parseSelinux(r == null ? "" : r.stdout);
+      return s;
+    }
+    String script = probeScript(item);
+    if (script == null) return base == null ? new Status() : base.copy();
+    RootRunner.Result r = root.su(script, 20);
+    return applyProbe(item, r, base);
+  }
+
+  /** Reads root availability, active mounts and saved-font metadata in one su call. */
+  public Status read() {
+    Status s = new Status();
+    RootRunner.Result r = root.su(statusScript(), 25);
+    if (r == null || !r.launched || r.timedOut) {
+      s.rootOk = false;
+      s.rootError = rootErrorFor(r, "");
+      return s;
+    }
+    Map<String, List<String>> sec = sections(r.stdout);
+    String uid = first(sec, "uid", "");
+    if (r.exitCode != 0 || !"0".equals(uid)) {
+      s.rootOk = false;
+      s.rootError = rootErrorFor(r, uid);
+      return s;
+    }
+    s.rootOk = true;
+    s.nsenterOk = "yes".equals(first(sec, "nsenter", "no"));
+    s.storageWritable = "yes".equals(first(sec, "storage", "no"));
+    s.storageKnown = true;
+    s.selinux = parseSelinux(first(sec, "selinux", ""));
+    List<String> mounts = new ArrayList<>(sec.getOrDefault("mounts", Collections.emptyList()));
+    s.mountedTargets = mounts;
+    s.mountedCount = mounts.size();
+    s.hasSavedFont = "yes".equals(first(sec, "saved", "no"));
+    applyMeta(s, sec.getOrDefault("meta", Collections.emptyList()));
     s.lastStatus = first(sec, "status", "");
     return s;
   }

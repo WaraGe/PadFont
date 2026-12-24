@@ -15,6 +15,7 @@ mkdir -p build/test-classes
   src/dev/warage/padfont/FontInspector.java \
   src/dev/warage/padfont/RootRunner.java \
   src/dev/warage/padfont/FontRepository.java \
+  src/dev/warage/padfont/Readiness.java \
   tests/dev/warage/padfont/FontInspectorTest.java
 
 echo "== Running JVM unit tests =="

@@ -38,6 +38,7 @@ public final class FontInspector {
 
   public static final class Info {
     public final String format; // "TTF" or "OTF"
+    public final String familyName; // name table family (nameID 1); "" when absent
     public final boolean hasWghtAxis;
     public final boolean hasItalAxis;
     public final boolean hasKorean;
@@ -46,12 +47,14 @@ public final class FontInspector {
 
     public Info(
         String format,
+        String familyName,
         boolean hasWghtAxis,
         boolean hasItalAxis,
         boolean hasKorean,
         boolean hasLatin,
         long sizeBytes) {
       this.format = format;
+      this.familyName = familyName == null ? "" : familyName;
       this.hasWghtAxis = hasWghtAxis;
       this.hasItalAxis = hasItalAxis;
       this.hasKorean = hasKorean;
@@ -151,6 +154,7 @@ public final class FontInspector {
 
       long cmapOff = -1, cmapLen = 0;
       long fvarOff = -1, fvarLen = 0;
+      long nameOff = -1, nameLen = 0;
       byte[] tagBuf = new byte[4];
       for (int i = 0; i < numTables; i++) {
         raf.readFully(tagBuf);
@@ -165,6 +169,9 @@ public final class FontInspector {
         } else if ("fvar".equals(tag)) {
           fvarOff = offset;
           fvarLen = tLen;
+        } else if ("name".equals(tag)) {
+          nameOff = offset;
+          nameLen = tLen;
         }
       }
       if (cmapOff < 0 || cmapLen < 4) {
@@ -173,8 +180,98 @@ public final class FontInspector {
 
       boolean[] axes = parseFvar(raf, fvarOff, fvarLen, len);
       boolean[] coverage = parseCmap(raf, cmapOff, cmapLen, len);
-      return new Info(format, axes[0], axes[1], coverage[0], coverage[1], len);
+      String family = parseFamilyName(raf, nameOff, nameLen, len);
+      return new Info(
+          format, family, axes[0], axes[1], coverage[0], coverage[1], len);
     }
+  }
+
+  private static final int MAX_FAMILY_LEN = 64;
+
+  /**
+   * Reads the font family name (name table, nameID 1). Prefers Windows English (3/1/0x0409),
+   * then Unicode (0), then any Windows record, then Mac Roman. Returns "" when the font has no
+   * readable family name — never throws out of {@link #inspect(File)}.
+   */
+  static String parseFamilyName(RandomAccessFile raf, long off, long tLen, long fileLen) {
+    if (off < 0 || tLen < 6 || off + tLen > fileLen) return "";
+    try {
+      raf.seek(off);
+      raf.readUnsignedShort(); // format
+      int count = raf.readUnsignedShort();
+      int stringOffset = raf.readUnsignedShort();
+      if (count <= 0 || count > 512) return "";
+      if (off + 6 + (long) count * 12 > off + tLen) return "";
+      String best = "";
+      int bestRank = Integer.MAX_VALUE;
+      for (int i = 0; i < count; i++) {
+        raf.seek(off + 6 + (long) i * 12);
+        int platformId = raf.readUnsignedShort();
+        raf.readUnsignedShort(); // encodingId
+        int languageId = raf.readUnsignedShort();
+        int nameId = raf.readUnsignedShort();
+        int length = raf.readUnsignedShort();
+        int strOff = raf.readUnsignedShort();
+        if (nameId != 1 || length <= 0 || length > 1024) continue;
+        long strStart = off + stringOffset + strOff;
+        if (strStart + length > off + tLen) continue;
+        int rank;
+        boolean utf16;
+        if (platformId == 3 && languageId == 0x0409) {
+          rank = 0;
+          utf16 = true;
+        } else if (platformId == 0) {
+          rank = 1;
+          utf16 = true;
+        } else if (platformId == 3) {
+          rank = 2;
+          utf16 = true;
+        } else if (platformId == 1 && languageId == 0) {
+          rank = 3;
+          utf16 = false;
+        } else {
+          continue;
+        }
+        if (rank >= bestRank) continue;
+        byte[] bytes = new byte[length];
+        raf.seek(strStart);
+        raf.readFully(bytes);
+        String name =
+            sanitizeFamilyName(
+                utf16
+                    ? new String(bytes, StandardCharsets.UTF_16BE)
+                    : new String(bytes, StandardCharsets.ISO_8859_1));
+        if (!name.isEmpty()) {
+          best = name;
+          bestRank = rank;
+          if (rank == 0) break;
+        }
+      }
+      return best;
+    } catch (IOException e) {
+      return "";
+    }
+  }
+
+  /** Collapses whitespace/control characters and bounds the family name for safe UI display. */
+  static String sanitizeFamilyName(String raw) {
+    if (raw == null) return "";
+    StringBuilder sb = new StringBuilder();
+    boolean pendingSpace = false;
+    for (int i = 0; i < raw.length() && sb.length() < MAX_FAMILY_LEN; i++) {
+      char ch = raw.charAt(i);
+      if (ch < 0x20 || ch == 0x7F || Character.isWhitespace(ch) || ch == '\uFFFD' || ch == '\uFEFF') {
+        if (sb.length() > 0) pendingSpace = true;
+        continue;
+      }
+      if (pendingSpace) {
+        sb.append(' ');
+        pendingSpace = false;
+        if (sb.length() >= MAX_FAMILY_LEN) break;
+      }
+      sb.append(ch);
+    }
+    return sb.toString().trim();
   }
 
   private static boolean[] parseFvar(RandomAccessFile raf, long off, long tLen, long fileLen)

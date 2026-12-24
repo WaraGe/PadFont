@@ -9,7 +9,9 @@ import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -704,7 +706,283 @@ public final class FontInspectorTest {
     RootRunner.Result scSyntax = runSh("sh -n " + RootRunner.q(scf.getAbsolutePath()));
     check(scSyntax.ok(), "staging cleanup script is valid sh: " + scSyntax.failureDetail());
 
+    // ---- 10. Family name (name table, nameID 1) ----
+    check(lat.familyName.isEmpty(), "missing name table -> empty family name");
+    File namedWin = new File(tmp, "named-win.ttf");
+    writeSfnt(
+        namedWin,
+        0x00010000,
+        tables(
+            "cmap", cmapFormat4(new int[][] {{0x0020, 0x007E, 1 - 0x0020}}),
+            "name", nameTable(new int[][] {{3, 1, 0x0409, 1}}, new String[] {"Pretendard"})));
+    FontInspector.Info named = FontInspector.inspect(namedWin);
+    check("Pretendard".equals(named.familyName), "family from Windows English record: '" + named.familyName + "'");
+
+    File namedBoth = new File(tmp, "named-both.ttf");
+    writeSfnt(
+        namedBoth,
+        0x00010000,
+        tables(
+            "cmap", cmapFormat4(new int[][] {{0x0020, 0x007E, 1 - 0x0020}}),
+            "name",
+            nameTable(
+                new int[][] {{3, 1, 0x0412, 1}, {3, 1, 0x0409, 1}},
+                new String[] {"프리텐다드", "Pretendard"})));
+    check("Pretendard".equals(FontInspector.inspect(namedBoth).familyName), "English record preferred over Korean");
+
+    File macOnly = new File(tmp, "named-mac.ttf");
+    writeSfnt(
+        macOnly,
+        0x00010000,
+        tables(
+            "cmap", cmapFormat4(new int[][] {{0x0020, 0x007E, 1 - 0x0020}}),
+            "name", nameTable(new int[][] {{1, 0, 0, 1}}, new String[] {"Helvetica"})));
+    check("Helvetica".equals(FontInspector.inspect(macOnly).familyName), "Mac Roman fallback record");
+
+    File familyDirty = new File(tmp, "named-dirty.ttf");
+    writeSfnt(
+        familyDirty,
+        0x00010000,
+        tables(
+            "cmap", cmapFormat4(new int[][] {{0x0020, 0x007E, 1 - 0x0020}}),
+            "name", nameTable(new int[][] {{3, 1, 0x0409, 1}}, new String[] {"  My\nFont\t  Bold  "})));
+    check("My Font Bold".equals(FontInspector.inspect(familyDirty).familyName), "family whitespace/control collapsed");
+
+    File subfamilyOnly = new File(tmp, "named-subfamily.ttf");
+    writeSfnt(
+        subfamilyOnly,
+        0x00010000,
+        tables(
+            "cmap", cmapFormat4(new int[][] {{0x0020, 0x007E, 1 - 0x0020}}),
+            "name", nameTable(new int[][] {{3, 1, 0x0409, 2}}, new String[] {"Regular"})));
+    check(FontInspector.inspect(subfamilyOnly).familyName.isEmpty(), "nameID 2 (subfamily) is not a family name");
+
+    check(FontInspector.sanitizeFamilyName(repeat("A", 200)).length() <= 64, "family name length capped");
+    check(FontInspector.sanitizeFamilyName(null).isEmpty(), "sanitizeFamilyName null");
+    check(FontInspector.parseFamilyName(null, 0, 0, 0).isEmpty(), "parseFamilyName tolerates missing table");
+
+    // ---- 11. Readiness checklist model ----
+    Readiness.Summary sumNull = Readiness.overall(null, true);
+    check(sumNull.level == Readiness.Level.UNKNOWN && "확인 중…".equals(sumNull.badge), "overall(null) -> 확인 중…");
+    check("확인 중…".equals(Readiness.evaluate(Readiness.ITEM_ROOT, null, false).pill), "root unknown before first read");
+    Readiness.Check checking = Readiness.evaluate(Readiness.ITEM_ROOT, new FontRepository.Status(), true);
+    check(checking.level == Readiness.Level.CHECKING && "확인 중…".equals(checking.pill), "checking row shows 확인 중…");
+    check("다시 확인하는 중…".equals(checking.detail), "checking row detail");
+
+    FontRepository.Status noRoot = new FontRepository.Status();
+    noRoot.rootError = "su 권한이 거부되었거나 임시 루팅이 꺼져 있어요. Shark-en으로 임시 루팅 후 KernelSU에서 PadFont를 허용하세요.";
+    Readiness.Check rootFail = Readiness.evaluate(Readiness.ITEM_ROOT, noRoot, false);
+    check(rootFail.level == Readiness.Level.FAIL && "권한 필요".equals(rootFail.pill), "root fail pill");
+    check(rootFail.detail.contains("Shark-en"), "root fail detail mentions Shark-en");
+    Readiness.Summary sumFail = Readiness.overall(noRoot, false);
+    check(!sumFail.ready && "0/4 · 조치 필요".equals(sumFail.badge), "overall no-root badge: " + sumFail.badge);
+    check(sumFail.detail.contains("임시 루팅"), "overall no-root detail: " + sumFail.detail);
+    Readiness.Callout rootCo = Readiness.callout(Readiness.ITEM_ROOT, noRoot);
+    check("임시 루팅이 필요해요".equals(rootCo.title) && rootCo.level == Readiness.Level.FAIL, "root callout title");
+    check(rootCo.text.contains("KernelSU"), "root callout guidance mentions KernelSU");
+    check("확인 불가".equals(Readiness.evaluate(Readiness.ITEM_STORAGE, noRoot, false).pill), "storage unverifiable without root");
+    check(Readiness.callout(Readiness.ITEM_STORAGE, noRoot).text.contains("Shark-en"), "storage callout without root guides Shark-en");
+    Readiness.Callout rootFallback = Readiness.callout(Readiness.ITEM_ROOT, new FontRepository.Status());
+    check(rootFallback.text.contains("Shark-en"), "root callout fallback when rootError empty");
+
+    FontRepository.Status rootOnly = new FontRepository.Status();
+    rootOnly.rootOk = true;
+    check(Readiness.evaluate(Readiness.ITEM_STORAGE, rootOnly, false).detail.contains("눌러"), "storage unknown tells to tap");
+    check(!Readiness.overall(rootOnly, false).ready, "not ready before storage probe");
+    check(Readiness.overall(rootOnly, false).detail.contains("마운트 · 폴더 쓰기"), "overall asks to check storage");
+
+    FontRepository.Status readyBase = readyBase();
+    Readiness.Check storageOk = Readiness.evaluate(Readiness.ITEM_STORAGE, readyBase, false);
+    check(storageOk.level == Readiness.Level.OK && "가능".equals(storageOk.pill), "storage OK pill");
+    Readiness.Check fontStock = Readiness.evaluate(Readiness.ITEM_FONT, readyBase, false);
+    check(fontStock.level == Readiness.Level.NEUTRAL && "순정".equals(fontStock.pill), "stock font neutral");
+    Readiness.Check seOk = Readiness.evaluate(Readiness.ITEM_SELINUX, readyBase, false);
+    check(seOk.level == Readiness.Level.OK && "Enforcing".equals(seOk.pill), "selinux Enforcing OK");
+    Readiness.Summary sumReady = Readiness.overall(readyBase, false);
+    check(sumReady.ready && "3/4 준비됨".equals(sumReady.badge), "ready badge N/M 준비됨: " + sumReady.badge);
+    check(sumReady.detail.contains("폰트를 골라 적용"), "ready detail: " + sumReady.detail);
+    Readiness.Summary sumLoadingData = Readiness.overall(readyBase, true);
+    check("3/4 준비됨".equals(sumLoadingData.badge) && sumLoadingData.detail.contains("다시 확인하는 중"), "loading keeps previous badge with loading detail");
+
+    FontRepository.Status applied = readyBase();
+    applied.mountedCount = 3;
+    applied.mountedTargets = Arrays.asList("a", "b", "c");
+    applied.hasSavedFont = true;
+    applied.savedName = "Pretendard.ttf";
+    applied.savedScope = FontInspector.SCOPE_ALL;
+    Readiness.Check fontApplied = Readiness.evaluate(Readiness.ITEM_FONT, applied, false);
+    check(fontApplied.level == Readiness.Level.OK && "적용 중".equals(fontApplied.pill), "mounted+saved pill");
+    check(fontApplied.detail.contains("3개 마운트") && fontApplied.detail.contains("Pretendard.ttf"), "font detail: " + fontApplied.detail);
+    check("4/4 준비됨".equals(Readiness.overall(applied, false).badge), "all four passed -> 4/4 준비됨");
+    check(Readiness.callout(Readiness.ITEM_FONT, applied).title.contains("정상"), "mounted+saved callout");
+
+    FontRepository.Status noBackup = readyBase();
+    noBackup.mountedCount = 2;
+    Readiness.Check noBackupCheck = Readiness.evaluate(Readiness.ITEM_FONT, noBackup, false);
+    check(noBackupCheck.level == Readiness.Level.WARN && "백업 없음".equals(noBackupCheck.pill), "mounted without backup warns");
+    check(Readiness.callout(Readiness.ITEM_FONT, noBackup).title.contains("백업"), "no-backup callout");
+
+    FontRepository.Status unmounted = readyBase();
+    unmounted.hasSavedFont = true;
+    unmounted.savedName = "Pretendard.ttf";
+    Readiness.Check reapply = Readiness.evaluate(Readiness.ITEM_FONT, unmounted, false);
+    check(reapply.level == Readiness.Level.WARN && "재적용 필요".equals(reapply.pill), "saved-not-mounted pill");
+    check(Readiness.callout(Readiness.ITEM_FONT, unmounted).text.contains("재적용"), "saved-not-mounted callout suggests reapply");
+    check(Readiness.callout(Readiness.ITEM_FONT, readyBase()).title.contains("아직 적용한 폰트가 없어요"), "stock font callout");
+
+    FontRepository.Status noNs = readyBase();
+    noNs.nsenterOk = false;
+    Readiness.Check noNsCheck = Readiness.evaluate(Readiness.ITEM_STORAGE, noNs, false);
+    check(noNsCheck.level == Readiness.Level.FAIL && "nsenter 없음".equals(noNsCheck.pill), "missing nsenter pill");
+    check("nsenter를 찾지 못했어요".equals(Readiness.callout(Readiness.ITEM_STORAGE, noNs).title), "nsenter callout title");
+    check(!Readiness.overall(noNs, false).ready && Readiness.overall(noNs, false).detail.contains("nsenter"), "missing nsenter not ready");
+
+    FontRepository.Status unwritable = readyBase();
+    unwritable.storageWritable = false;
+    Readiness.Check roCheck = Readiness.evaluate(Readiness.ITEM_STORAGE, unwritable, false);
+    check(roCheck.level == Readiness.Level.FAIL && "쓰기 불가".equals(roCheck.pill), "unwritable storage pill");
+    check(Readiness.callout(Readiness.ITEM_STORAGE, unwritable).text.contains("/data/adb/padfont"), "unwritable storage guidance");
+    check(!Readiness.overall(unwritable, false).ready, "unwritable storage not ready");
+    check(Readiness.overall(unwritable, false).badge.endsWith("조치 필요"), "unwritable storage badge");
+
+    FontRepository.Status permissive = readyBase();
+    permissive.selinux = "Permissive";
+    check(Readiness.evaluate(Readiness.ITEM_SELINUX, permissive, false).level == Readiness.Level.WARN, "Permissive warns");
+    check(Readiness.callout(Readiness.ITEM_SELINUX, permissive).title.contains("Permissive"), "Permissive callout");
+    permissive.selinux = "Disabled";
+    check("Disabled".equals(Readiness.evaluate(Readiness.ITEM_SELINUX, permissive, false).pill), "Disabled pill");
+    permissive.selinux = "";
+    Readiness.Check seUnk = Readiness.evaluate(Readiness.ITEM_SELINUX, permissive, false);
+    check(seUnk.level == Readiness.Level.UNKNOWN && "확인 불가".equals(seUnk.pill), "unknown selinux pill");
+    check(Readiness.callout(Readiness.ITEM_SELINUX, permissive).text.contains("getenforce"), "unknown selinux callout");
+
+    Readiness.Callout rootOkCo = Readiness.callout(Readiness.ITEM_ROOT, readyBase());
+    check(rootOkCo.level == Readiness.Level.OK && rootOkCo.text.contains("uid 0"), "root OK callout");
+    check(Readiness.callout(Readiness.ITEM_STORAGE, noRoot).level == Readiness.Level.WARN, "storage callout without root is a warning");
+    check(Readiness.callout(Readiness.ITEM_FONT, noRoot).title.contains("확인 불가"), "font callout without root");
+
+    check(Readiness.validItem(Readiness.ITEM_ROOT) && !Readiness.validItem("bogus") && !Readiness.validItem(null), "validItem");
+    check(
+        "임시 루팅 (su)".equals(Readiness.label(Readiness.ITEM_ROOT))
+            && "마운트 · 폴더 쓰기".equals(Readiness.label(Readiness.ITEM_STORAGE))
+            && "적용 폰트 · 백업".equals(Readiness.label(Readiness.ITEM_FONT))
+            && "SELinux".equals(Readiness.label(Readiness.ITEM_SELINUX)),
+        "item labels");
+    check(Readiness.callout("bogus", readyBase()) == null, "unknown item callout null");
+
+    // ---- 12. Per-item probe scripts + parsing ----
+    check("Enforcing".equals(FontRepository.parseSelinux("Enforcing\n")), "parseSelinux Enforcing");
+    check("Permissive".equals(FontRepository.parseSelinux(" permissive \r\n")), "parseSelinux Permissive");
+    check("Disabled".equals(FontRepository.parseSelinux("Disabled")), "parseSelinux Disabled");
+    check(FontRepository.parseSelinux("unknown").isEmpty() && FontRepository.parseSelinux(null).isEmpty(), "parseSelinux unknown");
+    String sScript = FontRepository.statusScript();
+    for (String marker : new String[] {"@@uid", "@@nsenter", "@@storage", "@@selinux", "@@mounts", "@@saved", "@@meta", "@@status", "@@end"}) {
+      check(sScript.contains(marker), "statusScript has " + marker);
+    }
+    check(sScript.contains("getenforce") && sScript.contains(".padfont_probe") && sScript.contains("/data/adb/padfont"), "statusScript probes selinux + folder write");
+    String rootScript = FontRepository.probeScript(Readiness.ITEM_ROOT);
+    check(rootScript != null && rootScript.contains("@@uid") && !rootScript.contains("@@mounts"), "root probe only checks uid");
+    String storageScript = FontRepository.probeScript(Readiness.ITEM_STORAGE);
+    check(storageScript != null && storageScript.contains("@@nsenter") && storageScript.contains("@@storage") && !storageScript.contains("@@mounts"), "storage probe checks nsenter + write");
+    String fontScript = FontRepository.probeScript(Readiness.ITEM_FONT);
+    check(fontScript != null && fontScript.contains("@@mounts") && fontScript.contains("@@saved") && fontScript.contains("@@meta") && fontScript.contains("@@status") && !fontScript.contains("@@storage"), "font probe checks mounts + saved");
+    check(FontRepository.probeScript(Readiness.ITEM_SELINUX) == null, "selinux uses plain sh, no su probe script");
+    check(FontRepository.probeScript("bogus") == null, "unknown probe script null");
+    for (String sc : new String[] {sScript, rootScript, storageScript, fontScript}) {
+      File f = new File(writeDir, "probe.sh");
+      write(f, sc.getBytes(StandardCharsets.UTF_8));
+      RootRunner.Result syn = runSh("sh -n " + RootRunner.q(f.getAbsolutePath()));
+      check(syn.ok(), "generated status/probe script is valid sh: " + syn.failureDetail());
+    }
+
+    RootRunner.Result notLaunched = new RootRunner.Result(false, "su not found", -1, false, "", "");
+    FontRepository.Status deniedLaunch = FontRepository.applyProbe(Readiness.ITEM_ROOT, notLaunched, null);
+    check(!deniedLaunch.rootOk && deniedLaunch.rootError.contains("Shark-en") && deniedLaunch.rootError.contains("su 명령을 실행할 수 없어요"), "root probe launched=false -> Shark-en guidance");
+    RootRunner.Result timedOutRes = new RootRunner.Result(true, null, -1, true, "", "");
+    FontRepository.Status timedOut = FontRepository.applyProbe(Readiness.ITEM_STORAGE, timedOutRes, readyBase());
+    check(!timedOut.rootOk && timedOut.rootError.contains("초과") && timedOut.rootError.contains("KernelSU"), "storage probe timeout -> KernelSU guidance");
+    check(!timedOut.storageKnown && !timedOut.storageWritable, "timeout keeps storage unverified");
+    RootRunner.Result deniedRes = new RootRunner.Result(true, null, 1, false, "@@uid\nnone\n@@end\n", "");
+    FontRepository.Status deniedUid = FontRepository.applyProbe(Readiness.ITEM_ROOT, deniedRes, readyBase());
+    check(!deniedUid.rootOk && deniedUid.rootError.contains("거부"), "uid != 0 -> denied guidance");
+    RootRunner.Result exitFailRes = new RootRunner.Result(true, null, 2, false, "@@uid\n0\n@@end\n", "");
+    FontRepository.Status exitFail = FontRepository.applyProbe(Readiness.ITEM_ROOT, exitFailRes, readyBase());
+    check(!exitFail.rootOk, "non-zero exit code is not root ok");
+
+    RootRunner.Result rootOkRes = new RootRunner.Result(true, null, 0, false, "@@uid\n0\n@@end\n", "");
+    FontRepository.Status afterRoot = FontRepository.applyProbe(Readiness.ITEM_ROOT, rootOkRes, null);
+    check(afterRoot.rootOk && afterRoot.rootError.isEmpty(), "root probe success");
+    RootRunner.Result storageRes = new RootRunner.Result(true, null, 0, false, "@@uid\n0\n@@nsenter\nyes\n@@storage\nyes\n@@end\n", "");
+    FontRepository.Status afterStorage = FontRepository.applyProbe(Readiness.ITEM_STORAGE, storageRes, afterRoot);
+    check(afterStorage.rootOk && afterStorage.nsenterOk && afterStorage.storageWritable && afterStorage.storageKnown, "storage probe yes");
+    RootRunner.Result storageNo = new RootRunner.Result(true, null, 0, false, "@@uid\n0\n@@nsenter\nno\n@@storage\nno\n@@end\n", "");
+    FontRepository.Status afterStorageNo = FontRepository.applyProbe(Readiness.ITEM_STORAGE, storageNo, afterRoot);
+    check(afterStorageNo.storageKnown && !afterStorageNo.nsenterOk && !afterStorageNo.storageWritable, "storage probe no");
+    check(!afterRoot.storageKnown, "storage probe does not mutate input snapshot");
+
+    String fontOut = "@@uid\n0\n@@mounts\n/system/fonts/Roboto-Regular.ttf\n/system/fonts/SysSans-En-Regular.ttf\n@@saved\nyes\n@@meta\nname=Pretendard.ttf\nscope=korean\nsummary=TTF · 정적\n@@status\nerror:boom\n@@end\n";
+    RootRunner.Result fontRes = new RootRunner.Result(true, null, 0, false, fontOut, "");
+    FontRepository.Status afterFont = FontRepository.applyProbe(Readiness.ITEM_FONT, fontRes, afterStorage);
+    check(afterFont.mountedCount == 2 && afterFont.mountedTargets.size() == 2, "font probe reads mounts");
+    check(afterFont.hasSavedFont && "Pretendard.ttf".equals(afterFont.savedName) && FontInspector.SCOPE_KOREAN.equals(afterFont.savedScope), "font probe reads saved meta");
+    check("TTF · 정적".equals(afterFont.savedSummary) && afterFont.lastStatusError(), "font probe reads summary/status");
+    check(afterStorage.mountedCount == 0, "font probe does not mutate the previous status snapshot");
+    RootRunner.Result fontEmpty = new RootRunner.Result(true, null, 0, false, "@@uid\n0\n@@mounts\n@@saved\nno\n@@meta\n@@status\n@@end\n", "");
+    FontRepository.Status cleared = FontRepository.applyProbe(Readiness.ITEM_FONT, fontEmpty, afterFont);
+    check(cleared.mountedCount == 0 && !cleared.hasSavedFont && cleared.savedName.isEmpty(), "font probe clears stale mounts/backup when none remain");
+
+    FontRepository.Status copySource = readyBase();
+    copySource.mountedCount = 2;
+    copySource.mountedTargets = new ArrayList<>(Arrays.asList("a", "b"));
+    FontRepository.Status cp = copySource.copy();
+    cp.mountedTargets.add("c");
+    cp.rootOk = false;
+    check(copySource.mountedTargets.size() == 2 && copySource.rootOk, "Status.copy is deep and independent");
+    check("Enforcing".equals(copySource.copy().selinux) && copySource.copy().storageKnown && copySource.copy().storageWritable, "Status.copy keeps new fields");
+    check(copySource.copy().mountedTargets != copySource.mountedTargets, "Status.copy allocates a new target list");
+
     System.out.println("PASS: FontInspector + FontRepository JVM tests (" + checks + " checks)");
+  }
+
+  private static FontRepository.Status readyBase() {
+    FontRepository.Status s = new FontRepository.Status();
+    s.rootOk = true;
+    s.nsenterOk = true;
+    s.storageKnown = true;
+    s.storageWritable = true;
+    s.selinux = "Enforcing";
+    return s;
+  }
+
+  /** name table (format 0): records {platformId, encodingId, languageId, nameId}. */
+  private static byte[] nameTable(int[][] records, String[] values) throws IOException {
+    ByteArrayOutputStream str = new ByteArrayOutputStream();
+    int[] offsets = new int[values.length];
+    int[] lengths = new int[values.length];
+    for (int i = 0; i < values.length; i++) {
+      offsets[i] = str.size();
+      boolean utf16 = records[i][0] != 1;
+      byte[] bytes =
+          values[i].getBytes(utf16 ? StandardCharsets.UTF_16BE : StandardCharsets.ISO_8859_1);
+      lengths[i] = bytes.length;
+      str.write(bytes);
+    }
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    DataOutputStream d = new DataOutputStream(out);
+    d.writeShort(0); // format
+    d.writeShort(records.length);
+    d.writeShort(6 + records.length * 12); // stringOffset
+    for (int i = 0; i < records.length; i++) {
+      d.writeShort(records[i][0]);
+      d.writeShort(records[i][1]);
+      d.writeShort(records[i][2]);
+      d.writeShort(records[i][3]);
+      d.writeShort(lengths[i]);
+      d.writeShort(offsets[i]);
+    }
+    d.write(str.toByteArray());
+    d.flush();
+    return out.toByteArray();
   }
 
   private static void testChunkedWrite(File dir, String name, String content) throws Exception {
