@@ -63,7 +63,9 @@ public final class Guide {
   public static final String URL_KERNELSU_331 =
       "https://github.com/tiann/KernelSU/releases/tag/v3.3.1";
 
-  public static final String URL_SHARK_EN = "https://github.com/kpgc10kai/Shark-en/releases/latest";
+  /** Shark-en temporary root pinned to v2.6.1 (the version verified in the DCInside guide). */
+  public static final String URL_SHARK_EN =
+      "https://github.com/kpgc10kai/Shark-en/releases/tag/v2.6.1";
 
   public static final String URL_PADCTS = "https://github.com/WaraGe/PadCTS/releases/latest";
 

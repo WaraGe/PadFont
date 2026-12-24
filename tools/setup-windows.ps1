@@ -18,12 +18,13 @@
 
   What it does
     1. Resolves the release downloads: KernelSU v3.3.1 (pinned), Shizuku (latest),
-       Shark-en (latest stable release), PadFont (newest release, prereleases included),
+       Shark-en (pinned v2.6.1), PadFont (newest release, prereleases included),
        plus PadCTS with -InstallPadCTS.
     2. Finds adb; if it is missing, downloads Google's official Platform Tools for Windows
        (https://dl.google.com/android/repository/platform-tools-latest-windows.zip) into
        %LOCALAPPDATA%\PadTools\platform-tools.
     3. Waits for an authorized USB-debugging device and installs the APKs with `adb install -r`.
+       Pass any ColorOS security warning or slide verification on the tablet screen.
        If Shizuku cannot be installed and Google Play exists on the tablet, the Shizuku Play
        page is opened on the tablet with
          am start -a android.intent.action.VIEW -d market://details?id=<package> -p com.android.vending
@@ -40,7 +41,7 @@
     -InstallPadCTS  also install PadCTS (https://github.com/WaraGe/PadCTS)
     -SkipKernelSU   do not install KernelSU v3.3.1
     -SkipShizuku    do not install / open Shizuku
-    -SkipShark      do not install Shark-en
+    -SkipShark      do not install Shark-en (v2.6.1)
     -IncludeShark   explicitly include Shark-en (already included by default)
     -UsePlayStore   open Shizuku's Google Play page on the tablet instead of installing its APK
     -DryRun         only show which release/asset would be installed; nothing is downloaded
@@ -115,7 +116,7 @@ param(
     $TXT = @{
         ko = @{
             'banner_title' = "PadFont Windows 원클릭 설치"
-            'banner_sub' = "연결된 태블릿에 KernelSU v3.3.1 · Shizuku · Shark-en · PadFont를 설치합니다."
+            'banner_sub' = "연결된 태블릿에 KernelSU v3.3.1 · Shizuku · Shark-en v2.6.1 · PadFont를 설치합니다."
             'banner_lang_auto' = "언어: {0} (PC 언어 자동 감지)"
             'banner_lang_forced' = "언어: {0} (-Lang)"
             'banner_lang_tip' = "다른 언어로 보려면 -Lang ko|en|zh|ja|ru|th 를 붙이세요."
@@ -169,7 +170,7 @@ param(
             'item_device' = "태블릿 연결 (USB 디버깅)"
             'item_kernelsu' = "KernelSU v3.3.1"
             'item_shizuku' = "Shizuku"
-            'item_shark' = "Shark-en"
+            'item_shark' = "Shark-en v2.6.1"
             'item_padfont' = "PadFont"
             'item_padcts' = "PadCTS"
             'detail_installed' = "설치됨: {0} {1}"
@@ -181,8 +182,9 @@ param(
             'detail_device_ok' = "{0} (승인됨)"
             'detail_device_none' = "승인된 기기 없음"
             'next_1' = "1. Shizuku를 열어 무선 디버깅(또는 PC ADB)으로 실행하고 authorized 상태로 만드세요."
-            'next_2' = "2. Shark-en에서 Shizuku 연결(authorized) 확인 -> Root manager를 KernelSU로 -> [One-click root] -> 로그에 DONE이 뜨면 성공.`n   실패하면 같은 부팅에서 연타하지 말고, 재부팅 후 한 번만 다시 시도하세요."
+            'next_2' = "2. Shark-en v2.6.1에서 Shizuku 연결(authorized) 확인 -> Root manager를 KernelSU로 -> [One-click root] -> 로그에 DONE이 뜨면 성공.`n   실패하면 같은 부팅에서 연타하지 말고, 재부팅 후 한 번만 다시 시도하세요."
             'next_3' = "3. KernelSU 매니저 [슈퍼유저]에서 PadFont 허용 -> PadFont에서 폰트 선택 > [폰트 적용] > [소프트 리부팅].`n   일반 재부팅은 임시 루팅과 폰트를 풀리게 하니 쓰지 마세요."
+            'note_coloros_pass' = "설치 중 ColorOS 보안 경고나 슬라이드 인증이 태블릿 화면에 뜨면 그대로 통과해 주세요."
             'tip_kernelsu' = "팁: KernelSU는 v3.3.1을 유지하세요. v3.3.2 이상은 소프트 리부팅이 안 될 수 있어요."
             'tip_scope' = "PadFont는 시스템 폰트만 바꿔요. Breeno 비활성화, 기본 어시스턴트 변경, safecenter_system_optimization 수정은 절대 하지 않아요(그건 PadCTS의 역할이에요)."
             'tip_readme' = "README: {0}"
@@ -195,7 +197,7 @@ param(
         }
         en = @{
             'banner_title' = "PadFont Windows one-click setup"
-            'banner_sub' = "Installs KernelSU v3.3.1 · Shizuku · Shark-en · PadFont on the connected tablet."
+            'banner_sub' = "Installs KernelSU v3.3.1 · Shizuku · Shark-en v2.6.1 · PadFont on the connected tablet."
             'banner_lang_auto' = "Language: {0} (auto-detected from the PC)"
             'banner_lang_forced' = "Language: {0} (-Lang)"
             'banner_lang_tip' = "Add -Lang ko|en|zh|ja|ru|th to force another language."
@@ -249,7 +251,7 @@ param(
             'item_device' = "Tablet connection (USB debugging)"
             'item_kernelsu' = "KernelSU v3.3.1"
             'item_shizuku' = "Shizuku"
-            'item_shark' = "Shark-en"
+            'item_shark' = "Shark-en v2.6.1"
             'item_padfont' = "PadFont"
             'item_padcts' = "PadCTS"
             'detail_installed' = "installed: {0} {1}"
@@ -261,8 +263,9 @@ param(
             'detail_device_ok' = "{0} (authorized)"
             'detail_device_none' = "no authorized device"
             'next_1' = "1. Open Shizuku and start it (wireless debugging or PC ADB) until it says authorized."
-            'next_2' = "2. In Shark-en confirm Shizuku (authorized) -> Root manager: KernelSU -> [One-click root] -> wait for DONE in the log.`n   If it fails, do not tap repeatedly in the same boot: reboot and try once more."
+            'next_2' = "2. In Shark-en v2.6.1 confirm Shizuku (authorized) -> Root manager: KernelSU -> [One-click root] -> wait for DONE in the log.`n   If it fails, do not tap repeatedly in the same boot: reboot and try once more."
             'next_3' = "3. KernelSU Manager > [Superuser] > allow PadFont -> in PadFont pick a font > [Apply font] > [Soft reboot].`n   Never use a normal reboot: it clears temporary root and the font."
+            'note_coloros_pass' = "If a ColorOS security warning or slide verification appears on the tablet screen during install, just pass it there."
             'tip_kernelsu' = "TIP: keep KernelSU at v3.3.1. v3.3.2 or newer can break soft reboot."
             'tip_scope' = "PadFont only changes system fonts. It never disables Breeno, changes the default assistant, or edits safecenter_system_optimization (that is PadCTS's job)."
             'tip_readme' = "README: {0}"
@@ -275,7 +278,7 @@ param(
         }
         zh = @{
             'banner_title' = "PadFont Windows 一键安装"
-            'banner_sub' = "在已连接的平板上安装 KernelSU v3.3.1 · Shizuku · Shark-en · PadFont。"
+            'banner_sub' = "在已连接的平板上安装 KernelSU v3.3.1 · Shizuku · Shark-en v2.6.1 · PadFont。"
             'banner_lang_auto' = "语言：{0}（自动检测电脑语言）"
             'banner_lang_forced' = "语言：{0}（-Lang）"
             'banner_lang_tip' = "加上 -Lang ko|en|zh|ja|ru|th 可强制使用其他语言。"
@@ -329,7 +332,7 @@ param(
             'item_device' = "平板连接（USB 调试）"
             'item_kernelsu' = "KernelSU v3.3.1"
             'item_shizuku' = "Shizuku"
-            'item_shark' = "Shark-en"
+            'item_shark' = "Shark-en v2.6.1"
             'item_padfont' = "PadFont"
             'item_padcts' = "PadCTS"
             'detail_installed' = "已安装：{0} {1}"
@@ -341,8 +344,9 @@ param(
             'detail_device_ok' = "{0}（已授权）"
             'detail_device_none' = "没有已授权的设备"
             'next_1' = "1. 打开 Shizuku，用无线调试（或电脑 ADB）启动，使其变为 authorized 状态。"
-            'next_2' = "2. 在 Shark-en 中确认 Shizuku 已授权（authorized）-> Root manager 选 KernelSU -> [One-click root] -> 日志出现 DONE 即成功。`n   失败时不要在同一次开机中反复点击，重启后只再试一次。"
+            'next_2' = "2. 在 Shark-en v2.6.1 中确认 Shizuku 已授权（authorized）-> Root manager 选 KernelSU -> [One-click root] -> 日志出现 DONE 即成功。`n   失败时不要在同一次开机中反复点击，重启后只再试一次。"
             'next_3' = "3. 在 KernelSU 管理器 [超级用户] 中允许 PadFont -> 在 PadFont 中选择字体 > [应用字体] > [软重启]。`n   请勿使用普通重启，它会清除临时 root 和字体。"
+            'note_coloros_pass' = "安装过程中平板屏幕出现 ColorOS 安全警告或滑动验证时，请在屏幕上直接通过。"
             'tip_kernelsu' = "提示：请保持 KernelSU v3.3.1。v3.3.2 以上可能导致软重启失效。"
             'tip_scope' = "PadFont 只更换系统字体，绝不会停用 Breeno、更改默认助手或修改 safecenter_system_optimization（那是 PadCTS 的工作）。"
             'tip_readme' = "README：{0}"
@@ -355,7 +359,7 @@ param(
         }
         ja = @{
             'banner_title' = "PadFont Windows ワンクリックセットアップ"
-            'banner_sub' = "接続されたタブレットに KernelSU v3.3.1・Shizuku・Shark-en・PadFont をインストールします。"
+            'banner_sub' = "接続されたタブレットに KernelSU v3.3.1・Shizuku・Shark-en v2.6.1・PadFont をインストールします。"
             'banner_lang_auto' = "言語: {0}（PC の言語から自動検出）"
             'banner_lang_forced' = "言語: {0}（-Lang）"
             'banner_lang_tip' = "別の言語にするには -Lang ko|en|zh|ja|ru|th を付けてください。"
@@ -409,7 +413,7 @@ param(
             'item_device' = "タブレット接続（USB デバッグ）"
             'item_kernelsu' = "KernelSU v3.3.1"
             'item_shizuku' = "Shizuku"
-            'item_shark' = "Shark-en"
+            'item_shark' = "Shark-en v2.6.1"
             'item_padfont' = "PadFont"
             'item_padcts' = "PadCTS"
             'detail_installed' = "インストール済み: {0} {1}"
@@ -421,8 +425,9 @@ param(
             'detail_device_ok' = "{0}（authorized）"
             'detail_device_none' = "許可された端末なし"
             'next_1' = "1. Shizuku を開き、ワイヤレスデバッグ（または PC ADB）で起動して authorized にします。"
-            'next_2' = "2. Shark-en で Shizuku の接続（authorized）を確認 -> Root manager を KernelSU -> [One-click root] -> ログに DONE と出れば成功。`n   失敗したら同じ起動中に連打せず、再起動後に一度だけ再試行してください。"
+            'next_2' = "2. Shark-en v2.6.1 で Shizuku の接続（authorized）を確認 -> Root manager を KernelSU -> [One-click root] -> ログに DONE と出れば成功。`n   失敗したら同じ起動中に連打せず、再起動後に一度だけ再試行してください。"
             'next_3' = "3. KernelSU マネージャー [スーパーユーザー] で PadFont を許可 -> PadFont でフォントを選択 > [フォントを適用] > [ソフトリブート]。`n   通常の再起動は一時 root とフォントが解除されるので使わないでください。"
+            'note_coloros_pass' = "インストール中にタブレット画面へ ColorOS のセキュリティ警告やスライド認証が出たら、画面でそのまま通してください。"
             'tip_kernelsu' = "ヒント: KernelSU は v3.3.1 を維持してください。v3.3.2 以上はソフトリブートが効かなくなることがあります。"
             'tip_scope' = "PadFont はシステムフォントだけを変更します。Breeno の無効化、デフォルト アシスタントの変更、safecenter_system_optimization の変更は一切行いません（それは PadCTS の役割です）。"
             'tip_readme' = "README: {0}"
@@ -435,7 +440,7 @@ param(
         }
         ru = @{
             'banner_title' = "PadFont: установка в один клик для Windows"
-            'banner_sub' = "Устанавливает на подключённый планшет KernelSU v3.3.1 · Shizuku · Shark-en · PadFont."
+            'banner_sub' = "Устанавливает на подключённый планшет KernelSU v3.3.1 · Shizuku · Shark-en v2.6.1 · PadFont."
             'banner_lang_auto' = "Язык: {0} (определён по языку ПК)"
             'banner_lang_forced' = "Язык: {0} (-Lang)"
             'banner_lang_tip' = "Чтобы выбрать другой язык, добавьте -Lang ko|en|zh|ja|ru|th."
@@ -489,7 +494,7 @@ param(
             'item_device' = "Подключение планшета (отладка по USB)"
             'item_kernelsu' = "KernelSU v3.3.1"
             'item_shizuku' = "Shizuku"
-            'item_shark' = "Shark-en"
+            'item_shark' = "Shark-en v2.6.1"
             'item_padfont' = "PadFont"
             'item_padcts' = "PadCTS"
             'detail_installed' = "установлено: {0} {1}"
@@ -501,8 +506,9 @@ param(
             'detail_device_ok' = "{0} (авторизовано)"
             'detail_device_none' = "нет авторизованного устройства"
             'next_1' = "1. Откройте Shizuku и запустите его (отладка по Wi-Fi или ADB с ПК), пока не станет authorized."
-            'next_2' = "2. В Shark-en проверьте Shizuku (authorized) -> Root manager: KernelSU -> [One-click root] -> ждите DONE в логе.`n   Если не вышло, не нажимайте подряд в той же загрузке — перезагрузите и попробуйте ещё раз один раз."
+            'next_2' = "2. В Shark-en v2.6.1 проверьте Shizuku (authorized) -> Root manager: KernelSU -> [One-click root] -> ждите DONE в логе.`n   Если не вышло, не нажимайте подряд в той же загрузке — перезагрузите и попробуйте ещё раз один раз."
             'next_3' = "3. KernelSU Manager > [Суперпользователь] > разрешите PadFont -> в PadFont выберите шрифт > [Применить шрифт] > [Мягкая перезагрузка].`n   Не используйте обычную перезагрузку: она сбрасывает временный root и шрифт."
+            'note_coloros_pass' = "Если во время установки на экране планшета появится предупреждение безопасности ColorOS или проверка слайдером, просто пройдите её на экране."
             'tip_kernelsu' = "Совет: оставайтесь на KernelSU v3.3.1. Версия v3.3.2 и новее может сломать мягкую перезагрузку."
             'tip_scope' = "PadFont меняет только системные шрифты. Он никогда не отключает Breeno, не меняет помощника по умолчанию и не трогает safecenter_system_optimization (это задача PadCTS)."
             'tip_readme' = "README: {0}"
@@ -515,7 +521,7 @@ param(
         }
         th = @{
             'banner_title' = "PadFont ติดตั้งอัตโนมัติบน Windows"
-            'banner_sub' = "ติดตั้ง KernelSU v3.3.1 · Shizuku · Shark-en · PadFont ลงแท็บเล็ตที่เชื่อมต่ออยู่"
+            'banner_sub' = "ติดตั้ง KernelSU v3.3.1 · Shizuku · Shark-en v2.6.1 · PadFont ลงแท็บเล็ตที่เชื่อมต่ออยู่"
             'banner_lang_auto' = "ภาษา: {0} (ตรวจสอบจากภาษาของคอมพิวเตอร์อัตโนมัติ)"
             'banner_lang_forced' = "ภาษา: {0} (-Lang)"
             'banner_lang_tip' = "เพิ่ม -Lang ko|en|zh|ja|ru|th เพื่อบังคับใช้ภาษาอื่น"
@@ -569,7 +575,7 @@ param(
             'item_device' = "การเชื่อมต่อแท็บเล็ต (การดีบัก USB)"
             'item_kernelsu' = "KernelSU v3.3.1"
             'item_shizuku' = "Shizuku"
-            'item_shark' = "Shark-en"
+            'item_shark' = "Shark-en v2.6.1"
             'item_padfont' = "PadFont"
             'item_padcts' = "PadCTS"
             'detail_installed' = "ติดตั้งแล้ว: {0} {1}"
@@ -581,8 +587,9 @@ param(
             'detail_device_ok' = "{0} (อนุญาตแล้ว)"
             'detail_device_none' = "ไม่มีอุปกรณ์ที่อนุญาต"
             'next_1' = "1. เปิด Shizuku แล้วเริ่มทำงานผ่านการดีบักไร้สาย (หรือ ADB จากคอมพิวเตอร์) ให้ขึ้น authorized"
-            'next_2' = "2. ใน Shark-en ตรวจสอบ Shizuku (authorized) -> เลือก Root manager เป็น KernelSU -> [One-click root] -> รอล็อกขึ้น DONE`n   ถ้าล้มเหลว อย่ากดซ้ำในการบูตเดิม ให้รีบูตแล้วลองใหม่อีกครั้งเดียว"
+            'next_2' = "2. ใน Shark-en v2.6.1 ตรวจสอบ Shizuku (authorized) -> เลือก Root manager เป็น KernelSU -> [One-click root] -> รอล็อกขึ้น DONE`n   ถ้าล้มเหลว อย่ากดซ้ำในการบูตเดิม ให้รีบูตแล้วลองใหม่อีกครั้งเดียว"
             'next_3' = "3. KernelSU Manager -> [ซูเปอร์ยูสเซอร์] อนุญาต PadFont -> ใน PadFont เลือกฟอนต์ > [ใช้ฟอนต์] > [รีบูตแบบซอฟต์]`n   อย่าใช้การรีบูตปกติ เพราะรูทชั่วคราวและฟอนต์จะหลุด"
+            'note_coloros_pass' = "ระหว่างติดตั้ง หากหน้าจอแท็บเล็ตแสดงคำเตือนความปลอดภัยของ ColorOS หรือการยืนยันแบบเลื่อน ให้กดผ่านบนหน้าจอได้เลย"
             'tip_kernelsu' = "เคล็ดลับ: ใช้ KernelSU v3.3.1 ต่อไป เวอร์ชัน v3.3.2 ขึ้นไปอาจทำให้รีบูตแบบซอฟต์ไม่ทำงาน"
             'tip_scope' = "PadFont เปลี่ยนเฉพาะฟอนต์ระบบ ไม่ปิด Breeno ไม่เปลี่ยนผู้ช่วยเริ่มต้น และไม่แก้ safecenter_system_optimization (นั่นเป็นหน้าที่ของ PadCTS)"
             'tip_readme' = "README: {0}"
@@ -854,8 +861,8 @@ param(
         }
         $items += [pscustomobject]@{
             Slot = 'Shark-en'; ItemKey = 'item_shark'; Package = 'com.shark.kty'
-            Repo = 'kpgc10kai/Shark-en'; Tag = ''; IncludePrerelease = $false
-            Manual = 'https://github.com/kpgc10kai/Shark-en/releases/latest'
+            Repo = 'kpgc10kai/Shark-en'; Tag = 'v2.6.1'; IncludePrerelease = $false
+            Manual = 'https://github.com/kpgc10kai/Shark-en/releases/tag/v2.6.1'
             SkipFlag = 'SkipShark'; Skipped = [bool]$SkipShark; PlayStoreApp = $false
             TagName = ''; AssetName = ''; Url = ''; Resolved = $false
             Installed = $false; InstallFailed = $false; PlayStoreOnly = $false; PlayStoreResult = ''
@@ -947,6 +954,7 @@ param(
 
         if ($null -ne $serial) {
             Write-Head (T 'head_install')
+            Write-Note (T 'note_coloros_pass')
             foreach ($it in $items) {
                 if ($it.Skipped -or $it.PlayStoreOnly -or (-not $it.Resolved)) { continue }
                 $file = Join-Path $TempDir ($it.Slot + '-' + $it.AssetName)

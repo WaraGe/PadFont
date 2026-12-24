@@ -59,7 +59,7 @@ PadFont は Zygisk Next・Vector・Ember フックなしで、`su`（KernelSU）
 |---|---|---|
 | **Shizuku** | Shark-en の接続（ワイヤレスデバッグ / PC ADB）に使用 | [Play ストア](https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api) · [GitHub 最新](https://github.com/RikkaApps/Shizuku/releases/latest) |
 | **KernelSU v3.3.1**（固定） | `su` 権限管理。**v3.3.2 以上への更新は禁止** | [v3.3.1 リリース](https://github.com/tiann/KernelSU/releases/tag/v3.3.1) |
-| **Shark-en 最新** | 一時 root（`One-click root`） | [GitHub 最新](https://github.com/kpgc10kai/Shark-en/releases/latest) |
+| **Shark-en v2.6.1（固定）** | 一時 root（`One-click root`）— **v2.6.1 に固定**（v2.6.10 はタブレットのインストールで止まります） | [GitHub v2.6.1](https://github.com/kpgc10kai/Shark-en/releases/tag/v2.6.1) |
 | **PadFont**（本アプリ） | システムフォントの変更 | [GitHub 最新リリース](https://github.com/WaraGe/PadFont/releases/latest) |
 | **PadCTS**（任意・相棒アプリ） | サークル トゥ サーチ・Gemini 呼び出し | [GitHub 最新](https://github.com/WaraGe/PadCTS/releases/latest) |
 | **Google Platform Tools（ADB）** | Windows からインストールするときに必要（スクリプトが自動取得） | [公式 zip](https://dl.google.com/android/repository/platform-tools-latest-windows.zip) |
@@ -85,11 +85,11 @@ powershell -NoProfile -Command "irm https://raw.githubusercontent.com/WaraGe/Pad
 
 PowerShell（または CMD）を開いて上の 1 行を貼り付け、Enter を押します。スクリプトの流れ:
 
-1. **リリース確認** — KernelSU **v3.3.1**（固定）、Shizuku（最新）、Shark-en（最新安定版）、PadFont（最新・プレリリース含む）、`-InstallPadCTS` で PadCTS も。
+1. **リリース確認** — KernelSU **v3.3.1**（固定）、Shizuku（最新）、Shark-en **v2.6.1**（タグ固定）、PadFont（最新・プレリリース含む）、`-InstallPadCTS` で PadCTS も。
 2. **ADB 準備** — `adb` がなければ **Google 公式 Platform Tools** zip を `%LOCALAPPDATA%\PadTools\platform-tools` に自動ダウンロード・展開。
 3. **端末確認とインストール** — `adb devices` で許可済みの USB デバッグ端末を待ち（`unauthorized` ならタブレットの許可ポップアップを案内）、`adb install -r` でインストール。
 4. **Google Play を自動で開く** — Shizuku のインストールに失敗し、タブレットに Google Play（`com.android.vending`）がある場合は `am start -a android.intent.action.VIEW -d market://details?id=moe.shizuku.privileged.api -p com.android.vending` でタブレットに **Shizuku の Play ページをすぐ開きます**（`-UsePlayStore` なら最初からこの方法）。
-5. **最終チェック表** — インストール済みパッケージを確認し、`PASS / FAIL / SKIP / UNKNOWN` 表（adb・端末接続・KernelSU v3.3.1・Shizuku・Shark-en・PadFont・PadCTS）と `PASS n / FAIL n / SKIP n / UNKNOWN n` の集計を表示。
+5. **最終チェック表** — インストール済みパッケージを確認し、`PASS / FAIL / SKIP / UNKNOWN` 表（adb・端末接続・KernelSU v3.3.1・Shizuku・Shark-en v2.6.1・PadFont・PadCTS）と `PASS n / FAIL n / SKIP n / UNKNOWN n` の集計を表示。
 6. **次のステップ** — タブレットで直接押す 3 ステップを案内。
 
 ### 出力言語（`-Lang`）
@@ -142,7 +142,7 @@ adb uninstall dev.warage.padcts          # PadCTS（入れた場合）
 同じ内容はアプリ内 **`GUIDE`** カードにも 6 言語で入っています。
 
 1. **開発者オプション・USB（またはワイヤレス）デバッグ** — 設定 → デバイス情報 → `ビルド番号` を 7 回タップ → 開発者オプション → **USB デバッグ** をオン。PC とケーブルで接続するか、同じ Wi-Fi でワイヤレスデバッグをオンにします。（PC のワンクリックインストールを使う場合は必須）
-2. **Shizuku・KernelSU v3.3.1・Shark-en をインストール** — 上の準備表のリンクまたは PC のワンクリックインストールを使います。ColorOS のセキュリティ警告（提供元不明のアプリなど）やスライド認証が出たら許可して進めます。KernelSU は必ず **v3.3.1**。
+2. **Shizuku・KernelSU v3.3.1・Shark-en v2.6.1 をインストール** — 上の準備表のリンクまたは PC のワンクリックインストールを使います。タブレット画面に ColorOS のセキュリティ警告（提供元不明のアプリなど）やスライド認証が出たら、画面でそのまま通してください。KernelSU は必ず **v3.3.1**、Shark-en は **v2.6.1** 固定です。
 3. **Shizuku 起動 + Shark-en [One-click root]** — ワイヤレスデバッグ（または PC ADB）で Shizuku を起動し `authorized` にします。Shark-en で Shizuku（`authorized`）を確認し、`Root manager` を **KernelSU** にして **[One-click root]** → ログに `DONE` と出れば成功。失敗したら同じ起動中に連打せず、再起動後に一度だけ再試行してください。
 4. **KernelSU で PadFont を許可** — KernelSU マネージャー → **[スーパーユーザー]** タブ → PadFont を許可。PadFont に戻り上部の **[再確認]** →「一時 root(su) 接続済み」を確認。
 5. **PadFont でフォントを選んで適用** — `FONT` カードで `.ttf`/`.otf` を選び、適用範囲（`韓国語 + 英語` / `韓国語のみ` / `英語のみ`）を選んで **[フォントを適用]**。

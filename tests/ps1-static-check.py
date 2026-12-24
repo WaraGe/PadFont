@@ -220,6 +220,13 @@ if key_sets:
     ck(tables["en"].get("head_summary") == "Setup summary", "en head_summary")
     ck("safecenter_system_optimization" in tables["en"].get("tip_scope", ""), "tip_scope names safecenter_system_optimization")
     ck("Breeno" in tables["en"].get("tip_scope", ""), "tip_scope names Breeno")
+    ck(tables["en"].get("item_shark", "") == "Shark-en v2.6.1", "item_shark names the pinned Shark-en v2.6.1")
+    ck(all("Shark-en v2.6.1" in tables[l].get("banner_sub", "") for l in LANGS),
+       "banner_sub names Shark-en v2.6.1 in all 6 languages")
+    ck(all(tables[l].get("note_coloros_pass", "") for l in LANGS),
+       "ColorOS security warning / slide verification notice exists in all 6 languages")
+    ck(len(set(tables[l].get("note_coloros_pass", "") for l in LANGS)) == 6,
+       "note_coloros_pass has 6 distinct translations")
     ck("PASS" in tables["en"].get("table_somefailed", "") or "FAIL" in tables["en"].get("table_somefailed", ""),
        "table_somefailed refers to PASS/FAIL tokens")
 
@@ -247,6 +254,14 @@ ck("$ErrorActionPreference = 'Continue'" in text,
 ck("ErrorRecord" in code, "flattens ErrorRecord stderr lines back to plain text")
 ck("$rel.draft" in codeq, "skips draft releases")
 ck("tiann/KernelSU" in codeq and "v3.3.1" in codeq, "KernelSU is pinned to v3.3.1")
+ck("Repo = 'kpgc10kai/Shark-en'; Tag = 'v2.6.1'" in codeq,
+   "Shark-en is pinned to the v2.6.1 tag (DCInside guide version, not the newer 2.6.10 APK)")
+ck("Manual = 'https://github.com/kpgc10kai/Shark-en/releases/tag/v2.6.1'" in codeq,
+   "Shark-en manual fallback link points at the v2.6.1 release page")
+ck("github.com/kpgc10kai/Shark-en/releases/latest" not in codeq,
+   "no drifting Shark-en /releases/latest link remains")
+ck("Write-Note (T 'note_coloros_pass')" in codeq,
+   "prints the ColorOS security warning / slide verification note before adb install")
 for repo in ["RikkaApps/Shizuku", "kpgc10kai/Shark-en", "WaraGe/PadFont", "WaraGe/PadCTS"]:
     ck(repo in codeq, "repo " + repo)
 for pkg in ["me.weishu.kernelsu", "moe.shizuku.privileged.api", "com.shark.kty", "dev.warage.padfont", "dev.warage.padcts"]:
@@ -376,7 +391,7 @@ ck("$Target.IncludePrerelease" in get_fn and "releases?per_page=10" in get_fn
    and "Sort-Object -Property published_at -Descending" in get_fn
    and "$rel.draft" in get_fn and "Find-ApkAsset $rel" in get_fn,
    "prerelease-inclusive targets list 10 releases, sort by published_at desc, skip drafts, need an APK")
-ck("releases/latest" in get_fn, "stable targets (Shizuku, Shark-en) use /releases/latest")
+ck("releases/latest" in get_fn, "unpinned stable targets (Shizuku) use /releases/latest")
 
 # 2) Python port of the two PowerShell helpers (same conditions, same order)
 def ps_find_apk_asset(release):
@@ -407,7 +422,7 @@ def ps_plan(api):
     targets = [
         {"slot": "KernelSU", "repo": "tiann/KernelSU", "tag": "v3.3.1", "include_prerelease": False},
         {"slot": "Shizuku", "repo": "RikkaApps/Shizuku", "tag": "", "include_prerelease": False},
-        {"slot": "Shark-en", "repo": "kpgc10kai/Shark-en", "tag": "", "include_prerelease": False},
+        {"slot": "Shark-en", "repo": "kpgc10kai/Shark-en", "tag": "v2.6.1", "include_prerelease": False},
         {"slot": "PadFont", "repo": "WaraGe/PadFont", "tag": "", "include_prerelease": True},
         {"slot": "PadCTS", "repo": "WaraGe/PadCTS", "tag": "", "include_prerelease": True},
     ]
@@ -423,7 +438,7 @@ def ps_plan(api):
 api = {
     "/repos/tiann/KernelSU/releases/tags/v3.3.1": load_fixture("kernelsu-v3.3.1.json"),
     "/repos/RikkaApps/Shizuku/releases/latest": load_fixture("shizuku-latest.json"),
-    "/repos/kpgc10kai/Shark-en/releases/latest": load_fixture("shark-en-latest.json"),
+    "/repos/kpgc10kai/Shark-en/releases/tags/v2.6.1": load_fixture("shark-en-v2.6.1.json"),
     "/repos/kpgc10kai/Shark-en/releases?per_page=10": load_fixture("shark-en-list.json"),
     "/repos/WaraGe/PadFont/releases?per_page=10": load_fixture("padfont-list.json"),
     "/repos/WaraGe/PadCTS/releases?per_page=10": load_fixture("padcts-list.json"),
@@ -435,12 +450,16 @@ ck(plan["KernelSU"] == ("v3.3.1", "KernelSU_v3.3.1_32680-release.apk",
 ck(plan["Shizuku"] == ("v13.6.0", "shizuku-v13.6.0.r1086.2650830c-release.apk",
                        "https://github.com/RikkaApps/Shizuku/releases/download/v13.6.0/shizuku-v13.6.0.r1086.2650830c-release.apk"),
    "real API: Shizuku /releases/latest -> shizuku-v13.6.0.r1086.2650830c-release.apk")
-ck(plan["Shark-en"] == ("Shark-en_2.6.10", "Shark-en_2.6.10.apk",
-                        "https://github.com/kpgc10kai/Shark-en/releases/download/Shark-en_2.6.10/Shark-en_2.6.10.apk"),
-   "real API: Shark-en /releases/latest -> stable Shark-en_2.6.10.apk (the exp-20625-90 preview is a prerelease)")
+ck(plan["Shark-en"] == ("v2.6.1", "Shark-en_2.6.1.apk",
+                        "https://github.com/kpgc10kai/Shark-en/releases/download/v2.6.1/Shark-en_2.6.1.apk"),
+   "real API: Shark-en /releases/tags/v2.6.1 -> Shark-en_2.6.1.apk (pinned, never the 2.6.10 APK)")
+ck(api["/repos/kpgc10kai/Shark-en/releases/tags/v2.6.1"]["assets"][0]["size"] == 23371733,
+   "real API: Shark-en v2.6.1 asset size is 23,371,733 bytes")
 shark_fixture = api["/repos/kpgc10kai/Shark-en/releases?per_page=10"]
 ck(any(r.get("prerelease") and r.get("tag_name") == "exp-20625-90" for r in shark_fixture),
    "real API: the Shark-en list does start with the experimental exp-20625-90 preview")
+ck(any(r.get("tag_name") == "Shark-en_2.6.10" and not r.get("prerelease") for r in shark_fixture),
+   "real API: Shark-en had moved on to 2.6.10 (why the tag pin to v2.6.1 is required)")
 # The same list handled with the PadCTS rule (stable first, newest published_at, then prerelease):
 def stable_first(releases):
     usable = [r for r in releases if r and not r.get("draft") and r.get("assets")]
@@ -456,7 +475,7 @@ def stable_first(releases):
 
 
 ck(stable_first(shark_fixture) == ("Shark-en_2.6.10", "Shark-en_2.6.10.apk"),
-   "real API: stable-first rule picks Shark-en_2.6.10, not exp-20625-90 / 2.6.9")
+   "real API: if Shark-en were unpinned the stable-first list rule would pick 2.6.10 (the tablet-stuck APK)")
 newest_padfont = max([r for r in api["/repos/WaraGe/PadFont/releases?per_page=10"]
                       if not r.get("draft")], key=lambda r: r.get("published_at") or "")
 ck(plan["PadFont"] == (newest_padfont["tag_name"], "PadFont-%s.apk" % newest_padfont["tag_name"].lstrip("v"),

@@ -68,8 +68,8 @@ public final class GuideTest {
         "https://github.com/tiann/KernelSU/releases/tag/v3.3.1".equals(Guide.URL_KERNELSU_331),
         "KernelSU v3.3.1 pinned URL");
     check(
-        "https://github.com/kpgc10kai/Shark-en/releases/latest".equals(Guide.URL_SHARK_EN),
-        "Shark-en latest URL");
+        "https://github.com/kpgc10kai/Shark-en/releases/tag/v2.6.1".equals(Guide.URL_SHARK_EN),
+        "Shark-en v2.6.1 pinned URL");
     check(
         "https://github.com/WaraGe/PadCTS/releases/latest".equals(Guide.URL_PADCTS),
         "PadCTS latest URL");
@@ -98,7 +98,15 @@ public final class GuideTest {
       check(allowedHosts.contains(hostOf(l.url)), "link host allowed: " + l.url);
     }
     check(linkUrls.contains(Guide.URL_KERNELSU_331), "links include KernelSU v3.3.1");
-    check(linkUrls.contains(Guide.URL_SHARK_EN), "links include Shark-en latest");
+    check(linkUrls.contains(Guide.URL_SHARK_EN), "links include Shark-en v2.6.1");
+    check(
+        Lang.t("en", "guide_link_shark").contains("Shark-en v2.6.1")
+            && Lang.t("ko", "guide_link_shark").contains("Shark-en v2.6.1")
+            && Lang.t("zh", "guide_link_shark").contains("Shark-en v2.6.1")
+            && Lang.t("ja", "guide_link_shark").contains("Shark-en v2.6.1")
+            && Lang.t("ru", "guide_link_shark").contains("Shark-en v2.6.1")
+            && Lang.t("th", "guide_link_shark").contains("Shark-en v2.6.1"),
+        "guide_link_shark names Shark-en v2.6.1 in all six languages");
     check(linkUrls.contains(Guide.URL_SHIZUKU_GITHUB), "links include Shizuku GitHub");
     check(linkUrls.contains(Guide.URL_SHIZUKU_PLAY), "links include Shizuku Play");
     check(linkUrls.contains(Guide.URL_PADCTS), "links include PadCTS latest");

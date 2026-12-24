@@ -59,7 +59,7 @@ PadFont меняет системный шрифт только через `su` 
 |---|---|---|
 | **Shizuku** | Подключение Shark-en (отладка по Wi-Fi / ADB с ПК) | [Play Маркет](https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api) · [GitHub, последняя](https://github.com/RikkaApps/Shizuku/releases/latest) |
 | **KernelSU v3.3.1** (закреплена) | Управление правами `su`. **Не обновлять до v3.3.2+** | [релиз v3.3.1](https://github.com/tiann/KernelSU/releases/tag/v3.3.1) |
-| **Shark-en, последняя** | Временный root (`One-click root`) | [GitHub, последняя](https://github.com/kpgc10kai/Shark-en/releases/latest) |
+| **Shark-en v2.6.1 (закреплена)** | Временный root (`One-click root`) — **закреплена v2.6.1** (на 2.6.10 установка на планшете застревает) | [GitHub v2.6.1](https://github.com/kpgc10kai/Shark-en/releases/tag/v2.6.1) |
 | **PadFont** (это приложение) | Смена системного шрифта | [последний релиз на GitHub](https://github.com/WaraGe/PadFont/releases/latest) |
 | **PadCTS** (необязательно · парное приложение) | Circle to Search · Gemini | [GitHub, последняя](https://github.com/WaraGe/PadCTS/releases/latest) |
 | **Google Platform Tools (ADB)** | Нужны для установки с Windows (скрипт скачает сам) | [официальный zip](https://dl.google.com/android/repository/platform-tools-latest-windows.zip) |
@@ -85,11 +85,11 @@ powershell -NoProfile -Command "irm https://raw.githubusercontent.com/WaraGe/Pad
 
 Откройте PowerShell (или CMD), вставьте строку и нажмите Enter. Скрипт:
 
-1. **Находит релизы** — KernelSU **v3.3.1** (закреплена), Shizuku (последняя), Shark-en (последняя стабильная), PadFont (последняя, включая пре-релизы), плюс PadCTS с `-InstallPadCTS`.
+1. **Находит релизы** — KernelSU **v3.3.1** (закреплена), Shizuku (последняя), Shark-en **v2.6.1** (фиксированный тег), PadFont (последняя, включая пре-релизы), плюс PadCTS с `-InstallPadCTS`.
 2. **Готовит ADB** — если `adb` нет, скачивает официальные Platform Tools от Google в `%LOCALAPPDATA%\PadTools\platform-tools`.
 3. **Ждёт устройство и устанавливает** — ждёт авторизованное устройство с отладкой по USB (`adb devices`, подсказывает про окно `unauthorized`) и ставит APK через `adb install -r`.
 4. **Открывает Google Play при необходимости** — если APK Shizuku установить не удалось и на планшете есть Google Play (`com.android.vending`), открывает на планшете страницу Shizuku в Play командой `am start -a android.intent.action.VIEW -d market://details?id=moe.shizuku.privileged.api -p com.android.vending`. С `-UsePlayStore` этот способ используется сразу вместо загрузки с GitHub.
-5. **Итоговая таблица** — проверяет установленные пакеты и выводит таблицу `PASS / FAIL / SKIP / UNKNOWN` (adb · устройство · KernelSU v3.3.1 · Shizuku · Shark-en · PadFont · PadCTS) и счётчики `PASS n / FAIL n / SKIP n / UNKNOWN n`.
+5. **Итоговая таблица** — проверяет установленные пакеты и выводит таблицу `PASS / FAIL / SKIP / UNKNOWN` (adb · устройство · KernelSU v3.3.1 · Shizuku · Shark-en v2.6.1 · PadFont · PadCTS) и счётчики `PASS n / FAIL n / SKIP n / UNKNOWN n`.
 6. **Следующие шаги** — три шага, которые нужно нажать на самом планшете.
 
 ### Язык вывода (`-Lang`)
@@ -142,7 +142,7 @@ adb uninstall dev.warage.padcts          # PadCTS (если установлен
 То же самое есть в карточке **`GUIDE`** внутри приложения на 6 языках.
 
 1. **Меню разработчика · отладка по USB (или Wi-Fi)** — Настройки → О устройстве → нажмите `Номер сборки` 7 раз → Для разработчиков → включите **Отладку по USB**. Подключите планшет к ПК кабелем или включите отладку по Wi-Fi в той же сети. (Нужно для установки с ПК.)
-2. **Установите Shizuku · KernelSU v3.3.1 · Shark-en** — скачайте по ссылкам из таблицы выше или используйте установку в один клик с ПК. Предупреждения безопасности ColorOS (неизвестный источник) и проверку свайпом просто разрешите. Используйте KernelSU **только v3.3.1**.
+2. **Установите Shizuku · KernelSU v3.3.1 · Shark-en v2.6.1** — скачайте по ссылкам из таблицы выше или используйте установку в один клик с ПК. Если на экране планшета появится предупреждение безопасности ColorOS (неизвестный источник) или проверка слайдером, пройдите её прямо на экране. Используйте KernelSU **только v3.3.1**, Shark-en — **v2.6.1** (закреплённая версия).
 3. **Запустите Shizuku + Shark-en [One-click root]** — запустите Shizuku через отладку по Wi-Fi (или ADB с ПК) до `authorized`. В Shark-en убедитесь, что Shizuku подключён (`authorized`), выберите `Root manager` → **KernelSU** и нажмите **[One-click root]** → `DONE` в логе означает успех. Если не вышло, не нажимайте подряд в той же загрузке — перезагрузите и попробуйте ещё раз один раз.
 4. **Разрешите PadFont в KernelSU** — KernelSU Manager → вкладка **[Суперпользователь]** → разрешить PadFont. Вернитесь в PadFont, нажмите **[Проверить снова]** вверху и убедитесь, что «Временный root (su)» стал «Подключено».
 5. **Выберите и примените шрифт в PadFont** — в карточке `FONT` выберите `.ttf`/`.otf` → область применения (`Корейский + английский` / `Только корейский` / `Только английский`) → **[Применить шрифт]**.

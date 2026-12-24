@@ -59,7 +59,7 @@ PadFont는 **Zygisk Next · Vector · Ember 훅 없이 `su`(KernelSU)만으로 �
 |---|---|---|
 | **Shizuku** | Shark-en 연결(무선 디버깅 / PC ADB)에 사용 | [Play 스토어](https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api) · [GitHub 최신](https://github.com/RikkaApps/Shizuku/releases/latest) |
 | **KernelSU v3.3.1** (고정) | `su` 권한 관리. **v3.3.2 이상으로 업데이트 금지** | [v3.3.1 릴리스](https://github.com/tiann/KernelSU/releases/tag/v3.3.1) |
-| **Shark-en 최신** | 임시 루팅 (`One-click root`) | [GitHub 최신](https://github.com/kpgc10kai/Shark-en/releases/latest) |
+| **Shark-en v2.6.1 (고정)** | 임시 루팅 (`One-click root`) — **v2.6.1 고정** (v2.6.10은 일부 태블릿 설치 단계에서 멈춤) | [GitHub v2.6.1](https://github.com/kpgc10kai/Shark-en/releases/tag/v2.6.1) |
 | **PadFont** (이 앱) | 시스템 폰트 변경 | [GitHub 최신 릴리스](https://github.com/WaraGe/PadFont/releases/latest) |
 | **PadCTS** (선택 · 짝꿍 앱) | 서클 투 서치 · 제미나이 호출 | [GitHub 최신](https://github.com/WaraGe/PadCTS/releases/latest) |
 | **Google Platform Tools (ADB)** | Windows에서 태블릿에 설치할 때 (스크립트가 자동 다운로드) | [공식 zip](https://dl.google.com/android/repository/platform-tools-latest-windows.zip) |
@@ -85,11 +85,11 @@ powershell -NoProfile -Command "irm https://raw.githubusercontent.com/WaraGe/Pad
 
 PowerShell(또는 CMD)을 열고 위 한 줄을 붙여넣은 뒤 Enter. 스크립트가 하는 일:
 
-1. **릴리스 확인** — KernelSU **v3.3.1**(고정), Shizuku(최신), Shark-en(최신 정식), PadFont(최신 · 프리릴리스 포함), 옵션으로 PadCTS
+1. **릴리스 확인** — KernelSU **v3.3.1**(고정), Shizuku(최신), Shark-en **v2.6.1**(태그 고정), PadFont(최신 · 프리릴리스 포함), 옵션으로 PadCTS
 2. **ADB 준비** — `adb`가 없으면 **Google 공식 Platform Tools** zip을 `%LOCALAPPDATA%\PadTools\platform-tools`에 자동 다운로드·압축 해제
 3. **기기 확인 · 설치** — `adb devices`로 승인된 USB 디버깅 기기를 기다리고(`unauthorized`면 태블릿 허용 팝업 안내), `adb install -r`로 설치
 4. **Google Play 자동 열기** — Shizuku 설치에 실패하면 태블릿에 Google Play(`com.android.vending`)가 있는 경우 `am start -a android.intent.action.VIEW -d market://details?id=moe.shizuku.privileged.api -p com.android.vending`으로 태블릿에 **Shizuku Play 페이지를 바로 열어 줍니다** (`-UsePlayStore`를 주면 처음부터 이 방법 사용)
-5. **최종 점검표** — 설치된 패키지를 확인해 `PASS / FAIL / SKIP / UNKNOWN` 표로 한눈에 표시 (adb · 기기 연결 · KernelSU v3.3.1 · Shizuku · Shark-en · PadFont · PadCTS) + `PASS n / FAIL n / SKIP n / UNKNOWN n` 요약
+5. **최종 점검표** — 설치된 패키지를 확인해 `PASS / FAIL / SKIP / UNKNOWN` 표로 한눈에 표시 (adb · 기기 연결 · KernelSU v3.3.1 · Shizuku · Shark-en v2.6.1 · PadFont · PadCTS) + `PASS n / FAIL n / SKIP n / UNKNOWN n` 요약
 6. **다음 단계** — 태블릿에서 직접 눌러야 하는 3단계 안내
 
 ### 출력 언어 (`-Lang`)
@@ -142,7 +142,7 @@ adb uninstall dev.warage.padcts          # PadCTS (설치한 경우)
 같은 내용이 앱 안 **`GUIDE · 사용 설명서`** 카드에도 6개 언어로 들어 있습니다.
 
 1. **개발자 옵션 · USB(또는 무선) 디버깅 켜기** — 설정 → 휴대전화 정보 → `빌드 번호` 7번 탭 → 개발자 옵션 → **USB 디버깅** 켬. PC에 케이블로 연결하거나 같은 Wi-Fi에서 무선 디버깅을 켭니다. (PC 원클릭 설치를 쓸 때 필요)
-2. **Shizuku · KernelSU v3.3.1 · Shark-en 설치** — 위 준비물 표의 링크에서 받거나 PC 원클릭 설치를 쓰세요. ColorOS 보안 경고(`출처를 알 수 없는 앱`)나 슬라이드 인증이 뜨면 허용하며 진행합니다. KernelSU는 반드시 **v3.3.1**.
+2. **Shizuku · KernelSU v3.3.1 · Shark-en v2.6.1 설치** — 위 준비물 표의 링크에서 받거나 PC 원클릭 설치를 쓰세요. ColorOS 보안 경고(`출처를 알 수 없는 앱`)나 슬라이드 인증이 태블릿 화면에 뜨면 화면에서 통과해 주세요. KernelSU는 반드시 **v3.3.1**, Shark-en은 **v2.6.1** 고정입니다.
 3. **Shizuku 실행 + Shark-en [One-click root]** — Shizuku를 무선 디버깅(또는 PC ADB)으로 실행해 `authorized` 상태로 만듭니다. Shark-en에서 Shizuku 연결(`authorized`)을 확인한 뒤 `Root manager`를 **KernelSU**로 고르고 **[One-click root]** → 로그에 `DONE`이 뜨면 성공. 실패하면 같은 부팅에서 연타하지 말고 **재부팅 후 한 번만** 다시 시도하세요.
 4. **KernelSU에서 PadFont 허용** — KernelSU 매니저 → **[슈퍼유저]** 탭에서 PadFont를 허용. PadFont로 돌아와 맨 위 **[다시 확인]** → `임시 루팅 (su) 연결됨` 확인.
 5. **PadFont에서 폰트 고르고 적용** — `FONT` 카드에서 `.ttf`/`.otf` 선택 → 적용 범위(`한글 + 영문` / `한글만` / `영문만`) 선택 → **[폰트 적용]**.
@@ -332,7 +332,7 @@ GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌�
 
 - **앱 안 상세 설명서 · Windows 원클릭 설치** 빌드: `dev.warage.padfont` v0.2.4 (versionCode 15), minSdk 28, targetSdk 35, 권한 0개
 - **`GUIDE · 사용 설명서` 카드 (6개 언어)** — `Guide.java`(순수 Java)에 검증한 링크·명령어·단계 키를 모으고 `MainActivity.buildGuideCard()`가 렌더링: 한눈에 보기(Ember와의 차이) · 기존 빠른 3단계 + 경고 · **준비물 바로가기 버튼 8개**(Shizuku Play/GitHub, KernelSU v3.3.1, Shark-en 최신, PadCTS 최신, PadFont 최신, 디시 원문, GitHub README → `Intent.ACTION_VIEW` + `CATEGORY_BROWSABLE`, 브라우저를 열 수 없으면 URL을 클립보드에 복사) · **6단계 초보자 가이드** · **PC(Windows) PowerShell 한 줄(`irm ... | iex`) + CMD 한 줄(`powershell -NoProfile -Command "irm ... | iex"`)** 각각 `Views.output` 박스와 복사 버튼(`ClipboardManager` → `ClipData.newPlainText`) · `-Lang` 예시(현재 앱 언어 코드 사용) · 접이식 FAQ 8개(Breeno·어시스턴트·`safecenter_system_optimization`은 절대 건드리지 않는다는 안내 포함) + 기존 "알아두면 좋은 점"
-- **`tools/setup-windows.ps1` (PowerShell 5.1+, UTF-8 BOM)** — 6개 언어(`ko`/`en`/`zh`/`ja`/`ru`/`th`) 출력. `-Lang`(기본 `auto`: `Get-UICulture` 자동 감지, 6개 외 언어는 `en`) · `-InstallPadCTS` · `-SkipKernelSU` · `-SkipShizuku` · `-SkipShark` · `-IncludeShark` · `-UsePlayStore` · `-DryRun`. `adb` 없으면 Google 공식 Platform Tools zip을 `%LOCALAPPDATA%\PadTools`에 자동 설치, `adb devices` 승인 대기(`unauthorized` 안내), GitHub REST로 KernelSU v3.3.1(고정 태그) · Shizuku · Shark-en(최신 정식) · PadFont/PadCTS(`/releases?per_page=5`, 프리릴리스 포함) APK 자동 설치, **Shizuku 설치 실패 시 태블릿 Google Play(`com.android.vending`)가 있으면 `am start -a android.intent.action.VIEW -d market://details?id=… -p com.android.vending`으로 Play 페이지를 바로 열고**, 마지막에 **`PASS / FAIL / SKIP / UNKNOWN` 점검표**(adb · 기기 연결 · KernelSU v3.3.1 · Shizuku · Shark-en · PadFont · PadCTS)와 요약 카운트·태블릿 3단계 안내. `INSTALL_FAILED_UPDATE_INCOMPATIBLE` 해결 명령 안내. Breeno·기본 어시스턴트·`safecenter_system_optimization`·`settings put`은 절대 건드리지 않음
+- **`tools/setup-windows.ps1` (PowerShell 5.1+, UTF-8 BOM)** — 6개 언어(`ko`/`en`/`zh`/`ja`/`ru`/`th`) 출력. `-Lang`(기본 `auto`: `Get-UICulture` 자동 감지, 6개 외 언어는 `en`) · `-InstallPadCTS` · `-SkipKernelSU` · `-SkipShizuku` · `-SkipShark` · `-IncludeShark` · `-UsePlayStore` · `-DryRun`. `adb` 없으면 Google 공식 Platform Tools zip을 `%LOCALAPPDATA%\PadTools`에 자동 설치, `adb devices` 승인 대기(`unauthorized` 안내), GitHub REST로 KernelSU v3.3.1(고정 태그) · Shizuku · Shark-en(최신 정식) · PadFont/PadCTS(`/releases?per_page=5`, 프리릴리스 포함) APK 자동 설치, **Shizuku 설치 실패 시 태블릿 Google Play(`com.android.vending`)가 있으면 `am start -a android.intent.action.VIEW -d market://details?id=… -p com.android.vending`으로 Play 페이지를 바로 열고**, 마지막에 **`PASS / FAIL / SKIP / UNKNOWN` 점검표**(adb · 기기 연결 · KernelSU v3.3.1 · Shizuku · Shark-en v2.6.1 · PadFont · PadCTS)와 요약 카운트·태블릿 3단계 안내. `INSTALL_FAILED_UPDATE_INCOMPATIBLE` 해결 명령 안내. Breeno·기본 어시스턴트·`safecenter_system_optimization`·`settings put`은 절대 건드리지 않음
 - **README 6개 언어 전면 개편** — `README.md` · `docs/README.{en,zh,ja,ru,th}.md`에 5분 요약 · Ember 비교 · 공식 링크 표 · PowerShell/CMD 원클릭 설치 + 옵션 + `-Lang` + Google Play 동작 + 서명 충돌 해결 · 수동 6단계 · FAQ · PadCTS · 권한 0개·보안 안내
 - **테스트**: JVM 396 + Lang 1,989 → **2,297체크** + **Guide 709체크** + `font.sh` 23체크 + CI 도우미 193 → **320체크**(Guide·PowerShell 정적 검증 `tests/ps1-static-check.py` 150체크 포함)
 - 알려진 미검증: OPD2515 실기기 검증 전(v1.0.0 보류 유지), Windows PowerShell 5.1/7 실제 실행(이 환경에 `pwsh` 없음 → 토큰화·문법·구성 정적 검증만), Google Play 페이지 열기·Play 스토어 설치 흐름, 앱 안 버튼의 브라우저 열기·클립보드 복사

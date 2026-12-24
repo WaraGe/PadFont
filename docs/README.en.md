@@ -59,7 +59,7 @@ PadFont changes the system font with su (KernelSU) alone — no Zygisk Next, Vec
 |---|---|---|
 | **Shizuku** | Connects Shark-en (wireless debugging / PC ADB) | [Play Store](https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api) · [GitHub latest](https://github.com/RikkaApps/Shizuku/releases/latest) |
 | **KernelSU v3.3.1** (pinned) | `su` permission manager. **Never update to v3.3.2+** | [v3.3.1 release](https://github.com/tiann/KernelSU/releases/tag/v3.3.1) |
-| **Shark-en latest** | Temporary root (`One-click root`) | [GitHub latest](https://github.com/kpgc10kai/Shark-en/releases/latest) |
+| **Shark-en v2.6.1 (pinned)** | Temporary root (`One-click root`) — **pinned to v2.6.1** (2.6.10 stalls at the tablet install step) | [GitHub v2.6.1](https://github.com/kpgc10kai/Shark-en/releases/tag/v2.6.1) |
 | **PadFont** (this app) | System font change | [GitHub latest release](https://github.com/WaraGe/PadFont/releases/latest) |
 | **PadCTS** (optional companion) | Circle to Search · Gemini | [GitHub latest](https://github.com/WaraGe/PadCTS/releases/latest) |
 | **Google Platform Tools (ADB)** | Needed on Windows (the script downloads it) | [official zip](https://dl.google.com/android/repository/platform-tools-latest-windows.zip) |
@@ -85,11 +85,11 @@ powershell -NoProfile -Command "irm https://raw.githubusercontent.com/WaraGe/Pad
 
 Open PowerShell (or CMD), paste the line and press Enter. The script:
 
-1. **Resolves releases** — KernelSU **v3.3.1** (pinned), Shizuku (latest), Shark-en (latest stable), PadFont (latest, prereleases included), plus PadCTS with `-InstallPadCTS`.
+1. **Resolves releases** — KernelSU **v3.3.1** (pinned), Shizuku (latest), Shark-en **v2.6.1** (pinned tag), PadFont (latest, prereleases included), plus PadCTS with `-InstallPadCTS`.
 2. **Prepares ADB** — if `adb` is missing, downloads Google's official Platform Tools zip into `%LOCALAPPDATA%\PadTools\platform-tools`.
 3. **Waits for the device and installs** — waits for an authorized USB-debugging device (`adb devices`, explains the `unauthorized` popup) and installs the APKs with `adb install -r`.
 4. **Opens Google Play when needed** — if the Shizuku APK cannot be installed and Google Play (`com.android.vending`) exists on the tablet, it opens Shizuku's Play page on the tablet with `am start -a android.intent.action.VIEW -d market://details?id=moe.shizuku.privileged.api -p com.android.vending`. With `-UsePlayStore` this is used instead of the GitHub download.
-5. **Final summary table** — verifies the installed packages and prints a `PASS / FAIL / SKIP / UNKNOWN` table (adb · device · KernelSU v3.3.1 · Shizuku · Shark-en · PadFont · PadCTS) plus `PASS n / FAIL n / SKIP n / UNKNOWN n` counts.
+5. **Final summary table** — verifies the installed packages and prints a `PASS / FAIL / SKIP / UNKNOWN` table (adb · device · KernelSU v3.3.1 · Shizuku · Shark-en v2.6.1 · PadFont · PadCTS) plus `PASS n / FAIL n / SKIP n / UNKNOWN n` counts.
 6. **Next steps** — the three steps to tap on the tablet itself.
 
 ### Output language (`-Lang`)
@@ -142,7 +142,7 @@ adb uninstall dev.warage.padcts          # PadCTS (if installed)
 The same content is in the app's **`GUIDE`** card in six languages.
 
 1. **Developer options · USB (or wireless) debugging** — Settings → About device → tap Build number 7 times → Developer options → turn on **USB debugging**. Connect the tablet to the PC with a cable, or turn on wireless debugging on the same Wi-Fi. (Needed for the PC one-click setup.)
-2. **Install Shizuku · KernelSU v3.3.1 · Shark-en** — download from the requirements table above or use the PC one-click setup. If ColorOS security warnings (unknown sources) or a slide verification appear, just allow and continue. Use KernelSU **v3.3.1** only.
+2. **Install Shizuku · KernelSU v3.3.1 · Shark-en v2.6.1** — download from the requirements table above or use the PC one-click setup. If a ColorOS security warning (unknown sources) or a slide verification appears on the tablet screen, pass it on the screen. Use KernelSU **v3.3.1** only, and keep Shark-en pinned to **v2.6.1**.
 3. **Start Shizuku + Shark-en [One-click root]** — start Shizuku via wireless debugging (or PC ADB) until it shows `authorized`. In Shark-en confirm Shizuku (`authorized`), choose **KernelSU** as the Root manager and tap **[One-click root]** → `DONE` in the log means success. If it fails, do not keep tapping in the same boot — reboot and try once more.
 4. **Allow PadFont in KernelSU** — KernelSU Manager → **[Superuser]** tab → allow PadFont. Back in PadFont tap **[Check again]** at the top and confirm Temporary root (su) turns Connected.
 5. **Pick and apply a font in PadFont** — in the `FONT` card pick a `.ttf`/`.otf`, choose the scope (`Korean + English` / `Korean only` / `English only`) and tap **[Apply font]**.

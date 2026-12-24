@@ -524,7 +524,7 @@ for needle in \
   '"https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api"' \
   '"https://github.com/RikkaApps/Shizuku/releases/latest"' \
   '"https://github.com/tiann/KernelSU/releases/tag/v3.3.1"' \
-  '"https://github.com/kpgc10kai/Shark-en/releases/latest"' \
+  '"https://github.com/kpgc10kai/Shark-en/releases/tag/v2.6.1"' \
   '"https://github.com/WaraGe/PadCTS/releases/latest"' \
   '"https://github.com/WaraGe/PadFont/releases/latest"' \
   '"https://gall.dcinside.com/mgallery/board/view/?id=andtabcus&no=26504"' \
@@ -656,7 +656,7 @@ for needle in \
   'https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api' \
   'https://github.com/RikkaApps/Shizuku/releases/latest' \
   'https://github.com/tiann/KernelSU/releases/tag/v3.3.1' \
-  'https://github.com/kpgc10kai/Shark-en/releases/latest' \
+  'https://github.com/kpgc10kai/Shark-en/releases/tag/v2.6.1' \
   'https://github.com/WaraGe/PadCTS/releases/latest' \
   'https://github.com/WaraGe/PadFont/releases/latest' \
   'https://gall.dcinside.com/mgallery/board/view/?id=andtabcus&no=26504' \
@@ -667,7 +667,7 @@ for needle in \
 done
 for code in en zh ja ru th; do
   f="docs/README.$code.md"
-  if [ -f "$f" ] && grep -qF 'irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex' "$f" && grep -qF 'powershell -NoProfile -Command "irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex"' "$f" && grep -qF -- '-InstallPadCTS' "$f" && grep -qF -- '-DryRun' "$f" && grep -qF -- '-UsePlayStore' "$f" && grep -qF -- '-Lang' "$f" && grep -qF 'https://github.com/kpgc10kai/Shark-en/releases/latest' "$f" && grep -qF 'https://github.com/tiann/KernelSU/releases/tag/v3.3.1' "$f" && grep -qF 'https://github.com/WaraGe/PadCTS/releases/latest' "$f" && grep -qF 'v0.2.8' "$f" && grep -qF 'https://gall.dcinside.com/mgallery/board/view/?id=andtabcus&no=26504' "$f" && grep -qF 'PASS' "$f" && grep -qF 'safecenter_system_optimization' "$f"; then
+  if [ -f "$f" ] && grep -qF 'irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex' "$f" && grep -qF 'powershell -NoProfile -Command "irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex"' "$f" && grep -qF -- '-InstallPadCTS' "$f" && grep -qF -- '-DryRun' "$f" && grep -qF -- '-UsePlayStore' "$f" && grep -qF -- '-Lang' "$f" && grep -qF 'https://github.com/kpgc10kai/Shark-en/releases/tag/v2.6.1' "$f" && grep -qF 'https://github.com/tiann/KernelSU/releases/tag/v3.3.1' "$f" && grep -qF 'https://github.com/WaraGe/PadCTS/releases/latest' "$f" && grep -qF 'v0.2.8' "$f" && grep -qF 'https://gall.dcinside.com/mgallery/board/view/?id=andtabcus&no=26504' "$f" && grep -qF 'PASS' "$f" && grep -qF 'safecenter_system_optimization' "$f"; then
     ok "docs/README.$code.md has the new guide, links, one-liners, -Lang/-UsePlayStore, summary table and v0.2.8"
   else
     fail "docs/README.$code.md is missing the new guide sections / links / v0.2.8"
