@@ -4,6 +4,7 @@ package dev.warage.padfont;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -11,6 +12,8 @@ import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.database.Cursor;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -72,6 +75,10 @@ public final class MainActivity extends Activity {
   private String checkingItem;
   /** Readiness item whose last check result callout is displayed (null = default callout). */
   private String checkedItem;
+  /** Currently selected launcher icon variant id (see IconChoice). */
+  private String iconId = IconChoice.DEFAULT_ID;
+  /** Last icon-switch failure shown inside the ICON card (null when none). */
+  private String iconError;
 
   // ---- Picked font ----
   private File pickedFile;
@@ -94,6 +101,7 @@ public final class MainActivity extends Activity {
   protected void onCreate(Bundle state) {
     super.onCreate(state);
     fontShAsset = readAsset("padfont/font.sh");
+    iconId = enabledIconFromPackage();
     if (Build.VERSION.SDK_INT >= 30) {
       getWindow().setDecorFitsSystemWindows(false);
     }
@@ -135,6 +143,7 @@ public final class MainActivity extends Activity {
     out.putString("problem", problem);
     out.putString("pickedError", pickedError);
     out.putString("checkedItem", checkedItem);
+    out.putString("iconError", iconError);
   }
 
   private void restoreState(Bundle state) {
@@ -142,6 +151,7 @@ public final class MainActivity extends Activity {
     if (FontInspector.validScope(sc)) scope = sc;
     pickedName = state.getString("pickedName");
     pickedError = state.getString("pickedError");
+    iconError = state.getString("iconError");
     notice = state.getString("notice");
     problem = state.getString("problem");
     String ci = state.getString("checkedItem");
@@ -585,7 +595,10 @@ public final class MainActivity extends Activity {
       Views.caption(runCard, "재부팅으로 풀린 임시 마운트를 저장된 폰트로 다시 채워요.");
     }
 
-    // ---- Card 5: Guide ----
+    // ---- Card 5: Launcher icon (five activity-alias variants) ----
+    buildIconCard(page);
+
+    // ---- Card 6: Guide ----
     LinearLayout guideCard = Views.card(page);
     Views.cardHeader(guideCard, "GUIDE", "Shark-en 임시 루팅 3단계", null);
     Views.body(
@@ -611,6 +624,174 @@ public final class MainActivity extends Activity {
         "PadFont"
             + (ver.isEmpty() ? "" : " " + ver)
             + " · GPL-3.0-only · 폰트 패치 규칙 참고: wolfdate25/ember");
+  }
+
+  // ---------------------------------------------------------------- launcher icon
+
+  private void buildIconCard(LinearLayout page) {
+    LinearLayout iconCard = Views.card(page);
+    Views.cardHeader(iconCard, "ICON", "앱 아이콘", "런처에 표시할 아이콘을 골라요. 누르면 바로 바뀝니다.");
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setPadding(0, Views.dp(this, 8), 0, 0);
+    boolean locked = working();
+    for (int i = 0; i < IconChoice.OPTIONS.length; i++) {
+      IconChoice.Option opt = IconChoice.OPTIONS[i];
+      boolean selected = opt.id.equals(iconId);
+      row.addView(
+          iconOptionCell(opt, selected, locked), new LinearLayout.LayoutParams(0, -2, 1f));
+    }
+    iconCard.addView(row);
+    if (iconError != null) {
+      Views.callout(iconCard, Views.Tone.DANGER, "아이콘을 바꾸지 못했어요", iconError);
+    }
+    Views.caption(iconCard, "일부 런처는 아이콘 반영까지 몇 초 걸릴 수 있어요.");
+  }
+
+  private View iconOptionCell(
+      final IconChoice.Option opt, boolean selected, boolean locked) {
+    LinearLayout cell = new LinearLayout(this);
+    cell.setOrientation(LinearLayout.VERTICAL);
+    cell.setGravity(Gravity.CENTER_HORIZONTAL);
+    cell.setPadding(0, Views.dp(this, 4), 0, Views.dp(this, 4));
+    cell.setClickable(true);
+    cell.setFocusable(true);
+    cell.setEnabled(!locked);
+    cell.setAlpha(locked ? 0.5f : 1f);
+    cell.setContentDescription(opt.label + (selected ? ", 선택됨" : ", 아이콘으로 선택"));
+    cell.setBackground(
+        new RippleDrawable(
+            ColorStateList.valueOf(ink(R.color.op_outline)),
+            null,
+            Views.rounded(this, 0xffffffff, 14)));
+    cell.setOnClickListener(v -> selectIcon(opt.id));
+
+    int thumbSize = Views.dp(this, 48);
+    FrameLayout wrap = new FrameLayout(this);
+    GradientDrawable thumbBg = Views.rounded(this, 0x00000000, 14);
+    thumbBg.setStroke(
+        Views.dp(this, selected ? 2 : 1),
+        ink(selected ? R.color.op_primary : R.color.op_outline));
+    ImageView thumb = new ImageView(this);
+    thumb.setImageResource(previewIconRes(opt.id));
+    thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+    thumb.setBackground(thumbBg);
+    thumb.setClipToOutline(true);
+    thumb.setContentDescription(opt.label + " 아이콘");
+    wrap.addView(thumb, new FrameLayout.LayoutParams(thumbSize, thumbSize));
+    if (selected) {
+      ImageView badge = new ImageView(this);
+      badge.setImageResource(R.drawable.op_ic_check_circle);
+      badge.setImageTintList(ColorStateList.valueOf(ink(R.color.op_primary)));
+      badge.setBackground(Views.rounded(this, ink(R.color.op_surface), 999));
+      badge.setContentDescription("선택됨");
+      FrameLayout.LayoutParams bp =
+          new FrameLayout.LayoutParams(Views.dp(this, 18), Views.dp(this, 18));
+      bp.gravity = Gravity.TOP | Gravity.END;
+      wrap.addView(badge, bp);
+    }
+    cell.addView(wrap, new LinearLayout.LayoutParams(thumbSize, thumbSize));
+
+    TextView label = new TextView(this);
+    label.setText(opt.label);
+    label.setTextSize(Views.LABEL);
+    label.setTypeface(
+        selected ? Views.medium() : Typeface.create("sans-serif", Typeface.NORMAL));
+    label.setTextColor(ink(selected ? R.color.op_primary : R.color.op_text_secondary));
+    label.setGravity(Gravity.CENTER);
+    label.setSingleLine(true);
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+    lp.setMargins(0, Views.dp(this, 6), 0, 0);
+    cell.addView(label, lp);
+    return cell;
+  }
+
+  private static int previewIconRes(String id) {
+    switch (id) {
+      case "cobalt":
+        return R.drawable.ic_padfont_icon_cobalt;
+      case "sage":
+        return R.drawable.ic_padfont_icon_sage;
+      case "titanium":
+        return R.drawable.ic_padfont_icon_titanium;
+      case "burgundy":
+        return R.drawable.ic_padfont_icon_burgundy;
+      default:
+        return R.drawable.ic_padfont_icon_amber;
+    }
+  }
+
+  /**
+   * Reads which launcher alias is currently enabled in PackageManager so the card reflects the
+   * real launcher entry (and the stored preference is only a hint). Falls back to the stored id
+   * and then to amber when nothing is explicitly enabled.
+   */
+  private String enabledIconFromPackage() {
+    PackageManager pm = getPackageManager();
+    String pkg = getPackageName();
+    for (IconChoice.Option o : IconChoice.OPTIONS) {
+      int state;
+      try {
+        state =
+            pm.getComponentEnabledSetting(new ComponentName(pkg, pkg + "." + o.alias));
+      } catch (RuntimeException e) {
+        state = PackageManager.COMPONENT_ENABLED_STATE_DEFAULT;
+      }
+      boolean enabled =
+          state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+              || (state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
+                  && IconChoice.DEFAULT_ID.equals(o.id));
+      if (enabled) return o.id;
+    }
+    String stored =
+        getSharedPreferences(IconChoice.PREFS, Context.MODE_PRIVATE)
+            .getString(IconChoice.KEY, IconChoice.DEFAULT_ID);
+    return IconChoice.normalize(stored);
+  }
+
+  /**
+   * Switches the launcher icon by enabling exactly one {@code <activity-alias>} and disabling the
+   * other four (DONT_KILL_APP keeps this screen alive). Runs on the main thread and only touches
+   * PackageManager — no su work — and is locked while a root action or check is in flight so the
+   * UI cannot change underneath it.
+   */
+  private void selectIcon(final String id) {
+    if (working()) return;
+    final String target = IconChoice.normalize(id);
+    if (!IconChoice.needsSwitch(iconId, target)) return;
+    PackageManager pm = getPackageManager();
+    final String pkg = getPackageName();
+    try {
+      // Enable the chosen alias first: the launcher never sees zero PadFont entry points.
+      for (String alias : IconChoice.componentsToEnable(target)) {
+        pm.setComponentEnabledSetting(
+            new ComponentName(pkg, pkg + "." + alias),
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            PackageManager.DONT_KILL_APP);
+      }
+      for (String alias : IconChoice.componentsToDisable(target)) {
+        pm.setComponentEnabledSetting(
+            new ComponentName(pkg, pkg + "." + alias),
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            PackageManager.DONT_KILL_APP);
+      }
+    } catch (RuntimeException e) {
+      iconError = e.getMessage() == null ? e.toString() : e.getMessage();
+      render();
+      return;
+    }
+    iconId = target;
+    iconError = null;
+    getSharedPreferences(IconChoice.PREFS, Context.MODE_PRIVATE)
+        .edit()
+        .putString(IconChoice.KEY, target)
+        .apply();
+    Toast.makeText(
+            this,
+            IconChoice.labelFor(target) + " 아이콘으로 바꿨어요. 일부 런처는 반영까지 몇 초 걸릴 수 있어요.",
+            Toast.LENGTH_SHORT)
+        .show();
+    render();
   }
 
   /**

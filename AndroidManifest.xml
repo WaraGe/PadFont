@@ -1,25 +1,90 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="dev.warage.padfont"
-    android:versionCode="9"
-    android:versionName="0.1.8">
+    android:versionCode="10"
+    android:versionName="0.1.9">
   <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35"/>
   <!-- No permissions at all: no INTERNET, no storage, no root service. Root is used only via su. -->
   <application
       android:label="@string/app_name"
-      android:icon="@mipmap/ic_launcher"
-      android:roundIcon="@mipmap/ic_launcher_round"
+      android:icon="@mipmap/ic_launcher_amber"
+      android:roundIcon="@mipmap/ic_launcher_amber_round"
       android:allowBackup="false"
       android:supportsRtl="true"
       android:theme="@style/AppTheme">
+    <!-- MainActivity has no launcher filter of its own: the five activity-aliases below are the
+         only MAIN/LAUNCHER entry points, so the launcher shows exactly one PadFont icon at a time.
+         IconChoice + MainActivity toggle these aliases with PackageManager.setComponentEnabledSetting. -->
     <activity
         android:name=".MainActivity"
         android:exported="true"
         android:configChanges="uiMode|orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|fontScale|density|locale|layoutDirection">
+    </activity>
+
+    <activity-alias
+        android:name=".LauncherAmber"
+        android:targetActivity=".MainActivity"
+        android:enabled="true"
+        android:exported="true"
+        android:icon="@mipmap/ic_launcher_amber"
+        android:roundIcon="@mipmap/ic_launcher_amber_round"
+        android:label="@string/app_name">
       <intent-filter>
         <action android:name="android.intent.action.MAIN"/>
         <category android:name="android.intent.category.LAUNCHER"/>
       </intent-filter>
-    </activity>
+    </activity-alias>
+    <activity-alias
+        android:name=".LauncherCobalt"
+        android:targetActivity=".MainActivity"
+        android:enabled="false"
+        android:exported="true"
+        android:icon="@mipmap/ic_launcher_cobalt"
+        android:roundIcon="@mipmap/ic_launcher_cobalt_round"
+        android:label="@string/app_name">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity-alias>
+    <activity-alias
+        android:name=".LauncherSage"
+        android:targetActivity=".MainActivity"
+        android:enabled="false"
+        android:exported="true"
+        android:icon="@mipmap/ic_launcher_sage"
+        android:roundIcon="@mipmap/ic_launcher_sage_round"
+        android:label="@string/app_name">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity-alias>
+    <activity-alias
+        android:name=".LauncherTitanium"
+        android:targetActivity=".MainActivity"
+        android:enabled="false"
+        android:exported="true"
+        android:icon="@mipmap/ic_launcher_titanium"
+        android:roundIcon="@mipmap/ic_launcher_titanium_round"
+        android:label="@string/app_name">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity-alias>
+    <activity-alias
+        android:name=".LauncherBurgundy"
+        android:targetActivity=".MainActivity"
+        android:enabled="false"
+        android:exported="true"
+        android:icon="@mipmap/ic_launcher_burgundy"
+        android:roundIcon="@mipmap/ic_launcher_burgundy_round"
+        android:label="@string/app_name">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+    </activity-alias>
   </application>
 </manifest>

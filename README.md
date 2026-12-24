@@ -8,9 +8,9 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 - **권한 0개** — `INTERNET`조차 요청하지 않습니다. 루트는 오직 `su -c` 명령 실행에만 사용합니다.
 - **`/system` 파티션 무수정** — 글꼴 파일과 패치한 폰트 XML을 임시 `mount --bind`로 덮어쓰기만 합니다. **완전 재부팅하면 항상 순정 폰트로 자동 복귀**하므로 벽돌(bootloop) 위험이 없습니다.
 - UI/UX는 Ember의 디자인 시스템(시맨틱 팔레트, **다크 기본 + 라이트 토글**, 둥근 카드, 상태 필(pill), 콜아웃, 읽기 좋은 타입 스케일)을 그대로 계승했습니다.
-- 앱 아이콘: 옵시디언 슬레이트 타일 위에 빛나는 앰버 `A` × 만년필 촉(Ember 로고와 같은 다크+앰버 계열). 어댑티브 아이콘 · 모노크롬(테마 아이콘) 지원.
+- 앱 아이콘: **5종 커스텀 아이콘 선택 가능** — 앰버(기본, 옵시디언 슬레이트 + 빛나는 앰버 `A` × 만년필 촉) · 코발트 · 세이지 · 티타늄 · 버건디. 앱 안 `ICON · 앱 아이콘` 카드에서 누르면 `<activity-alias>` 전환으로 런처 아이콘이 즉시 바뀝니다. 어댑티브 아이콘 · 모노크롬(테마 아이콘) 지원, WebP 인코딩으로 5종 전체가 기존 PNG 1종보다 용량이 작습니다.
 
-버전: **v0.1.8** (실기기 검증 전 프리릴리스 · 준비 상태 체크리스트·항목별 탭 재검사·미리보기 정리 빌드)
+버전: **v0.1.9** (실기기 검증 전 프리릴리스 · 앱 아이콘 5종 선택 빌드)
 
 ---
 
@@ -33,6 +33,7 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 | FONT · 폰트 선택 | `.ttf/.otf` 파일 선택(SAF), 파일명 제목 + **`패밀리 · <폰트 패밀리 이름>`**(name 테이블) + 형식(TTF/OTF)·가변/정적·용량·한글/영문 지원 칩, **실제 폰트로 그린 미리보기** (다람쥐 헌 쳇바퀴에 타고파 / 가나다라마바사 / The quick brown fox 0123456789) |
 | SCOPE · 적용 범위 | 한글 + 영문 / 한글만 / 영문만 선택. 글리프가 없는 조합이면 경고를 띄우고 **폰트 적용 버튼을 잠급니다**(한글 없는 폰트로 `□□□` 방지) |
 | APPLY · 실행 | 폰트 적용 · 순정 복구 · 소프트 리부팅 · 저장된 폰트 재적용, 진행 표시, 결과/오류 콜아웃 |
+| ICON · 앱 아이콘 | 5종 미리보기 썸네일(`앰버`·`코발트`·`세이지`·`티타늄`·`버건디`) 중 탭해서 런처 아이콘 선택. 선택 항목은 primary 테두리 + 체크 배지, `<activity-alias>` 5개 중 선택한 1개만 활성화(SharedPreferences 저장, 일부 런처는 반영까지 몇 초) |
 | GUIDE | Shark-en 임시 루팅 3단계, 일반 재부팅 금지 경고, 접이식 "알아두면 좋은 점" |
 
 ---
@@ -87,7 +88,7 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 Android SDK(platforms;android-35, build-tools;35.0.0)와 JDK 17만 있으면 됩니다. Gradle 의존성은 없습니다.
 
 ```bash
-# 1) 테스트 (JVM 331체크 + font.sh 드라이런 23체크 + CI 도우미 53체크)
+# 1) 테스트 (JVM 396체크 + font.sh 드라이런 23체크 + CI 도우미 111체크)
 sh tests/run-tests.sh
 
 # 2) APK 빌드 → padfont-unsigned.apk
@@ -96,7 +97,10 @@ bash build.sh
 
 # 3) (선택) 서명
 apksigner sign --ks padfont-release.jks --ks-key-alias padfont \
-  --out PadFont-0.1.8.apk padfont-unsigned.apk
+  --out PadFont-0.1.9.apk padfont-unsigned.apk
+
+# (선택) 아이콘 5종 리소스 재생성 — 마스터 PNG 5장이 있는 폴더를 넘깁니다
+python3 tools/make_icons.py /workspace/downloads
 ```
 
 GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌드 → 아티팩트 업로드를 수행합니다. (워크플로 사본을 `ci/build.yml`에도 두었습니다 — GitHub 연결 앱에 `workflows` 권한이 없을 때는 이 파일을 `.github/workflows/build.yml`로 한 번 옮겨 주세요.)
@@ -114,6 +118,16 @@ GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌�
 - **Ember 잔여물과 충돌 없음** — PadFont는 `/data/adb/padfont/`와 `/data/adb/post-fs-data.d/padfont.sh`만 사용합니다.
 
 ---
+
+## 변경점 (v0.1.9)
+
+- **앱 아이콘 5종 선택** 빌드: `dev.warage.padfont` v0.1.9 (versionCode 10), minSdk 28, targetSdk 35, 권한 0개
+- **5종 커스텀 아이콘 세트**: `amber`(기본) · `cobalt` · `sage` · `titanium` · `burgundy` — 변형마다 `mipmap-{mdpi..xxxhdpi}` legacy/round/foreground/monochrome + `mipmap-anydpi-v26` 어댑티브 XML + `drawable-xxhdpi` 미리보기. 마스터 PNG를 `tools/make_icons.py`로 리사이즈해 **WebP(q90, 알파)** 로 인코딩(5종 합계 ~296KB → APK 547,755 → **401,224 bytes**)
+- **`<activity-alias>` 5개로 런처 아이콘 전환**: `MainActivity`에서 `MAIN`/`LAUNCHER` 필터 제거(중복 아이콘 방지), `.LauncherAmber`만 기본 `enabled=true`이고 나머지 4개는 `false`. 앱이 `setComponentEnabledSetting(..., DONT_KILL_APP)`로 선택 별칭만 켜고 나머지 4개를 꺼서 즉시 전환(`ui` SharedPreferences `icon` 저장, 실행 시 실제 활성 별칭을 PackageManager에서 다시 읽어 동기화)
+- **`ICON · 앱 아이콘` 카드**: 5개 48dp 미리보기 썸네일 + 한글 라벨, 선택 항목 2dp primary 테두리·체크 배지·primary 라벨, `working()` 중 잠금, "일부 런처는 아이콘 반영까지 몇 초 걸릴 수 있어요." 안내, 실패 시 오류 콜아웃
+- **순수 Java `IconChoice.java`**: 5종 정의·유효성·정규화(알 수 없는 id는 앰버 폴백)·enable 1개/disable 4개 컴포넌트 목록·`needsSwitch` 계산
+- 테스트: JVM 331 → **396체크**, `font.sh` 23체크, CI 도우미 53 → **111체크**(매니페스트 별칭 구조 정확히 1개 enabled·중복 필터 없음, 아이콘 리소스·용량, `MainActivity` 배선)
+- 알려진 미검증: OPD2515 실기기 아이콘 전환·테마 아이콘 렌더링(정식 `v1.0.0` 보류 사유), v0.1.8 업그레이드 직후 런처 바로가기 갱신, 에뮬레이터 스모크 로컬 실행 불가(KVM 없음)
 
 ## 변경점 (v0.1.8)
 

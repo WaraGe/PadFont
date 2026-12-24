@@ -143,10 +143,10 @@ if grep -qF 'android:configChanges="uiMode|orientation|screenSize|screenLayout|s
 else
   fail "configChanges lacks fontScale|density|locale|layoutDirection: a background config change destroys the activity mid-apply and lets a second apply overlap the running su script"
 fi
-if grep -qF 'android:versionName="0.1.8"' AndroidManifest.xml && grep -qF 'android:versionCode="9"' AndroidManifest.xml; then
-  ok "manifest version 0.1.8 / code 9"
+if grep -qF 'android:versionName="0.1.9"' AndroidManifest.xml && grep -qF 'android:versionCode="10"' AndroidManifest.xml; then
+  ok "manifest version 0.1.9 / code 10"
 else
-  fail "manifest version is not 0.1.8 / code 9"
+  fail "manifest version is not 0.1.9 / code 10"
 fi
 if grep -qF '<uses-permission' AndroidManifest.xml; then
   fail "manifest declares a permission (PadFont must stay at zero permissions)"
@@ -205,6 +205,147 @@ if grep -qF 'static String statusScript()' "$REPO" && grep -qF 'static String pr
   ok "FontRepository exposes full read plus per-item probe/check"
 else
   fail "FontRepository probe/check API is missing"
+fi
+
+
+echo "[7] five launcher icon aliases: exactly one enabled, no duplicate MAIN/LAUNCHER, resources present"
+if command -v python3 >/dev/null 2>&1; then
+  mkdir -p build
+  ICHK=build/ci-icon-checks.txt
+  python3 - > "$ICHK" <<'PYEOF'
+import glob, os, xml.etree.ElementTree as ET
+
+NS = "{http://schemas.android.com/apk/res/android}"
+IDS = ["amber", "cobalt", "sage", "titanium", "burgundy"]
+ALIAS = ["LauncherAmber", "LauncherCobalt", "LauncherSage", "LauncherTitanium", "LauncherBurgundy"]
+LABEL = {"amber": "앰버", "cobalt": "코발트", "sage": "세이지", "titanium": "티타늄", "burgundy": "버건디"}
+rows = []
+
+
+def ck(cond, label):
+    rows.append(("ok" if cond else "FAIL", label))
+
+
+root = ET.parse("AndroidManifest.xml").getroot()
+app = root.find("application")
+aliases = app.findall("activity-alias")
+by_name = {a.get(NS + "name"): a for a in aliases}
+ck(len(aliases) == 5, "exactly 5 activity-alias entries")
+ck(sorted(by_name) == sorted("." + n for n in ALIAS), "aliases are .LauncherAmber ... .LauncherBurgundy")
+ck(
+    all(a.get(NS + "targetActivity") == ".MainActivity" for a in aliases)
+    and all(a.get(NS + "exported") == "true" for a in aliases)
+    and all(a.get(NS + "label") == "@string/app_name" for a in aliases),
+    "aliases target .MainActivity, exported=true, label=@string/app_name",
+)
+enabled = [a.get(NS + "name") for a in aliases if a.get(NS + "enabled") == "true"]
+disabled = [a.get(NS + "name") for a in aliases if a.get(NS + "enabled") == "false"]
+ck(enabled == [".LauncherAmber"] and len(disabled) == 4, "exactly one alias enabled=true: amber; other four false")
+
+
+def launcher_filter(itf):
+    act = itf.find("action")
+    if act is None or act.get(NS + "name") != "android.intent.action.MAIN":
+        return False
+    return any(c.get(NS + "name") == "android.intent.category.LAUNCHER" for c in itf.findall("category"))
+
+
+acts = app.findall("activity")
+ck(not any(launcher_filter(i) for a in acts for i in a.findall("intent-filter")), "MainActivity has no MAIN/LAUNCHER filter of its own")
+ck(
+    all(sum(1 for i in a.findall("intent-filter") if launcher_filter(i)) == 1 for a in aliases),
+    "each alias has exactly one MAIN/LAUNCHER filter (no duplicate icons)",
+)
+for i, vid in enumerate(IDS):
+    a = by_name.get("." + ALIAS[i])
+    ck(
+        a is not None
+        and a.get(NS + "icon") == "@mipmap/ic_launcher_" + vid
+        and a.get(NS + "roundIcon") == "@mipmap/ic_launcher_" + vid + "_round",
+        "alias " + vid + " points to ic_launcher_" + vid + " / _round",
+    )
+ck(
+    app.get(NS + "icon") == "@mipmap/ic_launcher_amber"
+    and app.get(NS + "roundIcon") == "@mipmap/ic_launcher_amber_round",
+    "application icon defaults to amber",
+)
+
+colors = open("res/values/colors.xml", encoding="utf-8").read()
+night = open("res/values-night/colors.xml", encoding="utf-8").read()
+total = 0
+for vid in IDS:
+    files_ok = True
+    for dpi in ("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"):
+        for suf in ("", "_round", "_foreground", "_monochrome"):
+            p = "res/mipmap-" + dpi + "/ic_launcher_" + vid + suf + ".webp"
+            if not os.path.isfile(p) or os.path.getsize(p) < 200:
+                files_ok = False
+            else:
+                total += os.path.getsize(p)
+    ck(files_ok, "variant " + vid + " has legacy/round/foreground/monochrome in all 5 densities (webp)")
+    xml_ok = True
+    for name in ("ic_launcher_" + vid + ".xml", "ic_launcher_" + vid + "_round.xml"):
+        p = "res/mipmap-anydpi-v26/" + name
+        if not os.path.isfile(p):
+            xml_ok = False
+            continue
+        txt = open(p, encoding="utf-8").read()
+        if (
+            "@color/icon_bg_" + vid not in txt
+            or "@mipmap/ic_launcher_" + vid + "_foreground" not in txt
+            or "@mipmap/ic_launcher_" + vid + "_monochrome" not in txt
+        ):
+            xml_ok = False
+    ck(xml_ok, "variant " + vid + " adaptive XML (background color + foreground + monochrome)")
+    prev = "res/drawable-xxhdpi/ic_padfont_icon_" + vid + ".webp"
+    ck(os.path.isfile(prev) and os.path.getsize(prev) > 200, "variant " + vid + " in-app preview drawable")
+    total += os.path.getsize(prev) if os.path.isfile(prev) else 0
+    ck("icon_bg_" + vid in colors and "icon_bg_" + vid in night, "color icon_bg_" + vid + " in light and night palettes")
+ck(not glob.glob("res/mipmap-*/ic_launcher.png") and not glob.glob("res/mipmap-*/ic_launcher_foreground.png"), "old single amber PNG icon set is gone (no duplicates)")
+ck(not glob.glob("res/mipmap-*/ic_launcher*.png"), "launcher icons are encoded as WebP (size optimization)")
+ck(total < 400000, "all five icon sets + previews total under 400KB (actual " + str(total) + " bytes)")
+for st, label in rows:
+    print(st + "\t" + label)
+PYEOF
+  while IFS="$(printf '\t')" read -r st label; do
+    if [ "$st" = "ok" ]; then ok "$label"; else fail "$label"; fi
+  done < "$ICHK"
+else
+  echo "  skip: python3 not available"
+fi
+
+echo "[8] IconChoice model + launcher icon card wiring"
+ICON=src/dev/warage/padfont/IconChoice.java
+if [ -f "$ICON" ] && ! grep -q 'import android' "$ICON" && grep -qF 'DEFAULT_ID = "amber"' "$ICON" && grep -qF 'componentsToEnable' "$ICON" && grep -qF 'componentsToDisable' "$ICON" && grep -qF 'needsSwitch' "$ICON"; then
+  ok "IconChoice is pure Java with enable/disable lists and switch rule"
+else
+  fail "IconChoice pure-Java model is missing"
+fi
+for needle in '"amber", "앰버", "LauncherAmber", "ic_launcher_amber"' '"cobalt", "코발트", "LauncherCobalt", "ic_launcher_cobalt"' '"sage", "세이지", "LauncherSage", "ic_launcher_sage"' '"titanium", "티타늄", "LauncherTitanium", "ic_launcher_titanium"' '"burgundy", "버건디", "LauncherBurgundy", "ic_launcher_burgundy"'; do
+  if grep -qF "$needle" "$ICON"; then ok "IconChoice option: $needle"; else fail "IconChoice option missing: $needle"; fi
+done
+for needle in '"ICON", "앱 아이콘"' '일부 런처는 아이콘 반영까지 몇 초 걸릴 수 있어요.' 'setComponentEnabledSetting' 'COMPONENT_ENABLED_STATE_ENABLED' 'COMPONENT_ENABLED_STATE_DISABLED' 'PackageManager.DONT_KILL_APP' 'IconChoice.componentsToEnable(target)' 'IconChoice.componentsToDisable(target)' 'putString(IconChoice.KEY, target)' 'enabledIconFromPackage()' 'previewIconRes(opt.id)' 'out.putString("iconError", iconError);' 'iconError = state.getString("iconError");'; do
+  if grep -qF "$needle" "$MAIN"; then ok "MainActivity icon wiring: $needle"; else fail "MainActivity icon wiring missing: $needle"; fi
+done
+if awk '/private void selectIcon\(/{f=1} f&&/if \(working\(\)\) return;/{g=1} f&&/setComponentEnabledSetting/{s=1} f&&/^  }/{f=0} END{exit g&&s?0:1}' "$MAIN"; then
+  ok "selectIcon guards working() and toggles aliases via PackageManager"
+else
+  fail "selectIcon working() guard or PackageManager toggle is missing"
+fi
+if awk '/private void selectIcon\(/{f=1} f&&/componentsToEnable\(target\)/{e=1} f&&/componentsToDisable\(target\)/{d=1} f&&/^  }/{f=0} END{exit e&&d?0:1}' "$MAIN" && awk '/private void selectIcon\(/{f=1} f&&/componentsToEnable/{line=NR} f&&/componentsToDisable/{if (NR>line) d=1} f&&/^  }/{f=0} END{exit d?0:1}' "$MAIN"; then
+  ok "selectIcon enables the chosen alias before disabling the other four"
+else
+  fail "selectIcon does not enable-then-disable the aliases"
+fi
+if grep -qF 'R.drawable.ic_padfont_icon_amber' "$MAIN" && grep -qF 'R.drawable.ic_padfont_icon_cobalt' "$MAIN" && grep -qF 'R.drawable.ic_padfont_icon_sage' "$MAIN" && grep -qF 'R.drawable.ic_padfont_icon_titanium' "$MAIN" && grep -qF 'R.drawable.ic_padfont_icon_burgundy' "$MAIN"; then
+  ok "ICON card maps all five in-app preview drawables"
+else
+  fail "ICON card preview drawable mapping is incomplete"
+fi
+if grep -qF 'src/dev/warage/padfont/IconChoice.java' tests/run-tests.sh && grep -qF 'IconChoice.OPTIONS.length == 5' tests/dev/warage/padfont/FontInspectorTest.java; then
+  ok "IconChoice is compiled in run-tests.sh and covered by JVM tests"
+else
+  fail "IconChoice is not wired into run-tests.sh / JVM tests"
 fi
 
 

@@ -941,6 +941,84 @@ public final class FontInspectorTest {
     check("Enforcing".equals(copySource.copy().selinux) && copySource.copy().storageKnown && copySource.copy().storageWritable, "Status.copy keeps new fields");
     check(copySource.copy().mountedTargets != copySource.mountedTargets, "Status.copy allocates a new target list");
 
+    // ---- 12. Launcher icon choice model (IconChoice) ----
+    check(IconChoice.OPTIONS.length == 5, "five icon variants");
+    String[] ids = {"amber", "cobalt", "sage", "titanium", "burgundy"};
+    String[] labels = {"앰버", "코발트", "세이지", "티타늄", "버건디"};
+    String[] aliases = {
+      "LauncherAmber", "LauncherCobalt", "LauncherSage", "LauncherTitanium", "LauncherBurgundy"
+    };
+    for (int i = 0; i < ids.length; i++) {
+      IconChoice.Option o = IconChoice.OPTIONS[i];
+      check(
+          o.id.equals(ids[i])
+              && o.label.equals(labels[i])
+              && o.alias.equals(aliases[i])
+              && o.iconName.equals("ic_launcher_" + ids[i]),
+          "icon option " + ids[i]);
+      check(IconChoice.valid(ids[i]) && IconChoice.indexOf(ids[i]) == i, "valid/index " + ids[i]);
+      check(IconChoice.normalize(ids[i]).equals(ids[i]), "normalize keeps " + ids[i]);
+      check(
+          IconChoice.aliasFor(ids[i]).equals(aliases[i])
+              && IconChoice.iconNameFor(ids[i]).equals("ic_launcher_" + ids[i]),
+          "alias/iconName " + ids[i]);
+      check(IconChoice.labelFor(ids[i]).equals(labels[i]), "labelFor " + ids[i]);
+    }
+    check(IconChoice.DEFAULT_ID.equals("amber") && "amber".equals(IconChoice.normalize(null)), "default amber for null");
+    check("amber".equals(IconChoice.normalize("")), "normalize empty -> amber");
+    check("amber".equals(IconChoice.normalize("neon")), "normalize unknown -> amber");
+    check(!IconChoice.valid("neon") && !IconChoice.valid(null) && !IconChoice.valid("Amber"), "invalid ids rejected");
+    check(
+        IconChoice.find(null) == null
+            && IconChoice.find("neon") == null
+            && "sage".equals(IconChoice.find("sage").id),
+        "find");
+    check(IconChoice.indexOf(null) == -1 && IconChoice.indexOf("neon") == -1, "indexOf unknown -1");
+    check(
+        IconChoice.aliasFor("neon") == null
+            && IconChoice.iconNameFor(null) == null
+            && IconChoice.labelFor("x") == null,
+        "unknown lookups null");
+    Set<String> aliasSet = new LinkedHashSet<>(Arrays.asList(IconChoice.allAliases()));
+    check(IconChoice.allAliases().length == 5 && aliasSet.size() == 5, "aliases unique");
+    for (String a : IconChoice.allAliases()) {
+      check(a.matches("[A-Z][A-Za-z0-9]*"), "alias identifier " + a);
+    }
+    check(
+        Arrays.equals(IconChoice.componentsToEnable("amber"), new String[] {"LauncherAmber"}),
+        "enable list amber");
+    for (String id : ids) {
+      String[] en = IconChoice.componentsToEnable(id);
+      String[] dis = IconChoice.componentsToDisable(id);
+      check(en.length == 1 && en[0].equals(IconChoice.aliasFor(id)), "enable only " + id);
+      check(dis.length == 4, "disable four for " + id);
+      Set<String> partition = new LinkedHashSet<>();
+      partition.addAll(Arrays.asList(en));
+      partition.addAll(Arrays.asList(dis));
+      check(partition.size() == 5 && partition.containsAll(aliasSet), "enable+disable partition for " + id);
+      check(!Arrays.asList(dis).contains(en[0]), "disable excludes chosen " + id);
+    }
+    check(
+        Arrays.equals(IconChoice.componentsToEnable("bogus"), new String[] {"LauncherAmber"}),
+        "unknown enable -> amber");
+    check(
+        !Arrays.asList(IconChoice.componentsToDisable(null)).contains("LauncherAmber")
+            && IconChoice.componentsToDisable("bogus").length == 4,
+        "unknown disable falls back to amber");
+    check(
+        !IconChoice.needsSwitch("amber", "amber")
+            && !IconChoice.needsSwitch(null, "amber")
+            && !IconChoice.needsSwitch("amber", "bogus"),
+        "no switch for same/default-invalid");
+    check(
+        IconChoice.needsSwitch("amber", "cobalt")
+            && IconChoice.needsSwitch("cobalt", "amber")
+            && IconChoice.needsSwitch("cobalt", "bogus"),
+        "switch between variants or back to default");
+    check(
+        IconChoice.PREFS.equals("ui") && IconChoice.KEY.equals("icon"),
+        "SharedPreferences file/key constants");
+
     System.out.println("PASS: FontInspector + FontRepository JVM tests (" + checks + " checks)");
   }
 
