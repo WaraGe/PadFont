@@ -116,9 +116,14 @@ def placeholders(s):
 
 
 raw = io.open(PATH, "rb").read()
-ck(raw.startswith(b"\xef\xbb\xbf"), "UTF-8 BOM present (Windows PowerShell 5.1 reads all 6 languages)")
+# No UTF-8 BOM: every documented command is `irm <raw url> | iex`. Invoke-RestMethod keeps a
+# leading BOM as U+FEFF at index 0 of the string, and Invoke-Expression then fails to parse the
+# script ("Unexpected token" / "Unexpected attribute 'CmdletBinding'"). raw.githubusercontent.com
+# serves text/plain; charset=utf-8, so non-ASCII text decodes correctly without a BOM.
+ck(not raw.startswith(b"\xef\xbb\xbf"), "no UTF-8 BOM (a leading U+FEFF breaks irm <url> | iex)")
+ck(raw.startswith(b"<#"), "starts directly with the comment-based help block")
 try:
-    text = raw.decode("utf-8-sig")
+    text = raw.decode("utf-8")
     decoded = True
 except UnicodeDecodeError:
     text = ""
@@ -251,6 +256,16 @@ ck(("'-s', $serial, 'install', '-r'" in codeq) and ("@('-s', $serial, 'install',
    "installs APKs with adb -s <serial> install -r")
 ck("Wait-ForDevice" in code and "Start-Sleep" in code, "waits for the device in a polling loop")
 ck("unauthorized" in codeq, "explains the unauthorized USB-debugging popup")
+wait_fn = code[code.find("function Wait-ForDevice"):code.find("function Get-PackageList")]
+wait_q = codeq[codeq.find("function Wait-ForDevice"):codeq.find("function Get-PackageList")]
+ck("offline" in codeq and "note_offline" in wait_q, "warns once when the device is offline")
+ck("$authorized.Count -gt 1" in wait_fn and "note_multiple" in wait_q,
+   "notes multiple authorized devices and installs on the first (every adb call uses -s)")
+ck("$authorized += $Matches[1]" in wait_fn, "collects every authorized device from adb devices")
+ck("note_offline" in codeq and "note_multiple" in codeq, "offline/multiple-device messages exist")
+ck(r"$_.name -match '\.apk$' -and $_.name -notmatch '(?i)unsigned'" in codeq or
+   ("notmatch '(?i)unsigned'" in codeq and "match '\\.apk$'" in codeq),
+   "Find-ApkAsset matches an exact .apk name and skips *unsigned* assets")
 ck("INSTALL_FAILED_UPDATE_INCOMPATIBLE" in codeq, "handles INSTALL_FAILED_UPDATE_INCOMPATIBLE")
 ck("adb uninstall" in codeq, "tells how to remove a signature-conflicting app")
 ck("DryRun" in code and "dryrun_skip" in codeq, "-DryRun skips device checks")
@@ -273,7 +288,7 @@ ck("item_adb" in codeq and "item_device" in codeq and "item_kernelsu" in codeq a
    "summary covers adb, device, KernelSU, Shizuku, Shark-en, PadFont and PadCTS")
 ck("Get-PackageList" in code and (("pm list packages" in codeq) or ("'pm', 'list', 'packages'" in codeq)), "reads installed packages from the tablet")
 ck((("dumpsys package" in codeq) or ("'dumpsys', 'package'" in codeq)) and "versionName=" in codeq, "reads versionName to verify KernelSU v3.3.1")
-ck("detail_kernelsu_wrong" in codeq and r"'3\.3\.1'" in codeq, "flags a KernelSU version other than v3.3.1")
+ck("detail_kernelsu_wrong" in codeq and r"3\.3\.1(?![0-9])" in codeq, "flags a KernelSU version other than v3.3.1 (not inside 3.3.10)")
 ck('PASS ' in codeq and '$nPass' in codeq and '$nFail' in codeq and '$nSkip' in codeq and '$nUnk' in codeq, "prints PASS/FAIL/SKIP/UNKNOWN counts")
 ck("table_allok" in codeq and "table_somefailed" in codeq, "prints an all-pass / needs-attention message")
 
@@ -317,6 +332,147 @@ used_fn = set(
 )
 ck(used_fn.issubset(defined),
    "all helper functions called are defined" + ("" if used_fn.issubset(defined) else " missing=" + str(sorted(used_fn - defined))))
+
+# ---- Release selection simulated on the real GitHub API responses ----
+# There is no PowerShell runtime in this sandbox, so the selection code is verified twice:
+#  1) structurally, from the tokenized source (the exact filters and sort properties), and
+#  2) behaviorally, by a line-for-line Python port of Find-ApkAsset / Get-ReleaseForTarget run
+#     against snapshots of the real api.github.com responses (tests/fixtures/github).
+import json
+import os
+
+repo_root = os.path.dirname(os.path.dirname(os.path.abspath(PATH)))
+fx_dir = os.path.join(repo_root, "tests", "fixtures", "github")
+
+
+def load_fixture(name):
+    with io.open(os.path.join(fx_dir, name), encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+# 1) the PowerShell source contains the same rules the simulation below applies
+find_fn = codeq[codeq.find("function Find-ApkAsset"):codeq.find("function Get-ReleaseForTarget")]
+ck("$_.name -match '\\.apk$'" in find_fn and "$_.name -notmatch '(?i)unsigned'" in find_fn,
+   "Find-ApkAsset takes exact .apk assets only and never an unsigned build")
+get_fn = codeq[codeq.find("function Get-ReleaseForTarget"):codeq.find("function Get-UserRootDir")]
+ck("$Target.Tag -ne ''" in get_fn and "/releases/tags/" in get_fn, "tag targets use /releases/tags/<tag>")
+ck("$Target.IncludePrerelease" in get_fn and "releases?per_page=10" in get_fn
+   and "Sort-Object -Property published_at -Descending" in get_fn
+   and "$rel.draft" in get_fn and "Find-ApkAsset $rel" in get_fn,
+   "prerelease-inclusive targets list 10 releases, sort by published_at desc, skip drafts, need an APK")
+ck("releases/latest" in get_fn, "stable targets (Shizuku, Shark-en) use /releases/latest")
+
+# 2) Python port of the two PowerShell helpers (same conditions, same order)
+def ps_find_apk_asset(release):
+    if not release:
+        return None
+    apks = [a for a in (release.get("assets") or [])
+            if re.search(r"\.apk$", a.get("name") or "", re.I)
+            and not re.search(r"unsigned", a.get("name") or "", re.I)]
+    return apks[0] if apks else None
+
+
+def ps_get_release_for_target(target, api):
+    if target.get("tag"):
+        return api["/repos/%s/releases/tags/%s" % (target["repo"], target["tag"])]
+    if target.get("include_prerelease"):
+        rels = sorted(api["/repos/%s/releases?per_page=10" % target["repo"]],
+                      key=lambda r: r.get("published_at") or "", reverse=True)
+        for rel in rels:
+            if rel.get("draft"):
+                continue
+            if ps_find_apk_asset(rel) is not None:
+                return rel
+        return None
+    return api["/repos/%s/releases/latest" % target["repo"]]
+
+
+def ps_plan(api):
+    targets = [
+        {"slot": "KernelSU", "repo": "tiann/KernelSU", "tag": "v3.3.1", "include_prerelease": False},
+        {"slot": "Shizuku", "repo": "RikkaApps/Shizuku", "tag": "", "include_prerelease": False},
+        {"slot": "Shark-en", "repo": "kpgc10kai/Shark-en", "tag": "", "include_prerelease": False},
+        {"slot": "PadFont", "repo": "WaraGe/PadFont", "tag": "", "include_prerelease": True},
+        {"slot": "PadCTS", "repo": "WaraGe/PadCTS", "tag": "", "include_prerelease": True},
+    ]
+    out = {}
+    for t in targets:
+        rel = ps_get_release_for_target(t, api)
+        apk = ps_find_apk_asset(rel) if rel else None
+        out[t["slot"]] = (rel.get("tag_name") if rel else None, apk.get("name") if apk else None,
+                          apk.get("browser_download_url") if apk else None)
+    return out
+
+
+api = {
+    "/repos/tiann/KernelSU/releases/tags/v3.3.1": load_fixture("kernelsu-v3.3.1.json"),
+    "/repos/RikkaApps/Shizuku/releases/latest": load_fixture("shizuku-latest.json"),
+    "/repos/kpgc10kai/Shark-en/releases/latest": load_fixture("shark-en-latest.json"),
+    "/repos/kpgc10kai/Shark-en/releases?per_page=10": load_fixture("shark-en-list.json"),
+    "/repos/WaraGe/PadFont/releases?per_page=10": load_fixture("padfont-list.json"),
+    "/repos/WaraGe/PadCTS/releases?per_page=10": load_fixture("padcts-list.json"),
+}
+plan = ps_plan(api)
+ck(plan["KernelSU"] == ("v3.3.1", "KernelSU_v3.3.1_32680-release.apk",
+                        "https://github.com/tiann/KernelSU/releases/download/v3.3.1/KernelSU_v3.3.1_32680-release.apk"),
+   "real API: KernelSU v3.3.1 tag -> KernelSU_v3.3.1_32680-release.apk (not ksud/ksuinit/lkm)")
+ck(plan["Shizuku"] == ("v13.6.0", "shizuku-v13.6.0.r1086.2650830c-release.apk",
+                       "https://github.com/RikkaApps/Shizuku/releases/download/v13.6.0/shizuku-v13.6.0.r1086.2650830c-release.apk"),
+   "real API: Shizuku /releases/latest -> shizuku-v13.6.0.r1086.2650830c-release.apk")
+ck(plan["Shark-en"] == ("Shark-en_2.6.10", "Shark-en_2.6.10.apk",
+                        "https://github.com/kpgc10kai/Shark-en/releases/download/Shark-en_2.6.10/Shark-en_2.6.10.apk"),
+   "real API: Shark-en /releases/latest -> stable Shark-en_2.6.10.apk (the exp-20625-90 preview is a prerelease)")
+shark_fixture = api["/repos/kpgc10kai/Shark-en/releases?per_page=10"]
+ck(any(r.get("prerelease") and r.get("tag_name") == "exp-20625-90" for r in shark_fixture),
+   "real API: the Shark-en list does start with the experimental exp-20625-90 preview")
+# The same list handled with the PadCTS rule (stable first, newest published_at, then prerelease):
+def stable_first(releases):
+    usable = [r for r in releases if r and not r.get("draft") and r.get("assets")]
+    ordered = sorted([r for r in usable if not r.get("prerelease")],
+                     key=lambda r: r.get("published_at") or "", reverse=True)
+    ordered += sorted([r for r in usable if r.get("prerelease")],
+                      key=lambda r: r.get("published_at") or "", reverse=True)
+    for r in ordered:
+        apk = ps_find_apk_asset(r)
+        if apk:
+            return r.get("tag_name"), apk.get("name")
+    return None
+
+
+ck(stable_first(shark_fixture) == ("Shark-en_2.6.10", "Shark-en_2.6.10.apk"),
+   "real API: stable-first rule picks Shark-en_2.6.10, not exp-20625-90 / 2.6.9")
+newest_padfont = max([r for r in api["/repos/WaraGe/PadFont/releases?per_page=10"]
+                      if not r.get("draft")], key=lambda r: r.get("published_at") or "")
+ck(plan["PadFont"] == (newest_padfont["tag_name"], "PadFont-%s.apk" % newest_padfont["tag_name"].lstrip("v"),
+                       newest_padfont["assets"][0]["browser_download_url"]) and plan["PadFont"][0] == "v0.2.5",
+   "real API: PadFont list (all prereleases) -> newest published_at = v0.2.5 / PadFont-0.2.5.apk")
+newest_padcts = max([r for r in api["/repos/WaraGe/PadCTS/releases?per_page=10"]
+                     if not r.get("draft")], key=lambda r: r.get("published_at") or "")
+ck(plan["PadCTS"] == (newest_padcts["tag_name"], "PadCTS-%s.apk" % newest_padcts["tag_name"].lstrip("v"),
+                      newest_padcts["assets"][0]["browser_download_url"]) and plan["PadCTS"][0] == "v0.2.10",
+   "real API: PadCTS list (all prereleases) -> newest published_at = v0.2.10 / PadCTS-0.2.10.apk")
+# Shuffled order must not change the result (GitHub does not guarantee chronological order).
+api_shuffled = dict(api)
+api_shuffled["/repos/WaraGe/PadFont/releases?per_page=10"] = list(reversed(api["/repos/WaraGe/PadFont/releases?per_page=10"]))
+ck(ps_plan(api_shuffled)["PadFont"][0] == "v0.2.5" and ps_plan(api_shuffled)["PadCTS"][0] == "v0.2.10",
+   "reversed API list order still picks v0.2.5 / v0.2.10 (sorted by published_at)")
+# Synthetic edge cases: draft skipped, unsigned skipped, .apk.sha256 never matched.
+synth = [
+    {"tag_name": "v9-draft", "draft": True, "prerelease": False, "published_at": "2099-01-01T00:00:00Z",
+     "assets": [{"name": "PadFont-9.apk", "browser_download_url": "u-draft"}]},
+    {"tag_name": "v8-unsigned", "draft": False, "prerelease": True, "published_at": "2098-01-01T00:00:00Z",
+     "assets": [{"name": "PadFont-8-unsigned.apk", "browser_download_url": "u-unsigned"},
+                {"name": "PadFont-8.apk.sha256", "browser_download_url": "u-sha"}]},
+    {"tag_name": "v7", "draft": False, "prerelease": True, "published_at": "2026-01-01T00:00:00Z",
+     "assets": [{"name": "PadFont-7.apk.sha256", "browser_download_url": "u-sha7"},
+                {"name": "PadFont-7.apk", "browser_download_url": "u-7"}]},
+]
+api_synth = dict(api)
+api_synth["/repos/WaraGe/PadFont/releases?per_page=10"] = synth
+ck(ps_plan(api_synth)["PadFont"] == ("v7", "PadFont-7.apk", "u-7"),
+   "synthetic: draft and unsigned-only releases are skipped; .apk.sha256 is not an APK")
+ck(ps_find_apk_asset({"assets": [{"name": "app-UNSIGNED.apk", "browser_download_url": "x"}]}) is None,
+   "synthetic: unsigned check is case-insensitive")
 
 # ---- No external/unsafe targets ----
 hosts = set(re.findall(r"https://([A-Za-z0-9.-]+)", text))

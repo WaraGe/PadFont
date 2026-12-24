@@ -807,7 +807,7 @@ public final class MainActivity extends Activity {
   /** Copies the Windows Command Prompt (CMD) one-line setup command. */
   private void copyCmdCommand() {
     copyToClipboard(Guide.SETUP_COMMAND_CMD);
-    Toast.makeText(this, Lang.t("guide_pc_copied"), Toast.LENGTH_LONG).show();
+    Toast.makeText(this, Lang.t("guide_pc_copied_cmd"), Toast.LENGTH_LONG).show();
   }
 
   private void copyToClipboard(String text) {

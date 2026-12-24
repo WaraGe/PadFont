@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   PadFont one-click Windows setup (Windows PowerShell 5.1+). Output in ko / en / zh / ja / ru / th.
 
@@ -142,6 +142,8 @@ param(
             'step_wait_device' = "태블릿을 기다리는 중입니다. USB 디버깅을 켜고 USB 케이블로 연결하세요."
             'step_wait_tip' = "참고: `"adb devices`" 를 실행하면 기기 상태(device / unauthorized)를 볼 수 있어요."
             'note_unauthorized' = "아직 태블릿이 승인되지 않았어요. 태블릿에 뜬 [USB 디버깅 허용] 팝업을 눌러 주세요."
+            'note_offline' = "기기가 offline 상태예요. USB 케이블을 다시 연결하거나 태블릿에서 USB 디버깅을 껐다 켜 보세요."
+            'note_multiple' = "승인된 기기가 여러 대 연결되어 있어요 ({0}). 첫 번째 기기({1})에 설치합니다. 다른 기기에 설치하려면 하나만 연결하세요."
             'bad_nodevice' = "승인된 기기를 찾지 못했습니다."
             'bad_nodevice_hint' = "태블릿에서 USB 디버깅을 켜고 [USB 디버깅 허용] 팝업을 승인한 뒤 다시 실행하세요."
             'note_devopts' = "경로: 설정 > 휴대전화 정보 > 빌드 번호 7번 탭 > 개발자 옵션 > USB 디버깅"
@@ -220,6 +222,8 @@ param(
             'step_wait_device' = "Waiting for the tablet. Enable USB debugging and connect the USB cable."
             'step_wait_tip' = "Tip: `"adb devices`" shows the device state (device / unauthorized)."
             'note_unauthorized' = "The tablet is not authorized yet. Tap `"Allow USB debugging`" on the tablet popup."
+            'note_offline' = "A device is offline. Reconnect the USB cable or toggle USB debugging on the tablet."
+            'note_multiple' = "More than one authorized device is connected ({0}). Installing on the first one ({1}). Connect only the tablet you want to install on."
             'bad_nodevice' = "No authorized device was found."
             'bad_nodevice_hint' = "Turn on USB debugging on the tablet, allow the `"Allow USB debugging`" popup, then run this again."
             'note_devopts' = "Path: Settings > About device > tap Build number 7 times > Developer options > USB debugging"
@@ -298,6 +302,8 @@ param(
             'step_wait_device' = "正在等待平板。请开启 USB 调试并用数据线连接电脑。"
             'step_wait_tip' = "提示：运行 `"adb devices`" 可以查看设备状态（device / unauthorized）。"
             'note_unauthorized' = "平板尚未授权。请在平板上点按弹出窗口中的“允许 USB 调试”。"
+            'note_offline' = "设备处于 offline 状态。请重新连接 USB 数据线，或在平板上关闭再打开 USB 调试。"
+            'note_multiple' = "连接了多台已授权的设备（{0}）。将安装到第一台设备（{1}）。如果要在其他设备上安装，请只连接那一台。"
             'bad_nodevice' = "没有找到已授权的设备。"
             'bad_nodevice_hint' = "请在平板上开启 USB 调试，允许“允许 USB 调试”弹窗后重新运行。"
             'note_devopts' = "路径：设置 > 关于设备 > 连续点按版本号 7 次 > 开发者选项 > USB 调试"
@@ -376,6 +382,8 @@ param(
             'step_wait_device' = "タブレットを待っています。USB デバッグをオンにして USB ケーブルで接続してください。"
             'step_wait_tip' = "ヒント: `"adb devices`" で端末の状態（device / unauthorized）を確認できます。"
             'note_unauthorized' = "タブレットがまだ許可されていません。タブレットに出る「USB デバッグを許可」ポップアップを押してください。"
+            'note_offline' = "端末が offline 状態です。USB ケーブルを差し直すか、タブレットで USB デバッグを入れ直してください。"
+            'note_multiple' = "許可された端末が複数接続されています（{0}）。最初の端末（{1}）にインストールします。別の端末にするには 1 台だけ接続してください。"
             'bad_nodevice' = "許可された端末が見つかりませんでした。"
             'bad_nodevice_hint' = "タブレットで USB デバッグをオンにし、「USB デバッグを許可」ポップアップを許可してから再実行してください。"
             'note_devopts' = "手順: 設定 > デバイス情報 > ビルド番号を 7 回タップ > 開発者オプション > USB デバッグ"
@@ -454,6 +462,8 @@ param(
             'step_wait_device' = "Ожидание планшета. Включите отладку по USB и подключите кабель."
             'step_wait_tip' = "Подсказка: `"adb devices`" показывает состояние устройства (device / unauthorized)."
             'note_unauthorized' = "Планшет ещё не авторизован. Нажмите «Разрешить отладку по USB» во всплывающем окне на планшете."
+            'note_offline' = "Устройство в состоянии offline. Переподключите кабель USB или выключите и снова включите отладку по USB на планшете."
+            'note_multiple' = "Подключено несколько авторизованных устройств ({0}). Установка выполняется на первое устройство ({1}). Оставьте подключённым только нужный планшет."
             'bad_nodevice' = "Авторизованное устройство не найдено."
             'bad_nodevice_hint' = "Включите на планшете отладку по USB, разрешите окно «Разрешить отладку по USB» и запустите снова."
             'note_devopts' = "Путь: Настройки > О устройстве > 7 раз нажмите «Номер сборки» > Для разработчиков > Отладка по USB"
@@ -532,6 +542,8 @@ param(
             'step_wait_device' = "กำลังรอแท็บเล็ต เปิดการดีบัก USB แล้วเชื่อมต่อสาย USB"
             'step_wait_tip' = "เคล็ดลับ: `"adb devices`" แสดงสถานะอุปกรณ์ (device / unauthorized)"
             'note_unauthorized' = "แท็บเล็ตยังไม่ได้รับอนุญาต แตะปุ่ม `"Allow USB debugging`" ในป๊อปอัปบนแท็บเล็ต"
+            'note_offline' = "อุปกรณ์อยู่ในสถานะ offline ให้เสียบสาย USB ใหม่ หรือปิด-เปิดการดีบัก USB บนแท็บเล็ต"
+            'note_multiple' = "มีอุปกรณ์ที่อนุญาตเชื่อมต่อหลายเครื่อง ({0}) จะติดตั้งบนเครื่องแรก ({1}) หากต้องการติดตั้งบนเครื่องอื่น ให้เชื่อมต่อเพียงเครื่องเดียว"
             'bad_nodevice' = "ไม่พบอุปกรณ์ที่ได้รับอนุญาต"
             'bad_nodevice_hint' = "เปิดการดีบัก USB บนแท็บเล็ต อนุญาตป๊อปอัป `"Allow USB debugging`" แล้วรันอีกครั้ง"
             'note_devopts' = "เส้นทาง: การตั้งค่า > เกี่ยวกับอุปกรณ์ > แตะหมายเลขบิลด์ 7 ครั้ง > ตัวเลือกนักพัฒนา > การดีบัก USB"
@@ -641,7 +653,8 @@ param(
     }
 
     function Find-ApkAsset($Release) {
-        $apks = @($Release.assets | Where-Object { $_.name -like '*.apk' })
+        # Exact .apk assets only, and never an *unsigned* build (the published APKs are signed).
+        $apks = @($Release.assets | Where-Object { $_.name -match '\.apk$' -and $_.name -notmatch '(?i)unsigned' })
         if ($apks.Count -eq 0) { return $null }
         return $apks[0]
     }
@@ -702,17 +715,35 @@ param(
         Write-Step (T 'step_wait_tip')
         $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
         $toldUnauthorized = $false
+        $toldOffline = $false
+        $toldMultiple = $false
         while ((Get-Date) -lt $deadline) {
             $lines = (Invoke-AdbCapture $Adb @('devices')).Lines
             $unauthorized = $false
+            $offline = $false
+            $authorized = @()
             foreach ($line in $lines) {
                 $text = [string]$line
-                if ($text -match '^(\S+)\s+device\b') { return $Matches[1] }
-                if ($text -match '^(\S+)\s+unauthorized\b') { $unauthorized = $true }
+                if ($text -match '^(\S+)\s+device\b') { $authorized += $Matches[1] }
+                elseif ($text -match '^(\S+)\s+unauthorized\b') { $unauthorized = $true }
+                elseif ($text -match '^(\S+)\s+offline\b') { $offline = $true }
+            }
+            # Every adb call after this point targets the returned serial with -s, so picking
+            # one authorized device is safe even when several are attached.
+            if ($authorized.Count -gt 0) {
+                if (($authorized.Count -gt 1) -and (-not $toldMultiple)) {
+                    $toldMultiple = $true
+                    Write-Note (T 'note_multiple' @(($authorized -join ', '), $authorized[0]))
+                }
+                return $authorized[0]
             }
             if ($unauthorized -and (-not $toldUnauthorized)) {
                 $toldUnauthorized = $true
                 Write-Note (T 'note_unauthorized')
+            }
+            if ($offline -and (-not $toldOffline)) {
+                $toldOffline = $true
+                Write-Note (T 'note_offline')
             }
             Start-Sleep -Seconds 3
         }
@@ -976,7 +1007,7 @@ param(
                 }
             }
             if ($installed) {
-                if (($it.Slot -eq 'KernelSU') -and ($ver -ne '') -and ($ver -notmatch '3\.3\.1')) {
+                if (($it.Slot -eq 'KernelSU') -and ($ver -ne '') -and ($ver -notmatch '(?<![0-9])3\.3\.1(?![0-9])')) {
                     Add-Row $name 'FAIL' (T 'detail_kernelsu_wrong' @($ver))
                 } else {
                     Add-Row $name 'PASS' ((T 'detail_installed' @($it.Package, $ver)).Trim())

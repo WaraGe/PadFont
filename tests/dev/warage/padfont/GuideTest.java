@@ -241,6 +241,7 @@ public final class GuideTest {
     keys.add("guide_pc_cmd_desc");
     keys.add("guide_pc_lang_note");
     keys.add("guide_pc_copied");
+    keys.add("guide_pc_copied_cmd");
     keys.add("guide_pc_manual");
     keys.add("guide_faq_title");
     keys.add("guide_more");

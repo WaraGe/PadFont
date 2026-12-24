@@ -183,10 +183,10 @@ if grep -qF 'android:configChanges="uiMode|orientation|screenSize|screenLayout|s
 else
   fail "configChanges lacks fontScale|density|locale|layoutDirection: a background config change destroys the activity mid-apply and lets a second apply overlap the running su script"
 fi
-if grep -qF 'android:versionName="0.2.5"' AndroidManifest.xml && grep -qF 'android:versionCode="16"' AndroidManifest.xml; then
-  ok "manifest version 0.2.5 / code 16"
+if grep -qF 'android:versionName="0.2.6"' AndroidManifest.xml && grep -qF 'android:versionCode="17"' AndroidManifest.xml; then
+  ok "manifest version 0.2.6 / code 17"
 else
-  fail "manifest version is not 0.2.5 / code 16"
+  fail "manifest version is not 0.2.6 / code 17"
 fi
 if grep -qF '<uses-permission' AndroidManifest.xml; then
   fail "manifest declares a permission (PadFont must stay at zero permissions)"
@@ -488,10 +488,10 @@ if [ -f docs/releases/v0.2.4.md ] && grep -qF 'v0.2.4' docs/releases/v0.2.4.md; 
 else
   fail "docs/releases/v0.2.4.md is missing"
 fi
-if [ -f docs/releases/v0.2.5.md ] && grep -qF 'v0.2.5' docs/releases/v0.2.5.md; then
-  ok "docs/releases/v0.2.5.md exists"
+if [ -f docs/releases/v0.2.6.md ] && grep -qF 'v0.2.6' docs/releases/v0.2.6.md; then
+  ok "docs/releases/v0.2.6.md exists"
 else
-  fail "docs/releases/v0.2.5.md is missing"
+  fail "docs/releases/v0.2.6.md is missing"
 fi
 if grep -qF '한국어' README.md && grep -qF 'Русский' README.md && grep -qF 'ไทย' README.md && grep -qF '中文' README.md && grep -qF '日本語' README.md; then
   ok "README mentions all six language names"
@@ -579,7 +579,7 @@ if awk '/private void copyToClipboard\(String text\)/{f=1} f&&/ClipboardManager/
 else
   fail "copyToClipboard does not use ClipboardManager.setPrimaryClip"
 fi
-if awk '/private void copySetupCommand\(\)/{f=1} f&&/Guide.SETUP_COMMAND/{a=1} f&&/guide_pc_copied/{t=1} f&&/^  }/{f=0} END{exit a&&t?0:1}' "$MAIN" && awk '/private void copyCmdCommand\(\)/{f=1} f&&/Guide.SETUP_COMMAND_CMD/{a=1} f&&/guide_pc_copied/{t=1} f&&/^  }/{f=0} END{exit a&&t?0:1}' "$MAIN"; then
+if awk '/private void copySetupCommand\(\)/{f=1} f&&/Guide.SETUP_COMMAND/{a=1} f&&/guide_pc_copied"/{t=1} f&&/^  }/{f=0} END{exit a&&t?0:1}' "$MAIN" && awk '/private void copyCmdCommand\(\)/{f=1} f&&/Guide.SETUP_COMMAND_CMD/{a=1} f&&/guide_pc_copied_cmd"/{t=1} f&&/^  }/{f=0} END{exit a&&t?0:1}' "$MAIN"; then
   ok "both the PowerShell and the CMD command have their own copy button handler"
 else
   fail "copySetupCommand / copyCmdCommand wiring is incomplete"
@@ -601,7 +601,7 @@ if [ -f "$LANG" ]; then
     '"guide_diff_title"' '"guide_diff_text"' '"guide_req_title"' '"guide_perm_note"' \
     '"guide_steps_title"' '"guide_pc_title"' '"guide_pc_desc"' '"guide_pc_copy", "명령어 복사", "Copy command"' \
     '"guide_pc_copy_cmd"' '"guide_pc_cmd_desc"' '"guide_pc_lang_note"' \
-    '"guide_pc_copied"' '"guide_pc_manual"' '"guide_faq_title"' '"guide_faq1"' '"guide_faq8"' \
+    '"guide_pc_copied"' '"guide_pc_copied_cmd"' '"guide_pc_manual"' '"guide_faq_title"' '"guide_faq1"' '"guide_faq8"' \
     '"guide_link_copied"'; do
     if grep -qF "$needle" "$LANG"; then ok "Lang table has guide key: $needle"; else fail "Lang table missing guide key: $needle"; fi
   done
@@ -662,15 +662,15 @@ for needle in \
   'https://gall.dcinside.com/mgallery/board/view/?id=andtabcus&no=26504' \
   'https://dl.google.com/android/repository/platform-tools-latest-windows.zip' \
   'PASS' 'FAIL' 'SKIP' 'UNKNOWN' 'market://details' \
-  'v0.2.5' '사용 설명서' 'GUIDE' 'Ember' 'safecenter_system_optimization'; do
+  'v0.2.6' '사용 설명서' 'GUIDE' 'Ember' 'safecenter_system_optimization'; do
   if grep -qF -- "$needle" README.md; then ok "README has: $needle"; else fail "README missing: $needle"; fi
 done
 for code in en zh ja ru th; do
   f="docs/README.$code.md"
-  if [ -f "$f" ] && grep -qF 'irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex' "$f" && grep -qF 'powershell -NoProfile -Command "irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex"' "$f" && grep -qF -- '-InstallPadCTS' "$f" && grep -qF -- '-DryRun' "$f" && grep -qF -- '-UsePlayStore' "$f" && grep -qF -- '-Lang' "$f" && grep -qF 'https://github.com/kpgc10kai/Shark-en/releases/latest' "$f" && grep -qF 'https://github.com/tiann/KernelSU/releases/tag/v3.3.1' "$f" && grep -qF 'https://github.com/WaraGe/PadCTS/releases/latest' "$f" && grep -qF 'v0.2.5' "$f" && grep -qF 'https://gall.dcinside.com/mgallery/board/view/?id=andtabcus&no=26504' "$f" && grep -qF 'PASS' "$f" && grep -qF 'safecenter_system_optimization' "$f"; then
-    ok "docs/README.$code.md has the new guide, links, one-liners, -Lang/-UsePlayStore, summary table and v0.2.5"
+  if [ -f "$f" ] && grep -qF 'irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex' "$f" && grep -qF 'powershell -NoProfile -Command "irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex"' "$f" && grep -qF -- '-InstallPadCTS' "$f" && grep -qF -- '-DryRun' "$f" && grep -qF -- '-UsePlayStore' "$f" && grep -qF -- '-Lang' "$f" && grep -qF 'https://github.com/kpgc10kai/Shark-en/releases/latest' "$f" && grep -qF 'https://github.com/tiann/KernelSU/releases/tag/v3.3.1' "$f" && grep -qF 'https://github.com/WaraGe/PadCTS/releases/latest' "$f" && grep -qF 'v0.2.6' "$f" && grep -qF 'https://gall.dcinside.com/mgallery/board/view/?id=andtabcus&no=26504' "$f" && grep -qF 'PASS' "$f" && grep -qF 'safecenter_system_optimization' "$f"; then
+    ok "docs/README.$code.md has the new guide, links, one-liners, -Lang/-UsePlayStore, summary table and v0.2.6"
   else
-    fail "docs/README.$code.md is missing the new guide sections / links / v0.2.5"
+    fail "docs/README.$code.md is missing the new guide sections / links / v0.2.6"
   fi
 done
 

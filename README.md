@@ -14,7 +14,7 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 - **앱 아이콘 5종** — 앰버(기본) · 코발트 · 세이지 · 티타늄 · 버건디. `ICON · 앱 아이콘` 카드에서 누르면 즉시 바뀝니다.
 - **6개 언어 지원** — 한국어 · English · 中文 · 日本語 · Русский · ไทย (기기 언어 자동 + 직접 선택).
 
-버전: **v0.2.5** (실기기 검증 전 프리릴리스 · Windows PowerShell 5.1 설치 스크립트 안정화 패치)
+버전: **v0.2.6** (실기기 검증 전 프리릴리스 · Windows 원클릭 `irm | iex` BOM 수정 + CMD 복사 안내·기기 상태 안내 보강)
 
 ---
 
@@ -279,7 +279,7 @@ bash build.sh
 
 # 3) (선택) 서명
 apksigner sign --ks padfont-release.jks --ks-key-alias padfont \
-  --out PadFont-0.2.5.apk padfont-unsigned.apk
+  --out PadFont-0.2.6.apk padfont-unsigned.apk
 
 # (선택) 아이콘 5종 리소스 재생성 — 마스터 PNG 5장이 있는 폴더를 넘깁니다
 python3 tools/make_icons.py /workspace/downloads
@@ -300,6 +300,14 @@ GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌�
 - **Ember 잔여물과 충돌 없음** — PadFont는 `/data/adb/padfont/`와 `/data/adb/post-fs-data.d/padfont.sh`만 사용합니다.
 
 ---
+
+## 변경점 (v0.2.6)
+
+- **원클릭 한 줄이 PowerShell에서 파싱되지 않던 문제 수정 — `tools/setup-windows.ps1` UTF-8 BOM 제거**: GitHub raw의 `.ps1`에 붙어 있던 UTF-8 BOM(`EF BB BF`)을 `irm https://raw.githubusercontent.com/... | iex`로 받으면 `Invoke-RestMethod`가 문자열 맨 앞에 `U+FEFF`를 그대로 남기고, `Invoke-Expression`이 스크립트를 파싱하지 못합니다(`Unexpected token` / `Unexpected attribute 'CmdletBinding'`). raw.githubusercontent.com은 `text/plain; charset=utf-8`로 응답하므로 BOM 없이도 한국어·中文·日本語·Русский·ไทย가 그대로 디코딩됩니다. 파일은 이제 **UTF-8(BOM 없음)**입니다.
+- **CMD 복사 버튼 안내 문구 분리(6개 언어)**: CMD 명령어를 복사했는데 "PowerShell 창에 붙여넣고"라고 안내하던 토스트를 `guide_pc_copied_cmd`(명령 프롬프트(CMD) 창에 붙여넣고 Enter)로 분리했습니다.
+- **기기 상태 안내 보강**: `adb devices`에 `offline` 기기가 보이면 한 번 안내(`note_offline`)하고, 승인된 기기가 여러 대면 목록과 함께 첫 번째 기기에 설치한다는 안내(`note_multiple`)를 출력합니다(이후 모든 adb 명령은 `-s <serial>`로 대상 고정). `Find-ApkAsset`은 이름이 정확히 `.apk`로 끝나는 자산만 고르고 `unsigned` 빌드는 제외하며, KernelSU 버전 확인은 `3.3.10`을 `3.3.1`로 오판하지 않도록 버전 경계(`(?<![0-9])3\.3\.1(?![0-9])`)를 확인합니다.
+- 테스트: `tests/ps1-static-check.py` 155 → **175체크**(BOM 없음·`offline`/멀티 기기 안내·`unsigned` 제외·버전 경계 + 실제 api.github.com 응답 스냅샷으로 릴리스 선택 시뮬레이션), Lang 2,304·Guide 717·CI 도우미 323체크.
+- 알려진 미검증: Windows PowerShell 5.1 실제 실행(이 환경에 실행 가능한 `pwsh` 없음 → 정적 검증만), OPD2515 실기기 검증 전(v1.0.0 보류 유지)
 
 ## 변경점 (v0.2.5)
 
