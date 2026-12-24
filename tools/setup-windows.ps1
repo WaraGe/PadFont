@@ -649,14 +649,25 @@ param(
             'User-Agent' = 'PadFont-Windows-Setup'
             'Accept'     = 'application/vnd.github+json'
         }
-        return Invoke-RestMethod -Uri $uri -Headers $headers -UseBasicParsing -TimeoutSec 60
+        # Invoke-RestMethod in Windows PowerShell 5.1 can keep JSON arrays wrapped as a single
+        # Object[], which breaks Sort-Object and property lookups. Parse from raw text so callers
+        # can enumerate releases reliably on both PS 5.1 and PS 7+.
+        $resp = Invoke-WebRequest -Uri $uri -Headers $headers -UseBasicParsing -TimeoutSec 60
+        $parsed = ConvertFrom-Json -InputObject ([string]$resp.Content)
+        return $parsed
     }
 
     function Find-ApkAsset($Release) {
         # Exact .apk assets only, and never an *unsigned* build (the published APKs are signed).
-        $apks = @($Release.assets | Where-Object { $_.name -match '\.apk$' -and $_.name -notmatch '(?i)unsigned' })
-        if ($apks.Count -eq 0) { return $null }
-        return $apks[0]
+        if ($null -eq $Release -or $null -eq $Release.assets) { return $null }
+        foreach ($a in $Release.assets) {
+            if ($null -eq $a) { continue }
+            $n = [string]$a.name
+            if ($n -match '\.apk$' -and $n -notmatch '(?i)unsigned') {
+                return $a
+            }
+        }
+        return $null
     }
 
     function Get-ReleaseForTarget($Target) {
@@ -666,7 +677,17 @@ param(
         if ($Target.IncludePrerelease) {
             # /releases/latest skips prereleases, and PadFont/PadCTS only publish prereleases,
             # so look through the newest few releases and take the first one with an APK asset.
-            $list = @(Invoke-GitHubApi ('/repos/' + $Target.Repo + '/releases?per_page=10') | Sort-Object -Property published_at -Descending)
+            $raw = Invoke-GitHubApi ('/repos/' + $Target.Repo + '/releases?per_page=10')
+            $flat = @()
+            foreach ($item in $raw) {
+                if ($null -eq $item) { continue }
+                if ($item -is [System.Array]) {
+                    foreach ($sub in $item) { if ($null -ne $sub) { $flat += $sub } }
+                } else {
+                    $flat += $item
+                }
+            }
+            $list = @($flat | Sort-Object -Property published_at -Descending)
             foreach ($rel in $list) {
                 if ($rel.draft) { continue }
                 $apk = Find-ApkAsset $rel

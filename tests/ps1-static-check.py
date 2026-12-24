@@ -253,7 +253,7 @@ for pkg in ["me.weishu.kernelsu", "moe.shizuku.privileged.api", "com.shark.kty",
     ck(pkg in codeq, "package name " + pkg)
 ck("https://dl.google.com/android/repository/platform-tools-latest-windows.zip" in codeq,
    "Google official platform-tools zip URL")
-ck("Invoke-RestMethod" in code and "-Headers" in code and "-UseBasicParsing" in code,
+ck(("Invoke-RestMethod" in code or "Invoke-WebRequest" in code) and "-Headers" in code and "-UseBasicParsing" in code,
    "API calls send headers + -UseBasicParsing")
 ck("User-Agent" in codeq, "API requests send a User-Agent (GitHub requires it)")
 ck("Invoke-WebRequest" in code and "-OutFile" in code, "downloads files with Invoke-WebRequest")
@@ -368,7 +368,7 @@ def load_fixture(name):
 
 # 1) the PowerShell source contains the same rules the simulation below applies
 find_fn = codeq[codeq.find("function Find-ApkAsset"):codeq.find("function Get-ReleaseForTarget")]
-ck("$_.name -match '\\.apk$'" in find_fn and "$_.name -notmatch '(?i)unsigned'" in find_fn,
+ck("-match '\\.apk$'" in find_fn and "-notmatch '(?i)unsigned'" in find_fn,
    "Find-ApkAsset takes exact .apk assets only and never an unsigned build")
 get_fn = codeq[codeq.find("function Get-ReleaseForTarget"):codeq.find("function Get-UserRootDir")]
 ck("$Target.Tag -ne ''" in get_fn and "/releases/tags/" in get_fn, "tag targets use /releases/tags/<tag>")
