@@ -138,10 +138,15 @@ if grep -qF 'out.putString("pickedError", pickedError);' "$MAIN" && grep -qF 'pi
 else
   fail "pickedError is not saved/restored in MainActivity"
 fi
-if grep -qF 'out.putInt("scrollY", scroll == null ? pendingScrollY : scroll.getScrollY());' "$MAIN" && grep -qF 'pendingScrollY = state.getInt("scrollY", 0);' "$MAIN" && grep -qF 'int oldY = scroll == null ? pendingScrollY : scroll.getScrollY();' "$MAIN"; then
+if grep -qF 'out.putInt("scrollY", currentScrollY());' "$MAIN" && grep -qF 'pendingScrollY = state.getInt("scrollY", 0);' "$MAIN" && grep -qF 'private int currentScrollY() {' "$MAIN" && grep -qF 'if (scroll != null && scroll.getHeight() > 0) return scroll.getScrollY();' "$MAIN" && grep -qF 'return pendingScrollY;' "$MAIN"; then
   ok "scroll position survives recreate (language switch / theme toggle) instead of jumping to top"
 else
   fail "MainActivity does not save/restore the scroll position across recreate"
+fi
+if awk '/private void render\(\)/{f=1} f&&/int oldY = currentScrollY\(\);/{a=1} f&&/pendingScrollY = oldY;/{b=1} f&&/if \(target == scroll\) target\.scrollTo\(0, oldY\);/{c=1} f&&/^  }/{f=0} END{exit a&&b&&c?0:1}' "$MAIN" && ! grep -qF 'pendingScrollY = 0;' "$MAIN"; then
+  ok "render() keeps the restored offset across onCreate's second render before layout and drops a stale posted scrollTo"
+else
+  fail "render() clears pendingScrollY before the rebuilt ScrollView is laid out, so recreate() still jumps to top"
 fi
 if awk '/public void onBackPressed\(\)/{f=1} f&&/if \(busy\)/{found=1} f&&/super\.onBackPressed\(\)/{f=0} END{exit found?0:1}' "$MAIN"; then
   ok "back is blocked while a root action is running"
@@ -173,10 +178,10 @@ if grep -qF 'android:configChanges="uiMode|orientation|screenSize|screenLayout|s
 else
   fail "configChanges lacks fontScale|density|locale|layoutDirection: a background config change destroys the activity mid-apply and lets a second apply overlap the running su script"
 fi
-if grep -qF 'android:versionName="0.2.1"' AndroidManifest.xml && grep -qF 'android:versionCode="12"' AndroidManifest.xml; then
-  ok "manifest version 0.2.1 / code 12"
+if grep -qF 'android:versionName="0.2.2"' AndroidManifest.xml && grep -qF 'android:versionCode="13"' AndroidManifest.xml; then
+  ok "manifest version 0.2.2 / code 13"
 else
-  fail "manifest version is not 0.2.1 / code 12"
+  fail "manifest version is not 0.2.2 / code 13"
 fi
 if grep -qF '<uses-permission' AndroidManifest.xml; then
   fail "manifest declares a permission (PadFont must stay at zero permissions)"
@@ -462,6 +467,11 @@ if [ -f docs/releases/v0.2.1.md ] && grep -qF 'v0.2.1' docs/releases/v0.2.1.md; 
   ok "docs/releases/v0.2.1.md exists"
 else
   fail "docs/releases/v0.2.1.md is missing"
+fi
+if [ -f docs/releases/v0.2.2.md ] && grep -qF 'v0.2.2' docs/releases/v0.2.2.md; then
+  ok "docs/releases/v0.2.2.md exists"
+else
+  fail "docs/releases/v0.2.2.md is missing"
 fi
 if grep -qF '한국어' README.md && grep -qF 'Русский' README.md && grep -qF 'ไทย' README.md && grep -qF '中文' README.md && grep -qF '日本語' README.md; then
   ok "README mentions all six language names"

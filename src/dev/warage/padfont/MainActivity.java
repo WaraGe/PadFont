@@ -62,7 +62,12 @@ public final class MainActivity extends Activity {
 
   private FrameLayout frame;
   private ScrollView scroll;
-  /** Scroll offset carried across recreate() (language switch, theme toggle). */
+  /**
+   * Scroll offset to carry into the next laid-out ScrollView (recreate(), and renders that run
+   * before the rebuilt ScrollView has been measured). Kept until a live ScrollView replaces it:
+   * onCreate() renders, then refreshStatus() renders again before that first ScrollView is ever
+   * attached, so reading scroll.getScrollY() (always 0 before layout) would drop the offset.
+   */
   private int pendingScrollY;
 
   // ---- UI state ----
@@ -148,7 +153,7 @@ public final class MainActivity extends Activity {
     out.putString("pickedError", pickedError);
     out.putString("checkedItem", checkedItem);
     out.putString("iconError", iconError);
-    out.putInt("scrollY", scroll == null ? pendingScrollY : scroll.getScrollY());
+    out.putInt("scrollY", currentScrollY());
   }
 
   private void restoreState(Bundle state) {
@@ -344,9 +349,15 @@ public final class MainActivity extends Activity {
     }
   }
 
+  /** Live ScrollView offset once it is laid out, otherwise the offset still waiting to be applied. */
+  private int currentScrollY() {
+    if (scroll != null && scroll.getHeight() > 0) return scroll.getScrollY();
+    return pendingScrollY;
+  }
+
   private void render() {
-    int oldY = scroll == null ? pendingScrollY : scroll.getScrollY();
-    pendingScrollY = 0;
+    int oldY = currentScrollY();
+    pendingScrollY = oldY;
     styleSystemBars();
     frame.removeAllViews();
 
@@ -361,7 +372,13 @@ public final class MainActivity extends Activity {
     scroll.setBackgroundColor(ink(R.color.op_background));
     shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
     frame.addView(shell, new FrameLayout.LayoutParams(-1, -1));
-    scroll.post(() -> scroll.scrollTo(0, oldY));
+    final ScrollView target = scroll;
+    target.post(
+        () -> {
+          // A newer render may have replaced this ScrollView before the post ran; that render
+          // posts its own scrollTo, so a stale runnable must not move the current one.
+          if (target == scroll) target.scrollTo(0, oldY);
+        });
   }
 
   private View topBar() {

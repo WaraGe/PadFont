@@ -13,7 +13,7 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 - 앱 아이콘: **5종 커스텀 아이콘 선택 가능** — 앰버(기본, 옵시디언 슬레이트 + 빛나는 앰버 `A` × 만년필 촉) · 코발트 · 세이지 · 티타늄 · 버건디. 앱 안 `ICON · 앱 아이콘` 카드에서 누르면 `<activity-alias>` 전환으로 런처 아이콘이 즉시 바뀝니다. 어댑티브 아이콘 · 모노크롬(테마 아이콘) 지원, WebP 인코딩으로 5종 전체가 기존 PNG 1종보다 용량이 작습니다.
 - **6개 언어 지원** — 한국어 · English · 中文 · 日本語 · Русский · ไทย. 기기 언어를 따르는 자동 모드(지원하지 않는 언어는 항상 English)와 `LANGUAGE · 언어` 카드에서 직접 고르기 모두 지원합니다. [English](docs/README.en.md) · [中文](docs/README.zh.md) · [日本語](docs/README.ja.md) · [Русский](docs/README.ru.md) · [ไทย](docs/README.th.md)
 
-버전: **v0.2.1** (실기기 검증 전 프리릴리스 · 6개 언어 지원 + 스크롤 유지 패치)
+버전: **v0.2.2** (실기기 검증 전 프리릴리스 · 6개 언어 지원 + 스크롤 복원 수정 패치)
 
 ---
 
@@ -103,7 +103,7 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 Android SDK(platforms;android-35, build-tools;35.0.0)와 JDK 17만 있으면 됩니다. Gradle 의존성은 없습니다.
 
 ```bash
-# 1) 테스트 (JVM 396 + Lang 1989체크 + font.sh 드라이런 23체크 + CI 도우미 189체크)
+# 1) 테스트 (JVM 396 + Lang 1989체크 + font.sh 드라이런 23체크 + CI 도우미 191체크)
 sh tests/run-tests.sh
 
 # 2) APK 빌드 → padfont-unsigned.apk
@@ -112,7 +112,7 @@ bash build.sh
 
 # 3) (선택) 서명
 apksigner sign --ks padfont-release.jks --ks-key-alias padfont \
-  --out PadFont-0.2.1.apk padfont-unsigned.apk
+  --out PadFont-0.2.2.apk padfont-unsigned.apk
 
 # (선택) 아이콘 5종 리소스 재생성 — 마스터 PNG 5장이 있는 폴더를 넘깁니다
 python3 tools/make_icons.py /workspace/downloads
@@ -133,6 +133,14 @@ GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌�
 - **Ember 잔여물과 충돌 없음** — PadFont는 `/data/adb/padfont/`와 `/data/adb/post-fs-data.d/padfont.sh`만 사용합니다.
 
 ---
+
+## 변경점 (v0.2.2)
+
+- **스크롤 복원 수정** 패치 빌드: `dev.warage.padfont` v0.2.2 (versionCode 13), minSdk 28, targetSdk 35, 권한 0개
+- **v0.2.1의 스크롤 위치 복원이 실제로는 동작하지 않던 문제**: `onCreate()`가 첫 `render()` 직후 `refreshStatus()`로 **두 번째 `render()`를 동기 실행**하는데, 아직 레이아웃 전(높이 0)인 첫 `ScrollView`의 `getScrollY()`(`0`)를 읽어 `pendingScrollY`를 `0`으로 덮어썼고 첫 `ScrollView`의 `post(scrollTo)`는 attach 전에 뷰가 교체되며 버려졌음 → `currentScrollY()`를 추가해 **레이아웃된(`getHeight() > 0`) `ScrollView`가 있을 때만** 그 오프셋을 쓰고 그 전에는 `pendingScrollY`를 유지, `render()`는 `pendingScrollY = oldY`로 값을 보존
+- **뒤늦게 실행되는 오래된 `post` 가드**: `render()`가 `post` 안에서 필드 `scroll` 대신 그때 만든 `ScrollView`를 지역 변수로 잡고, 새 `render()`가 뷰를 교체했으면(`target != scroll`) 아무것도 하지 않음
+- 테스트: JVM 396 + Lang 1989체크, `font.sh` 23체크 그대로, CI 도우미 189 → **191체크**(매니페스트 0.2.2/13, `docs/releases/v0.2.2.md`, `currentScrollY()`·`pendingScrollY = oldY`·`target == scroll` 검사)
+- 알려진 미검증: OPD2515 실기기에서 `recreate()` 뒤(두 번째 `render()`를 거친 뒤) 스크롤 복원 확인, 6개 언어 표시·전환·폰트 적용·OTF(CFF) 렌더링은 v0.2와 같은 미검증 항목
 
 ## 변경점 (v0.2.1)
 
