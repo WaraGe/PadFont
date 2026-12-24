@@ -14,7 +14,7 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 - **앱 아이콘 5종** — 앰버(기본) · 코발트 · 세이지 · 티타늄 · 버건디. `ICON · 앱 아이콘` 카드에서 누르면 즉시 바뀝니다.
 - **6개 언어 지원** — 한국어 · English · 中文 · 日本語 · Русский · ไทย (기기 언어 자동 + 직접 선택).
 
-버전: **v0.2.7** (실기기 검증 전 프리릴리스 · Windows PowerShell 7.3+ Google Play 열기 따옴표 수정)
+버전: **v0.2.8** (실기기 검증 전 프리릴리스 · PowerShell 5.1에서 중국어 안내의 유니코드 둥근 따옴표 파싱 오류 수정)
 
 ---
 
@@ -270,7 +270,7 @@ adb uninstall dev.warage.padcts          # PadCTS (설치한 경우)
 Android SDK(platforms;android-35, build-tools;35.0.0)와 JDK 17만 있으면 됩니다. Gradle 의존성은 없습니다.
 
 ```bash
-# 1) 테스트 (JVM 396 + Lang 2304체크 + Guide 717체크 + font.sh 드라이런 23체크 + CI 도우미 323체크 + PowerShell 정적 검사 176체크)
+# 1) 테스트 (JVM 396 + Lang 2304체크 + Guide 717체크 + font.sh 드라이런 23체크 + CI 도우미 323체크 + PowerShell 정적 검사 177체크)
 sh tests/run-tests.sh
 
 # 2) APK 빌드 → padfont-unsigned.apk
@@ -279,7 +279,7 @@ bash build.sh
 
 # 3) (선택) 서명
 apksigner sign --ks padfont-release.jks --ks-key-alias padfont \
-  --out PadFont-0.2.7.apk padfont-unsigned.apk
+  --out PadFont-0.2.8.apk padfont-unsigned.apk
 
 # (선택) 아이콘 5종 리소스 재생성 — 마스터 PNG 5장이 있는 폴더를 넘깁니다
 python3 tools/make_icons.py /workspace/downloads
@@ -300,6 +300,12 @@ GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌�
 - **Ember 잔여물과 충돌 없음** — PadFont는 `/data/adb/padfont/`와 `/data/adb/post-fs-data.d/padfont.sh`만 사용합니다.
 
 ---
+
+## 변경점 (v0.2.8)
+
+- **Windows PowerShell 5.1에서 중국어 안내의 둥근 따옴표(`“ ”`)가 문자열을 닫아 파싱 오류가 나던 문제 수정 — `tools/setup-windows.ps1` zh 메시지**: PowerShell은 유니코드 둥근 따옴표 `“`(U+201C)·`”`(U+201D)를 문자열 구분자(`"`)로 취급합니다. `zh` 블록의 `note_unauthorized`·`bad_nodevice_hint`가 큰따옴표 문자열 안에 `“允许 USB 调试”`처럼 `“ ”`를 쓰고 있어 그 자리에서 문자열이 닫히고 `ParserError`(예기치 않은 토큰 `允许`)로 원클릭 명령어가 실행되지 않았습니다. → 중국어·일본어 안내와 같은 `「…」`로 바꿨습니다.
+- 테스트: `tests/ps1-static-check.py` 176 → **177체크**(유니코드 따옴표 `U+2018`~`U+201F`·`U+FF02`·`U+FF07` 0개 검사 추가 — 재발 방지), Lang 2,304·Guide 717·CI 도우미 323체크 통과.
+- 알려진 미검증: Windows PowerShell 5.1/7.3+ 실제 실행(이 환경에 실행 가능한 `pwsh` 없음 → 정적 검증만), OPD2515 실기기 검증 전(v1.0.0 보류 유지)
 
 ## 변경점 (v0.2.7)
 

@@ -130,6 +130,14 @@ except UnicodeDecodeError:
     decoded = False
 ck(decoded, "decodes as UTF-8")
 ck("\n" in text, "has line breaks")
+# PowerShell (5.1 and later) treats Unicode curly quotes as string delimiters: a “/” (U+201C/
+# U+201D) inside a "..." string closes it and raises ParserError at that token (and ‘/’/‚/‛ inside
+# '...' do the same). Keep every string delimiter ASCII so irm <raw url> | iex parses.
+SMART_QUOTES = {0x2018, 0x2019, 0x201A, 0x201B, 0x201C, 0x201D, 0x201E, 0x201F, 0xFF02, 0xFF07}
+smart_hits = [(n, ch) for n, line in enumerate(text.split("\n"), 1) for ch in line if ord(ch) in SMART_QUOTES]
+ck(not smart_hits,
+   "no Unicode curly quotes (U+2018-U+201F, U+FF02, U+FF07: PowerShell treats them as string delimiters)"
+   + ("" if not smart_hits else " lines=" + str(sorted(set(n for n, _ in smart_hits))[:10])))
 
 code, codeq, strings, err = tokenize(text)
 ck(err is None, "quotes/comments tokenize cleanly" + ("" if err is None else " (" + str(err) + ")"))
