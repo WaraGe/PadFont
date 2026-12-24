@@ -12,6 +12,10 @@
 #   4. The tablet-width layout (>=600dp via wm size/density) renders and scrolls.
 #   5. The crash logcat buffer stays free of PadFont fatal exceptions.
 # Artifacts (screenshots, UI dumps, logcat, crash log) are written to $PADFONT_UI_OUT.
+#
+# PadFont v0.2 auto-selects the app language from the device locale (ko on Korean devices,
+# English for every other locale — the CI emulator is en-US). The expected UI strings below
+# are picked from the device locale so the same checks pass on either default locale.
 
 set -euo pipefail
 
@@ -77,6 +81,46 @@ adb shell svc power stayon true >/dev/null 2>&1 || true
 adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
 adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
 
+# PadFont v0.2 auto mode follows the device locale: Korean only on Korean devices, English on
+# every other locale. Read the primary device locale and pick matching expected strings.
+DEVICE_LOCALE=$(adb shell 'getprop persist.sys.locale; getprop ro.product.locale; settings get system system_locales' 2>/dev/null | tr -d '\r' | awk 'NF { print; exit }' || true)
+case "$DEVICE_LOCALE" in
+  ko|ko-*|ko_*) UI_LANG=ko ;;
+  *) UI_LANG=en ;;
+esac
+log "device locale: '${DEVICE_LOCALE:-unknown}' -> expecting $UI_LANG UI strings"
+if [ "$UI_LANG" = "ko" ]; then
+  T_STATUS="지금 상태"
+  T_FONT="폰트 선택"
+  T_SCOPE="적용 범위"
+  T_APPLY="실행"
+  T_NEED_ROOT="임시 루팅이 필요해요"
+  T_REFRESH="다시 확인"
+  T_ACTION="조치 필요"
+  T_ROOT_ITEM="임시 루팅 (su)"
+  T_STORAGE_ITEM="마운트 · 폴더 쓰기"
+  T_FONT_ITEM="적용 폰트 · 백업"
+  T_THEME_TO_LIGHT="라이트 테마로 전환"
+  T_THEME_TO_DARK="다크 테마로 전환"
+  T_LANG_TITLE="언어"
+  T_LANG_AUTO="자동 (기기 언어)"
+else
+  T_STATUS="Current status"
+  T_FONT="Choose a font"
+  T_SCOPE="Apply scope"
+  T_APPLY="Actions"
+  T_NEED_ROOT="Temporary root is needed"
+  T_REFRESH="Check again"
+  T_ACTION="action needed"
+  T_ROOT_ITEM="Temporary root (su)"
+  T_STORAGE_ITEM="Mount · folder write"
+  T_FONT_ITEM="Applied font · backup"
+  T_THEME_TO_LIGHT="Switch to light theme"
+  T_THEME_TO_DARK="Switch to dark theme"
+  T_LANG_TITLE="Language"
+  T_LANG_AUTO="Auto (device language)"
+fi
+
 log "installing $APK"
 adb install -r "$APK"
 adb logcat -c || true
@@ -90,13 +134,15 @@ PID=$(adb shell pidof "$PKG" | tr -d '\r' || true)
 screenshot "$OUT/ui-home-dark.png"
 dump_ui "$OUT/ui-home-dark.xml"
 # UI renders the readiness checklist + cards and the no-root state (emulator has no `su`).
-$CHECK require "$OUT/ui-home-dark.xml" "PadFont" "지금 상태" "폰트 선택" "적용 범위" "실행" "임시 루팅이 필요해요"
-$CHECK require "$OUT/ui-home-dark.xml" "다시 확인" "조치 필요" "임시 루팅 (su)" "마운트 · 폴더 쓰기" "적용 폰트 · 백업" "SELinux"
+$CHECK require "$OUT/ui-home-dark.xml" "PadFont" "$T_STATUS" "$T_FONT" "$T_SCOPE" "$T_APPLY" "$T_NEED_ROOT"
+$CHECK require "$OUT/ui-home-dark.xml" "$T_REFRESH" "$T_ACTION" "$T_ROOT_ITEM" "$T_STORAGE_ITEM" "$T_FONT_ITEM" "SELinux"
+# v0.2 language card: overline + title + auto (device language) option.
+$CHECK require "$OUT/ui-home-dark.xml" "$T_LANG_TITLE" "$T_LANG_AUTO"
 # Default theme is dark, so the header button offers switching to light.
-$CHECK require "$OUT/ui-home-dark.xml" "라이트 테마로 전환"
+$CHECK require "$OUT/ui-home-dark.xml" "$T_THEME_TO_LIGHT"
 
 log "tap readiness row -> per-item re-check"
-POS=$($CHECK center-text "$OUT/ui-home-dark.xml" "임시 루팅 (su)")
+POS=$($CHECK center-text "$OUT/ui-home-dark.xml" "$T_ROOT_ITEM")
 read -r TAPX TAPY <<< "$POS"
 adb shell input tap "$TAPX" "$TAPY"
 sleep 4
@@ -104,10 +150,10 @@ PID=$(adb shell pidof "$PKG" | tr -d '\r' || true)
 [ -n "$PID" ] || { log "app process died after readiness row tap"; exit 1; }
 screenshot "$OUT/ui-check-root.png"
 dump_ui "$OUT/ui-check-root.xml"
-$CHECK require "$OUT/ui-check-root.xml" "다시 확인" "임시 루팅이 필요해요"
+$CHECK require "$OUT/ui-check-root.xml" "$T_REFRESH" "$T_NEED_ROOT"
 
 log "toggle dark -> light"
-POS=$($CHECK center-desc "$OUT/ui-home-dark.xml" "라이트 테마로 전환")
+POS=$($CHECK center-desc "$OUT/ui-home-dark.xml" "$T_THEME_TO_LIGHT")
 read -r TAPX TAPY <<< "$POS"
 adb shell input tap "$TAPX" "$TAPY"
 sleep 4
@@ -115,7 +161,7 @@ PID=$(adb shell pidof "$PKG" | tr -d '\r' || true)
 [ -n "$PID" ] || { log "app process died after theme toggle"; exit 1; }
 screenshot "$OUT/ui-home-light.png"
 dump_ui "$OUT/ui-home-light.xml"
-$CHECK require "$OUT/ui-home-light.xml" "다크 테마로 전환"
+$CHECK require "$OUT/ui-home-light.xml" "$T_THEME_TO_DARK"
 
 log "relaunch keeps light theme (SharedPreferences)"
 adb shell am force-stop "$PKG"
@@ -123,16 +169,16 @@ sleep 1
 adb shell am start -W -n "$ACTIVITY" >/dev/null
 sleep 5
 dump_ui "$OUT/ui-relaunch-light.xml"
-$CHECK require "$OUT/ui-relaunch-light.xml" "다크 테마로 전환"
+$CHECK require "$OUT/ui-relaunch-light.xml" "$T_THEME_TO_DARK"
 
 log "toggle light -> dark"
-POS=$($CHECK center-desc "$OUT/ui-relaunch-light.xml" "다크 테마로 전환")
+POS=$($CHECK center-desc "$OUT/ui-relaunch-light.xml" "$T_THEME_TO_DARK")
 read -r TAPX TAPY <<< "$POS"
 adb shell input tap "$TAPX" "$TAPY"
 sleep 4
 screenshot "$OUT/ui-home-dark-again.png"
 dump_ui "$OUT/ui-home-dark-again.xml"
-$CHECK require "$OUT/ui-home-dark-again.xml" "라이트 테마로 전환"
+$CHECK require "$OUT/ui-home-dark-again.xml" "$T_THEME_TO_LIGHT"
 
 log "tablet-width layout (800dp wide) + scroll"
 adb shell wm size 1600x2560
@@ -140,7 +186,7 @@ adb shell wm density 320
 sleep 4
 screenshot "$OUT/ui-tablet-dark.png"
 dump_ui "$OUT/ui-tablet-dark.xml"
-$CHECK require "$OUT/ui-tablet-dark.xml" "PadFont" "지금 상태" "폰트 선택"
+$CHECK require "$OUT/ui-tablet-dark.xml" "PadFont" "$T_STATUS" "$T_FONT"
 adb shell input swipe 800 2100 800 500 300 || true
 sleep 2
 screenshot "$OUT/ui-tablet-scrolled.png"

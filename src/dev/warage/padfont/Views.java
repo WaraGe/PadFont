@@ -408,7 +408,10 @@ final class Views {
             null,
             rounded(c, 0xffffffff, 12)));
     row.setContentDescription(
-        check.label + ", " + check.pill + (checking ? ", 확인하는 중" : ", 눌러서 다시 확인"));
+        check.label
+            + ", "
+            + check.pill
+            + (checking ? Lang.t("a11y_checking") : Lang.t("a11y_tap_recheck")));
     row.setOnClickListener(v -> onTap.run());
 
     int dotColor = levelColor(c, check.level);
@@ -551,13 +554,15 @@ final class Views {
     boolean open = prefs.getBoolean(pref, openByDefault);
     content.setVisibility(open ? View.VISIBLE : View.GONE);
     chevron.setRotation(open ? 180 : 0);
-    row.setContentDescription(title + (open ? ", 펼쳐짐" : ", 접힘"));
+    row.setContentDescription(
+        title + (open ? Lang.t("a11y_expanded") : Lang.t("a11y_collapsed")));
     row.setOnClickListener(
         v -> {
           boolean show = content.getVisibility() != View.VISIBLE;
           content.setVisibility(show ? View.VISIBLE : View.GONE);
           chevron.animate().rotation(show ? 180 : 0).setDuration(150).start();
-          row.setContentDescription(title + (show ? ", 펼쳐짐" : ", 접힘"));
+          row.setContentDescription(
+              title + (show ? Lang.t("a11y_expanded") : Lang.t("a11y_collapsed")));
           prefs.edit().putBoolean(pref, show).apply();
         });
     LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);

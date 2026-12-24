@@ -66,20 +66,19 @@ public final class FontInspector {
       return hasWghtAxis || hasItalAxis;
     }
 
-    /** One-line Korean summary, safe to store in the meta file (no newlines). */
+    /** One-line localized summary, safe to store in the meta file (no newlines). */
     public String summary() {
       String axes;
-      if (hasWghtAxis && hasItalAxis) axes = "가변 (wght, ital)";
-      else if (hasWghtAxis) axes = "가변 (wght)";
-      else if (hasItalAxis) axes = "가변 (ital)";
-      else axes = "정적";
-      return format
-          + " · "
-          + axes
-          + " · 한글 "
-          + (hasKorean ? "지원" : "없음")
-          + " · 영문 "
-          + (hasLatin ? "지원" : "없음");
+      if (hasWghtAxis && hasItalAxis) axes = Lang.t("summary_axes_var_wght_ital");
+      else if (hasWghtAxis) axes = Lang.t("summary_axes_var_wght");
+      else if (hasItalAxis) axes = Lang.t("summary_axes_var_ital");
+      else axes = Lang.t("summary_axes_static");
+      return Lang.f(
+          "summary_format",
+          format,
+          axes,
+          Lang.t(hasKorean ? "summary_yes" : "summary_no"),
+          Lang.t(hasLatin ? "summary_yes" : "summary_no"));
     }
   }
 
@@ -88,7 +87,9 @@ public final class FontInspector {
   }
 
   public static void checkScope(String scope) {
-    if (!validScope(scope)) throw new IllegalArgumentException("지원하지 않는 적용 범위: " + scope);
+    if (!validScope(scope)) {
+      throw new IllegalArgumentException(Lang.f("err_unsupported_scope_arg", scope));
+    }
   }
 
   public static boolean scopeNeedsKorean(String scope) {
@@ -100,37 +101,37 @@ public final class FontInspector {
   }
 
   public static String scopeLabel(String scope) {
-    if (SCOPE_KOREAN.equals(scope)) return "한글만";
-    if (SCOPE_LATIN.equals(scope)) return "영문만";
-    return "한글 + 영문";
+    if (SCOPE_KOREAN.equals(scope)) return Lang.t("scope_korean");
+    if (SCOPE_LATIN.equals(scope)) return Lang.t("scope_latin");
+    return Lang.t("scope_all");
   }
 
-  /** Returns {@code null} when the font can be applied with {@code scope}, else a Korean reason. */
+  /** Returns {@code null} when the font can be applied with {@code scope}, else a localized reason. */
   public static String compatibilityError(Info info, String scope) {
-    if (!validScope(scope)) return "지원하지 않는 적용 범위예요.";
-    if (info == null) return "먼저 폰트 파일을 선택해 주세요.";
+    if (!validScope(scope)) return Lang.t("err_unsupported_scope");
+    if (info == null) return Lang.t("err_select_font_first");
     if (scopeNeedsKorean(scope) && !info.hasKorean) {
-      return "이 폰트에는 한글이 없어요. '영문만'을 선택하거나 한글 폰트를 골라 주세요.";
+      return Lang.t("err_no_korean_font");
     }
     if (scopeNeedsLatin(scope) && !info.hasLatin) {
-      return "이 폰트에는 영문·숫자가 없어요. '한글만'을 선택하거나 영문 폰트를 골라 주세요.";
+      return Lang.t("err_no_latin_font");
     }
     return null;
   }
 
   public static void checkCompatibility(Info info, String scope) {
     checkScope(scope);
-    if (info == null) throw new IllegalArgumentException("먼저 폰트 파일을 선택해 주세요.");
+    if (info == null) throw new IllegalArgumentException(Lang.t("err_select_font_first"));
     String err = compatibilityError(info, scope);
     if (err != null) throw new IllegalArgumentException(err);
   }
 
   /** Inspects a single-face TTF or OTF font file. Rejects TTC collections and invalid files. */
   public static Info inspect(File file) throws IOException {
-    if (file == null || !file.isFile()) throw new IOException("폰트 파일을 찾을 수 없어요.");
+    if (file == null || !file.isFile()) throw new IOException(Lang.t("err_font_not_found"));
     long len = file.length();
-    if (len < 12) throw new IOException("파일이 너무 작아서 폰트로 볼 수 없어요.");
-    if (len > MAX_FONT_BYTES) throw new IOException("폰트 파일이 48MB 제한을 넘어요.");
+    if (len < 12) throw new IOException(Lang.t("err_file_too_small"));
+    if (len > MAX_FONT_BYTES) throw new IOException(Lang.t("err_too_large"));
 
     try (RandomAccessFile raf = new RandomAccessFile(file, "r")) {
       int sfnt = raf.readInt();
@@ -140,15 +141,14 @@ public final class FontInspector {
       } else if (sfnt == 0x4F54544F) { // 'OTTO'
         format = "OTF";
       } else if (sfnt == 0x74746366) { // 'ttcf'
-        throw new IOException(
-            "TrueType 컬렉션(.ttc)은 지원하지 않아요. .ttf 또는 .otf 파일을 골라 주세요.");
+        throw new IOException(Lang.t("err_ttc_unsupported"));
       } else {
-        throw new IOException("TTF/OTF 폰트 파일이 아니거나 손상되었어요.");
+        throw new IOException(Lang.t("err_not_ttf_otf"));
       }
 
       int numTables = raf.readUnsignedShort();
       if (numTables == 0 || numTables > 128 || 12L + numTables * 16L > len) {
-        throw new IOException("SFNT 테이블 구조가 올바르지 않아요.");
+        throw new IOException(Lang.t("err_sfnt_structure"));
       }
       raf.skipBytes(6); // searchRange, entrySelector, rangeShift
 
@@ -175,7 +175,7 @@ public final class FontInspector {
         }
       }
       if (cmapOff < 0 || cmapLen < 4) {
-        throw new IOException("폰트에 유효한 cmap 테이블이 없어요.");
+        throw new IOException(Lang.t("err_no_cmap"));
       }
 
       boolean[] axes = parseFvar(raf, fvarOff, fvarLen, len);
@@ -451,14 +451,14 @@ public final class FontInspector {
       boolean hasItal) {
     checkScope(scope);
     if (xml == null || !xml.contains("<familyset") || !xml.contains("</familyset>")) {
-      throw new IllegalArgumentException("올바른 Android 폰트 XML이 아니에요.");
+      throw new IllegalArgumentException(Lang.t("err_invalid_font_xml"));
     }
     String result = xml;
 
     // 1. Patch <family lang="ko"> for Korean replacement.
     if (SCOPE_ALL.equals(scope) || SCOPE_KOREAN.equals(scope)) {
       if (koreanTargetFilename == null || !koreanTargetFilename.matches("[A-Za-z0-9._-]+\\.ttf")) {
-        throw new IllegalArgumentException("올바르지 않은 한글 대상 폰트 파일명이에요.");
+        throw new IllegalArgumentException(Lang.t("err_invalid_korean_target"));
       }
       // Attribute order can vary between ColorOS XML files (<family lang="ko"> is the usual
       // form, but accept lang="ko" anywhere in the open tag). Commented-out samples are ignored,
@@ -480,7 +480,7 @@ public final class FontInspector {
         m.appendReplacement(sb, Matcher.quoteReplacement(open + patchedBody + close));
       }
       m.appendTail(sb);
-      if (!foundKo) throw new IllegalStateException("폰트 XML에서 <family lang=\"ko\">를 찾지 못했어요.");
+      if (!foundKo) throw new IllegalStateException(Lang.t("err_xml_no_ko_family"));
       result = sb.toString();
     }
 
@@ -491,7 +491,7 @@ public final class FontInspector {
     }
 
     if (!result.contains("<familyset") || !result.contains("</familyset>")) {
-      throw new IllegalStateException("패치한 폰트 XML이 <familyset> 구조를 잃었어요.");
+      throw new IllegalStateException(Lang.t("err_xml_lost_familyset"));
     }
     validateFontXml(result);
     return result;
@@ -499,7 +499,7 @@ public final class FontInspector {
 
   private static void validateFontXml(String xml) {
     if (xml.contains("<!DOCTYPE") || xml.contains("<!ENTITY")) {
-      throw new IllegalStateException("패치한 폰트 XML에 허용되지 않는 DTD/엔티티가 있어요.");
+      throw new IllegalStateException(Lang.t("err_xml_dtd"));
     }
     try {
       DocumentBuilderFactory f = DocumentBuilderFactory.newInstance();
@@ -525,12 +525,12 @@ public final class FontInspector {
           builder.parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
       if (doc.getDocumentElement() == null
           || !"familyset".equals(doc.getDocumentElement().getNodeName())) {
-        throw new IllegalStateException("패치한 폰트 XML의 루트가 <familyset>이 아니에요.");
+        throw new IllegalStateException(Lang.t("err_xml_root_not_familyset"));
       }
     } catch (IllegalStateException e) {
       throw e;
     } catch (Exception e) {
-      throw new IllegalStateException("패치한 폰트 XML 형식이 깨졌어요: " + e.getMessage(), e);
+      throw new IllegalStateException(Lang.f("err_xml_broken", e.getMessage()), e);
     }
   }
 

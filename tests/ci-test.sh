@@ -66,6 +66,22 @@ if command -v python3 >/dev/null 2>&1; then
   else
     ok "center-text rejects missing text"
   fi
+  # v0.2: English UI sample (non-Korean default locale -> English fallback).
+  FIX_EN=tests/emulator-ui-sample-en.xml
+  if python3 ci/emulator-ui-check.py require "$FIX_EN" "PadFont" "Current status" "Choose a font" "Temporary root is needed" >/dev/null; then
+    ok "require accepts English UI text"
+  else
+    fail "require rejected English UI text"
+  fi
+  if python3 ci/emulator-ui-check.py require "$FIX_EN" "Check again" "0/4 · action needed" "Temporary root (su)" "Mount · folder write" "Applied font · backup" "SELinux" "Language" "Auto (device language)" >/dev/null; then
+    ok "require accepts English readiness + language card text"
+  else
+    fail "require rejected English readiness + language card text"
+  fi
+  POS_EN=$(python3 ci/emulator-ui-check.py center-desc "$FIX_EN" "Switch to light theme" 2>/dev/null)
+  if [ "$POS_EN" = "1044 84" ]; then ok "center-desc works on English sample: $POS_EN"; else fail "center-desc English sample got: '$POS_EN'"; fi
+  TPOS_EN=$(python3 ci/emulator-ui-check.py center-text "$FIX_EN" "Temporary root (su)" 2>/dev/null)
+  if [ "$TPOS_EN" = "410 550" ]; then ok "center-text works on English sample: $TPOS_EN"; else fail "center-text English sample got: '$TPOS_EN'"; fi
 else
   echo "  skip: python3 not available"
 fi
@@ -100,10 +116,19 @@ if grep -qF 'grep -qF "Process: $PKG" "$OUT/logcat-final.txt"' "$SMOKE"; then
 else
   fail "logcat FATAL check does not use Process: dev.warage.padfont"
 fi
-if grep -qF 'center-text "$OUT/ui-home-dark.xml" "임시 루팅 (su)"' "$SMOKE"; then
-  ok "smoke test taps a readiness row for a per-item re-check"
+if grep -qF 'center-text "$OUT/ui-home-dark.xml" "$T_ROOT_ITEM"' "$SMOKE"; then
+  ok "smoke test taps a readiness row for a per-item re-check (locale-aware)"
 else
   fail "smoke test does not tap a readiness checklist row"
+fi
+echo "[4c] smoke expects Korean or English strings depending on the device locale"
+for needle in 'DEVICE_LOCALE=' 'UI_LANG=ko' 'UI_LANG=en' 'T_STATUS="지금 상태"' 'T_STATUS="Current status"' 'T_NEED_ROOT="임시 루팅이 필요해요"' 'T_NEED_ROOT="Temporary root is needed"' 'T_LANG_TITLE="Language"' '"$T_LANG_AUTO"' '"$T_NEED_ROOT"' '"$T_THEME_TO_LIGHT"' '"$T_THEME_TO_DARK"'; do
+  if grep -qF "$needle" "$SMOKE"; then ok "emulator-smoke.sh locale-aware: $needle"; else fail "emulator-smoke.sh missing locale-aware piece: $needle"; fi
+done
+if grep -qF '"다시 확인" "조치 필요" "임시 루팅 (su)"' "$SMOKE" || grep -qF 'require "$OUT/ui-home-dark.xml" "지금 상태"' "$SMOKE"; then
+  fail "emulator-smoke.sh still hard-codes Korean-only UI text"
+else
+  ok "emulator-smoke.sh has no Korean-only hard-coded requirements"
 fi
 
 echo "[5] MainActivity state restore + back guard + footer version + manifest version"
@@ -143,10 +168,10 @@ if grep -qF 'android:configChanges="uiMode|orientation|screenSize|screenLayout|s
 else
   fail "configChanges lacks fontScale|density|locale|layoutDirection: a background config change destroys the activity mid-apply and lets a second apply overlap the running su script"
 fi
-if grep -qF 'android:versionName="0.1.9"' AndroidManifest.xml && grep -qF 'android:versionCode="10"' AndroidManifest.xml; then
-  ok "manifest version 0.1.9 / code 10"
+if grep -qF 'android:versionName="0.2"' AndroidManifest.xml && grep -qF 'android:versionCode="11"' AndroidManifest.xml; then
+  ok "manifest version 0.2 / code 11"
 else
-  fail "manifest version is not 0.1.9 / code 10"
+  fail "manifest version is not 0.2 / code 11"
 fi
 if grep -qF '<uses-permission' AndroidManifest.xml; then
   fail "manifest declares a permission (PadFont must stay at zero permissions)"
@@ -158,18 +183,24 @@ echo "[6] readiness checklist UI + per-item re-check guards"
 READ=src/dev/warage/padfont/Readiness.java
 VIEWS=src/dev/warage/padfont/Views.java
 REPO=src/dev/warage/padfont/FontRepository.java
+LANG=src/dev/warage/padfont/Lang.java
 if grep -qF 'ITEM_ROOT = "root"' "$READ" && grep -qF 'ITEM_STORAGE = "storage"' "$READ" && grep -qF 'ITEM_FONT = "font"' "$READ" && grep -qF 'ITEM_SELINUX = "selinux"' "$READ"; then
   ok "Readiness defines the four checklist items"
 else
   fail "Readiness checklist items are missing"
 fi
-for needle in '"임시 루팅 (su)"' '"마운트 · 폴더 쓰기"' '"적용 폰트 · 백업"' '"SELinux"' '"확인 중…"'; do
-  if grep -qF "$needle" "$READ"; then ok "Readiness label/text: $needle"; else fail "Readiness missing: $needle"; fi
+for needle in '"readiness_root_label", "임시 루팅 (su)", "Temporary root (su)"' '"readiness_storage_label", "마운트 · 폴더 쓰기", "Mount · folder write"' '"readiness_font_label", "적용 폰트 · 백업", "Applied font · backup"' '"readiness_selinux_label", "SELinux", "SELinux"' '"pill_checking", "확인 중…", "Checking…"'; do
+  if grep -qF "$needle" "$LANG"; then ok "Lang table has: $needle"; else fail "Lang table missing: $needle"; fi
 done
-if grep -qF 'passed + "/" + total + " 준비됨"' "$READ"; then
-  ok "Readiness summary badge is N/M 준비됨"
+if grep -qF 'Lang.t("readiness_root_label")' "$READ" && grep -qF 'Lang.t("readiness_storage_label")' "$READ" && grep -qF 'Lang.t("readiness_font_label")' "$READ" && grep -qF 'Lang.t("readiness_selinux_label")' "$READ" && grep -qF 'Lang.t("pill_checking")' "$READ"; then
+  ok "Readiness label/text goes through Lang.t"
 else
-  fail "Readiness summary badge missing N/M 준비됨"
+  fail "Readiness is not wired to Lang.t"
+fi
+if grep -qF 'Lang.f("summary_ready_badge", passed, total)' "$READ" && grep -qF '"summary_ready_badge", "%1$d/%2$d 준비됨"' "$LANG"; then
+  ok "Readiness summary badge is N/M 준비됨 via Lang"
+else
+  fail "Readiness summary badge missing N/M 준비됨 via Lang"
 fi
 if grep -qF 'Readiness.overall(status, statusLoading)' "$MAIN" && grep -qF 'Views.levelPill(this, summary.level, summary.badge)' "$MAIN"; then
   ok "STATUS card shows the summary badge at the top"
@@ -191,8 +222,8 @@ if grep -qF 'private boolean working() {' "$MAIN" && grep -qF 'return busy || ch
 else
   fail "working() guard is missing from root actions"
 fi
-if grep -qF 'tonalTextButton(' "$VIEWS" && grep -qF '"다시 확인", R.drawable.op_ic_refresh, "전체 상태 다시 확인"' "$MAIN"; then
-  ok "top-level 다시 확인 action is kept"
+if grep -qF 'tonalTextButton(' "$VIEWS" && grep -qF 'Lang.t("refresh")' "$MAIN" && grep -qF 'Lang.t("refresh_desc")' "$MAIN" && grep -qF '"refresh", "다시 확인", "Check again"' "$LANG"; then
+  ok "top-level 다시 확인 action is kept (localized)"
 else
   fail "top-level 다시 확인 action is missing"
 fi
@@ -321,10 +352,13 @@ if [ -f "$ICON" ] && ! grep -q 'import android' "$ICON" && grep -qF 'DEFAULT_ID 
 else
   fail "IconChoice pure-Java model is missing"
 fi
-for needle in '"amber", "앰버", "LauncherAmber", "ic_launcher_amber"' '"cobalt", "코발트", "LauncherCobalt", "ic_launcher_cobalt"' '"sage", "세이지", "LauncherSage", "ic_launcher_sage"' '"titanium", "티타늄", "LauncherTitanium", "ic_launcher_titanium"' '"burgundy", "버건디", "LauncherBurgundy", "ic_launcher_burgundy"'; do
+for needle in '"amber", "icon_amber", "LauncherAmber", "ic_launcher_amber"' '"cobalt", "icon_cobalt", "LauncherCobalt", "ic_launcher_cobalt"' '"sage", "icon_sage", "LauncherSage", "ic_launcher_sage"' '"titanium", "icon_titanium", "LauncherTitanium", "ic_launcher_titanium"' '"burgundy", "icon_burgundy", "LauncherBurgundy", "ic_launcher_burgundy"'; do
   if grep -qF "$needle" "$ICON"; then ok "IconChoice option: $needle"; else fail "IconChoice option missing: $needle"; fi
 done
-for needle in '"ICON", "앱 아이콘"' '일부 런처는 아이콘 반영까지 몇 초 걸릴 수 있어요.' 'setComponentEnabledSetting' 'COMPONENT_ENABLED_STATE_ENABLED' 'COMPONENT_ENABLED_STATE_DISABLED' 'PackageManager.DONT_KILL_APP' 'IconChoice.componentsToEnable(target)' 'IconChoice.componentsToDisable(target)' 'putString(IconChoice.KEY, target)' 'enabledIconFromPackage()' 'previewIconRes(opt.id)' 'out.putString("iconError", iconError);' 'iconError = state.getString("iconError");'; do
+for needle in '"icon_amber", "앰버", "Amber"' '"icon_cobalt", "코발트", "Cobalt"' '"icon_sage", "세이지", "Sage"' '"icon_titanium", "티타늄", "Titanium"' '"icon_burgundy", "버건디", "Burgundy"'; do
+  if grep -qF "$needle" "$LANG"; then ok "Lang icon label: $needle"; else fail "Lang icon label missing: $needle"; fi
+done
+for needle in 'Lang.t("icon_overline"), Lang.t("icon_title"), Lang.t("icon_summary")' 'Lang.t("icon_launcher_delay")' 'setComponentEnabledSetting' 'COMPONENT_ENABLED_STATE_ENABLED' 'COMPONENT_ENABLED_STATE_DISABLED' 'PackageManager.DONT_KILL_APP' 'IconChoice.componentsToEnable(target)' 'IconChoice.componentsToDisable(target)' 'putString(IconChoice.KEY, target)' 'enabledIconFromPackage()' 'previewIconRes(opt.id)' 'out.putString("iconError", iconError);' 'iconError = state.getString("iconError");'; do
   if grep -qF "$needle" "$MAIN"; then ok "MainActivity icon wiring: $needle"; else fail "MainActivity icon wiring missing: $needle"; fi
 done
 if awk '/private void selectIcon\(/{f=1} f&&/if \(working\(\)\) return;/{g=1} f&&/setComponentEnabledSetting/{s=1} f&&/^  }/{f=0} END{exit g&&s?0:1}' "$MAIN"; then
@@ -348,6 +382,82 @@ else
   fail "IconChoice is not wired into run-tests.sh / JVM tests"
 fi
 
+
+echo "[9] six-language support: Lang.java, language picker card, auto-detect, docs"
+if [ -f "$LANG" ] && ! grep -q 'import android' "$LANG"; then
+  ok "Lang.java is pure Java (no Android imports)"
+else
+  fail "Lang.java missing or imports Android"
+fi
+for needle in 'public static final String[] CODES = {KO, EN, ZH, JA, RU, TH};' 'public static final String[] NATIVE_NAMES = {"한국어", "English", "中文", "日本語", "Русский", "ไทย"};' 'public static final String AUTO = "system";' 'public static String matchLocale(String deviceLocale)' 'return c == null ? FALLBACK : c;' 'public static String resolve(String storedPreference, String deviceLocale)' 'public static String resolveFrom(Store store, String deviceLocale)' 'public static void saveSelection(Store store, String value)' 'public static final String FALLBACK = EN;'; do
+  if grep -qF "$needle" "$LANG"; then ok "Lang API: $needle"; else fail "Lang API missing: $needle"; fi
+done
+for needle in 'public static final String PREFS = "ui";' 'public static final String KEY = "lang";'; do
+  if grep -qF "$needle" "$LANG"; then ok "Lang constants: $needle"; else fail "Lang constants missing: $needle"; fi
+done
+for needle in 'applyLanguage();' 'Lang.resolveFrom(langStore(), deviceLocaleTag())' 'Lang.setActive(' 'buildLanguageCard(page);' 'private void buildLanguageCard(LinearLayout page)' 'Lang.t("lang_overline"), Lang.t("lang_title"), Lang.t("lang_summary")' 'Lang.AUTO.equals(stored)' 'Lang.CODES[idx]' 'Lang.NATIVE_NAMES[idx]' 'Lang.saveSelection(store, value)' 'private void chooseLanguage(String value)' 'recreate();' 'Lang.selectedValue(langStore())' 'getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE)' 'prefs.getString(key, fallback)' 'putString(key, value)' 'getResources().getConfiguration().getLocales().get(0)' 'toLanguageTag()'; do
+  if grep -qF "$needle" "$MAIN"; then ok "MainActivity language wiring: $needle"; else fail "MainActivity language wiring missing: $needle"; fi
+done
+if awk '/private void chooseLanguage\(/{f=1} f&&/if \(working\(\)\) return;/{g=1} f&&/recreate\(\);/{r=1} f&&/^  }/{f=0} END{exit g&&r?0:1}' "$MAIN"; then
+  ok "chooseLanguage guards working() and recreates immediately"
+else
+  fail "chooseLanguage working() guard or recreate() is missing"
+fi
+if awk '/public void onConfigurationChanged\(/{f=1} f&&/applyLanguage\(\);/{a=1} f&&/render\(\);/{r=1} f&&/^  }/{f=0} END{exit a&&r?0:1}' "$MAIN"; then
+  ok "auto language follows a device locale change in onConfigurationChanged"
+else
+  fail "onConfigurationChanged does not re-apply the language"
+fi
+if awk '/protected void onCreate\(Bundle state\)/{f=1} f&&/applyLanguage\(\);/{a=1} f&&/render\(\);/{r=1} f&&/^  }/{f=0} END{exit a&&r?0:1}' "$MAIN"; then
+  ok "onCreate applies the stored/device language before the first render"
+else
+  fail "onCreate does not call applyLanguage before render"
+fi
+if grep -qF 'Lang.t("a11y_checking")' "$VIEWS" && grep -qF 'Lang.t("a11y_expanded")' "$VIEWS"; then
+  ok "Views accessibility descriptions are localized"
+else
+  fail "Views accessibility descriptions are not localized"
+fi
+if grep -qF 'lang_auto' "$LANG" && grep -qF '"lang_auto", "자동 (기기 언어)", "Auto (device language)"' "$LANG"; then
+  ok "auto option label is localized"
+else
+  fail "auto option label is missing"
+fi
+if grep -qF 'src/dev/warage/padfont/Lang.java' tests/run-tests.sh && grep -qF 'dev.warage.padfont.LangTest' tests/run-tests.sh && [ -f tests/dev/warage/padfont/LangTest.java ]; then
+  ok "Lang + LangTest are compiled and run by tests/run-tests.sh"
+else
+  fail "LangTest is not wired into tests/run-tests.sh"
+fi
+for needle in 'unsupported device locale' 'manual ko wins' 'manual en wins' 'no missing keys in any of the 6 languages' 'no empty strings in any of the 6 languages' 'zh-CN' 'zh-TW' 'fr-FR' 'vi-VN'; do
+  if grep -qF "$needle" tests/dev/warage/padfont/LangTest.java; then ok "LangTest covers: $needle"; else fail "LangTest missing coverage: $needle"; fi
+done
+if grep -qF '한국어 | [English](docs/README.en.md)' README.md && grep -qF '[中文](docs/README.zh.md)' README.md && grep -qF '[日本語](docs/README.ja.md)' README.md && grep -qF '[Русский](docs/README.ru.md)' README.md && grep -qF '[ไทย](docs/README.th.md)' README.md; then
+  ok "README language bar links all six languages"
+else
+  fail "README language bar is missing or incomplete"
+fi
+for code in en zh ja ru th; do
+  f="docs/README.$code.md"
+  if [ -f "$f" ] && [ "$(wc -c < "$f")" -gt 1500 ]; then
+    if grep -qF "../README.md" "$f" && grep -qF "(README." "$f"; then
+      ok "docs/README.$code.md exists with language bar"
+    else
+      fail "docs/README.$code.md has no language navigation"
+    fi
+  else
+    fail "docs/README.$code.md is missing or too short"
+  fi
+done
+if [ -f docs/releases/v0.2.md ] && grep -qF 'v0.2' docs/releases/v0.2.md; then
+  ok "docs/releases/v0.2.md exists"
+else
+  fail "docs/releases/v0.2.md is missing"
+fi
+if grep -qF '한국어' README.md && grep -qF 'Русский' README.md && grep -qF 'ไทย' README.md && grep -qF '中文' README.md && grep -qF '日本語' README.md; then
+  ok "README mentions all six language names"
+else
+  fail "README does not list all six languages"
+fi
 
 echo ""
 if [ "$fails" -gt 0 ]; then

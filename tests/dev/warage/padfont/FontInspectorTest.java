@@ -952,7 +952,7 @@ public final class FontInspectorTest {
       IconChoice.Option o = IconChoice.OPTIONS[i];
       check(
           o.id.equals(ids[i])
-              && o.label.equals(labels[i])
+              && o.labelKey.equals("icon_" + ids[i])
               && o.alias.equals(aliases[i])
               && o.iconName.equals("ic_launcher_" + ids[i]),
           "icon option " + ids[i]);

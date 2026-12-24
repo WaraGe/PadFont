@@ -44,9 +44,9 @@ public final class RootRunner {
     /** Short, user-presentable reason the command failed. */
     public String failureDetail() {
       if (!launched) {
-        return launchError == null ? "명령을 실행할 수 없어요." : launchError;
+        return launchError == null ? Lang.t("cmd_launch_failed") : launchError;
       }
-      if (timedOut) return "명령이 응답하지 않아 시간 초과로 중단했어요.";
+      if (timedOut) return Lang.t("cmd_timeout");
       String e = stderr == null ? "" : stderr.trim();
       String o = stdout == null ? "" : stdout.trim();
       String detail = !e.isEmpty() ? e : o;

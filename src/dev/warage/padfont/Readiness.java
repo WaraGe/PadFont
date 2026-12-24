@@ -97,101 +97,163 @@ public final class Readiness {
   }
 
   public static String label(String item) {
-    if (ITEM_ROOT.equals(item)) return "임시 루팅 (su)";
-    if (ITEM_STORAGE.equals(item)) return "마운트 · 폴더 쓰기";
-    if (ITEM_FONT.equals(item)) return "적용 폰트 · 백업";
-    if (ITEM_SELINUX.equals(item)) return "SELinux";
+    if (ITEM_ROOT.equals(item)) return Lang.t("readiness_root_label");
+    if (ITEM_STORAGE.equals(item)) return Lang.t("readiness_storage_label");
+    if (ITEM_FONT.equals(item)) return Lang.t("readiness_font_label");
+    if (ITEM_SELINUX.equals(item)) return Lang.t("readiness_selinux_label");
     return item == null ? "" : item;
   }
 
   /** Display name of the saved (backup) font: "name · 범위", or a generic label when unnamed. */
   public static String savedLabel(FontRepository.Status s) {
-    if (s == null) return "저장된 폰트";
+    if (s == null) return Lang.t("saved_font_fallback");
     String name = s.savedName == null ? "" : s.savedName.trim();
-    if (name.isEmpty()) name = "저장된 폰트";
-    return name + " · " + FontInspector.scopeLabel(s.savedScope);
+    if (name.isEmpty()) name = Lang.t("saved_font_fallback");
+    return Lang.f("saved_label_format", name, FontInspector.scopeLabel(s.savedScope));
   }
 
   public static Check evaluate(String item, FontRepository.Status s, boolean checking) {
     String label = label(item);
     if (checking) {
-      return new Check(item, label, Level.CHECKING, "확인 중…", "다시 확인하는 중…");
+      return new Check(
+          item,
+          label,
+          Level.CHECKING,
+          Lang.t("pill_checking"),
+          Lang.t("detail_checking"));
     }
     if (ITEM_ROOT.equals(item)) return rootCheck(s, label);
     if (ITEM_STORAGE.equals(item)) return storageCheck(s, label);
     if (ITEM_FONT.equals(item)) return fontCheck(s, label);
     if (ITEM_SELINUX.equals(item)) return selinuxCheck(s, label);
-    return new Check(item, label, Level.UNKNOWN, "확인 불가", "알 수 없는 확인 항목이에요.");
+    return new Check(
+        item, label, Level.UNKNOWN, Lang.t("pill_unavailable"), Lang.t("detail_unknown_item"));
   }
 
   private static Check rootCheck(FontRepository.Status s, String label) {
     if (s == null) return pending(ITEM_ROOT, label);
-    if (s.rootOk) return new Check(ITEM_ROOT, label, Level.OK, "연결됨", "uid 0 · KernelSU 권한 허용됨");
+    if (s.rootOk) {
+      return new Check(
+          ITEM_ROOT, label, Level.OK, Lang.t("pill_connected"), Lang.t("detail_root_ok"));
+    }
     return new Check(
-        ITEM_ROOT, label, Level.FAIL, "권한 필요", "su 응답 없음 · Shark-en 임시 루팅 필요");
+        ITEM_ROOT,
+        label,
+        Level.FAIL,
+        Lang.t("pill_need_root"),
+        Lang.t("detail_root_fail"));
   }
 
   private static Check storageCheck(FontRepository.Status s, String label) {
     if (s == null) return pending(ITEM_STORAGE, label);
-    if (!s.rootOk) return unknown(ITEM_STORAGE, label, "su 권한이 있어야 확인할 수 있어요");
-    if (!s.storageKnown) return unknown(ITEM_STORAGE, label, "항목을 눌러 다시 확인하세요");
+    if (!s.rootOk) return unknown(ITEM_STORAGE, label, Lang.t("detail_need_root_check"));
+    if (!s.storageKnown) return unknown(ITEM_STORAGE, label, Lang.t("detail_tap_to_check"));
     if (!s.nsenterOk) {
       return new Check(
-          ITEM_STORAGE, label, Level.FAIL, "nsenter 없음", "/system/bin/nsenter가 없어 마운트 불가");
+          ITEM_STORAGE,
+          label,
+          Level.FAIL,
+          Lang.t("pill_no_nsenter"),
+          Lang.t("detail_no_nsenter"));
     }
     if (!s.storageWritable) {
-      return new Check(ITEM_STORAGE, label, Level.FAIL, "쓰기 불가", "/data/adb 폴더에 쓸 수 없어요");
+      return new Check(
+          ITEM_STORAGE,
+          label,
+          Level.FAIL,
+          Lang.t("pill_not_writable"),
+          Lang.t("detail_not_writable"));
     }
     return new Check(
-        ITEM_STORAGE, label, Level.OK, "가능", "nsenter 있음 · /data/adb 쓰기 가능");
+        ITEM_STORAGE, label, Level.OK, Lang.t("pill_storage_ok"), Lang.t("detail_storage_ok"));
   }
 
   private static Check fontCheck(FontRepository.Status s, String label) {
     if (s == null) return pending(ITEM_FONT, label);
-    if (!s.rootOk) return unknown(ITEM_FONT, label, "su 권한이 있어야 확인할 수 있어요");
+    if (!s.rootOk) return unknown(ITEM_FONT, label, Lang.t("detail_need_root_check"));
     String saved = savedLabel(s);
     if (s.mounted() && s.hasSavedFont) {
       return new Check(
-          ITEM_FONT, label, Level.OK, "적용 중", s.mountedCount + "개 마운트 · 백업 " + saved);
+          ITEM_FONT,
+          label,
+          Level.OK,
+          Lang.t("pill_applied"),
+          Lang.f("detail_font_applied", s.mountedCount, saved));
     }
     if (s.mounted()) {
       return new Check(
-          ITEM_FONT, label, Level.WARN, "백업 없음", s.mountedCount + "개 마운트 · 저장된 폰트 없음");
+          ITEM_FONT,
+          label,
+          Level.WARN,
+          Lang.t("pill_no_backup"),
+          Lang.f("detail_font_no_backup", s.mountedCount));
     }
     if (s.hasSavedFont) {
-      return new Check(ITEM_FONT, label, Level.WARN, "재적용 필요", "백업 " + saved + " · 마운트 없음");
+      return new Check(
+          ITEM_FONT,
+          label,
+          Level.WARN,
+          Lang.t("pill_reapply_needed"),
+          Lang.f("detail_font_reapply_needed", saved));
     }
-    return new Check(ITEM_FONT, label, Level.NEUTRAL, "순정", "임시 마운트 없음 · 저장된 폰트 없음");
+    return new Check(
+        ITEM_FONT,
+        label,
+        Level.NEUTRAL,
+        Lang.t("pill_stock"),
+        Lang.t("detail_font_stock"));
   }
 
   private static Check selinuxCheck(FontRepository.Status s, String label) {
     if (s == null) return pending(ITEM_SELINUX, label);
     String v = s.selinux == null ? "" : s.selinux;
     if ("Enforcing".equals(v)) {
-      return new Check(ITEM_SELINUX, label, Level.OK, "Enforcing", "강제 모드 · chcon 후 마운트");
+      return new Check(
+          ITEM_SELINUX,
+          label,
+          Level.OK,
+          "Enforcing",
+          Lang.t("detail_selinux_enforcing"));
     }
     if ("Permissive".equals(v)) {
-      return new Check(ITEM_SELINUX, label, Level.WARN, "Permissive", "관대 모드 · Enforcing 권장");
+      return new Check(
+          ITEM_SELINUX,
+          label,
+          Level.WARN,
+          "Permissive",
+          Lang.t("detail_selinux_permissive"));
     }
     if ("Disabled".equals(v)) {
-      return new Check(ITEM_SELINUX, label, Level.WARN, "Disabled", "SELinux 꺼짐 · 설정 확인 필요");
+      return new Check(
+          ITEM_SELINUX,
+          label,
+          Level.WARN,
+          "Disabled",
+          Lang.t("detail_selinux_disabled"));
     }
-    return unknown(ITEM_SELINUX, label, "getenforce 결과를 읽지 못했어요");
+    return unknown(ITEM_SELINUX, label, Lang.t("detail_selinux_unknown"));
   }
 
   private static Check pending(String item, String label) {
-    return new Check(item, label, Level.UNKNOWN, "확인 중…", "상태를 불러오는 중…");
+    return new Check(
+        item, label, Level.UNKNOWN, Lang.t("pill_checking"), Lang.t("detail_status_loading"));
   }
 
   private static Check unknown(String item, String label, String detail) {
-    return new Check(item, label, Level.UNKNOWN, "확인 불가", detail);
+    return new Check(item, label, Level.UNKNOWN, Lang.t("pill_unavailable"), detail);
   }
 
   /** Counts OK items and decides whether the app is ready to apply a font. */
   public static Summary overall(FontRepository.Status s, boolean loading) {
     int total = ITEMS.length;
     if (s == null) {
-      return new Summary(Level.UNKNOWN, "확인 중…", "준비 상태를 확인하는 중…", 0, total, false);
+      return new Summary(
+          Level.UNKNOWN,
+          Lang.t("summary_checking"),
+          Lang.t("summary_checking_detail"),
+          0,
+          total,
+          false);
     }
     int passed = 0;
     for (String item : ITEMS) {
@@ -201,24 +263,26 @@ public final class Readiness {
     if (ready) {
       String detail =
           loading
-              ? "다시 확인하는 중… (" + passed + "/" + total + " 통과)"
-              : passed + "/" + total + " 항목 통과 · 폰트를 골라 적용할 수 있어요";
-      return new Summary(Level.OK, passed + "/" + total + " 준비됨", detail, passed, total, true);
+              ? Lang.f("summary_loading_detail", passed, total)
+              : Lang.f("summary_ready_detail", passed, total);
+      return new Summary(
+          Level.OK, Lang.f("summary_ready_badge", passed, total), detail, passed, total, true);
     }
-    String badge = passed + "/" + total + " · 조치 필요";
+    String badge = Lang.f("summary_action_badge", passed, total);
     if (!s.rootOk) {
       return new Summary(
-          Level.FAIL, badge, "임시 루팅(su)이 필요해요 · Shark-en + KernelSU", passed, total, false);
+          Level.FAIL, badge, Lang.t("summary_need_root"), passed, total, false);
     }
     if (!s.storageKnown) {
       return new Summary(
-          Level.WARN, badge, "항목을 눌러 마운트 · 폴더 쓰기를 확인하세요", passed, total, false);
+          Level.WARN, badge, Lang.t("summary_check_storage"), passed, total, false);
     }
     if (!s.nsenterOk) {
-      return new Summary(Level.FAIL, badge, "nsenter가 없어 임시 마운트를 할 수 없어요", passed, total, false);
+      return new Summary(
+          Level.FAIL, badge, Lang.t("summary_no_nsenter"), passed, total, false);
     }
     return new Summary(
-        Level.WARN, badge, "/data/adb 폴더에 쓸 수 없어요 · 저장 공간 확인", passed, total, false);
+        Level.WARN, badge, Lang.t("summary_not_writable"), passed, total, false);
   }
 
   /**
@@ -230,90 +294,87 @@ public final class Readiness {
     if (ITEM_ROOT.equals(item)) {
       if (s.rootOk) {
         return new Callout(
-            ITEM_ROOT, Level.OK, "임시 루팅 (su) 정상", "uid 0 확인. 바로 폰트를 적용할 수 있어요.");
+            ITEM_ROOT,
+            Level.OK,
+            Lang.t("callout_root_ok_title"),
+            Lang.t("callout_root_ok_text"));
       }
       return new Callout(
           ITEM_ROOT,
           Level.FAIL,
-          "임시 루팅이 필요해요",
-          nonEmpty(
-              s.rootError,
-              "Shark-en v2.6.1로 임시 루팅(KernelSU v3.3.1)한 뒤 KernelSU 알림에서 PadFont의 su 요청을 허용하세요."));
+          Lang.t("callout_root_need_title"),
+          nonEmpty(s.rootError, Lang.t("callout_root_need_fallback")));
     }
     if (ITEM_STORAGE.equals(item)) {
       if (!s.rootOk) {
         return new Callout(
             ITEM_STORAGE,
             Level.WARN,
-            "마운트 · 폴더 쓰기 확인 불가",
-            "su 권한이 있어야 확인할 수 있어요. Shark-en으로 임시 루팅 후 KernelSU에서 PadFont를 허용하세요.");
+            Lang.t("callout_storage_noroot_title"),
+            Lang.t("callout_storage_noroot_text"));
       }
       if (!s.storageKnown) {
         return new Callout(
             ITEM_STORAGE,
             Level.UNKNOWN,
-            "마운트 · 폴더 쓰기 미확인",
-            "항목을 눌러 nsenter와 /data/adb 쓰기 가능 여부를 확인하세요.");
+            Lang.t("callout_storage_unknown_title"),
+            Lang.t("callout_storage_unknown_text"));
       }
       if (!s.nsenterOk) {
         return new Callout(
             ITEM_STORAGE,
             Level.FAIL,
-            "nsenter를 찾지 못했어요",
-            "/system/bin/nsenter가 없어 임시 마운트를 적용할 수 없습니다.");
+            Lang.t("callout_nsenter_missing_title"),
+            Lang.t("callout_nsenter_missing_text"));
       }
       if (!s.storageWritable) {
         return new Callout(
             ITEM_STORAGE,
             Level.FAIL,
-            "폴더에 쓸 수 없어요",
-            "/data/adb/padfont 폴더에 쓰기 권한이 없어요. 저장 공간과 루트 권한을 확인하세요.");
+            Lang.t("callout_folder_unwritable_title"),
+            Lang.t("callout_folder_unwritable_text"));
       }
       return new Callout(
           ITEM_STORAGE,
           Level.OK,
-          "마운트 · 폴더 쓰기 가능",
-          "nsenter로 PID 1 마운트 네임스페이스에 접근할 수 있고 /data/adb/padfont에 쓸 수 있어요.");
+          Lang.t("callout_storage_ok_title"),
+          Lang.t("callout_storage_ok_text"));
     }
     if (ITEM_FONT.equals(item)) {
       if (!s.rootOk) {
         return new Callout(
             ITEM_FONT,
             Level.WARN,
-            "적용 폰트 · 백업 확인 불가",
-            "su 권한이 있어야 마운트와 백업 상태를 읽을 수 있어요. Shark-en으로 임시 루팅 후 다시 확인하세요.");
+            Lang.t("callout_font_noroot_title"),
+            Lang.t("callout_font_noroot_text"));
       }
       String saved = savedLabel(s);
       if (s.mounted() && s.hasSavedFont) {
         return new Callout(
             ITEM_FONT,
             Level.OK,
-            "적용 폰트 · 백업 정상",
-            s.mountedCount
-                + "개 파일이 임시 마운트 중이고 백업("
-                + saved
-                + ")이 있어요. 소프트 리부팅하면 반영됩니다.");
+            Lang.t("callout_font_ok_title"),
+            Lang.f("callout_font_ok_text", s.mountedCount, saved));
       }
       if (s.mounted()) {
         return new Callout(
             ITEM_FONT,
             Level.WARN,
-            "백업이 없어요",
-            s.mountedCount
-                + "개 파일이 마운트되어 있지만 저장된 폰트 사본이 없어 재적용·복구를 할 수 없어요. 폰트를 다시 적용해 주세요.");
+            Lang.t("callout_font_nobackup_title"),
+            Lang.f("callout_font_nobackup_text", s.mountedCount));
       }
       if (s.hasSavedFont) {
         return new Callout(
             ITEM_FONT,
             Level.WARN,
-            "저장된 폰트가 아직 마운트되지 않았어요",
-            "백업(" + saved + ")이 있어요. [저장된 폰트 재적용]으로 다시 마운트할 수 있어요.");
+            Lang.t("callout_font_unmounted_title"),
+            Lang.f("callout_font_unmounted_text", saved));
       }
       return new Callout(
           ITEM_FONT,
           Level.NEUTRAL,
-          "아직 적용한 폰트가 없어요",
-          "폰트를 고르고 [폰트 적용]을 누르면 여기에 현재 마운트와 백업 상태가 표시돼요.");
+          Lang.t("callout_font_stock_title"),
+          Lang.t("callout_font_stock_text"));
     }
     // SELinux
     String v = s.selinux == null ? "" : s.selinux;
@@ -321,28 +382,28 @@ public final class Readiness {
       return new Callout(
           ITEM_SELINUX,
           Level.OK,
-          "SELinux Enforcing (정상)",
-          "font.sh가 system_file 컨텍스트로 chcon한 뒤 마운트하므로 Enforcing에서도 동작해요.");
+          Lang.t("callout_selinux_enforcing_title"),
+          Lang.t("callout_selinux_enforcing_text"));
     }
     if ("Permissive".equals(v)) {
       return new Callout(
           ITEM_SELINUX,
           Level.WARN,
-          "SELinux가 Permissive예요",
-          "임시 마운트는 동작하지만 보안상 Enforcing 상태에서 쓰는 것을 권장해요.");
+          Lang.t("callout_selinux_permissive_title"),
+          Lang.t("callout_selinux_permissive_text"));
     }
     if ("Disabled".equals(v)) {
       return new Callout(
           ITEM_SELINUX,
           Level.WARN,
-          "SELinux가 꺼져 있어요",
-          "SELinux가 Disabled 상태예요. 임시 마운트는 동작하지만 기기 설정을 확인해 주세요.");
+          Lang.t("callout_selinux_disabled_title"),
+          Lang.t("callout_selinux_disabled_text"));
     }
     return new Callout(
         ITEM_SELINUX,
         Level.UNKNOWN,
-        "SELinux 상태를 확인하지 못했어요",
-        "getenforce 결과를 읽지 못했어요. 임시 루팅과 무관하게 폰트 적용은 계속 진행할 수 있어요.");
+        Lang.t("callout_selinux_unknown_title"),
+        Lang.t("callout_selinux_unknown_text"));
   }
 
   private static String nonEmpty(String value, String fallback) {

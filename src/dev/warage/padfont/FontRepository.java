@@ -248,13 +248,13 @@ public final class FontRepository {
    */
   static String rootErrorFor(RootRunner.Result r, String uid) {
     if (r == null || !r.launched) {
-      return "su 명령을 실행할 수 없어요. Shark-en으로 임시 루팅(KernelSU v3.3.1) 후 다시 시도하세요.";
+      return Lang.t("repo_root_err_launch");
     }
     if (r.timedOut) {
-      return "su 응답 시간이 초과됐어요. KernelSU 알림에서 PadFont의 su 요청을 허용했는지 확인하세요.";
+      return Lang.t("repo_root_err_timeout");
     }
     if (r.exitCode != 0 || !"0".equals(uid)) {
-      return "su 권한이 거부되었거나 임시 루팅이 꺼져 있어요. Shark-en으로 임시 루팅 후 KernelSU에서 PadFont를 허용하세요.";
+      return Lang.t("repo_root_err_denied");
     }
     return "";
   }
@@ -370,7 +370,7 @@ public final class FontRepository {
       File localFont, String displayName, FontInspector.Info info, String scope, String fontShAsset) {
     FontInspector.checkCompatibility(info, scope);
     if (localFont == null || !localFont.isFile()) {
-      return new ApplyResult(false, "폰트 파일을 찾을 수 없어요. 파일을 다시 선택해 주세요.", 0);
+      return new ApplyResult(false, Lang.t("repo_font_missing"), 0);
     }
     String cleanName = sanitizeDisplayName(displayName);
 
@@ -419,7 +419,7 @@ public final class FontRepository {
     boolean hadSaved = "yes".equals(first(prepSec, "had", "no"));
     String restoreRc = first(prepSec, "restore_rc", "");
     if (!prepRes.ok()) {
-      return failAndRollback(hadSaved, "준비 단계 실패: " + prepRes.failureDetail());
+      return failAndRollback(hadSaved, Lang.f("repo_prep_failed", prepRes.failureDetail()));
     }
     if (!"0".equals(restoreRc)) {
       // The prep script continues after the failed restore and still copies the picked font into
@@ -432,11 +432,11 @@ public final class FontRepository {
     if (presentTargets.isEmpty()) {
       return failAndRollback(
           hadSaved,
-          "기기에서 대상 폰트 파일(/system/fonts/*.ttf)을 찾지 못했어요. 임시 루팅과 nsenter 상태를 확인해 주세요.");
+          Lang.t("repo_targets_missing"));
     }
     String koreanFile = pickXmlFontTarget(scope, presentTargets);
     if (koreanFile == null) {
-      return failAndRollback(hadSaved, "이 적용 범위에 사용할 폰트 대상 파일을 기기에서 찾지 못했어요.");
+      return failAndRollback(hadSaved, Lang.t("repo_scope_target_missing"));
     }
 
     // 2. Patch each present stock XML in Java.
@@ -455,7 +455,7 @@ public final class FontRepository {
                 raw, scope, koreanFile, isFallback, info.hasWghtAxis, info.hasItalAxis);
       } catch (RuntimeException e) {
         String msg = e.getMessage() == null ? e.toString() : e.getMessage();
-        return failAndRollback(hadSaved, "폰트 XML 패치 실패 (" + key + "): " + msg);
+        return failAndRollback(hadSaved, Lang.f("repo_xml_patch_failed", key, msg));
       }
       staged.put(key, patched);
       stagedPaths.put(key, xmlPath);
@@ -463,12 +463,12 @@ public final class FontRepository {
     if (staged.isEmpty()) {
       return failAndRollback(
           hadSaved,
-          "기기에서 ColorOS 폰트 XML을 읽지 못했어요. 임시 루팅과 nsenter 상태를 확인해 주세요.");
+          Lang.t("repo_xml_read_failed"));
     }
 
     List<String> fontTargets = fontTargetsForScope(scope, presentTargets);
     if (fontTargets.isEmpty()) {
-      return failAndRollback(hadSaved, "이 적용 범위에 마운트할 폰트 대상 파일이 없어요.");
+      return failAndRollback(hadSaved, Lang.t("repo_scope_mount_missing"));
     }
 
     // 3. Stage each patched XML in the staging slot with chunked heredoc/printf scripts. No single
@@ -477,14 +477,14 @@ public final class FontRepository {
     for (String key : stagedKeys) {
       String err = writeFileChunked(STAGE_XML_DIR + "/" + key, staged.get(key), 30);
       if (err != null) {
-        return failAndRollback(hadSaved, "XML 준비 실패 (" + key + "): " + err);
+        return failAndRollback(hadSaved, Lang.f("repo_xml_stage_failed", key, err));
       }
     }
     String stageList =
         buildMountsList(fontTargets, stagedKeys, STAGE_FONT_FILE, STAGE_XML_DIR, stagedPaths);
     String listErr = writeFileChunked(STAGE_LIST_FILE, stageList, 30);
     if (listErr != null) {
-      return failAndRollback(hadSaved, "마운트 목록 준비 실패: " + listErr);
+      return failAndRollback(hadSaved, Lang.f("repo_mount_list_stage_failed", listErr));
     }
 
     // 4. Apply the staged configuration. FONT_LIST points font.sh at the staging list; the old
@@ -502,7 +502,7 @@ public final class FontRepository {
     RootRunner.Result applyRes = root.su(applyScript.toString(), 60);
     int mounts = parseAppliedCount(applyRes.stdout);
     if (!applyRes.ok() || mounts <= 0) {
-      return failAndRollback(hadSaved, "마운트 적용 실패: " + applyRes.failureDetail());
+      return failAndRollback(hadSaved, Lang.f("repo_mount_apply_failed", applyRes.failureDetail()));
     }
 
     // 5. Commit the staged files into the canonical slots. Same-filesystem renames keep the active
@@ -514,11 +514,11 @@ public final class FontRepository {
         "name=" + cleanName + "\nscope=" + scope + "\nsummary=" + info.summary() + "\n";
     String metaErr = writeFileChunked(META_FILE + ".new", meta, 30);
     if (metaErr != null) {
-      return failAndRollback(hadSaved, "메타 저장 실패: " + metaErr);
+      return failAndRollback(hadSaved, Lang.f("repo_meta_save_failed", metaErr));
     }
     String newListErr = writeFileChunked(LIST_FILE + ".new", canonicalList, 30);
     if (newListErr != null) {
-      return failAndRollback(hadSaved, "마운트 목록 저장 실패: " + newListErr);
+      return failAndRollback(hadSaved, Lang.f("repo_mount_list_save_failed", newListErr));
     }
 
     StringBuilder commit = new StringBuilder();
@@ -558,17 +558,10 @@ public final class FontRepository {
     if (!commitRes.ok()) {
       return new ApplyResult(
           false,
-          "폰트는 적용됐지만 저장 파일 정리 실패: "
-              + commitRes.failureDetail()
-              + "\n소프트 리부팅 전에 [순정 복구]나 [저장된 폰트 재적용]이 동작하지 않을 수 있어요.",
+          Lang.f("repo_commit_cleanup_failed", commitRes.failureDetail()),
           0);
     }
-    return new ApplyResult(
-        true,
-        "폰트를 준비하고 "
-            + mounts
-            + "개 파일을 임시 마운트했어요. 소프트 리부팅하면 모든 앱에 적용됩니다.",
-        mounts);
+    return new ApplyResult(true, Lang.f("repo_applied", mounts), mounts);
   }
 
   /**
@@ -599,9 +592,9 @@ public final class FontRepository {
     int mounts = parseAppliedCount(rr.stdout);
     String suffix;
     if (rr.ok() && mounts > 0) {
-      suffix = "\n이전에 적용하던 폰트 설정으로 되돌렸어요(" + mounts + "개 마운트).";
+      suffix = Lang.f("repo_rollback_ok", mounts);
     } else {
-      suffix = "\n이전 폰트 설정으로 되돌리지 못했어요. [저장된 폰트 재적용]을 눌러 보세요.";
+      suffix = Lang.t("repo_rollback_failed");
     }
     return new ApplyResult(false, message + suffix, 0);
   }
@@ -614,7 +607,9 @@ public final class FontRepository {
         .append(FONT_FILE)
         .append(" ] && [ -f ")
         .append(LIST_FILE)
-        .append(" ] || { echo '저장된 폰트가 없어요.' >&2; exit 14; }\n");
+        .append(" ] || { echo ")
+        .append(RootRunner.q(Lang.t("repo_no_saved_font")))
+        .append(" >&2; exit 14; }\n");
     s.append(writeHereDoc(DIR + "/font.sh", fontShAsset));
     s.append("chmod 700 ").append(DIR).append("/font.sh || exit 12\n");
     s.append("sh ").append(DIR).append("/font.sh apply\n");
@@ -622,29 +617,28 @@ public final class FontRepository {
     s.append("echo \"@@rc=$rc\"\n");
     s.append("exit $rc\n");
     RootRunner.Result r = root.su(s.toString(), 60);
-    if (!r.ok()) return new ApplyResult(false, "재적용 실패: " + r.failureDetail(), 0);
+    if (!r.ok()) return new ApplyResult(false, Lang.f("repo_reapply_failed", r.failureDetail()), 0);
     int mounts = parseAppliedCount(r.stdout);
-    if (mounts <= 0) return new ApplyResult(false, "재적용 실패: " + r.failureDetail(), 0);
-    return new ApplyResult(
-        true, "저장된 폰트를 다시 마운트했어요(" + mounts + "개). 소프트 리부팅하면 적용됩니다.", mounts);
+    if (mounts <= 0) {
+      return new ApplyResult(false, Lang.f("repo_reapply_failed", r.failureDetail()), 0);
+    }
+    return new ApplyResult(true, Lang.f("repo_reapplied", mounts), mounts);
   }
 
   /** Unmounts all font bind mounts and optionally deletes the saved font copy. */
   public ApplyResult restore(String fontShAsset, boolean deleteSaved) {
     RootRunner.Result r = root.su(restoreScript(fontShAsset, deleteSaved), 60);
-    if (!r.ok()) return new ApplyResult(false, "복구 실패: " + r.failureDetail(), 0);
+    if (!r.ok()) return new ApplyResult(false, Lang.f("repo_restore_failed", r.failureDetail()), 0);
     return new ApplyResult(
         true,
-        deleteSaved
-            ? "순정 폰트로 복구했어요. 소프트 리부팅하면 모든 앱이 순정 폰트로 돌아갑니다."
-            : "임시 마운트를 해제했어요. 소프트 리부팅하면 순정 폰트로 돌아갑니다.",
+        Lang.t(deleteSaved ? "repo_restored_deleted" : "repo_restored_unmount"),
         0);
   }
 
   public ApplyResult softReboot() {
     RootRunner.Result r = root.su("setprop ctl.restart zygote", 8);
-    if (r.ok()) return new ApplyResult(true, "소프트 리부팅을 시작했어요.", 0);
-    return new ApplyResult(false, "소프트 리부팅 실패: " + r.failureDetail(), 0);
+    if (r.ok()) return new ApplyResult(true, Lang.t("repo_reboot_started"), 0);
+    return new ApplyResult(false, Lang.f("repo_reboot_failed", r.failureDetail()), 0);
   }
 
   /**
@@ -710,10 +704,7 @@ public final class FontRepository {
   static String restoreFailureMessage(String restoreRc, String stderr) {
     String err = stderr == null ? "" : stderr.trim();
     if (err.length() > 300) err = err.substring(err.length() - 300);
-    return "이전 임시 마운트 해제 실패 (restore exit "
-        + restoreRc
-        + ")"
-        + (err.isEmpty() ? "" : ": " + err);
+    return Lang.f("repo_restore_step_failed", restoreRc) + (err.isEmpty() ? "" : ": " + err);
   }
 
   // ---- helpers ----

@@ -7,6 +7,7 @@ import android.app.AlertDialog;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
@@ -100,6 +101,7 @@ public final class MainActivity extends Activity {
   @Override
   protected void onCreate(Bundle state) {
     super.onCreate(state);
+    applyLanguage();
     fontShAsset = readAsset("padfont/font.sh");
     iconId = enabledIconFromPackage();
     if (Build.VERSION.SDK_INT >= 30) {
@@ -245,7 +247,7 @@ public final class MainActivity extends Activity {
   @Override
   public void onBackPressed() {
     if (busy) {
-      Toast.makeText(this, "작업이 진행 중이에요. 끝날 때까지 기다려 주세요.", Toast.LENGTH_SHORT).show();
+      Toast.makeText(this, Lang.t("busy_back_toast"), Toast.LENGTH_SHORT).show();
       return;
     }
     super.onBackPressed();
@@ -254,7 +256,60 @@ public final class MainActivity extends Activity {
   @Override
   public void onConfigurationChanged(Configuration newConfig) {
     super.onConfigurationChanged(newConfig);
+    // In auto mode the UI follows a device locale change; a manual pick stays put.
+    applyLanguage();
     render();
+  }
+
+  // ---------------------------------------------------------------- language
+
+  private Lang.Store langStore() {
+    final SharedPreferences prefs = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
+    return new Lang.Store() {
+      @Override
+      public String read(String key, String fallback) {
+        try {
+          String v = prefs.getString(key, fallback);
+          return v == null ? fallback : v;
+        } catch (RuntimeException e) {
+          return fallback;
+        }
+      }
+
+      @Override
+      public void write(String key, String value) {
+        prefs.edit().putString(key, value).apply();
+      }
+    };
+  }
+
+  /** Device locale as a BCP-47 tag (e.g. "ko-KR"); unsupported locales fall back to English. */
+  private String deviceLocaleTag() {
+    try {
+      Locale l = getResources().getConfiguration().getLocales().get(0);
+      if (l != null) return l.toLanguageTag();
+    } catch (RuntimeException ignored) {
+    }
+    Locale def = Locale.getDefault();
+    return def == null ? "" : def.toLanguageTag();
+  }
+
+  /**
+   * Applies the stored manual language, or the device locale while the stored value is "system"
+   * (auto). Unsupported device locales always fall back to English inside {@link Lang}.
+   */
+  private void applyLanguage() {
+    Lang.setActive(Lang.resolveFrom(langStore(), deviceLocaleTag()));
+  }
+
+  /** Saves the picker value and recreates the screen so every string switches immediately. */
+  private void chooseLanguage(String value) {
+    if (working()) return;
+    Lang.Store store = langStore();
+    if (Lang.selectedValue(store).equals(value)) return;
+    Lang.saveSelection(store, value);
+    applyLanguage();
+    recreate();
   }
 
   // ---------------------------------------------------------------- rendering
@@ -323,13 +378,16 @@ public final class MainActivity extends Activity {
     bar.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
     bar.addView(
         Views.iconButton(
-            this, R.drawable.op_ic_soft_reboot, "소프트 리부팅", this::confirmSoftReboot));
+            this,
+            R.drawable.op_ic_soft_reboot,
+            Lang.t("soft_reboot"),
+            this::confirmSoftReboot));
     final boolean dark = ThemePreference.dark(this);
     bar.addView(
         Views.iconButton(
             this,
             dark ? R.drawable.op_ic_light_mode : R.drawable.op_ic_dark_mode,
-            dark ? "라이트 테마로 전환" : "다크 테마로 전환",
+            dark ? Lang.t("theme_to_light") : Lang.t("theme_to_dark"),
             () -> {
               if (working()) return;
               ThemePreference.setDark(this, !dark);
@@ -341,15 +399,21 @@ public final class MainActivity extends Activity {
   private void buildPage(LinearLayout page) {
     View refresh =
         Views.tonalTextButton(
-            this, "다시 확인", R.drawable.op_ic_refresh, "전체 상태 다시 확인", this::onRefreshClick);
+            this,
+            Lang.t("refresh"),
+            R.drawable.op_ic_refresh,
+            Lang.t("refresh_desc"),
+            this::onRefreshClick);
     refresh.setEnabled(!working() && !statusLoading);
     refresh.setAlpha((working() || statusLoading) ? 0.5f : 1f);
-    Views.header(
-        page, "시스템 폰트", "임시 루팅(su)으로 시스템 폰트만 바꿔요. 훅 없음 · 권한 0개.", refresh);
+    Views.header(page, Lang.t("header_title"), Lang.t("app_tagline"), refresh);
+
+    // ---- Card 0: Language (auto = device locale, or one of the six languages) ----
+    buildLanguageCard(page);
 
     // ---- Card 1: Status + readiness checklist (tap a row to re-check it) ----
     LinearLayout stCard = Views.card(page);
-    Views.cardHeader(stCard, "STATUS", "지금 상태", null);
+    Views.cardHeader(stCard, Lang.t("status_overline"), Lang.t("status_title"), null);
     Readiness.Summary summary = Readiness.overall(status, statusLoading);
     LinearLayout sumRow = new LinearLayout(this);
     sumRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -373,7 +437,7 @@ public final class MainActivity extends Activity {
       Views.checkRow(stCard, item, chk, checking, () -> onItemCheckClick(item));
       if (i < Readiness.ITEMS.length - 1) Views.divider(stCard);
     }
-    if (statusLoading && status != null) Views.caption(stCard, "상태를 확인하는 중…");
+    if (statusLoading && status != null) Views.caption(stCard, Lang.t("status_loading"));
 
     if (checkedItem != null && status != null) {
       addCheckCallout(stCard, Readiness.callout(checkedItem, status));
@@ -391,22 +455,22 @@ public final class MainActivity extends Activity {
     }
     if (status != null && status.lastStatusError()) {
       String detail = status.lastStatus.substring("error:".length()).trim();
-      Views.callout(stCard, Views.Tone.WARNING, "마지막 작업에서 문제가 있었어요", detail);
+      Views.callout(stCard, Views.Tone.WARNING, Lang.t("last_error_title"), detail);
     }
     if (statusReadError != null) {
-      Views.callout(stCard, Views.Tone.DANGER, "상태 확인 실패", statusReadError);
+      Views.callout(stCard, Views.Tone.DANGER, Lang.t("status_read_failed"), statusReadError);
     }
 
     // ---- Card 2: Font picker + live preview ----
     LinearLayout pickCard = Views.card(page);
     Views.cardHeader(
         pickCard,
-        "FONT",
-        "폰트 선택",
-        "단일 .ttf / .otf · 최대 48MB · .ttc는 지원하지 않아요.");
+        Lang.t("font_overline"),
+        Lang.t("font_title"),
+        Lang.t("font_summary"));
     if (pickedFile != null && pickedInfo != null) {
       TextView fn = new TextView(this);
-      fn.setText(pickedName == null ? "선택한 폰트" : pickedName);
+      fn.setText(pickedName == null ? Lang.t("picked_font_fallback") : pickedName);
       fn.setTextSize(Views.HEADING - 1);
       fn.setTypeface(Views.medium());
       fn.setTextColor(ink(R.color.op_text));
@@ -417,7 +481,8 @@ public final class MainActivity extends Activity {
 
       TextView fam = new TextView(this);
       String family = pickedInfo.familyName == null ? "" : pickedInfo.familyName.trim();
-      fam.setText(family.isEmpty() ? "패밀리 이름을 읽지 못했어요" : "패밀리 · " + family);
+      fam.setText(
+          family.isEmpty() ? Lang.t("family_unknown") : Lang.f("family_label", family));
       fam.setTextSize(Views.CAPTION + 1);
       fam.setTextColor(ink(R.color.op_text_secondary));
       fam.setSingleLine(true);
@@ -450,13 +515,13 @@ public final class MainActivity extends Activity {
       chips2.addView(
           Views.chip(
               this,
-              pickedInfo.hasKorean ? "한글 지원" : "한글 없음",
+              pickedInfo.hasKorean ? Lang.t("chip_korean_yes") : Lang.t("chip_korean_no"),
               pickedInfo.hasKorean ? R.color.op_success : R.color.op_danger,
               pickedInfo.hasKorean ? R.color.op_success_container : R.color.op_danger_container));
       chips2.addView(
           Views.chip(
               this,
-              pickedInfo.hasLatin ? "영문 지원" : "영문 없음",
+              pickedInfo.hasLatin ? Lang.t("chip_latin_yes") : Lang.t("chip_latin_no"),
               pickedInfo.hasLatin ? R.color.op_success : R.color.op_danger,
               pickedInfo.hasLatin ? R.color.op_success_container : R.color.op_danger_container));
       pickCard.addView(chips2);
@@ -472,7 +537,7 @@ public final class MainActivity extends Activity {
       pickCard.addView(pv, pvp);
 
       TextView pvLabel = new TextView(this);
-      pvLabel.setText("미리보기");
+      pvLabel.setText(Lang.t("preview_label"));
       pvLabel.setTextSize(Views.LABEL);
       pvLabel.setTypeface(Views.medium());
       pvLabel.setLetterSpacing(0.08f);
@@ -484,27 +549,27 @@ public final class MainActivity extends Activity {
         tf = Typeface.createFromFile(pickedFile);
       } catch (Throwable ignored) {
       }
-      TextView k1 = previewLine(pv, "다람쥐 헌 쳇바퀴에 타고파", 24, R.color.op_text, tf, 10);
-      previewLine(pv, "가나다라마바사 아자차카타파하", 16, R.color.op_text, tf, 8);
+      TextView k1 = previewLine(pv, Lang.t("preview_sample_1"), 24, R.color.op_text, tf, 10);
+      previewLine(pv, Lang.t("preview_sample_2"), 16, R.color.op_text, tf, 8);
       previewLine(pv, "The quick brown fox 0123456789", 15, R.color.op_text_secondary, tf, 8);
       if (k1 != null && tf == null) {
         Views.callout(
             pickCard,
             Views.Tone.WARNING,
-            "미리보기를 표시하지 못했어요",
-            "시스템 폰트 엔진이 이 파일을 읽지 못했습니다. 적용은 시도할 수 있지만 권장하지 않아요.");
+            Lang.t("preview_failed_title"),
+            Lang.t("preview_failed_text"));
       }
     } else if (pickedError == null) {
-      Views.body(pickCard, "아직 선택한 폰트가 없어요. 아래에서 파일을 고르세요.");
+      Views.body(pickCard, Lang.t("no_font_picked"));
     }
     if (pickedError != null) {
-      Views.callout(pickCard, Views.Tone.DANGER, "이 파일은 쓸 수 없어요", pickedError);
+      Views.callout(pickCard, Views.Tone.DANGER, Lang.t("file_unusable_title"), pickedError);
     }
     LinearLayout pickActions = Views.actions(pickCard);
     Button pickBtn =
         Views.button(
             pickActions,
-            pickedFile == null ? "폰트 파일 선택 (.ttf / .otf)" : "다른 폰트 선택",
+            pickedFile == null ? Lang.t("pick_font") : Lang.t("pick_other_font"),
             this::pickFont);
     if (working()) {
       pickBtn.setEnabled(false);
@@ -515,12 +580,13 @@ public final class MainActivity extends Activity {
     final String compatErr =
         pickedInfo == null ? null : FontInspector.compatibilityError(pickedInfo, scope);
     LinearLayout scopeCard = Views.card(page);
-    Views.cardHeader(scopeCard, "SCOPE", "적용 범위", scopeDescription(scope));
+    Views.cardHeader(
+        scopeCard, Lang.t("scope_overline"), Lang.t("scope_title"), scopeDescription(scope));
     LinearLayout scopeRow = Views.actions(scopeCard);
     String[][] scopes = {
-      {FontInspector.SCOPE_ALL, "한글 + 영문"},
-      {FontInspector.SCOPE_KOREAN, "한글만"},
-      {FontInspector.SCOPE_LATIN, "영문만"}
+      {FontInspector.SCOPE_ALL, Lang.t("scope_all")},
+      {FontInspector.SCOPE_KOREAN, Lang.t("scope_korean")},
+      {FontInspector.SCOPE_LATIN, Lang.t("scope_latin")}
     };
     for (String[] sc : scopes) {
       final String sid = sc[0];
@@ -536,12 +602,12 @@ public final class MainActivity extends Activity {
       else Views.button(scopeRow, sc[1], pick);
     }
     if (compatErr != null) {
-      Views.callout(scopeCard, Views.Tone.WARNING, "이 조합으로는 적용할 수 없어요", compatErr);
+      Views.callout(scopeCard, Views.Tone.WARNING, Lang.t("scope_incompatible_title"), compatErr);
     }
 
     // ---- Card 4: Actions ----
     LinearLayout runCard = Views.card(page);
-    Views.cardHeader(runCard, "APPLY", "실행", null);
+    Views.cardHeader(runCard, Lang.t("apply_overline"), Lang.t("apply_title"), null);
     if (busy) {
       LinearLayout busyRow = new LinearLayout(this);
       busyRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -559,14 +625,16 @@ public final class MainActivity extends Activity {
       busyRow.addView(bt, bp);
       runCard.addView(busyRow);
     }
-    if (notice != null) Views.callout(runCard, Views.Tone.SUCCESS, "완료", notice);
-    if (problem != null) Views.callout(runCard, Views.Tone.DANGER, "문제가 생겼어요", problem);
+    if (notice != null) Views.callout(runCard, Views.Tone.SUCCESS, Lang.t("done_title"), notice);
+    if (problem != null) {
+      Views.callout(runCard, Views.Tone.DANGER, Lang.t("problem_title"), problem);
+    }
 
     boolean rooted = status != null && status.rootOk && status.nsenterOk;
     boolean canApply =
         !working() && rooted && pickedFile != null && pickedInfo != null && compatErr == null;
     LinearLayout applyRow = Views.actions(runCard);
-    Button applyBtn = Views.primaryButton(applyRow, "폰트 적용", this::confirmApply);
+    Button applyBtn = Views.primaryButton(applyRow, Lang.t("apply_font"), this::confirmApply);
     applyBtn.setEnabled(canApply);
     applyBtn.setAlpha(canApply ? 1f : 0.45f);
     if (!canApply && !busy) {
@@ -580,19 +648,19 @@ public final class MainActivity extends Activity {
             && (status.mounted() || status.hasSavedFont || status.lastStatusError());
     boolean canReboot = !working() && status != null && status.rootOk;
     LinearLayout subRow = Views.actions(runCard);
-    Button restoreBtn = Views.dangerButton(subRow, "순정 복구", this::confirmRestore);
+    Button restoreBtn = Views.dangerButton(subRow, Lang.t("restore_stock"), this::confirmRestore);
     restoreBtn.setEnabled(canRestore);
     restoreBtn.setAlpha(canRestore ? 1f : 0.45f);
-    Button rebootBtn = Views.button(subRow, "소프트 리부팅", this::confirmSoftReboot);
+    Button rebootBtn = Views.button(subRow, Lang.t("soft_reboot"), this::confirmSoftReboot);
     rebootBtn.setEnabled(canReboot);
     rebootBtn.setAlpha(canReboot ? 1f : 0.45f);
 
     if (rooted && status.hasSavedFont && !status.mounted()) {
       LinearLayout reRow = Views.actions(runCard);
-      Button reBtn = Views.button(reRow, "저장된 폰트 재적용", this::confirmReapply);
+      Button reBtn = Views.button(reRow, Lang.t("reapply_saved"), this::confirmReapply);
       reBtn.setEnabled(!working());
       reBtn.setAlpha(working() ? 0.5f : 1f);
-      Views.caption(runCard, "재부팅으로 풀린 임시 마운트를 저장된 폰트로 다시 채워요.");
+      Views.caption(runCard, Lang.t("reapply_caption"));
     }
 
     // ---- Card 5: Launcher icon (five activity-alias variants) ----
@@ -600,37 +668,83 @@ public final class MainActivity extends Activity {
 
     // ---- Card 6: Guide ----
     LinearLayout guideCard = Views.card(page);
-    Views.cardHeader(guideCard, "GUIDE", "Shark-en 임시 루팅 3단계", null);
-    Views.body(
-        guideCard,
-        "1  Shark-en v2.6.1로 임시 루팅(KernelSU v3.3.1)하고, PadFont의 su 요청을 허용하세요.");
-    Views.body(guideCard, "2  폰트를 고르고 적용 범위를 선택한 뒤 [폰트 적용]을 누르세요.");
-    Views.body(guideCard, "3  [소프트 리부팅]을 누르면 10~20초 뒤 시스템 전체에 적용됩니다.");
+    Views.cardHeader(guideCard, Lang.t("guide_overline"), Lang.t("guide_title"), null);
+    Views.body(guideCard, Lang.t("guide_step1"));
+    Views.body(guideCard, Lang.t("guide_step2"));
+    Views.body(guideCard, Lang.t("guide_step3"));
     Views.callout(
         guideCard,
         Views.Tone.WARNING,
-        "일반 재부팅은 쓰지 마세요",
-        "일반 재부팅(전원 껐다 켜기)은 임시 루팅이 풀리며 폰트도 순정으로 돌아가요. 폰트 적용에는 반드시 소프트 리부팅만 사용하세요. 다시 임시 루팅한 뒤 [저장된 폰트 재적용]을 누르면 됩니다.");
-    LinearLayout more = Views.disclosure(guideCard, "알아두면 좋은 점", "guide.notes", false);
-    Views.caption(more, "• /system 파티션은 수정하지 않아요(임시 bind 마운트). 완전 재부팅하면 항상 순정으로 돌아갑니다.");
-    Views.caption(more, "• 작업 파일은 /data/adb/padfont/ 에만 저장되고 Ember(/data/adb/oppopilot/)와 섞이지 않아요.");
-    Views.caption(more, "• Google Play·Chrome·Gmail 등은 자체 다운로드 폰트(FontsProvider)를 써서 앱 안 글자는 그대로일 수 있어요.");
-    Views.caption(more, "• 영문 대상: Roboto-Regular · RobotoStatic-Regular · SysSans-En-Regular, 기기에 있을 때만 OPSans-En-Regular · SysFont-Regular.");
-    Views.caption(more, "• 적용이 꼬여도 완전 재부팅 한 번이면 항상 순정으로 돌아옵니다.");
+        Lang.t("guide_warn_title"),
+        Lang.t("guide_warn_text"));
+    LinearLayout more = Views.disclosure(guideCard, Lang.t("guide_more"), "guide.notes", false);
+    Views.caption(more, Lang.t("guide_note1"));
+    Views.caption(more, Lang.t("guide_note2"));
+    Views.caption(more, Lang.t("guide_note3"));
+    Views.caption(more, Lang.t("guide_note4"));
+    Views.caption(more, Lang.t("guide_note5"));
 
     String ver = versionLabel();
     Views.caption(
         page,
         "PadFont"
             + (ver.isEmpty() ? "" : " " + ver)
-            + " · GPL-3.0-only · 폰트 패치 규칙 참고: wolfdate25/ember");
+            + " · "
+            + Lang.t("footer_credit"));
+  }
+
+  /**
+   * LANGUAGE card: "auto" (device locale) plus the six supported languages, each shown in its own
+   * language. Tapping stores the picker value in SharedPreferences("ui").lang and recreates so the
+   * whole screen switches immediately. Locked while a root action or check is in flight.
+   */
+  private void buildLanguageCard(LinearLayout page) {
+    LinearLayout langCard = Views.card(page);
+    Views.cardHeader(
+        langCard, Lang.t("lang_overline"), Lang.t("lang_title"), Lang.t("lang_summary"));
+    final String stored = Lang.selectedValue(langStore());
+    final boolean locked = working();
+    LinearLayout autoRow = langRow(langCard);
+    Button autoBtn =
+        Lang.AUTO.equals(stored)
+            ? Views.primaryButton(
+                autoRow, "✓ " + Lang.t("lang_auto"), () -> chooseLanguage(Lang.AUTO))
+            : Views.button(autoRow, Lang.t("lang_auto"), () -> chooseLanguage(Lang.AUTO));
+    autoBtn.setEnabled(!locked);
+    autoBtn.setAlpha(locked ? 0.5f : 1f);
+    for (int r = 0; r < 3; r++) {
+      LinearLayout row = langRow(langCard);
+      for (int c = 0; c < 2; c++) {
+        int idx = r * 2 + c;
+        final String code = Lang.CODES[idx];
+        String name = Lang.NATIVE_NAMES[idx];
+        boolean selected = code.equals(stored);
+        Button b =
+            selected
+                ? Views.primaryButton(row, "✓ " + name, () -> chooseLanguage(code))
+                : Views.button(row, name, () -> chooseLanguage(code));
+        b.setEnabled(!locked);
+        b.setAlpha(locked ? 0.5f : 1f);
+      }
+    }
+  }
+
+  /** Always-horizontal button row for the language picker (2 buttons per row on any screen). */
+  private LinearLayout langRow(LinearLayout parent) {
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+    lp.setMargins(0, Views.dp(this, 4), 0, 0);
+    parent.addView(row, lp);
+    return row;
   }
 
   // ---------------------------------------------------------------- launcher icon
 
   private void buildIconCard(LinearLayout page) {
     LinearLayout iconCard = Views.card(page);
-    Views.cardHeader(iconCard, "ICON", "앱 아이콘", "런처에 표시할 아이콘을 골라요. 누르면 바로 바뀝니다.");
+    Views.cardHeader(
+        iconCard, Lang.t("icon_overline"), Lang.t("icon_title"), Lang.t("icon_summary"));
     LinearLayout row = new LinearLayout(this);
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setPadding(0, Views.dp(this, 8), 0, 0);
@@ -643,9 +757,9 @@ public final class MainActivity extends Activity {
     }
     iconCard.addView(row);
     if (iconError != null) {
-      Views.callout(iconCard, Views.Tone.DANGER, "아이콘을 바꾸지 못했어요", iconError);
+      Views.callout(iconCard, Views.Tone.DANGER, Lang.t("icon_failed_title"), iconError);
     }
-    Views.caption(iconCard, "일부 런처는 아이콘 반영까지 몇 초 걸릴 수 있어요.");
+    Views.caption(iconCard, Lang.t("icon_launcher_delay"));
   }
 
   private View iconOptionCell(
@@ -658,7 +772,9 @@ public final class MainActivity extends Activity {
     cell.setFocusable(true);
     cell.setEnabled(!locked);
     cell.setAlpha(locked ? 0.5f : 1f);
-    cell.setContentDescription(opt.label + (selected ? ", 선택됨" : ", 아이콘으로 선택"));
+    final String optLabel = IconChoice.labelFor(opt.id);
+    cell.setContentDescription(
+        optLabel + (selected ? Lang.t("icon_selected_suffix") : Lang.t("icon_choose_suffix")));
     cell.setBackground(
         new RippleDrawable(
             ColorStateList.valueOf(ink(R.color.op_outline)),
@@ -677,14 +793,14 @@ public final class MainActivity extends Activity {
     thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
     thumb.setBackground(thumbBg);
     thumb.setClipToOutline(true);
-    thumb.setContentDescription(opt.label + " 아이콘");
+    thumb.setContentDescription(Lang.f("icon_label_suffix", optLabel));
     wrap.addView(thumb, new FrameLayout.LayoutParams(thumbSize, thumbSize));
     if (selected) {
       ImageView badge = new ImageView(this);
       badge.setImageResource(R.drawable.op_ic_check_circle);
       badge.setImageTintList(ColorStateList.valueOf(ink(R.color.op_primary)));
       badge.setBackground(Views.rounded(this, ink(R.color.op_surface), 999));
-      badge.setContentDescription("선택됨");
+      badge.setContentDescription(Lang.t("icon_selected_desc"));
       FrameLayout.LayoutParams bp =
           new FrameLayout.LayoutParams(Views.dp(this, 18), Views.dp(this, 18));
       bp.gravity = Gravity.TOP | Gravity.END;
@@ -693,7 +809,7 @@ public final class MainActivity extends Activity {
     cell.addView(wrap, new LinearLayout.LayoutParams(thumbSize, thumbSize));
 
     TextView label = new TextView(this);
-    label.setText(opt.label);
+    label.setText(optLabel);
     label.setTextSize(Views.LABEL);
     label.setTypeface(
         selected ? Views.medium() : Typeface.create("sans-serif", Typeface.NORMAL));
@@ -788,7 +904,7 @@ public final class MainActivity extends Activity {
         .apply();
     Toast.makeText(
             this,
-            IconChoice.labelFor(target) + " 아이콘으로 바꿨어요. 일부 런처는 반영까지 몇 초 걸릴 수 있어요.",
+            Lang.f("icon_switched_toast", IconChoice.labelFor(target)),
             Toast.LENGTH_SHORT)
         .show();
     render();
@@ -828,35 +944,31 @@ public final class MainActivity extends Activity {
   }
 
   private String applyBlockedReason(boolean rooted, String compatErr) {
-    if (status == null) return "상태를 확인하는 중…";
-    if (checkingItem != null) return "확인 중… 끝나면 적용할 수 있어요.";
-    if (!status.rootOk) return "임시 루팅(su)을 연결하면 적용할 수 있어요.";
-    if (!status.nsenterOk) return "nsenter가 없어 적용할 수 없어요.";
-    if (pickedFile == null || pickedInfo == null) return "폰트를 선택하면 적용할 수 있어요.";
-    if (compatErr != null) return "선택한 적용 범위와 폰트가 맞지 않아 적용 버튼이 잠겨 있어요.";
+    if (status == null) return Lang.t("blocked_checking_status");
+    if (checkingItem != null) return Lang.t("blocked_checking_item");
+    if (!status.rootOk) return Lang.t("blocked_no_root");
+    if (!status.nsenterOk) return Lang.t("blocked_no_nsenter");
+    if (pickedFile == null || pickedInfo == null) return Lang.t("blocked_no_font");
+    if (compatErr != null) return Lang.t("blocked_incompatible");
     return null;
   }
 
   private static String scopeDescription(String scope) {
-    if (FontInspector.SCOPE_KOREAN.equals(scope)) {
-      return "한글 글자만 선택한 폰트로 바꾸고, 영문·숫자는 순정(로보토)을 유지해요.";
-    }
-    if (FontInspector.SCOPE_LATIN.equals(scope)) {
-      return "영문·숫자만 선택한 폰트로 바꾸고, 한글은 순정(노토 산스 CJK)을 유지해요.";
-    }
-    return "한글과 영문·숫자 모두 선택한 폰트로 바꿔요.";
+    if (FontInspector.SCOPE_KOREAN.equals(scope)) return Lang.t("scope_desc_korean");
+    if (FontInspector.SCOPE_LATIN.equals(scope)) return Lang.t("scope_desc_latin");
+    return Lang.t("scope_desc_all");
   }
 
   private static String axesLabel(FontInspector.Info info) {
-    if (info.hasWghtAxis && info.hasItalAxis) return "가변 · wght, ital";
-    if (info.hasWghtAxis) return "가변 · wght";
-    if (info.hasItalAxis) return "가변 · ital";
-    return "정적";
+    if (info.hasWghtAxis && info.hasItalAxis) return Lang.t("axes_var_wght_ital");
+    if (info.hasWghtAxis) return Lang.t("axes_var_wght");
+    if (info.hasItalAxis) return Lang.t("axes_var_ital");
+    return Lang.t("axes_static");
   }
 
   private static String sizeLabel(long bytes) {
-    if (bytes < 1024L * 1024L) return String.format(Locale.US, "%.0f KB", bytes / 1024.0);
-    return String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0));
+    if (bytes < 1024L * 1024L) return Lang.f("size_kb", bytes / 1024.0);
+    return Lang.f("size_mb", bytes / (1024.0 * 1024.0));
   }
 
   // ---------------------------------------------------------------- status / refresh
@@ -980,7 +1092,7 @@ public final class MainActivity extends Activity {
     try {
       startActivityForResult(i, REQ_PICK);
     } catch (Exception e) {
-      problem = "파일 선택 화면을 열 수 없어요: " + e;
+      problem = Lang.f("pick_open_failed", String.valueOf(e));
       render();
     }
   }
@@ -994,7 +1106,7 @@ public final class MainActivity extends Activity {
     final Uri uri = data.getData();
     final String displayName = queryDisplayName(uri);
     busy = true;
-    busyText = "폰트 파일을 불러오는 중…";
+    busyText = Lang.t("busy_loading_font");
     notice = null;
     problem = null;
     render();
@@ -1051,14 +1163,14 @@ public final class MainActivity extends Activity {
 
   private void copyUri(Uri uri, File dst) throws IOException {
     try (InputStream in = getContentResolver().openInputStream(uri)) {
-      if (in == null) throw new IOException("파일을 열 수 없어요.");
+      if (in == null) throw new IOException(Lang.t("err_open_file"));
       try (OutputStream out = new FileOutputStream(dst)) {
         byte[] buf = new byte[64 * 1024];
         int total = 0;
         int n;
         while ((n = in.read(buf)) != -1) {
           total += n;
-          if (total > MAX_PICKED_BYTES) throw new IOException("폰트 파일이 48MB 제한을 넘어요.");
+          if (total > MAX_PICKED_BYTES) throw new IOException(Lang.t("err_too_large"));
           out.write(buf, 0, n);
         }
       }
@@ -1088,27 +1200,21 @@ public final class MainActivity extends Activity {
       return;
     }
     if (status == null || !status.rootOk) {
-      problem = "임시 루팅(su)이 연결되지 않았어요. Shark-en으로 임시 루팅 후 다시 시도하세요.";
+      problem = Lang.t("err_root_not_connected_retry");
       render();
       return;
     }
     if (!status.nsenterOk) {
-      problem = "nsenter를 찾을 수 없어 임시 마운트를 적용할 수 없어요.";
+      problem = Lang.t("err_no_nsenter_apply");
       render();
       return;
     }
-    final String fname = pickedName == null ? "선택한 폰트" : pickedName;
+    final String fname = pickedName == null ? Lang.t("picked_font_fallback") : pickedName;
     new AlertDialog.Builder(this)
-        .setTitle("폰트를 적용할까요?")
-        .setMessage(
-            fname
-                + " ("
-                + FontInspector.scopeLabel(scope)
-                + ")\n\n"
-                + "시스템 파티션은 수정하지 않고 임시 마운트만 해요.\n"
-                + "적용 후 [소프트 리부팅]을 하면 모든 앱에 반영됩니다.")
-        .setNegativeButton("취소", null)
-        .setPositiveButton("적용", (d, w) -> runApply())
+        .setTitle(Lang.t("dialog_apply_title"))
+        .setMessage(Lang.f("dialog_apply_message", fname, FontInspector.scopeLabel(scope)))
+        .setNegativeButton(Lang.t("btn_cancel"), null)
+        .setPositiveButton(Lang.t("btn_apply"), (d, w) -> runApply())
         .show();
   }
 
@@ -1118,7 +1224,7 @@ public final class MainActivity extends Activity {
     final FontInspector.Info info = pickedInfo;
     final String sc = scope;
     busy = true;
-    busyText = "폰트를 준비하고 마운트하는 중…";
+    busyText = Lang.t("busy_applying");
     notice = null;
     problem = null;
     render();
@@ -1130,7 +1236,11 @@ public final class MainActivity extends Activity {
           } catch (Throwable t) {
             r =
                 new FontRepository.ApplyResult(
-                    false, "적용 중 오류: " + (t.getMessage() == null ? t.toString() : t.getMessage()), 0);
+                    false,
+                    Lang.f(
+                        "err_apply_exception",
+                        t.getMessage() == null ? t.toString() : t.getMessage()),
+                    0);
           }
           final FontRepository.ApplyResult fr = r;
           postUi(
@@ -1141,7 +1251,8 @@ public final class MainActivity extends Activity {
                   problem = null;
                   render();
                   refreshStatusQuiet();
-                  promptSoftReboot("적용 준비 완료", fr.message + "\n\n지금 소프트 리부팅할까요?");
+                  promptSoftReboot(
+                      Lang.t("dialog_applied_title"), Lang.f("dialog_reboot_now_q", fr.message));
                 } else {
                   problem = fr.message;
                   notice = null;
@@ -1155,22 +1266,21 @@ public final class MainActivity extends Activity {
   private void confirmRestore() {
     if (working()) return;
     if (status == null || !status.rootOk) {
-      problem = "임시 루팅(su)이 연결되지 않았어요.";
+      problem = Lang.t("err_root_not_connected");
       render();
       return;
     }
     new AlertDialog.Builder(this)
-        .setTitle("순정 폰트로 복구할까요?")
-        .setMessage(
-            "임시 마운트를 모두 해제하고 저장된 폰트 사본과 남은 준비 파일을 삭제해요.\n소프트 리부팅 후 모든 앱이 순정 폰트로 돌아갑니다.")
-        .setNegativeButton("취소", null)
-        .setPositiveButton("복구", (d, w) -> runRestore())
+        .setTitle(Lang.t("dialog_restore_title"))
+        .setMessage(Lang.t("dialog_restore_message"))
+        .setNegativeButton(Lang.t("btn_cancel"), null)
+        .setPositiveButton(Lang.t("btn_restore"), (d, w) -> runRestore())
         .show();
   }
 
   private void runRestore() {
     busy = true;
-    busyText = "순정 복구 중…";
+    busyText = Lang.t("busy_restoring");
     notice = null;
     problem = null;
     render();
@@ -1182,7 +1292,11 @@ public final class MainActivity extends Activity {
           } catch (Throwable t) {
             r =
                 new FontRepository.ApplyResult(
-                    false, "복구 중 오류: " + (t.getMessage() == null ? t.toString() : t.getMessage()), 0);
+                    false,
+                    Lang.f(
+                        "err_restore_exception",
+                        t.getMessage() == null ? t.toString() : t.getMessage()),
+                    0);
           }
           final FontRepository.ApplyResult fr = r;
           postUi(
@@ -1193,7 +1307,8 @@ public final class MainActivity extends Activity {
                   problem = null;
                   render();
                   refreshStatusQuiet();
-                  promptSoftReboot("순정 복구 완료", fr.message + "\n\n지금 소프트 리부팅할까요?");
+                  promptSoftReboot(
+                      Lang.t("dialog_restored_title"), Lang.f("dialog_reboot_now_q", fr.message));
                 } else {
                   problem = fr.message;
                   notice = null;
@@ -1207,16 +1322,16 @@ public final class MainActivity extends Activity {
   private void confirmReapply() {
     if (working()) return;
     new AlertDialog.Builder(this)
-        .setTitle("저장된 폰트를 재적용할까요?")
-        .setMessage("재부팅으로 풀린 임시 마운트를 저장된 폰트로 다시 채워요.\n재적용 후 [소프트 리부팅]을 하면 반영됩니다.")
-        .setNegativeButton("취소", null)
-        .setPositiveButton("재적용", (d, w) -> runReapply())
+        .setTitle(Lang.t("dialog_reapply_title"))
+        .setMessage(Lang.t("dialog_reapply_message"))
+        .setNegativeButton(Lang.t("btn_cancel"), null)
+        .setPositiveButton(Lang.t("btn_reapply"), (d, w) -> runReapply())
         .show();
   }
 
   private void runReapply() {
     busy = true;
-    busyText = "저장된 폰트를 다시 마운트하는 중…";
+    busyText = Lang.t("busy_reapplying");
     notice = null;
     problem = null;
     render();
@@ -1228,7 +1343,11 @@ public final class MainActivity extends Activity {
           } catch (Throwable t) {
             r =
                 new FontRepository.ApplyResult(
-                    false, "재적용 중 오류: " + (t.getMessage() == null ? t.toString() : t.getMessage()), 0);
+                    false,
+                    Lang.f(
+                        "err_reapply_exception",
+                        t.getMessage() == null ? t.toString() : t.getMessage()),
+                    0);
           }
           final FontRepository.ApplyResult fr = r;
           postUi(
@@ -1239,7 +1358,8 @@ public final class MainActivity extends Activity {
                   problem = null;
                   render();
                   refreshStatusQuiet();
-                  promptSoftReboot("재적용 준비 완료", fr.message + "\n\n지금 소프트 리부팅할까요?");
+                  promptSoftReboot(
+                      Lang.t("dialog_reapplied_title"), Lang.f("dialog_reboot_now_q", fr.message));
                 } else {
                   problem = fr.message;
                   notice = null;
@@ -1254,32 +1374,30 @@ public final class MainActivity extends Activity {
     new AlertDialog.Builder(this)
         .setTitle(title)
         .setMessage(message)
-        .setNegativeButton("나중에", null)
-        .setPositiveButton("지금 소프트 리부팅", (d, w) -> runSoftReboot())
+        .setNegativeButton(Lang.t("btn_later"), null)
+        .setPositiveButton(Lang.t("btn_reboot_now"), (d, w) -> runSoftReboot())
         .show();
   }
 
   private void confirmSoftReboot() {
     if (working()) return;
     if (status == null || !status.rootOk) {
-      problem = "임시 루팅(su)이 연결되지 않았어요.";
+      problem = Lang.t("err_root_not_connected");
       render();
       return;
     }
     new AlertDialog.Builder(this)
-        .setTitle("소프트 리부팅할까요?")
-        .setMessage(
-            "화면이 잠깐 꺼졌다가 10~20초 뒤 다시 켜져요. 임시 루팅은 유지되고 적용한 폰트가 시스템 전체에 반영됩니다.\n\n"
-                + "일반 재부팅(전원 꺼짐)은 임시 루팅이 풀리고 폰트가 순정으로 돌아가니 쓰지 마세요.")
-        .setNegativeButton("취소", null)
-        .setPositiveButton("소프트 리부팅", (d, w) -> runSoftReboot())
+        .setTitle(Lang.t("dialog_reboot_title"))
+        .setMessage(Lang.t("dialog_reboot_message"))
+        .setNegativeButton(Lang.t("btn_cancel"), null)
+        .setPositiveButton(Lang.t("soft_reboot"), (d, w) -> runSoftReboot())
         .show();
   }
 
   private void runSoftReboot() {
     if (working()) return;
     busy = true;
-    busyText = "소프트 리부팅 중…";
+    busyText = Lang.t("busy_soft_reboot");
     notice = null;
     problem = null;
     render();
@@ -1292,7 +1410,7 @@ public final class MainActivity extends Activity {
                 if (!r.ok) {
                   problem = r.message;
                 } else {
-                  notice = "소프트 리부팅을 시작했어요. 화면이 다시 켜질 때까지 기다려 주세요.";
+                  notice = Lang.t("notice_soft_reboot_started");
                 }
                 render();
               });

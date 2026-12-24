@@ -24,16 +24,16 @@ public final class IconChoice {
   public static final class Option {
     /** Stable id stored in SharedPreferences and used in resource names. */
     public final String id;
-    /** Short Korean label shown under the thumbnail. */
-    public final String label;
+    /** Lang key of the short label shown under the thumbnail (localized via {@link #labelFor}). */
+    public final String labelKey;
     /** Simple class name of the {@code <activity-alias>} in this package. */
     public final String alias;
     /** Base name of the mipmap icon resources ({@code ic_launcher_<id>}). */
     public final String iconName;
 
-    Option(String id, String label, String alias, String iconName) {
+    Option(String id, String labelKey, String alias, String iconName) {
       this.id = id;
-      this.label = label;
+      this.labelKey = labelKey;
       this.alias = alias;
       this.iconName = iconName;
     }
@@ -41,11 +41,11 @@ public final class IconChoice {
 
   /** Display order of the five variants; amber (default) is always first. */
   public static final Option[] OPTIONS = {
-    new Option("amber", "앰버", "LauncherAmber", "ic_launcher_amber"),
-    new Option("cobalt", "코발트", "LauncherCobalt", "ic_launcher_cobalt"),
-    new Option("sage", "세이지", "LauncherSage", "ic_launcher_sage"),
-    new Option("titanium", "티타늄", "LauncherTitanium", "ic_launcher_titanium"),
-    new Option("burgundy", "버건디", "LauncherBurgundy", "ic_launcher_burgundy"),
+    new Option("amber", "icon_amber", "LauncherAmber", "ic_launcher_amber"),
+    new Option("cobalt", "icon_cobalt", "LauncherCobalt", "ic_launcher_cobalt"),
+    new Option("sage", "icon_sage", "LauncherSage", "ic_launcher_sage"),
+    new Option("titanium", "icon_titanium", "LauncherTitanium", "ic_launcher_titanium"),
+    new Option("burgundy", "icon_burgundy", "LauncherBurgundy", "ic_launcher_burgundy"),
   };
 
   private IconChoice() {}
@@ -86,9 +86,10 @@ public final class IconChoice {
     return o == null ? null : o.iconName;
   }
 
+  /** Localized display label for {@code id} in the active UI language, or null when unknown. */
   public static String labelFor(String id) {
     Option o = find(id);
-    return o == null ? null : o.label;
+    return o == null ? null : Lang.t(o.labelKey);
   }
 
   /** All five launcher alias simple names, in display order. */

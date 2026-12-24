@@ -1,5 +1,7 @@
 # PadFont
 
+한국어 | [English](docs/README.en.md) | [中文](docs/README.zh.md) | [日本語](docs/README.ja.md) | [Русский](docs/README.ru.md) | [ไทย](docs/README.th.md)
+
 <img src="docs/icon.png" width="108" align="right" alt="PadFont 아이콘" style="border-radius:24px;">
 
 OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시스템 폰트를 바꾸는** 경량 안드로이드 앱입니다.
@@ -9,8 +11,9 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 - **`/system` 파티션 무수정** — 글꼴 파일과 패치한 폰트 XML을 임시 `mount --bind`로 덮어쓰기만 합니다. **완전 재부팅하면 항상 순정 폰트로 자동 복귀**하므로 벽돌(bootloop) 위험이 없습니다.
 - UI/UX는 Ember의 디자인 시스템(시맨틱 팔레트, **다크 기본 + 라이트 토글**, 둥근 카드, 상태 필(pill), 콜아웃, 읽기 좋은 타입 스케일)을 그대로 계승했습니다.
 - 앱 아이콘: **5종 커스텀 아이콘 선택 가능** — 앰버(기본, 옵시디언 슬레이트 + 빛나는 앰버 `A` × 만년필 촉) · 코발트 · 세이지 · 티타늄 · 버건디. 앱 안 `ICON · 앱 아이콘` 카드에서 누르면 `<activity-alias>` 전환으로 런처 아이콘이 즉시 바뀝니다. 어댑티브 아이콘 · 모노크롬(테마 아이콘) 지원, WebP 인코딩으로 5종 전체가 기존 PNG 1종보다 용량이 작습니다.
+- **6개 언어 지원** — 한국어 · English · 中文 · 日本語 · Русский · ไทย. 기기 언어를 따르는 자동 모드(지원하지 않는 언어는 항상 English)와 `LANGUAGE · 언어` 카드에서 직접 고르기 모두 지원합니다. [English](docs/README.en.md) · [中文](docs/README.zh.md) · [日本語](docs/README.ja.md) · [Русский](docs/README.ru.md) · [ไทย](docs/README.th.md)
 
-버전: **v0.1.9** (실기기 검증 전 프리릴리스 · 앱 아이콘 5종 선택 빌드)
+버전: **v0.2** (실기기 검증 전 프리릴리스 · 6개 언어 지원 빌드)
 
 ---
 
@@ -29,12 +32,24 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 | 카드 | 내용 |
 |---|---|
 | Header | `PadFont` · 소프트 리부팅 아이콘 · 다크/라이트 테마 토글 · **`다시 확인`**(전체 상태 재확인) |
+| LANGUAGE · 언어 | `자동 (기기 언어)` + `한국어` · `English` · `中文` · `日本語` · `Русский` · `ไทย` 6개 언어를 각자 자기 언어명으로 표시. 탭하면 `SharedPreferences("ui").lang`에 저장하고 즉시 `recreate()`로 전체 화면 전환(루트 작업 중에는 잠금) |
 | STATUS · 지금 상태 | **`N/M 준비됨` 요약 배지**(부족하면 `N/M · 조치 필요` + 이유) + 탭 가능한 4개 체크 항목: `임시 루팅 (su)` · `마운트 · 폴더 쓰기` · `적용 폰트 · 백업` · `SELinux`. 각 줄은 상태 점·짧은 보조 문구·상태 필이고, **누르면 그 항목만 즉시 재검사**(ripple + 스피너 + `확인 중…` → 결과 콜아웃과 다음 행동 안내) |
 | FONT · 폰트 선택 | `.ttf/.otf` 파일 선택(SAF), 파일명 제목 + **`패밀리 · <폰트 패밀리 이름>`**(name 테이블) + 형식(TTF/OTF)·가변/정적·용량·한글/영문 지원 칩, **실제 폰트로 그린 미리보기** (다람쥐 헌 쳇바퀴에 타고파 / 가나다라마바사 / The quick brown fox 0123456789) |
 | SCOPE · 적용 범위 | 한글 + 영문 / 한글만 / 영문만 선택. 글리프가 없는 조합이면 경고를 띄우고 **폰트 적용 버튼을 잠급니다**(한글 없는 폰트로 `□□□` 방지) |
 | APPLY · 실행 | 폰트 적용 · 순정 복구 · 소프트 리부팅 · 저장된 폰트 재적용, 진행 표시, 결과/오류 콜아웃 |
 | ICON · 앱 아이콘 | 5종 미리보기 썸네일(`앰버`·`코발트`·`세이지`·`티타늄`·`버건디`) 중 탭해서 런처 아이콘 선택. 선택 항목은 primary 테두리 + 체크 배지, `<activity-alias>` 5개 중 선택한 1개만 활성화(SharedPreferences 저장, 일부 런처는 반영까지 몇 초) |
 | GUIDE | Shark-en 임시 루팅 3단계, 일반 재부팅 금지 경고, 접이식 "알아두면 좋은 점" |
+
+---
+
+## 지원 언어 (6개)
+
+- **한국어 (`ko`)** · **English (`en`)** · **中文 (`zh`)** · **日本語 (`ja`)** · **Русский (`ru`)** · **ไทย (`th`)**
+- **자동 감지**: 저장된 선택값이 없거나 `자동 (기기 언어)`(`system`)이면 기기 로케일을 따릅니다.
+  `zh-CN` · `zh-TW` · `zh-Hans` · `zh-Hant`는 모두 `zh`로 매칭되고, **위 6개 외의 언어(fr·de·es·vi·ar 등)는 항상 English(`en`)로 폴백**합니다.
+- **직접 선택**: 앱 첫 카드인 `LANGUAGE · 언어` 카드에서 `자동 (기기 언어)` 또는 6개 언어 중 하나를 탭하면 `SharedPreferences("ui").lang`에 저장되고 화면이 즉시 그 언어로 다시 그려집니다. 직접 고른 값은 기기 언어보다 우선합니다.
+- 앱 안의 모든 UI 문자열(상태 체크리스트·콜아웃·요약 배지·미리보기 칩·다이얼로그·토스트·오류 메시지·아이콘 라벨·접근성 설명)이 `src/dev/warage/padfont/Lang.java`의 순수 Java 문자열 표 하나로 중앙화되어 있고, 6개 언어 모든 키 누락 0건·빈 문자열 0건을 JVM 테스트로 검증합니다.
+- `README.md`(한국어)와 `docs/README.{en,zh,ja,ru,th}.md`가 서로 언어 전환 링크로 연결되어 있습니다.
 
 ---
 
@@ -88,7 +103,7 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 Android SDK(platforms;android-35, build-tools;35.0.0)와 JDK 17만 있으면 됩니다. Gradle 의존성은 없습니다.
 
 ```bash
-# 1) 테스트 (JVM 396체크 + font.sh 드라이런 23체크 + CI 도우미 111체크)
+# 1) 테스트 (JVM 396 + Lang 1989체크 + font.sh 드라이런 23체크 + CI 도우미 187체크)
 sh tests/run-tests.sh
 
 # 2) APK 빌드 → padfont-unsigned.apk
@@ -97,7 +112,7 @@ bash build.sh
 
 # 3) (선택) 서명
 apksigner sign --ks padfont-release.jks --ks-key-alias padfont \
-  --out PadFont-0.1.9.apk padfont-unsigned.apk
+  --out PadFont-0.2.apk padfont-unsigned.apk
 
 # (선택) 아이콘 5종 리소스 재생성 — 마스터 PNG 5장이 있는 폴더를 넘깁니다
 python3 tools/make_icons.py /workspace/downloads
@@ -118,6 +133,19 @@ GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌�
 - **Ember 잔여물과 충돌 없음** — PadFont는 `/data/adb/padfont/`와 `/data/adb/post-fs-data.d/padfont.sh`만 사용합니다.
 
 ---
+
+## 변경점 (v0.2)
+
+- **6개 언어 지원** 빌드: `dev.warage.padfont` v0.2 (versionCode 11), minSdk 28, targetSdk 35, 권한 0개
+- **순수 Java `Lang.java` 중앙 문자열 표**: `ko` · `en` · `zh` · `ja` · `ru` · `th` 6개 언어 × 263키(총 1,578개 문자열). 누락 키 0 · 빈 문자열 0 · 언어별 플레이스홀더 불일치 0을 JVM 테스트로 검증
+- **자동 감지 규칙**: 저장값이 없거나 `system`(자동)이면 기기 로케일이 6개 중 하나일 때 그 언어, **그 외 모든 언어(fr·de·es·vi·ar·null·빈값 등)는 반드시 `en`(English)로 폴백**. 직접 고른 값(`SharedPreferences("ui").lang`)은 기기 언어보다 항상 우선
+- **`LANGUAGE · 언어` 카드**: `자동 (기기 언어)` + `한국어` / `English` / `中文` / `日本語` / `Русский` / `ไทย`(각자 자기 언어명). 탭하면 저장 + 즉시 `recreate()`로 반영, 루트 작업·항목 검사 중에는 잠금. 기기 언어가 바뀌면 `onConfigurationChanged()`에서 자동 모드만 다시 반영
+- **모든 사용자 문자열 번역**: `MainActivity`(헤더·카드·칩·콜아웃·다이얼로그·토스트·오류·가이드), `Readiness`(4개 항목명·보조 문구·요약 배지·결과 콜아웃), `IconChoice`(아이콘 라벨 5종), `FontInspector`(미리보기 칩·적용 범위·호환성/파싱 오류·요약), `FontRepository`/`RootRunner`(적용·복구·재적용·리부팅 결과 및 오류), `Views`(접근성 설명)
+- **미리보기 샘플 문구도 언어별로**: 한국어(다람쥐 헌 쳇바퀴에 타고파 / 가나다라마바사…), English, 中文, 日本語, Русский, ไทย 각각의 문자 샘플 + 공통 라틴 샘플
+- **GitHub 다국어 문서**: `README.md` 상단 언어 전환 바 + `docs/README.en.md` · `docs/README.zh.md` · `docs/README.ja.md` · `docs/README.ru.md` · `docs/README.th.md`
+- **CI 스모크 로케일 대응**: `ci/emulator-smoke.sh`가 기기 로케일을 읽어 한국어/영어 기대 문구를 자동 선택(영어 에뮬레이터 기본 로케일에서도 통과), 영어 샘플 `tests/emulator-ui-sample-en.xml` 추가
+- 테스트: JVM 396 + **Lang 1989체크**, `font.sh` 23체크, CI 도우미 111 → **187체크**
+- 알려진 미검증: OPD2515 실기기에서의 6개 언어 표시·전환(특히 태국어/러시아어 폰트 폭과 줄바꿈), 중국어 간체/번체 표기 품질, 에뮬레이터 스모크 로컬 실행 불가(KVM 없음)
 
 ## 변경점 (v0.1.9)
 
