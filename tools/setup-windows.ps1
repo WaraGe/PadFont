@@ -612,6 +612,25 @@ param(
     function Write-Note([string]$Text) { Write-Host ('  !  ' + $Text) -ForegroundColor Yellow }
     function Write-Bad([string]$Text) { Write-Host ('  X  ' + $Text) -ForegroundColor Red }
 
+    function Invoke-AdbCapture([string]$Adb, [string[]]$AdbArgs) {
+        # Windows PowerShell 5.1 wraps a native command's stderr in ErrorRecords when it is
+        # redirected with 2>&1, and under $ErrorActionPreference = 'Stop' the first stderr line
+        # ends the script (adb writes its daemon-start and install-failure messages to stderr).
+        # Relax the preference for this call only and flatten the records back to plain text.
+        $ErrorActionPreference = 'Continue'
+        $raw = @(& $Adb @AdbArgs 2>&1)
+        $code = $LASTEXITCODE
+        $lines = @()
+        foreach ($item in $raw) {
+            if ($item -is [System.Management.Automation.ErrorRecord]) {
+                $lines += [string]$item.Exception.Message
+            } else {
+                $lines += [string]$item
+            }
+        }
+        return [PSCustomObject]@{ Code = $code; Lines = $lines; Text = (($lines -join "`n").Trim()) }
+    }
+
     function Invoke-GitHubApi([string]$Path) {
         $uri = 'https://api.github.com' + $Path
         $headers = @{
@@ -634,7 +653,7 @@ param(
         if ($Target.IncludePrerelease) {
             # /releases/latest skips prereleases, and PadFont/PadCTS only publish prereleases,
             # so look through the newest few releases and take the first one with an APK asset.
-            $list = @(Invoke-GitHubApi ('/repos/' + $Target.Repo + '/releases?per_page=5'))
+            $list = @(Invoke-GitHubApi ('/repos/' + $Target.Repo + '/releases?per_page=10') | Sort-Object -Property published_at -Descending)
             foreach ($rel in $list) {
                 if ($rel.draft) { continue }
                 $apk = Find-ApkAsset $rel
@@ -684,7 +703,7 @@ param(
         $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
         $toldUnauthorized = $false
         while ((Get-Date) -lt $deadline) {
-            $lines = @(& $Adb devices 2>&1)
+            $lines = (Invoke-AdbCapture $Adb @('devices')).Lines
             $unauthorized = $false
             foreach ($line in $lines) {
                 $text = [string]$line
@@ -702,7 +721,7 @@ param(
 
     function Get-PackageList([string]$Adb, [string]$Serial) {
         try {
-            $out = ((@(& $Adb -s $Serial shell pm list packages 2>&1)) | Out-String)
+            $out = (Invoke-AdbCapture $Adb @('-s', $Serial, 'shell', 'pm', 'list', 'packages')).Text
             $names = @()
             foreach ($line in ($out -split "\r?\n")) {
                 $text = $line.Trim()
@@ -716,7 +735,7 @@ param(
 
     function Get-PackageVersionName([string]$Adb, [string]$Serial, [string]$Package) {
         try {
-            $out = ((@(& $Adb -s $Serial shell dumpsys package $Package 2>&1)) | Out-String)
+            $out = (Invoke-AdbCapture $Adb @('-s', $Serial, 'shell', 'dumpsys', 'package', $Package)).Text
             if ($out -match 'versionName=([^\s]+)') { return [string]$Matches[1] }
         } catch {
         }
@@ -725,7 +744,7 @@ param(
 
     function Test-PlayStorePresent([string]$Adb, [string]$Serial) {
         try {
-            $out = ((@(& $Adb -s $Serial shell pm path com.android.vending 2>&1)) | Out-String)
+            $out = (Invoke-AdbCapture $Adb @('-s', $Serial, 'shell', 'pm', 'path', 'com.android.vending')).Text
             return ($out -match 'package:')
         } catch {
             return $false
@@ -734,7 +753,7 @@ param(
 
     function Open-PlayStoreOnTablet([string]$Adb, [string]$Serial, [string]$Package) {
         try {
-            $out = ((@(& $Adb -s $Serial shell am start -a android.intent.action.VIEW -d ('"market://details?id=' + $Package + '"') -p com.android.vending 2>&1)) | Out-String)
+            $out = (Invoke-AdbCapture $Adb @('-s', $Serial, 'shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', ('"market://details?id=' + $Package + '"'), '-p', 'com.android.vending')).Text
             if ($out -match 'Error') { return $false }
             if ($out -match 'Exception') { return $false }
             return $true
@@ -882,7 +901,7 @@ param(
                     $size = (Get-Item -LiteralPath $file).Length
                     if ($size -lt 50000) { throw (T 'err_small' @($size)) }
                     Write-Step (T 'step_installing' @($it.Slot, [math]::Round($size / 1MB, 1)))
-                    $outText = ((@(& $adb -s $serial install -r $file 2>&1)) | Out-String)
+                    $outText = (Invoke-AdbCapture $adb @('-s', $serial, 'install', '-r', $file)).Text
                     if ($outText -match 'Success') {
                         Write-Ok (T 'ok_installed' @($it.Slot, $it.TagName))
                         continue

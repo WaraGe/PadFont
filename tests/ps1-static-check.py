@@ -225,7 +225,13 @@ ck("$ProgressPreference = 'SilentlyContinue'" in text, "silences the slow downlo
 ck("api.github.com" in all_strings, "uses the GitHub REST API")
 ck("/releases/tags/" in all_strings, "resolves releases by tag")
 ck("releases/latest" in all_strings, "resolves latest stable releases")
-ck("releases?per_page=5" in all_strings, "lists releases (prerelease-inclusive) for PadFont/PadCTS")
+ck("releases?per_page=10" in all_strings, "lists releases (prerelease-inclusive) for PadFont/PadCTS, newest first")
+ck("Sort-Object -Property published_at -Descending" in codeq, "sorts the release list by published_at (GitHub's list order is not chronological)")
+ck("Invoke-AdbCapture" in code and code.count("2>&1") == 1,
+   "every adb call goes through Invoke-AdbCapture (single 2>&1 inside the helper)")
+ck("$ErrorActionPreference = 'Continue'" in text,
+   "relaxes ErrorActionPreference around native adb calls (PowerShell 5.1 stderr + 2>&1 would otherwise terminate)")
+ck("ErrorRecord" in code, "flattens ErrorRecord stderr lines back to plain text")
 ck("$rel.draft" in codeq, "skips draft releases")
 ck("tiann/KernelSU" in codeq and "v3.3.1" in codeq, "KernelSU is pinned to v3.3.1")
 for repo in ["RikkaApps/Shizuku", "kpgc10kai/Shark-en", "WaraGe/PadFont", "WaraGe/PadCTS"]:
@@ -241,7 +247,8 @@ ck("Invoke-WebRequest" in code and "-OutFile" in code, "downloads files with Inv
 ck("Expand-Archive" in code and "-LiteralPath" in code and "-DestinationPath" in code,
    "extracts platform-tools with Expand-Archive")
 ck("LOCALAPPDATA" in code and "PadTools" in codeq, "installs platform-tools under LOCALAPPDATA\\PadTools")
-ck(re.search(r"-s \$serial install -r", code) is not None, "installs APKs with adb -s <serial> install -r")
+ck(("'-s', $serial, 'install', '-r'" in codeq) and ("@('-s', $serial, 'install', '-r', $file)" in codeq),
+   "installs APKs with adb -s <serial> install -r")
 ck("Wait-ForDevice" in code and "Start-Sleep" in code, "waits for the device in a polling loop")
 ck("unauthorized" in codeq, "explains the unauthorized USB-debugging popup")
 ck("INSTALL_FAILED_UPDATE_INCOMPATIBLE" in codeq, "handles INSTALL_FAILED_UPDATE_INCOMPATIBLE")
@@ -264,8 +271,8 @@ ck("head_summary" in codeq and "head_check" in codeq, "prints a final check + su
 ck("item_adb" in codeq and "item_device" in codeq and "item_kernelsu" in codeq and "item_shizuku" in codeq
    and "item_shark" in codeq and "item_padfont" in codeq and "item_padcts" in codeq,
    "summary covers adb, device, KernelSU, Shizuku, Shark-en, PadFont and PadCTS")
-ck("Get-PackageList" in code and "pm list packages" in codeq, "reads installed packages from the tablet")
-ck("dumpsys package" in codeq and "versionName=" in codeq, "reads versionName to verify KernelSU v3.3.1")
+ck("Get-PackageList" in code and (("pm list packages" in codeq) or ("'pm', 'list', 'packages'" in codeq)), "reads installed packages from the tablet")
+ck((("dumpsys package" in codeq) or ("'dumpsys', 'package'" in codeq)) and "versionName=" in codeq, "reads versionName to verify KernelSU v3.3.1")
 ck("detail_kernelsu_wrong" in codeq and r"'3\.3\.1'" in codeq, "flags a KernelSU version other than v3.3.1")
 ck('PASS ' in codeq and '$nPass' in codeq and '$nFail' in codeq and '$nSkip' in codeq and '$nUnk' in codeq, "prints PASS/FAIL/SKIP/UNKNOWN counts")
 ck("table_allok" in codeq and "table_somefailed" in codeq, "prints an all-pass / needs-attention message")
@@ -273,8 +280,8 @@ ck("table_allok" in codeq and "table_somefailed" in codeq, "prints an all-pass /
 # ---- Google Play opening ----
 ck("market://details?id=" in codeq, "uses the Play Store market://details?id= URI")
 ck("com.android.vending" in codeq, "targets the Google Play package com.android.vending")
-ck("-a android.intent.action.VIEW" in codeq, "opens via am start -a android.intent.action.VIEW")
-ck("-p com.android.vending" in codeq, "pins -p com.android.vending")
+ck(("-a android.intent.action.VIEW" in codeq) or ("'am', 'start', '-a', 'android.intent.action.VIEW'" in codeq), "opens via am start -a android.intent.action.VIEW")
+ck(("-p com.android.vending" in codeq) or ("'-p', 'com.android.vending'" in codeq), "pins -p com.android.vending")
 ck("Open-PlayStoreOnTablet" in code and "Test-PlayStorePresent" in code, "Play Store open + presence helpers")
 ck("note_playstore_fallback" in codeq and "note_playstore_noapp" in codeq, "falls back to Play Store when Shizuku install fails")
 ck("UsePlayStore" in code and "note_playstore_choice" in codeq, "-UsePlayStore chooses Play Store instead of the APK")
@@ -295,14 +302,14 @@ ck("safecenter_system_optimization" in codeq and "Breeno" in codeq,
 defined = set(re.findall(r"(?m)^\s*function\s+([A-Za-z][A-Za-z0-9-]*)", text))
 for fn in [
     "Resolve-Lang", "Write-Head", "Write-Step", "Write-Ok", "Write-Note", "Write-Bad",
-    "Invoke-GitHubApi", "Find-ApkAsset", "Get-ReleaseForTarget", "Get-UserRootDir",
+    "Invoke-AdbCapture", "Invoke-GitHubApi", "Find-ApkAsset", "Get-ReleaseForTarget", "Get-UserRootDir",
     "Find-Adb", "Install-PlatformTools", "Wait-ForDevice", "Get-PackageList",
     "Get-PackageVersionName", "Test-PlayStorePresent", "Open-PlayStoreOnTablet", "Add-Row", "T",
 ]:
     ck(fn in defined, "helper function defined: " + fn)
 used_fn = set(
     re.findall(
-        r"\b(Write-(?!Host\b)[A-Za-z]+|Invoke-GitHubApi|Find-ApkAsset|Get-ReleaseForTarget|Get-UserRootDir"
+        r"\b(Write-(?!Host\b)[A-Za-z]+|Invoke-AdbCapture|Invoke-GitHubApi|Find-ApkAsset|Get-ReleaseForTarget|Get-UserRootDir"
         r"|Find-Adb|Install-PlatformTools|Wait-ForDevice|Get-PackageList|Get-PackageVersionName"
         r"|Test-PlayStorePresent|Open-PlayStoreOnTablet|Add-Row|Resolve-Lang)\b",
         code,

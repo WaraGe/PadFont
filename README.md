@@ -14,7 +14,7 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 - **앱 아이콘 5종** — 앰버(기본) · 코발트 · 세이지 · 티타늄 · 버건디. `ICON · 앱 아이콘` 카드에서 누르면 즉시 바뀝니다.
 - **6개 언어 지원** — 한국어 · English · 中文 · 日本語 · Русский · ไทย (기기 언어 자동 + 직접 선택).
 
-버전: **v0.2.4** (실기기 검증 전 프리릴리스 · 앱 안 상세 설명서 + Windows 원클릭 설치 스크립트)
+버전: **v0.2.5** (실기기 검증 전 프리릴리스 · Windows PowerShell 5.1 설치 스크립트 안정화 패치)
 
 ---
 
@@ -279,7 +279,7 @@ bash build.sh
 
 # 3) (선택) 서명
 apksigner sign --ks padfont-release.jks --ks-key-alias padfont \
-  --out PadFont-0.2.4.apk padfont-unsigned.apk
+  --out PadFont-0.2.5.apk padfont-unsigned.apk
 
 # (선택) 아이콘 5종 리소스 재생성 — 마스터 PNG 5장이 있는 폴더를 넘깁니다
 python3 tools/make_icons.py /workspace/downloads
@@ -300,6 +300,13 @@ GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌�
 - **Ember 잔여물과 충돌 없음** — PadFont는 `/data/adb/padfont/`와 `/data/adb/post-fs-data.d/padfont.sh`만 사용합니다.
 
 ---
+
+## 변경점 (v0.2.5)
+
+- **Windows PowerShell 5.1에서 설치 스크립트가 중간에 멈추던 문제 수정** — `tools/setup-windows.ps1`은 `$ErrorActionPreference = 'Stop'` 상태에서 `adb ... 2>&1`로 stderr를 리다이렉트했는데, **Windows PowerShell 5.1은 네이티브 명령의 stderr를 ErrorRecord로 바꾸면서 첫 줄에서 스크립트를 종료**시킵니다(`adb`는 데몬 시작·설치 실패 메시지를 stderr로 출력). 새 `Invoke-AdbCapture` 헬퍼가 adb 호출 주변에서만 `$ErrorActionPreference`를 `'Continue'`로 낮추고 ErrorRecord를 원문 텍스트로 펼쳐, `adb devices` 대기·패키지 목록·버전 확인·Google Play 열기·`adb install -r`이 PowerShell 5.1에서도 끝까지 진행됩니다. (PowerShell 7은 영향 없음)
+- **릴리스 목록 정렬 보강** — PadFont/PadCTS 저장소의 프리릴리스 목록을 `/releases?per_page=10`으로 받아 `published_at` 내림차순으로 정렬해 최신 릴리스를 고릅니다(GitHub 목록 순서가 시간순을 보장하지 않음). Shizuku·Shark-en은 기존처럼 `/releases/latest`(정식 릴리스)를 씁니다.
+- 테스트: `tests/ps1-static-check.py` 150 → **155체크**(`Invoke-AdbCapture`·로컬 `Continue`·`ErrorRecord`·목록 정렬 검사 추가), CI 도우미 320 → **322체크**, JVM/Guide/Lang/`font.sh` 그대로.
+- 알려진 미검증: Windows PowerShell 5.1 실제 실행은 여전히 필요(`pwsh` 없음), OPD2515 실기기 검증 전(v1.0.0 보류 유지)
 
 ## 변경점 (v0.2.4)
 

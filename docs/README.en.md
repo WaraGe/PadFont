@@ -14,7 +14,7 @@ A lightweight Android app that changes the **system font** on the OPPO Pad Mini 
 - **Five custom launcher icons** — Amber (default), Cobalt, Sage, Titanium and Burgundy.
 - **Six UI languages** — 한국어 · English · 中文 · 日本語 · Русский · ไทย, with automatic device-language detection (any other language falls back to English) and a manual picker.
 
-Version: **v0.2.4** (pre-release, not yet verified on a physical OPD2515)
+Version: **v0.2.5** (pre-release, not yet verified on a physical OPD2515 · Windows PowerShell 5.1 setup script fix)
 
 ---
 
