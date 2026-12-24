@@ -183,10 +183,10 @@ if grep -qF 'android:configChanges="uiMode|orientation|screenSize|screenLayout|s
 else
   fail "configChanges lacks fontScale|density|locale|layoutDirection: a background config change destroys the activity mid-apply and lets a second apply overlap the running su script"
 fi
-if grep -qF 'android:versionName="0.2.8"' AndroidManifest.xml && grep -qF 'android:versionCode="19"' AndroidManifest.xml; then
-  ok "manifest version 0.2.8 / code 19"
+if grep -qF 'android:versionName="0.2.9"' AndroidManifest.xml && grep -qF 'android:versionCode="20"' AndroidManifest.xml; then
+  ok "manifest version 0.2.9 / code 20"
 else
-  fail "manifest version is not 0.2.8 / code 19"
+  fail "manifest version is not 0.2.9 / code 20"
 fi
 if grep -qF '<uses-permission' AndroidManifest.xml; then
   fail "manifest declares a permission (PadFont must stay at zero permissions)"
@@ -488,10 +488,10 @@ if [ -f docs/releases/v0.2.4.md ] && grep -qF 'v0.2.4' docs/releases/v0.2.4.md; 
 else
   fail "docs/releases/v0.2.4.md is missing"
 fi
-if [ -f docs/releases/v0.2.8.md ] && grep -qF 'v0.2.8' docs/releases/v0.2.8.md; then
-  ok "docs/releases/v0.2.8.md exists"
+if [ -f docs/releases/v0.2.9.md ] && grep -qF 'v0.2.9' docs/releases/v0.2.9.md; then
+  ok "docs/releases/v0.2.9.md exists"
 else
-  fail "docs/releases/v0.2.8.md is missing"
+  fail "docs/releases/v0.2.9.md is missing"
 fi
 if grep -qF '한국어' README.md && grep -qF 'Русский' README.md && grep -qF 'ไทย' README.md && grep -qF '中文' README.md && grep -qF '日本語' README.md; then
   ok "README mentions all six language names"
@@ -662,15 +662,15 @@ for needle in \
   'https://gall.dcinside.com/mgallery/board/view/?id=andtabcus&no=26504' \
   'https://dl.google.com/android/repository/platform-tools-latest-windows.zip' \
   'PASS' 'FAIL' 'SKIP' 'UNKNOWN' 'market://details' \
-  'v0.2.8' '사용 설명서' 'GUIDE' 'Ember' 'safecenter_system_optimization'; do
+  'v0.2.9' '사용 설명서' 'GUIDE' 'Ember' 'safecenter_system_optimization'; do
   if grep -qF -- "$needle" README.md; then ok "README has: $needle"; else fail "README missing: $needle"; fi
 done
 for code in en zh ja ru th; do
   f="docs/README.$code.md"
-  if [ -f "$f" ] && grep -qF 'irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex' "$f" && grep -qF 'powershell -NoProfile -Command "irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex"' "$f" && grep -qF -- '-InstallPadCTS' "$f" && grep -qF -- '-DryRun' "$f" && grep -qF -- '-UsePlayStore' "$f" && grep -qF -- '-Lang' "$f" && grep -qF 'https://github.com/kpgc10kai/Shark-en/releases/tag/v2.6.1' "$f" && grep -qF 'https://github.com/tiann/KernelSU/releases/tag/v3.3.1' "$f" && grep -qF 'https://github.com/WaraGe/PadCTS/releases/latest' "$f" && grep -qF 'v0.2.8' "$f" && grep -qF 'https://gall.dcinside.com/mgallery/board/view/?id=andtabcus&no=26504' "$f" && grep -qF 'PASS' "$f" && grep -qF 'safecenter_system_optimization' "$f"; then
-    ok "docs/README.$code.md has the new guide, links, one-liners, -Lang/-UsePlayStore, summary table and v0.2.8"
+  if [ -f "$f" ] && grep -qF 'irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex' "$f" && grep -qF 'powershell -NoProfile -Command "irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex"' "$f" && grep -qF -- '-InstallPadCTS' "$f" && grep -qF -- '-DryRun' "$f" && grep -qF -- '-UsePlayStore' "$f" && grep -qF -- '-Lang' "$f" && grep -qF 'https://github.com/kpgc10kai/Shark-en/releases/tag/v2.6.1' "$f" && grep -qF 'https://github.com/tiann/KernelSU/releases/tag/v3.3.1' "$f" && grep -qF 'https://github.com/WaraGe/PadCTS/releases/latest' "$f" && grep -qF 'v0.2.9' "$f" && grep -qF 'https://gall.dcinside.com/mgallery/board/view/?id=andtabcus&no=26504' "$f" && grep -qF 'PASS' "$f" && grep -qF 'safecenter_system_optimization' "$f"; then
+    ok "docs/README.$code.md has the new guide, links, one-liners, -Lang/-UsePlayStore, summary table and v0.2.9"
   else
-    fail "docs/README.$code.md is missing the new guide sections / links / v0.2.8"
+    fail "docs/README.$code.md is missing the new guide sections / links / v0.2.9"
   fi
 done
 
