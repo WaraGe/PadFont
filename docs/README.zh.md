@@ -7,14 +7,16 @@
 在 OPPO Pad Mini（OPD2515 · ColorOS 17）上，仅通过**临时 root（`su`）即可更换系统字体**的轻量 Android 应用。
 
 - **完全不需要 Xposed、Vector、Zygisk 或 Ember 钩子** — 彻底排除了导致 Ember（`wolfdate25/ember`）中 `system_server`（`oplus.fg`）`DeadObjectException` 软重启崩溃的那类钩子代码。
-- **零权限** — 连 `INTERNET` 权限都不申请。root 只用于执行 `su -c` 命令。
+- **仅 2 个权限，全部用于应用内更新** — 只有 `INTERNET` 和 `REQUEST_INSTALL_PACKAGES`，仅用于在应用内检查、下载并安装 GitHub 正式版本。root 只用于执行 `su -c` 命令。钩子为 0。
+- **Liquid Glass 3 标签 UI** — 底部悬浮 Liquid Glass 胶囊导航栏：**主页（应用）· 设置 · 指南**。半透明着色、sheen 高光、1dp 镜面渐变边框、柔和外阴影与 200ms 滑动选择指示器（API 33+ RuntimeShader 光泽 + 安全回退），全部使用纯 Android API 实现。
+- **应用内更新** — 设置标签页检查 GitHub 最新正式版本（启动时每天自动一次 + 手动检查）；Liquid Glass 弹窗中点击 `[更新]` 后下载 APK、校验 **SHA-256**，再打开系统安装界面。
 - **不修改 `/system` 分区** — 只用临时 `mount --bind` 覆盖字体文件和修补后的字体 XML。**完全重启后总会自动恢复原厂字体**，没有变砖（bootloop）风险。
 - **应用内详细说明（`GUIDE`）** — 8 个准备项快捷按钮（用浏览器打开官方页面）、6 步入门教程、PowerShell·CMD 复制按钮、`-Lang` 示例和 FAQ，全部支持 6 种语言。
 - **Windows 一键安装脚本（`tools/setup-windows.ps1`）** — 缺少 ADB 时自动下载，自动下载并安装 KernelSU v3.3.1 · Shizuku · Shark-en · PadFont，必要时在平板上打开 Google Play，最后显示 `PASS / FAIL / SKIP / UNKNOWN` 检查表。输出支持 6 种语言（`ko`/`en`/`zh`/`ja`/`ru`/`th`）。
 - **5 种自定义启动器图标** — 琥珀（默认）、钴蓝、鼠尾草绿、钛银、酒红。
 - **支持 6 种界面语言** — 한국어 · English · 中文 · 日本語 · Русский · ไทย（自动跟随设备语言，其他语言回退为 English，也可手动选择）。
 
-版本：**v0.2.10**（实机验证前的预发布版 · 修复 EBUSY：先解除临时挂载 → 移动到正式路径 → 应用正式 mounts.list）
+版本：**v1.0.0**（正式发布 · **已在 OPD2515 · ColorOS 17 实机验证：字体应用 + 软重启成功** · Liquid Glass UI · 应用内更新 · 权限 2 个 · 完整历史见 [CHANGELOG.md](../CHANGELOG.md)）
 
 ---
 
@@ -38,11 +40,11 @@
 |---|---|---|
 | 钩子模块 | **无**（不需要 Zygisk Next · Vector） | 需要 Zygisk Next · Vector（依据 DCInside 原帖） |
 | root 用途 | 仅执行 `su` 命令 | Vector 守护进程 · 启动器钩子 |
-| Android 权限 | **0 个**（连 `INTERNET` 都没有） | — |
+| Android 权限 | **2 个**（`INTERNET` · `REQUEST_INSTALL_PACKAGES`，仅用于应用内更新） | — |
 | 系统分区 | 不修改（临时 `mount --bind`） | — |
 | 完全重启后 | 临时 root 与字体失效 → 自动恢复原厂字体（已装应用和设置保留） | — |
 | 重新应用 | 再按 Shark-en → KernelSU → PadFont 操作 | — |
-| 应用内说明 | `GUIDE` 卡片（准备按钮 · 6 步 · FAQ） | — |
+| 应用内说明 | **指南标签页**（实机验证标记 · 准备按钮 · 6 步 · FAQ） | — |
 
 PadFont 不需要 Zygisk Next、Vector 或 Ember 钩子，只用 `su`（KernelSU）更换系统字体，更轻量，也没有钩子相关的崩溃。但完全重启后临时 root 和字体会失效，按 Shark-en → KernelSU → PadFont 的顺序重新应用即可（已安装的应用和设置都会保留）。
 
@@ -139,7 +141,7 @@ adb uninstall dev.warage.padcts          # PadCTS（已安装时）
 
 ## ④ 手动安装 · 分步指南（初学者）
 
-同样内容也以 6 种语言放在应用内 **`GUIDE`** 卡片中。
+同样内容也以 6 种语言放在应用内 **指南（`GUIDE`）** 标签页中。
 
 1. **打开开发者选项 · USB（或无线）调试** — 设置 → 关于设备 → 连续点按 `版本号` 7 次 → 开发者选项 → 开启 **USB 调试**。用数据线连接电脑，或在同一 Wi-Fi 下开启无线调试。（使用电脑一键安装时需要）
 2. **安装 Shizuku · KernelSU v3.3.1 · Shark-en v2.6.1** — 从上面的准备表下载，或使用电脑一键安装。平板屏幕出现 ColorOS 安全警告（未知来源等）或滑动验证时，请在屏幕上直接通过。KernelSU 请务必使用 **v3.3.1**，Shark-en 固定使用 **v2.6.1**。
@@ -161,7 +163,7 @@ adb uninstall dev.warage.padcts          # PadCTS（已安装时）
 - **Q. 为什么 Google Play、Chrome、Gmail 里的文字没有变化？** — 这些应用使用自带的下载字体（`FontsProvider`），不经过系统字体（正常现象）。
 - **Q. 已经安装了 Ember 也可以吗？** — 可以。PadFont 只使用 `/data/adb/padfont/`，不会与 Ember（`/data/adb/oppopilot/`）混在一起。不过没必要同时应用两者。
 - **Q. PadFont 会顺便更改 Breeno、默认助手或 safecenter 设置吗？** — **不会。** PadFont 只更换系统字体，绝不停用 Breeno、不更改默认助手、不修改 `safecenter_system_optimization`（那是 PadCTS 的工作）。
-- **Q. 点按按钮后应用内不会下载文件吗？** — 是的。PadFont 权限为 **0 个**（没有 `INTERNET`），按钮只会用浏览器打开官方页面；无法打开浏览器时会把链接复制到剪贴板。
+- **Q. 点按准备项按钮后应用内不会下载文件吗？** — 准备项按钮只会用浏览器打开官方页面（无法打开浏览器时复制链接）。`INTERNET` 仅用于**设置标签页的应用内更新**（检查 GitHub 正式版本 + 下载 APK），下载的 APK 只有在 **SHA-256** 校验一致时才会交给安装界面。
 
 ---
 
@@ -174,15 +176,18 @@ adb uninstall dev.warage.padcts          # PadCTS（已安装时）
 
 ---
 
-## ⑦ 零权限 · 安全说明
+## ⑦ 权限 2 个 · 安全说明
 
-- **Android 权限 0 个** — 清单中没有任何 `<uses-permission>`，连 `INTERNET` 都没有。应用不会自己下载文件，指南按钮只通过 `Intent.ACTION_VIEW` 打开浏览器。
+- **Android 权限正好 2 个** — 只有 `INTERNET` 和 `REQUEST_INSTALL_PACKAGES`，且都**仅用于应用内更新**：`INTERNET` 只用于访问 `api.github.com` 上 `WaraGe/PadFont` 的最新正式版本，并从 `github.com` 下载发布资产（`PadFont-*.apk` · `.sha256`）；`REQUEST_INSTALL_PACKAGES` 只在用户点按 `[更新]` 后打开系统安装界面。没有存储、通讯录、通知等其他权限。
+- **SHA-256 校验** — 下载的 APK 会与发布 `.sha256` 资产（或 GitHub API `digest`）比对，只有一致时才会进入安装界面；不一致会删除文件并提示错误。
 - **无钩子** — 没有 Xposed · Zygisk Next · Vector · 启动器钩子代码。
 - **不修改 `/system`** — 只用临时 `mount --bind`；完全重启后总是恢复原厂。
-- **写入范围** — 只使用 `/data/adb/padfont/` 和（可选的）`/data/adb/post-fs-data.d/padfont.sh`。
+- **写入范围** — 只使用 `/data/adb/padfont/` 和（可选的）`/data/adb/post-fs-data.d/padfont.sh`。应用内更新只写 `cache/updates/*.apk`，并通过无额外依赖、不导出的纯 Java `ContentProvider`（`UpdateFileProvider`）配合临时读取授权，仅向安装界面提供该文件。
+- **无后台服务 · 无通知** — 更新检查仅在应用打开时每天最多静默尝试一次，离线时静默跳过。
 - **电脑脚本** — 只写入 `%TEMP%` 和 `%LOCALAPPDATA%\PadTools`，只连接官方 https 主机（`api.github.com` · `github.com` · `raw.githubusercontent.com` · `dl.google.com` · `play.google.com`）。绝不触碰 Breeno、助手、`safecenter_system_optimization` 或 `settings put`。
 
 ---
+
 
 ## 注意事项
 
@@ -193,12 +198,10 @@ adb uninstall dev.warage.padcts          # PadCTS（已安装时）
 - **不与 Ember 冲突** — PadFont 只使用 `/data/adb/padfont/` 与 `/data/adb/post-fs-data.d/padfont.sh`。
 - **许可证** — GPL-3.0-only，参考 [`wolfdate25/ember`](https://github.com/wolfdate25/ember)。详见 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。
 
-## 尚未在实机上验证
+## 已在实机验证
 
-- **OPD2515 · ColorOS 17 实机**：应用字体、软重启、OTF（CFF）渲染尚未验证（v1.0.0 暂缓的原因）。
-- **Windows PowerShell 5.1 / 7 实际运行 `tools/setup-windows.ps1`**：构建环境中没有 `pwsh`，只做了词法/语法和静态检查；ADB 下载、安装、检查表、Google Play 打开等实际运行尚未验证。
-- **应用内指南按钮**：`Intent.ACTION_VIEW` 打开浏览器和剪贴板复制尚未在实机上验证。
-- **6 种语言在实机上的显示**：泰语/俄语/中文/日文的文字宽度、换行、字体覆盖尚未验证。
-- **模拟器 UI 冒烟测试**：本地无法运行（没有 `/dev/kvm`），只运行了脚本语法、离线辅助检查和 JVM 单元测试。
+- **OPD2515 · ColorOS 17 实机**：字体应用 + 软重启已确认成功（含 v0.2.10 EBUSY 修复）——这是正式发布 v1.0.0 的依据。
+- **仍未验证**：实机上的应用内更新流程（下载、SHA-256 校验、“安装未知应用”提示、安装界面）、`tools/setup-windows.ps1` 在 Windows PowerShell 5.1 / 7 的实际运行（构建环境没有 `pwsh`）、指南按钮打开浏览器/复制到剪贴板、6 种语言在实机上的文字宽度与换行、模拟器 UI 冒烟任务（本地没有 `/dev/kvm`）。
+- **变更历史**：完整历史见 [CHANGELOG.md](../CHANGELOG.md)，v1.0.0 发布说明见 [docs/releases/v1.0.0.md](releases/v1.0.0.md)。
 
 本文档的其他语言：[한국어](../README.md) · [English](README.en.md) · [日本語](README.ja.md) · [Русский](README.ru.md) · [ไทย](README.th.md).

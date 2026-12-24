@@ -7,14 +7,16 @@
 OPPO Pad Mini（OPD2515 · ColorOS 17）で**一時 root（`su`）だけを使ってシステムフォントを変更する**軽量 Android アプリです。
 
 - **Xposed・Vector・Zygisk・Ember フックは一切不要** — Ember（`wolfdate25/ember`）で起きた `system_server`（`oplus.fg`）`DeadObjectException` ソフトリブート クラッシュの原因だったフック系コードを完全に排除しました。
-- **権限 0 個** — `INTERNET` すら要求しません。root は `su -c` コマンドの実行にだけ使います。
+- **権限はアプリ内アップデート用の 2 個だけ** — `INTERNET` と `REQUEST_INSTALL_PACKAGES` のみで、どちらも GitHub 公式リリースのアプリ内チェック・ダウンロード・インストールにだけ使います。root は `su -c` コマンドの実行にだけ使います。フックは 0 です。
+- **Liquid Glass 3 タブ UI** — 下部のフローティング Liquid Glass カプセル ナビゲーションバーで **ホーム（適用）・設定・ガイド** の 3 タブに整理。半透明ティント、sheen ハイライト、1dp スペキュラーボーダー、柔らかい影、200ms のスライディング選択インジケーター（API 33+ RuntimeShader グロス＋安全なフォールバック）を Android API だけで実装しました。
+- **アプリ内アップデート** — 設定タブで GitHub の最新公式リリースを確認（起動時 1 日 1 回自動＋手動確認）。Liquid Glass ポップアップの `[アップデート]` で APK をダウンロードし、**SHA-256 検証**後にシステムのインストール画面へ進みます。
 - **`/system` パーティションは変更しません** — フォントファイルとパッチしたフォント XML を一時的な `mount --bind` で上書きするだけです。**完全再起動で必ず純正フォントに戻る**ので、ブートループの心配はありません。
 - **アプリ内詳しい説明書（`GUIDE`）** — 準備物へのショートカットボタン 8 個（公式ページをブラウザで開く）、初心者向け 6 ステップ、PowerShell・CMD のコピーボタン、`-Lang` の例、FAQ を 6 言語で提供します。
 - **Windows ワンクリックインストール（`tools/setup-windows.ps1`）** — ADB がなければ自動取得し、KernelSU v3.3.1・Shizuku・Shark-en・PadFont を自動でダウンロード・インストール、必要ならタブレットで Google Play を開き、最後に `PASS / FAIL / SKIP / UNKNOWN` のチェック表を出します。出力は 6 言語（`ko`/`en`/`zh`/`ja`/`ru`/`th`）。
 - **ランチャー アイコン 5 種** — アンバー（既定）・コバルト・セージ・チタン・バーガンディ。
 - **UI は 6 言語対応** — 한국어 · English · 中文 · 日本語 · Русский · ไทย（端末言語の自動検出、その他の言語は English にフォールバック、手動選択も可）。
 
-バージョン: **v0.2.10**（実機検証前のプレリリース · EBUSY 修正：一時マウント解除 → 正式パスへ移動 → 正式 mounts.list を適用）
+バージョン: **v1.0.0**（正式リリース · **OPD2515 · ColorOS 17 実機でフォント適用＋ソフトリブート検証済み** · Liquid Glass UI · アプリ内アップデート · 権限 2 個 · 全履歴は [CHANGELOG.md](../CHANGELOG.md)）
 
 ---
 
@@ -38,11 +40,11 @@ OPPO Pad Mini（OPD2515 · ColorOS 17）で**一時 root（`su`）だけを使�
 |---|---|---|
 | フックモジュール | **なし**（Zygisk Next・Vector 不要） | Zygisk Next・Vector が必要（DCInside 原文ガイド基準） |
 | root の用途 | `su` コマンド実行のみ | Vector デーモン・ランチャーフック |
-| Android 権限 | **0 個**（`INTERNET` もなし） | — |
+| Android 権限 | **2 個**（`INTERNET`・`REQUEST_INSTALL_PACKAGES`、アプリ内アップデート専用） | — |
 | システムパーティション | 変更しない（一時 `mount --bind`） | — |
 | 完全再起動後 | 一時 root とフォントが解除 → 純正フォントに自動復帰（アプリ・設定は維持） | — |
 | 再適用 | Shark-en → KernelSU → PadFont の順でもう一度 | — |
-| アプリ内説明書 | `GUIDE` カード（準備ボタン・6 ステップ・FAQ） | — |
+| アプリ内説明書 | **ガイドタブ**（実機検証バッジ・準備ボタン・6 ステップ・FAQ） | — |
 
 PadFont は Zygisk Next・Vector・Ember フックなしで、`su`（KernelSU）だけでシステムフォントを変更します。ずっと軽く、フック関連のクラッシュもありません。ただし完全再起動すると一時 root とフォントが解除されるので、Shark-en → KernelSU → PadFont の順でもう一度適用してください（インストールしたアプリと設定はそのまま残ります）。
 
@@ -139,7 +141,7 @@ adb uninstall dev.warage.padcts          # PadCTS（入れた場合）
 
 ## ④ 手動インストール・ステップごとの手順（初心者向け）
 
-同じ内容はアプリ内 **`GUIDE`** カードにも 6 言語で入っています。
+同じ内容はアプリ内 **ガイド（`GUIDE`）** タブにも 6 言語で入っています。
 
 1. **開発者オプション・USB（またはワイヤレス）デバッグ** — 設定 → デバイス情報 → `ビルド番号` を 7 回タップ → 開発者オプション → **USB デバッグ** をオン。PC とケーブルで接続するか、同じ Wi-Fi でワイヤレスデバッグをオンにします。（PC のワンクリックインストールを使う場合は必須）
 2. **Shizuku・KernelSU v3.3.1・Shark-en v2.6.1 をインストール** — 上の準備表のリンクまたは PC のワンクリックインストールを使います。タブレット画面に ColorOS のセキュリティ警告（提供元不明のアプリなど）やスライド認証が出たら、画面でそのまま通してください。KernelSU は必ず **v3.3.1**、Shark-en は **v2.6.1** 固定です。
@@ -161,7 +163,7 @@ adb uninstall dev.warage.padcts          # PadCTS（入れた場合）
 - **Q. Google Play・Chrome・Gmail の中の文字が変わらないのはなぜ？** — これらのアプリは独自のダウンロードフォント（`FontsProvider`）を使い、システムフォントを通らないためです（正常な動作）。
 - **Q. Ember がすでに入っていても大丈夫ですか？** — はい。PadFont は `/data/adb/padfont/` だけを使い、Ember（`/data/adb/oppopilot/`）とは混ざりません。ただ両方を同時に適用する必要はありません。
 - **Q. PadFont は Breeno やデフォルト アシスタント、safecenter の設定も変えますか？** — **いいえ。** PadFont はシステムフォントだけを変更します。Breeno の無効化、デフォルト アシスタントの変更、`safecenter_system_optimization` の修正は一切行いません（それは PadCTS の役割です）。
-- **Q. ボタンを押してもアプリ内でダウンロードされないのですか？** — はい。PadFont の権限は **0 個**（`INTERNET` なし）のため、ボタンはブラウザで公式ページを開くだけです。ブラウザを開けない場合はリンクをクリップボードにコピーします。
+- **Q. 準備ボタンを押してもアプリ内でダウンロードされないのですか？** — 準備ボタンはブラウザで公式ページを開くだけです（開けない場合はリンクをコピー）。`INTERNET` は**設定タブのアプリ内アップデート**（GitHub 公式リリースの確認＋APK ダウンロード）にだけ使い、ダウンロードした APK は **SHA-256** が一致したときだけインストール画面へ渡します。
 
 ---
 
@@ -174,15 +176,18 @@ adb uninstall dev.warage.padcts          # PadCTS（入れた場合）
 
 ---
 
-## ⑦ 権限 0 個・セキュリティ
+## ⑦ 権限 2 個・セキュリティ
 
-- **Android 権限 0 個** — マニフェストに `<uses-permission>` が 1 つもありません。`INTERNET` もないためアプリ自身はファイルを取得せず、ガイドのボタンは `Intent.ACTION_VIEW` でブラウザを開くだけです。
+- **Android 権限はちょうど 2 個** — `INTERNET` と `REQUEST_INSTALL_PACKAGES` のみで、どちらも**アプリ内アップデート専用**です。`INTERNET` は `api.github.com` の `WaraGe/PadFont` 最新正式リリース確認と `github.com` のリリース資産（`PadFont-*.apk`・`.sha256`）取得にだけ使い、`REQUEST_INSTALL_PACKAGES` は `[アップデート]` を押した後にシステムのインストール画面を開くだけに使います。ストレージ・連絡先・通知などの権限はありません。
+- **SHA-256 検証** — ダウンロードした APK をリリースの `.sha256` 資産（または GitHub API の `digest`）と比較し、一致したときだけインストール画面へ渡します。不一致ならファイルを削除してエラーを表示します。
 - **フックなし** — Xposed・Zygisk Next・Vector・ランチャーフックのコードはありません。
 - **`/system` は変更しない** — 一時 `mount --bind` のみ。完全再起動で必ず純正に戻ります。
-- **書き込み範囲** — `/data/adb/padfont/` と（任意の）`/data/adb/post-fs-data.d/padfont.sh` のみ。
+- **書き込み範囲** — `/data/adb/padfont/` と（任意の）`/data/adb/post-fs-data.d/padfont.sh` のみ。アプリ内アップデートはアプリの `cache/updates/*.apk` にだけ書き、追加ライブラリ不要の非公開な純 Java `ContentProvider`（`UpdateFileProvider`）と一時的な読み取り許可でそのファイルだけをインストーラーに渡します。
+- **常駐サービス・通知なし** — アップデート確認はアプリを開いたときに 1 日 1 回までバックグラウンドで静かに試み、オフラインでもエラーにせずスキップします。
 - **PC スクリプト** — 書き込むのは `%TEMP%` と `%LOCALAPPDATA%\PadTools` だけで、接続先は公式 https ホスト（`api.github.com`・`github.com`・`raw.githubusercontent.com`・`dl.google.com`・`play.google.com`）のみ。Breeno・アシスタント・`safecenter_system_optimization`・`settings put` には一切触れません。
 
 ---
+
 
 ## 注意事項
 
@@ -193,12 +198,10 @@ adb uninstall dev.warage.padcts          # PadCTS（入れた場合）
 - **Ember と競合しません** — PadFont は `/data/adb/padfont/` と `/data/adb/post-fs-data.d/padfont.sh` のみを使います。
 - **ライセンス** — GPL-3.0-only。[`wolfdate25/ember`](https://github.com/wolfdate25/ember) を参考にしています。[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) を参照。
 
-## 実機ではまだ未検証
+## 実機で検証済み
 
-- **OPD2515 · ColorOS 17 実機**: フォント適用、ソフトリブート、OTF（CFF）の描画は未検証です（v1.0.0 を保留している理由）。
-- **Windows PowerShell 5.1 / 7 での `tools/setup-windows.ps1` 実行**: ビルド環境に `pwsh` がないため、トークン化した構文・静的チェックのみ。ADB の自動取得、インストール、チェック表、Google Play を開く動作は未検証です。
-- **アプリ内ガイドのボタン**: `Intent.ACTION_VIEW` でブラウザを開く動作とクリップボードへのコピーは実機未検証です。
-- **6 言語の実機表示**: タイ語・ロシア語・中国語・日本語の文字幅、折り返し、フォントカバレッジは未検証です。
-- **エミュレーター UI スモークテスト**: ローカルでは実行できません（`/dev/kvm` なし）。スクリプト構文・オフライン補助チェック・JVM 単体テストのみ実行しました。
+- **OPD2515 · ColorOS 17 実機**: フォント適用＋ソフトリブートの成功を確認しました（v0.2.10 の EBUSY 修正を含む）— 正式版 v1.0.0 の根拠です。
+- **未検証のまま**: 実機でのアプリ内アップデート（ダウンロード・SHA-256 検証・「提供元不明のアプリ」案内・インストール画面）、Windows PowerShell 5.1 / 7 での `tools/setup-windows.ps1` 実実行（ビルド環境に `pwsh` なし）、ガイドボタンのブラウザ起動・クリップボードコピー、実機での 6 言語の文字幅と折り返し、エミュレーター UI スモーク（ローカルに `/dev/kvm` なし）。
+- **変更履歴**: 全履歴は [CHANGELOG.md](../CHANGELOG.md)、v1.0.0 のリリースノートは [docs/releases/v1.0.0.md](releases/v1.0.0.md)。
 
 この文書の他の言語: [한국어](../README.md) · [English](README.en.md) · [中文](README.zh.md) · [Русский](README.ru.md) · [ไทย](README.th.md).

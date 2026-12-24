@@ -65,10 +65,18 @@ final class Views {
 
   /** A page body whose width is capped for readable line lengths on large screens. */
   static LinearLayout page(Context c) {
+    return page(c, 44);
+  }
+
+  /**
+   * Page body with extra bottom padding so the floating Liquid Glass capsule navigation bar never
+   * covers the last card or button.
+   */
+  static LinearLayout page(Context c, int bottomDp) {
     LinearLayout l = new Clamped(c, dp(c, READABLE_WIDTH));
     l.setOrientation(LinearLayout.VERTICAL);
     int side = wide(c) ? 28 : 16;
-    l.setPadding(dp(c, side), dp(c, 8), dp(c, side), dp(c, 44));
+    l.setPadding(dp(c, side), dp(c, 8), dp(c, side), dp(c, bottomDp));
     return l;
   }
 
@@ -96,9 +104,9 @@ final class Views {
     Context c = parent.getContext();
     LinearLayout card = new LinearLayout(c);
     card.setOrientation(LinearLayout.VERTICAL);
-    GradientDrawable bg = rounded(c, color(c, R.color.op_surface), 20);
-    bg.setStroke(dp(c, 1), color(c, R.color.op_outline));
-    card.setBackground(bg);
+    // Liquid Glass card surface: translucent tint, sheen highlight, 1dp specular border and a
+    // soft outer shadow (transparency follows the Settings → Liquid Glass level).
+    card.setBackground(LiquidGlassDrawable.card(c));
     card.setPadding(dp(c, 18), dp(c, 16), dp(c, 18), dp(c, 18));
     LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
     p.setMargins(0, 0, 0, dp(c, 16));

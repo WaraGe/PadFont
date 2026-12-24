@@ -104,6 +104,8 @@ if [ "$UI_LANG" = "ko" ]; then
   T_THEME_TO_DARK="다크 테마로 전환"
   T_LANG_TITLE="언어"
   T_LANG_AUTO="자동 (기기 언어)"
+  T_TAB_HOME="홈"
+  T_TAB_SETTINGS="설정"
 else
   T_STATUS="Current status"
   T_FONT="Choose a font"
@@ -119,6 +121,8 @@ else
   T_THEME_TO_DARK="Switch to dark theme"
   T_LANG_TITLE="Language"
   T_LANG_AUTO="Auto (device language)"
+  T_TAB_HOME="Home"
+  T_TAB_SETTINGS="Settings"
 fi
 
 log "installing $APK"
@@ -136,10 +140,29 @@ dump_ui "$OUT/ui-home-dark.xml"
 # UI renders the readiness checklist + cards and the no-root state (emulator has no `su`).
 $CHECK require "$OUT/ui-home-dark.xml" "PadFont" "$T_STATUS" "$T_FONT" "$T_SCOPE" "$T_APPLY" "$T_NEED_ROOT"
 $CHECK require "$OUT/ui-home-dark.xml" "$T_REFRESH" "$T_ACTION" "$T_ROOT_ITEM" "$T_STORAGE_ITEM" "$T_FONT_ITEM" "SELinux"
-# v0.2 language card: overline + title + auto (device language) option.
-$CHECK require "$OUT/ui-home-dark.xml" "$T_LANG_TITLE" "$T_LANG_AUTO"
 # Default theme is dark, so the header button offers switching to light.
 $CHECK require "$OUT/ui-home-dark.xml" "$T_THEME_TO_LIGHT"
+# v1.0.0: the Liquid Glass bottom capsule bar shows the three tabs (Home / Settings / Guide).
+$CHECK require "$OUT/ui-home-dark.xml" "$T_TAB_HOME" "$T_TAB_SETTINGS"
+
+log "open Settings tab -> LANGUAGE + UPDATE cards"
+POS=$($CHECK center-desc "$OUT/ui-home-dark.xml" "$T_TAB_SETTINGS")
+read -r TAPX TAPY <<< "$POS"
+adb shell input tap "$TAPX" "$TAPY"
+sleep 4
+screenshot "$OUT/ui-settings-dark.png"
+dump_ui "$OUT/ui-settings-dark.xml"
+# v1.0.0 language card + in-app update card live in the Settings tab.
+$CHECK require "$OUT/ui-settings-dark.xml" "$T_LANG_TITLE" "$T_LANG_AUTO" "$T_TAB_HOME" "$T_TAB_SETTINGS"
+
+log "back to Home tab"
+POS=$($CHECK center-desc "$OUT/ui-settings-dark.xml" "$T_TAB_HOME")
+read -r TAPX TAPY <<< "$POS"
+adb shell input tap "$TAPX" "$TAPY"
+sleep 4
+screenshot "$OUT/ui-home-return.png"
+dump_ui "$OUT/ui-home-return.xml"
+$CHECK require "$OUT/ui-home-return.xml" "$T_STATUS" "$T_FONT"
 
 log "tap readiness row -> per-item re-check"
 POS=$($CHECK center-text "$OUT/ui-home-dark.xml" "$T_ROOT_ITEM")
@@ -153,7 +176,7 @@ dump_ui "$OUT/ui-check-root.xml"
 $CHECK require "$OUT/ui-check-root.xml" "$T_REFRESH" "$T_NEED_ROOT"
 
 log "toggle dark -> light"
-POS=$($CHECK center-desc "$OUT/ui-home-dark.xml" "$T_THEME_TO_LIGHT")
+POS=$($CHECK center-desc "$OUT/ui-home-return.xml" "$T_THEME_TO_LIGHT")
 read -r TAPX TAPY <<< "$POS"
 adb shell input tap "$TAPX" "$TAPY"
 sleep 4

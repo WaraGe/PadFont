@@ -1,0 +1,694 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// PadFont — in-app update core: GitHub latest-release check, semver comparison, minimal JSON
+// parsing, SHA-256 verification and APK download. Pure Java (java.net / java.security only, no
+// Android imports) so every rule is desktop-testable on the JVM.
+package dev.warage.padfont;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * Update checker for PadFont. It asks the public GitHub Releases API for the latest release of
+ * {@link #REPO} (8-second connect/read timeout, {@code User-Agent: PadFont/1.0.0}), compares the
+ * tag with the installed version, extracts the {@code PadFont-*.apk} and its {@code .sha256}
+ * asset (or the API {@code digest}) and verifies the downloaded APK before it is handed to the
+ * system installer.
+ */
+public final class AppUpdater {
+  private AppUpdater() {}
+
+  public static final String REPO = "WaraGe/PadFont";
+  public static final String RELEASES_LATEST_API =
+      "https://api.github.com/repos/" + REPO + "/releases/latest";
+  public static final String USER_AGENT = "PadFont/1.0.0";
+  public static final int TIMEOUT_MS = 8000;
+  public static final int DOWNLOAD_READ_TIMEOUT_MS = 30000;
+  public static final long MAX_APK_BYTES = 64L * 1024L * 1024L;
+  public static final int MAX_NOTES_LINES = 6;
+
+  /** One release asset from the GitHub API. */
+  public static final class Asset {
+    public final String name;
+    public final String url;
+    public final String digest;
+    public final long size;
+
+    Asset(String name, String url, String digest, long size) {
+      this.name = name;
+      this.url = url;
+      this.digest = digest;
+      this.size = size;
+    }
+  }
+
+  /** A parsed GitHub release, reduced to what the in-app update needs. */
+  public static final class Release {
+    public final String tagName;
+    /** Version without a leading "v", e.g. "1.0.1". */
+    public final String version;
+    public final String name;
+    public final String body;
+    public final String htmlUrl;
+    public final boolean prerelease;
+    public final boolean draft;
+    public final String apkName;
+    public final String apkUrl;
+    public final long apkSize;
+    public final String shaName;
+    public final String shaUrl;
+    /** SHA-256 hex from the API asset {@code digest} field ("sha256:<hex>") when present. */
+    public final String digestSha256;
+
+    Release(
+        String tagName,
+        String version,
+        String name,
+        String body,
+        String htmlUrl,
+        boolean prerelease,
+        boolean draft,
+        String apkName,
+        String apkUrl,
+        long apkSize,
+        String shaName,
+        String shaUrl,
+        String digestSha256) {
+      this.tagName = tagName;
+      this.version = version;
+      this.name = name;
+      this.body = body;
+      this.htmlUrl = htmlUrl;
+      this.prerelease = prerelease;
+      this.draft = draft;
+      this.apkName = apkName;
+      this.apkUrl = apkUrl;
+      this.apkSize = apkSize;
+      this.shaName = shaName;
+      this.shaUrl = shaUrl;
+      this.digestSha256 = digestSha256;
+    }
+
+    /** Changelog summary shown in the update popup (at most {@link #MAX_NOTES_LINES} lines). */
+    public String notes() {
+      return summarizeNotes(body, MAX_NOTES_LINES);
+    }
+
+    /** Display tag, always prefixed with "v" (e.g. "v1.0.1"). */
+    public String displayTag() {
+      return "v" + version;
+    }
+  }
+
+  /** Result of one update check. */
+  public static final class Result {
+    public final boolean ok;
+    public final boolean updateAvailable;
+    public final Release release;
+    public final String error;
+
+    private Result(boolean ok, boolean updateAvailable, Release release, String error) {
+      this.ok = ok;
+      this.updateAvailable = updateAvailable;
+      this.release = release;
+      this.error = error;
+    }
+
+    public static Result upToDate(Release latest) {
+      return new Result(true, false, latest, null);
+    }
+
+    public static Result available(Release latest) {
+      return new Result(true, true, latest, null);
+    }
+
+    public static Result failure(String error) {
+      return new Result(false, false, null, error == null ? "" : error);
+    }
+  }
+
+  // ---------------------------------------------------------------- network
+
+  /**
+   * Fetches the latest release and compares it with {@code currentVersion}. Never throws: a
+   * network error, HTTP 403/404, timeout or malformed JSON comes back as {@link Result#failure}.
+   */
+  public static Result checkLatest(String currentVersion) {
+    try {
+      String json = httpGetString(RELEASES_LATEST_API, TIMEOUT_MS, TIMEOUT_MS);
+      Release rel = parseLatestRelease(json);
+      return isNewer(currentVersion, rel.tagName)
+          ? Result.available(rel)
+          : Result.upToDate(rel);
+    } catch (Throwable t) {
+      String msg = t.getMessage() == null ? t.toString() : t.getMessage();
+      return Result.failure(msg);
+    }
+  }
+
+  /** GETs a small text resource (8s timeouts by default) with the PadFont User-Agent. */
+  public static String httpGetString(String url, int connectTimeoutMs, int readTimeoutMs)
+      throws IOException {
+    HttpURLConnection c = open(url, connectTimeoutMs, readTimeoutMs);
+    try {
+      int code = c.getResponseCode();
+      if (code != 200) throw new IOException("HTTP " + code);
+      try (InputStream in = c.getInputStream()) {
+        return readUtf8(in, 1024 * 1024);
+      }
+    } finally {
+      c.disconnect();
+    }
+  }
+
+  private static HttpURLConnection open(String url, int connectTimeoutMs, int readTimeoutMs)
+      throws IOException {
+    HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+    c.setConnectTimeout(connectTimeoutMs);
+    c.setReadTimeout(readTimeoutMs);
+    c.setInstanceFollowRedirects(true);
+    c.setRequestProperty("User-Agent", USER_AGENT);
+    c.setRequestProperty("Accept", "application/vnd.github+json");
+    c.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
+    return c;
+  }
+
+  /**
+   * Downloads an APK to {@code dst} atomically (writes {@code dst.part} first, then renames) and
+   * returns the number of bytes written. Refuses files larger than {@link #MAX_APK_BYTES}.
+   */
+  public static long downloadToFile(String url, File dst) throws IOException {
+    HttpURLConnection c = open(url, TIMEOUT_MS, DOWNLOAD_READ_TIMEOUT_MS);
+    File parent = dst.getParentFile();
+    if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+      throw new IOException("mkdirs failed: " + parent);
+    }
+    File part = new File(dst.getAbsolutePath() + ".part");
+    long total = 0;
+    try {
+      int code = c.getResponseCode();
+      if (code != 200) throw new IOException("HTTP " + code);
+      try (InputStream in = c.getInputStream();
+          FileOutputStream out = new FileOutputStream(part)) {
+        byte[] buf = new byte[64 * 1024];
+        int n;
+        while ((n = in.read(buf)) != -1) {
+          total += n;
+          if (total > MAX_APK_BYTES) throw new IOException("APK is larger than 64 MB");
+          out.write(buf, 0, n);
+        }
+      }
+    } catch (IOException e) {
+      //noinspection ResultOfMethodCallIgnored
+      part.delete();
+      throw e;
+    } finally {
+      c.disconnect();
+    }
+    if (dst.exists()) {
+      //noinspection ResultOfMethodCallIgnored
+      dst.delete();
+    }
+    if (!part.renameTo(dst)) {
+      //noinspection ResultOfMethodCallIgnored
+      part.delete();
+      throw new IOException("rename failed: " + dst.getName());
+    }
+    return total;
+  }
+
+  private static String readUtf8(InputStream in, int cap) throws IOException {
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    byte[] buf = new byte[16 * 1024];
+    int n;
+    int total = 0;
+    while ((n = in.read(buf)) != -1) {
+      total += n;
+      if (total > cap) throw new IOException("response too large");
+      out.write(buf, 0, n);
+    }
+    return new String(out.toByteArray(), StandardCharsets.UTF_8);
+  }
+
+  // ---------------------------------------------------------------- parsing
+
+  /** Parses the JSON body of {@code GET /repos/WaraGe/PadFont/releases/latest}. */
+  public static Release parseLatestRelease(String json) throws IOException {
+    Object root = parseJson(json);
+    if (!(root instanceof Map)) throw new IOException("release JSON is not an object");
+    @SuppressWarnings("unchecked")
+    Map<String, Object> map = (Map<String, Object>) root;
+    String tag = str(map, "tag_name");
+    if (tag == null || tag.trim().isEmpty()) throw new IOException("release has no tag_name");
+    tag = tag.trim();
+    String version = normalizeVersion(tag);
+    String name = str(map, "name");
+    String body = str(map, "body");
+    String htmlUrl = str(map, "html_url");
+    boolean prerelease = bool(map, "prerelease");
+    boolean draft = bool(map, "draft");
+
+    List<Asset> assets = new ArrayList<>();
+    Object rawAssets = map.get("assets");
+    if (rawAssets instanceof List) {
+      for (Object item : (List<?>) rawAssets) {
+        if (!(item instanceof Map)) continue;
+        @SuppressWarnings("unchecked")
+        Map<String, Object> am = (Map<String, Object>) item;
+        String an = str(am, "name");
+        String au = str(am, "browser_download_url");
+        if (an == null || au == null) continue;
+        assets.add(new Asset(an, au, str(am, "digest"), (long) num(am, "size", 0)));
+      }
+    }
+
+    // Prefer PadFont-<version>.apk; otherwise the first PadFont-*.apk asset.
+    Asset apk = null;
+    String desired = "PadFont-" + version + ".apk";
+    for (Asset a : assets) {
+      if (a.name.equals(desired)) {
+        apk = a;
+        break;
+      }
+    }
+    if (apk == null) {
+      for (Asset a : assets) {
+        if (a.name.startsWith("PadFont-") && a.name.endsWith(".apk")) {
+          apk = a;
+          break;
+        }
+      }
+    }
+    Asset sha = null;
+    if (apk != null) {
+      for (Asset a : assets) {
+        if (a.name.equals(apk.name + ".sha256")) {
+          sha = a;
+          break;
+        }
+      }
+    }
+    String digestSha = null;
+    if (apk != null && apk.digest != null) {
+      String d = apk.digest.trim();
+      int colon = d.indexOf(':');
+      String hex = colon >= 0 ? d.substring(colon + 1) : d;
+      digestSha = parseSha256File(hex);
+    }
+    return new Release(
+        tag,
+        version,
+        name == null ? tag : name,
+        body == null ? "" : body,
+        htmlUrl == null ? "" : htmlUrl,
+        prerelease,
+        draft,
+        apk == null ? null : apk.name,
+        apk == null ? null : apk.url,
+        apk == null ? 0 : apk.size,
+        sha == null ? null : sha.name,
+        sha == null ? null : sha.url,
+        digestSha);
+  }
+
+  /** Extracts the first 64-character hex SHA-256 from a ".sha256" file body, lower-cased. */
+  public static String parseSha256File(String content) {
+    if (content == null) return null;
+    String t = content.trim();
+    int start = -1;
+    int run = 0;
+    for (int i = 0; i <= t.length(); i++) {
+      char ch = i < t.length() ? t.charAt(i) : '\0';
+      boolean hex =
+          (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
+      if (hex) {
+        if (run == 0) start = i;
+        run++;
+        if (run == 64) return t.substring(start, start + 64).toLowerCase(Locale.ROOT);
+      } else {
+        run = 0;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Summarises a release body for the popup: at most {@code maxLines} non-empty lines, with
+   * markdown heading markers and code fences stripped and very long lines shortened.
+   */
+  public static String summarizeNotes(String body, int maxLines) {
+    if (body == null || maxLines <= 0) return "";
+    String[] lines = body.replace("\r\n", "\n").replace('\r', '\n').split("\n");
+    StringBuilder sb = new StringBuilder();
+    int used = 0;
+    boolean inCode = false;
+    for (String raw : lines) {
+      String line = raw == null ? "" : raw.trim();
+      if (line.startsWith("```")) {
+        inCode = !inCode;
+        continue;
+      }
+      if (inCode) continue;
+      if (line.isEmpty() || line.equals("---") || line.startsWith("<!--")) continue;
+      while (line.startsWith("#")) line = line.substring(1).trim();
+      if (line.isEmpty()) continue;
+      if (line.length() > 140) line = line.substring(0, 139) + "…";
+      if (sb.length() > 0) sb.append('\n');
+      sb.append(line);
+      used++;
+      if (used >= maxLines) break;
+    }
+    return sb.toString();
+  }
+
+  // ---------------------------------------------------------------- versions
+
+  /** Removes surrounding whitespace and a single leading "v"/"V". */
+  public static String normalizeVersion(String value) {
+    if (value == null) return "";
+    String t = value.trim();
+    if ((t.startsWith("v") || t.startsWith("V")) && t.length() > 1
+        && Character.isDigit(t.charAt(1))) {
+      t = t.substring(1);
+    }
+    return t;
+  }
+
+  /**
+   * Compares two version strings ("v1.0.0", "1.0.1", "1.0.0-beta.1"). Returns a negative number
+   * when {@code a} is older, 0 when equal and a positive number when {@code a} is newer.
+   * Missing numeric parts count as 0; a pre-release suffix sorts before the plain release.
+   */
+  public static int compareVersions(String a, String b) {
+    String na = normalizeVersion(a);
+    String nb = normalizeVersion(b);
+    String acore = na;
+    String apre = "";
+    int ad = na.indexOf('-');
+    if (ad >= 0) {
+      acore = na.substring(0, ad);
+      apre = na.substring(ad + 1);
+    }
+    String bcore = nb;
+    String bpre = "";
+    int bd = nb.indexOf('-');
+    if (bd >= 0) {
+      bcore = nb.substring(0, bd);
+      bpre = nb.substring(bd + 1);
+    }
+    String[] as = acore.split("\\.");
+    String[] bs = bcore.split("\\.");
+    int len = Math.max(as.length, bs.length);
+    for (int i = 0; i < len; i++) {
+      long an = i < as.length ? parseLongOrZero(as[i]) : 0;
+      long bn = i < bs.length ? parseLongOrZero(bs[i]) : 0;
+      if (an != bn) return an < bn ? -1 : 1;
+    }
+    boolean aPre = !apre.isEmpty();
+    boolean bPre = !bpre.isEmpty();
+    if (aPre != bPre) return aPre ? -1 : 1;
+    if (!aPre) return 0;
+    return apre.compareToIgnoreCase(bpre);
+  }
+
+  private static long parseLongOrZero(String s) {
+    if (s == null) return 0;
+    int i = 0;
+    while (i < s.length() && Character.isDigit(s.charAt(i))) i++;
+    if (i == 0) return 0;
+    try {
+      return Long.parseLong(s.substring(0, i));
+    } catch (NumberFormatException e) {
+      return Long.MAX_VALUE;
+    }
+  }
+
+  /** True when {@code latestTag} (e.g. "v1.0.1") is newer than {@code currentVersion} ("1.0.0"). */
+  public static boolean isNewer(String currentVersion, String latestTag) {
+    return compareVersions(latestTag, currentVersion) > 0;
+  }
+
+  // ---------------------------------------------------------------- SHA-256
+
+  public static String sha256Hex(byte[] data) {
+    try {
+      MessageDigest md = MessageDigest.getInstance("SHA-256");
+      byte[] d = md.digest(data);
+      StringBuilder sb = new StringBuilder(d.length * 2);
+      for (byte x : d) sb.append(String.format(Locale.ROOT, "%02x", x & 0xff));
+      return sb.toString();
+    } catch (Exception e) {
+      throw new IllegalStateException("SHA-256 unavailable", e);
+    }
+  }
+
+  public static String sha256Hex(File file) throws IOException {
+    try {
+      MessageDigest md = MessageDigest.getInstance("SHA-256");
+      try (InputStream in = new FileInputStream(file)) {
+        byte[] buf = new byte[64 * 1024];
+        int n;
+        while ((n = in.read(buf)) != -1) md.update(buf, 0, n);
+      }
+      byte[] d = md.digest();
+      StringBuilder sb = new StringBuilder(d.length * 2);
+      for (byte x : d) sb.append(String.format(Locale.ROOT, "%02x", x & 0xff));
+      return sb.toString();
+    } catch (IOException e) {
+      throw e;
+    } catch (Exception e) {
+      throw new IOException("SHA-256 unavailable", e);
+    }
+  }
+
+  /** True only when the file exists and its SHA-256 equals {@code expectedHex}. */
+  public static boolean verifySha256(File file, String expectedHex) {
+    if (file == null || !file.isFile() || expectedHex == null) return false;
+    String want = parseSha256File(expectedHex);
+    if (want == null) return false;
+    try {
+      return want.equals(sha256Hex(file));
+    } catch (IOException e) {
+      return false;
+    }
+  }
+
+  // ---------------------------------------------------------------- minimal JSON
+
+  private static Object parseJson(String json) throws IOException {
+    if (json == null) throw new IOException("empty JSON");
+    Parser p = new Parser(json);
+    Object v = p.value();
+    p.ws();
+    if (!p.eof()) throw new IOException("trailing data in JSON at " + p.pos);
+    return v;
+  }
+
+  private static String str(Map<String, Object> m, String key) {
+    Object v = m.get(key);
+    return v == null ? null : String.valueOf(v);
+  }
+
+  private static boolean bool(Map<String, Object> m, String key) {
+    Object v = m.get(key);
+    return v instanceof Boolean ? (Boolean) v : Boolean.parseBoolean(String.valueOf(v));
+  }
+
+  private static double num(Map<String, Object> m, String key, double fallback) {
+    Object v = m.get(key);
+    if (v instanceof Number) return ((Number) v).doubleValue();
+    try {
+      return v == null ? fallback : Double.parseDouble(String.valueOf(v));
+    } catch (NumberFormatException e) {
+      return fallback;
+    }
+  }
+
+  private static final class Parser {
+    private final String s;
+    private int pos;
+
+    Parser(String s) {
+      this.s = s;
+    }
+
+    boolean eof() {
+      return pos >= s.length();
+    }
+
+    void ws() {
+      while (pos < s.length()) {
+        char c = s.charAt(pos);
+        if (c == ' ' || c == '\n' || c == '\r' || c == '\t') pos++;
+        else break;
+      }
+    }
+
+    Object value() throws IOException {
+      ws();
+      if (eof()) throw new IOException("unexpected end of JSON");
+      char c = s.charAt(pos);
+      switch (c) {
+        case '{':
+          return object();
+        case '[':
+          return array();
+        case '"':
+          return string();
+        case 't':
+          expect("true");
+          return Boolean.TRUE;
+        case 'f':
+          expect("false");
+          return Boolean.FALSE;
+        case 'n':
+          expect("null");
+          return null;
+        default:
+          if (c == '-' || (c >= '0' && c <= '9')) return number();
+          throw new IOException("unexpected character '" + c + "' at " + pos);
+      }
+    }
+
+    private Map<String, Object> object() throws IOException {
+      Map<String, Object> m = new LinkedHashMap<>();
+      pos++; // {
+      ws();
+      if (!eof() && s.charAt(pos) == '}') {
+        pos++;
+        return m;
+      }
+      while (true) {
+        ws();
+        if (eof() || s.charAt(pos) != '"') throw new IOException("object key expected at " + pos);
+        String k = string();
+        ws();
+        if (eof() || s.charAt(pos) != ':') throw new IOException("':' expected at " + pos);
+        pos++;
+        m.put(k, value());
+        ws();
+        if (eof()) throw new IOException("unterminated object");
+        char c = s.charAt(pos);
+        if (c == ',') {
+          pos++;
+          continue;
+        }
+        if (c == '}') {
+          pos++;
+          return m;
+        }
+        throw new IOException("',' or '}' expected at " + pos);
+      }
+    }
+
+    private List<Object> array() throws IOException {
+      List<Object> l = new ArrayList<>();
+      pos++; // [
+      ws();
+      if (!eof() && s.charAt(pos) == ']') {
+        pos++;
+        return l;
+      }
+      while (true) {
+        l.add(value());
+        ws();
+        if (eof()) throw new IOException("unterminated array");
+        char c = s.charAt(pos);
+        if (c == ',') {
+          pos++;
+          continue;
+        }
+        if (c == ']') {
+          pos++;
+          return l;
+        }
+        throw new IOException("',' or ']' expected at " + pos);
+      }
+    }
+
+    private String string() throws IOException {
+      pos++; // opening quote
+      StringBuilder sb = new StringBuilder();
+      while (pos < s.length()) {
+        char c = s.charAt(pos++);
+        if (c == '"') return sb.toString();
+        if (c == '\\') {
+          if (eof()) throw new IOException("unterminated escape");
+          char e = s.charAt(pos++);
+          switch (e) {
+            case '"':
+            case '\\':
+            case '/':
+              sb.append(e);
+              break;
+            case 'b':
+              sb.append('\b');
+              break;
+            case 'f':
+              sb.append('\f');
+              break;
+            case 'n':
+              sb.append('\n');
+              break;
+            case 'r':
+              sb.append('\r');
+              break;
+            case 't':
+              sb.append('\t');
+              break;
+            case 'u':
+              if (pos + 4 > s.length()) throw new IOException("bad unicode escape");
+              String hex = s.substring(pos, pos + 4);
+              try {
+                sb.append((char) Integer.parseInt(hex, 16));
+              } catch (NumberFormatException ex) {
+                throw new IOException("bad unicode escape \\u" + hex);
+              }
+              pos += 4;
+              break;
+            default:
+              throw new IOException("bad escape \\" + e);
+          }
+        } else {
+          sb.append(c);
+        }
+      }
+      throw new IOException("unterminated string");
+    }
+
+    private Double number() throws IOException {
+      int start = pos;
+      if (!eof() && s.charAt(pos) == '-') pos++;
+      while (!eof()) {
+        char c = s.charAt(pos);
+        if ((c >= '0' && c <= '9') || c == '.' || c == 'e' || c == 'E' || c == '+' || c == '-') {
+          pos++;
+        } else {
+          break;
+        }
+      }
+      try {
+        return Double.valueOf(s.substring(start, pos));
+      } catch (NumberFormatException e) {
+        throw new IOException("bad number at " + start);
+      }
+    }
+
+    private void expect(String word) throws IOException {
+      if (!s.startsWith(word, pos)) throw new IOException("expected " + word + " at " + pos);
+      pos += word.length();
+    }
+  }
+}

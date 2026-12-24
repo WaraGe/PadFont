@@ -121,6 +121,11 @@ if grep -qF 'center-text "$OUT/ui-home-dark.xml" "$T_ROOT_ITEM"' "$SMOKE"; then
 else
   fail "smoke test does not tap a readiness checklist row"
 fi
+if grep -qF 'T_TAB_SETTINGS' "$SMOKE" && grep -qF 'ui-settings-dark.xml' "$SMOKE" && grep -qF 'center-desc "$OUT/ui-home-dark.xml" "$T_TAB_SETTINGS"' "$SMOKE"; then
+  ok "smoke test opens the Settings tab for the LANGUAGE + UPDATE cards and returns Home"
+else
+  fail "smoke test does not visit the Settings tab"
+fi
 echo "[4c] smoke expects Korean or English strings depending on the device locale"
 for needle in 'DEVICE_LOCALE=' 'UI_LANG=ko' 'UI_LANG=en' 'T_STATUS="지금 상태"' 'T_STATUS="Current status"' 'T_NEED_ROOT="임시 루팅이 필요해요"' 'T_NEED_ROOT="Temporary root is needed"' 'T_LANG_TITLE="Language"' '"$T_LANG_AUTO"' '"$T_NEED_ROOT"' '"$T_THEME_TO_LIGHT"' '"$T_THEME_TO_DARK"'; do
   if grep -qF "$needle" "$SMOKE"; then ok "emulator-smoke.sh locale-aware: $needle"; else fail "emulator-smoke.sh missing locale-aware piece: $needle"; fi
@@ -183,15 +188,38 @@ if grep -qF 'android:configChanges="uiMode|orientation|screenSize|screenLayout|s
 else
   fail "configChanges lacks fontScale|density|locale|layoutDirection: a background config change destroys the activity mid-apply and lets a second apply overlap the running su script"
 fi
-if grep -qF 'android:versionName="0.2.10"' AndroidManifest.xml && grep -qF 'android:versionCode="21"' AndroidManifest.xml; then
-  ok "manifest version 0.2.10 / code 21"
+if grep -qF 'android:versionName="1.0.0"' AndroidManifest.xml && grep -qF 'android:versionCode="22"' AndroidManifest.xml; then
+  ok "manifest version 1.0.0 / code 22"
 else
-  fail "manifest version is not 0.2.10 / code 21"
+  fail "manifest version is not 1.0.0 / code 22"
 fi
-if grep -qF '<uses-permission' AndroidManifest.xml; then
-  fail "manifest declares a permission (PadFont must stay at zero permissions)"
+if command -v python3 >/dev/null 2>&1; then
+  PERM_OUT=$(python3 - <<'PYEOF'
+import re, sys
+m = open("AndroidManifest.xml", encoding="utf-8").read()
+perms = re.findall(r'<uses-permission\s+android:name="([^"]+)"', m)
+want = {"android.permission.INTERNET", "android.permission.REQUEST_INSTALL_PACKAGES"}
+ok = len(perms) == 2 and set(perms) == want
+print(("OK" if ok else "BAD") + " " + ",".join(perms))
+sys.exit(0 if ok else 1)
+PYEOF
+)
+  if printf '%s' "$PERM_OUT" | grep -q '^OK '; then
+    ok "manifest declares exactly two permissions for the in-app update: $PERM_OUT"
+  else
+    fail "manifest permissions must be exactly INTERNET + REQUEST_INSTALL_PACKAGES (got: $PERM_OUT)"
+  fi
 else
-  ok "manifest declares zero permissions"
+  if [ "$(grep -c '<uses-permission' AndroidManifest.xml)" = "2" ] && grep -qF 'android.permission.INTERNET' AndroidManifest.xml && grep -qF 'android.permission.REQUEST_INSTALL_PACKAGES' AndroidManifest.xml; then
+    ok "manifest declares exactly two permissions (INTERNET + REQUEST_INSTALL_PACKAGES)"
+  else
+    fail "manifest permissions must be exactly INTERNET + REQUEST_INSTALL_PACKAGES"
+  fi
+fi
+if grep -qF 'android:name=".UpdateFileProvider"' AndroidManifest.xml && grep -qF 'android:authorities="dev.warage.padfont.updates"' AndroidManifest.xml && grep -qF 'android:grantUriPermissions="true"' AndroidManifest.xml; then
+  ok "manifest declares the read-only UpdateFileProvider (cache/updates/*.apk)"
+else
+  fail "manifest is missing the UpdateFileProvider declaration"
 fi
 
 echo "[6] readiness checklist UI + per-item re-check guards"
@@ -667,17 +695,159 @@ for needle in \
   'https://gall.dcinside.com/mgallery/board/view/?id=andtabcus&no=26504' \
   'https://dl.google.com/android/repository/platform-tools-latest-windows.zip' \
   'PASS' 'FAIL' 'SKIP' 'UNKNOWN' 'market://details' \
-  'v0.2.10' '사용 설명서' 'GUIDE' 'Ember' 'safecenter_system_optimization'; do
+  'v1.0.0' '사용 설명서' 'GUIDE' 'Ember' 'safecenter_system_optimization' 'CHANGELOG.md' 'Liquid Glass' 'REQUEST_INSTALL_PACKAGES' 'OPD2515'; do
   if grep -qF -- "$needle" README.md; then ok "README has: $needle"; else fail "README missing: $needle"; fi
 done
 for code in en zh ja ru th; do
   f="docs/README.$code.md"
-  if [ -f "$f" ] && grep -qF 'irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex' "$f" && grep -qF 'powershell -NoProfile -Command "irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex"' "$f" && grep -qF -- '-InstallPadCTS' "$f" && grep -qF -- '-DryRun' "$f" && grep -qF -- '-UsePlayStore' "$f" && grep -qF -- '-Lang' "$f" && grep -qF 'https://github.com/kpgc10kai/Shark-en/releases/tag/v2.6.1' "$f" && grep -qF 'https://github.com/tiann/KernelSU/releases/tag/v3.3.1' "$f" && grep -qF 'https://github.com/WaraGe/PadCTS/releases/latest' "$f" && grep -qF 'v0.2.10' "$f" && grep -qF 'https://gall.dcinside.com/mgallery/board/view/?id=andtabcus&no=26504' "$f" && grep -qF 'PASS' "$f" && grep -qF 'safecenter_system_optimization' "$f"; then
-    ok "docs/README.$code.md has the new guide, links, one-liners, -Lang/-UsePlayStore, summary table and v0.2.10"
+  if [ -f "$f" ] && grep -qF 'irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex' "$f" && grep -qF 'powershell -NoProfile -Command "irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex"' "$f" && grep -qF -- '-InstallPadCTS' "$f" && grep -qF -- '-DryRun' "$f" && grep -qF -- '-UsePlayStore' "$f" && grep -qF -- '-Lang' "$f" && grep -qF 'https://github.com/kpgc10kai/Shark-en/releases/tag/v2.6.1' "$f" && grep -qF 'https://github.com/tiann/KernelSU/releases/tag/v3.3.1' "$f" && grep -qF 'https://github.com/WaraGe/PadCTS/releases/latest' "$f" && grep -qF 'v1.0.0' "$f" && grep -qF 'https://gall.dcinside.com/mgallery/board/view/?id=andtabcus&no=26504' "$f" && grep -qF 'PASS' "$f" && grep -qF 'safecenter_system_optimization' "$f"; then
+    ok "docs/README.$code.md has the new guide, links, one-liners, -Lang/-UsePlayStore, summary table and v1.0.0"
   else
     fail "docs/README.$code.md is missing the new guide sections / links / v0.2.10"
   fi
 done
+
+echo "[11] v1.0.0 Liquid Glass UI + in-app update (GitHub Releases, SHA-256, FileProvider)"
+for f in \
+  src/dev/warage/padfont/LiquidGlassDrawable.java \
+  src/dev/warage/padfont/AppUpdater.java \
+  src/dev/warage/padfont/UpdateFileProvider.java \
+  src/dev/warage/padfont/Tabs.java \
+  src/dev/warage/padfont/GlassLevel.java \
+  res/drawable/op_ic_tab_home.xml \
+  res/drawable/op_ic_tab_settings.xml \
+  res/drawable/op_ic_tab_guide.xml \
+  tests/dev/warage/padfont/AppUpdaterTest.java \
+  tests/dev/warage/padfont/UiModelTest.java \
+  tests/fixtures/github/padfont-v1.0.0-latest.json \
+  docs/releases/v1.0.0.md \
+  CHANGELOG.md; do
+  if [ -s "$f" ]; then ok "v1.0.0 file exists: $f"; else fail "v1.0.0 file missing: $f"; fi
+done
+GLASS=src/dev/warage/padfont/LiquidGlassDrawable.java
+for needle in \
+  'extends Drawable' \
+  'public static LiquidGlassDrawable capsule(' \
+  'public static LiquidGlassDrawable indicator(' \
+  'public static LiquidGlassDrawable dialog(' \
+  'public static LiquidGlassDrawable card(' \
+  'LinearGradient' \
+  'RuntimeShader' \
+  'Build.VERSION.SDK_INT < 33' \
+  '// 1) Soft outer shadow' \
+  '// 3) Upper-half sheen highlight' \
+  '// 5) 1dp gradient specular border' \
+  'GlassLevel.surfaceAlpha'; do
+  if grep -qF -- "$needle" "$GLASS"; then ok "LiquidGlassDrawable has: $needle"; else fail "LiquidGlassDrawable missing: $needle"; fi
+done
+if awk '/public void draw\(Canvas canvas\)/{f=1} f{print} f&&/^  }/{f=0}' "$GLASS" | grep -qE '(^|[^A-Za-z_])new[[:space:]]'; then
+  fail "LiquidGlassDrawable.draw() allocates (new inside draw body)"
+else
+  ok "LiquidGlassDrawable.draw() allocates nothing"
+fi
+if grep -qF 'LiquidGlassDrawable.card(c)' src/dev/warage/padfont/Views.java && grep -qF 'static LinearLayout page(Context c, int bottomDp)' src/dev/warage/padfont/Views.java; then
+  ok "Views.card uses LiquidGlassDrawable and page() reserves bottom padding for the capsule bar"
+else
+  fail "Views Liquid Glass card / bottom padding wiring is missing"
+fi
+UPD=src/dev/warage/padfont/AppUpdater.java
+for needle in \
+  'https://api.github.com/repos/' \
+  'REPO = "WaraGe/PadFont"' \
+  'RELEASES_LATEST_API' \
+  'USER_AGENT = "PadFont/1.0.0"' \
+  'TIMEOUT_MS = 8000' \
+  'MAX_NOTES_LINES = 6' \
+  'setConnectTimeout' \
+  'setReadTimeout' \
+  'parseLatestRelease' \
+  'compareVersions' \
+  'parseSha256File' \
+  'sha256Hex' \
+  'verifySha256' \
+  'summarizeNotes' \
+  'downloadToFile' \
+  'MessageDigest.getInstance("SHA-256")'; do
+  if grep -qF -- "$needle" "$UPD"; then ok "AppUpdater has: $needle"; else fail "AppUpdater missing: $needle"; fi
+done
+if grep -q 'http://' "$UPD" src/dev/warage/padfont/LiquidGlassDrawable.java src/dev/warage/padfont/UpdateFileProvider.java; then
+  fail "cleartext http:// URL in updater/glass/provider sources"
+else
+  ok "updater, LiquidGlassDrawable and UpdateFileProvider use https / no cleartext URLs"
+fi
+PROV=src/dev/warage/padfont/UpdateFileProvider.java
+for needle in \
+  'extends ContentProvider' \
+  'dev.warage.padfont.updates' \
+  'safeApkName' \
+  'getCanonicalPath()' \
+  'MODE_READ_ONLY' \
+  'application/vnd.android.package-archive' \
+  'getCacheDir()'; do
+  if grep -qF -- "$needle" "$PROV"; then ok "UpdateFileProvider has: $needle"; else fail "UpdateFileProvider missing: $needle"; fi
+done
+for needle in \
+  'Tabs.TABS' \
+  'private View buildNavBar()' \
+  'private void selectTab(String id)' \
+  'private void renderPageContent()' \
+  'LiquidGlassDrawable.capsule(this)' \
+  'LiquidGlassDrawable.indicator(this)' \
+  'setDuration(200)' \
+  'private void buildHomePage(LinearLayout page)' \
+  'private void buildSettingsPage(LinearLayout page)' \
+  'private void buildGuidePage(LinearLayout page)' \
+  'buildUpdateCard(page);' \
+  'Views.page(this, 108)' \
+  'frame.addView(buildNavBar(), navLayoutParams())' \
+  'out.putString("tab", tab);' \
+  'private void chooseTheme(boolean dark)' \
+  'private void chooseGlass(String id)' \
+  'private void checkForUpdate(final boolean manual)' \
+  'private void showUpdateDialog(final AppUpdater.Release rel, String currentVersion)' \
+  'private void startUpdate(final AppUpdater.Release rel)' \
+  'private void beginInstall(File apk)' \
+  'private void launchInstaller(File apk)' \
+  'AppUpdater.checkLatest(current)' \
+  'AppUpdater.verifySha256(apk, expected)' \
+  'LiquidGlassDrawable.dialog(this)' \
+  'canRequestPackageInstalls()' \
+  'ACTION_MANAGE_UNKNOWN_APP_SOURCES' \
+  'UpdateFileProvider.uriFor(apk.getName())' \
+  'Intent.FLAG_GRANT_READ_URI_PERMISSION' \
+  'UPDATE_INTERVAL_MS = 24L * 60L * 60L * 1000L' \
+  'Lang.t("guide_verified_title")' \
+  'Lang.t("guide_verified_text")'; do
+  if grep -qF -- "$needle" "$MAIN"; then ok "MainActivity v1.0.0 wiring: $needle"; else fail "MainActivity v1.0.0 wiring missing: $needle"; fi
+done
+if grep -qF 'src/dev/warage/padfont/AppUpdater.java' tests/run-tests.sh && grep -qF 'dev.warage.padfont.AppUpdaterTest' tests/run-tests.sh && grep -qF 'src/dev/warage/padfont/Tabs.java' tests/run-tests.sh && grep -qF 'src/dev/warage/padfont/GlassLevel.java' tests/run-tests.sh && grep -qF 'dev.warage.padfont.UiModelTest' tests/run-tests.sh; then
+  ok "AppUpdater/Tabs/GlassLevel + AppUpdaterTest/UiModelTest are wired into run-tests.sh"
+else
+  fail "new update/UI sources or tests are not wired into run-tests.sh"
+fi
+if grep -qF '0.1.0' CHANGELOG.md && grep -qF 'v0.2.10' CHANGELOG.md && grep -qF 'v1.0.0' CHANGELOG.md; then
+  ok "CHANGELOG.md holds the past history (v0.1.0 .. v0.2.10) and v1.0.0"
+else
+  fail "CHANGELOG.md is missing past releases or v1.0.0"
+fi
+if grep -qF 'v1.0.0' README.md && grep -qF 'CHANGELOG.md' README.md && grep -qF 'OPD2515' README.md && grep -qF 'REQUEST_INSTALL_PACKAGES' README.md && grep -qF 'Liquid Glass' README.md; then
+  ok "README.md presents v1.0.0, Liquid Glass, two permissions, device verification and CHANGELOG link"
+else
+  fail "README.md is missing v1.0.0 presentation pieces"
+fi
+for code in en zh ja ru th; do
+  f="docs/README.$code.md"
+  if [ -f "$f" ] && grep -qF 'v1.0.0' "$f" && grep -qF 'CHANGELOG.md' "$f" && grep -qF 'REQUEST_INSTALL_PACKAGES' "$f" && grep -qF 'OPD2515' "$f" && grep -qF 'Liquid Glass' "$f"; then
+    ok "docs/README.$code.md presents v1.0.0, Liquid Glass, two permissions, device verification and CHANGELOG link"
+  else
+    fail "docs/README.$code.md is missing v1.0.0 presentation pieces"
+  fi
+done
+if grep -qF 'v1.0.0' docs/releases/v1.0.0.md && grep -qF 'SHA-256' docs/releases/v1.0.0.md && grep -qF 'OPD2515' docs/releases/v1.0.0.md && grep -qF 'Liquid Glass' docs/releases/v1.0.0.md && grep -qF 'REQUEST_INSTALL_PACKAGES' docs/releases/v1.0.0.md; then
+  ok "docs/releases/v1.0.0.md covers device verification, Liquid Glass, in-app update and SHA-256"
+else
+  fail "docs/releases/v1.0.0.md is incomplete"
+fi
 
 echo ""
 if [ "$fails" -gt 0 ]; then

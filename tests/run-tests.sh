@@ -1,6 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-only
-# Runs PadFont's desktop tests: pure-Java FontInspector/FontRepository tests + font.sh dry runs.
+# Runs PadFont's desktop tests: pure-Java core (FontInspector/FontRepository/Lang/Guide/AppUpdater/Tabs/
+# GlassLevel) + font.sh dry runs + CI helper checks.
 set -eu
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -19,14 +20,21 @@ mkdir -p build/test-classes
   src/dev/warage/padfont/FontRepository.java \
   src/dev/warage/padfont/Readiness.java \
   src/dev/warage/padfont/IconChoice.java \
+  src/dev/warage/padfont/Tabs.java \
+  src/dev/warage/padfont/GlassLevel.java \
+  src/dev/warage/padfont/AppUpdater.java \
   tests/dev/warage/padfont/FontInspectorTest.java \
   tests/dev/warage/padfont/LangTest.java \
-  tests/dev/warage/padfont/GuideTest.java
+  tests/dev/warage/padfont/GuideTest.java \
+  tests/dev/warage/padfont/AppUpdaterTest.java \
+  tests/dev/warage/padfont/UiModelTest.java
 
 echo "== Running JVM unit tests =="
 "$JAVA" -cp build/test-classes dev.warage.padfont.FontInspectorTest
 "$JAVA" -cp build/test-classes dev.warage.padfont.LangTest
 "$JAVA" -cp build/test-classes dev.warage.padfont.GuideTest
+"$JAVA" -cp build/test-classes dev.warage.padfont.AppUpdaterTest
+"$JAVA" -cp build/test-classes dev.warage.padfont.UiModelTest
 
 echo "== Running font.sh tests =="
 sh tests/font-sh-test.sh

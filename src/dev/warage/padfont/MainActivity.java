@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PadFont — UI built on the Ember-inspired design system (Views.java), GPL-3.0-only.
+// PadFont — UI built on the Ember-inspired design system (Views.java) with a Liquid Glass bottom
+// capsule navigation bar, three tabs (Home/Apply · Settings · Guide) and in-app updates, GPL-3.0-only.
 package dev.warage.padfont;
 
 import android.app.Activity;
@@ -26,16 +27,17 @@ import android.provider.OpenableColumns;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
-import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -44,22 +46,39 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Single-screen PadFont UI: status card, font picker with live preview, scope selector, apply /
- * restore / soft-reboot actions and a short Shark-en guide. No Xposed, Vector, Zygisk or launcher
- * hooks — only a bind-mount font swap through temporary root (su).
+ * PadFont UI: three tabs behind a floating Liquid Glass capsule navigation bar — Home (status
+ * badge, font picker, scope, apply / reapply / restore), Settings (theme, Liquid Glass
+ * transparency, language, app icon, in-app update) and Guide (the detailed beginner manual).
+ * No Xposed, Vector, Zygisk or launcher hooks — only a bind-mount font swap through temporary
+ * root (su). The only two permissions are INTERNET and REQUEST_INSTALL_PACKAGES for the in-app
+ * update (GitHub Releases + SHA-256 verified install).
  */
 public final class MainActivity extends Activity {
   private static final int REQ_PICK = 4101;
   private static final int MAX_PICKED_BYTES = (int) FontInspector.MAX_FONT_BYTES + 1;
 
+  // Update SharedPreferences (file "ui", alongside Lang / Theme / Icon / Glass keys).
+  private static final String P_UPDATE_AUTO = "update_auto";
+  private static final String P_UPDATE_LAST_MS = "update_last_ms";
+  private static final String P_UPDATE_MSG = "update_msg";
+  private static final String P_UPDATE_TAG = "update_tag";
+  private static final String P_UPDATE_NEWER = "update_newer";
+  private static final String P_UPDATE_PROMPTED = "update_prompted";
+  private static final long UPDATE_INTERVAL_MS = 24L * 60L * 60L * 1000L;
+
   private final RootRunner root = new RootRunner();
   private final FontRepository repo = new FontRepository(root);
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
+  private final ExecutorService updateWorker = Executors.newSingleThreadExecutor();
   private final Handler main = new Handler(Looper.getMainLooper());
 
   private FrameLayout frame;
@@ -90,6 +109,25 @@ public final class MainActivity extends Activity {
   /** Last icon-switch failure shown inside the ICON card (null when none). */
   private String iconError;
 
+  // ---- Bottom navigation (Liquid Glass capsule) ----
+  private String tab = Tabs.DEFAULT_ID;
+  private FrameLayout navBar;
+  private View navIndicator;
+  private final List<ImageView> navIcons = new ArrayList<>();
+  private final List<TextView> navLabels = new ArrayList<>();
+
+  // ---- In-app update ----
+  private boolean autoUpdate = true;
+  private boolean updateChecking;
+  private boolean updateDownloading;
+  private String updateMessage = "";
+  private long lastUpdateCheckMs;
+  private String lastUpdateTag = "";
+  private boolean lastUpdateHadNewer;
+  private String promptedVersion = "";
+  /** APK waiting for the user to grant "Install unknown apps" in system settings. */
+  private File pendingInstall;
+
   // ---- Picked font ----
   private File pickedFile;
   private String pickedName;
@@ -113,6 +151,7 @@ public final class MainActivity extends Activity {
     applyLanguage();
     fontShAsset = readAsset("padfont/font.sh");
     iconId = enabledIconFromPackage();
+    loadUpdateState();
     if (Build.VERSION.SDK_INT >= 30) {
       getWindow().setDecorFitsSystemWindows(false);
     }
@@ -133,6 +172,7 @@ public final class MainActivity extends Activity {
     if (state != null) restoreState(state);
     render();
     refreshStatus();
+    maybeAutoCheckUpdate();
   }
 
   @Override
@@ -155,6 +195,7 @@ public final class MainActivity extends Activity {
     out.putString("pickedError", pickedError);
     out.putString("checkedItem", checkedItem);
     out.putString("iconError", iconError);
+    out.putString("tab", tab);
     out.putInt("scrollY", currentScrollY());
   }
 
@@ -164,6 +205,7 @@ public final class MainActivity extends Activity {
     pickedName = state.getString("pickedName");
     pickedError = state.getString("pickedError");
     iconError = state.getString("iconError");
+    tab = Tabs.normalize(state.getString("tab"));
     pendingScrollY = state.getInt("scrollY", 0);
     notice = state.getString("notice");
     problem = state.getString("problem");
@@ -236,6 +278,14 @@ public final class MainActivity extends Activity {
       firstResume = false;
       return;
     }
+    // Returning from the "Install unknown apps" settings screen: continue the pending install.
+    if (pendingInstall != null
+        && Build.VERSION.SDK_INT >= 26
+        && getPackageManager().canRequestPackageInstalls()) {
+      File apk = pendingInstall;
+      pendingInstall = null;
+      launchInstaller(apk);
+    }
     // GUIDE step 1 sends the user to Shark-en / KernelSU and back: without a re-read on return
     // the status card and buttons stay on the old "권한 필요" state until the refresh icon is
     // tapped. Runs after a cancelled picker too; a picked file already set busy in
@@ -247,6 +297,7 @@ public final class MainActivity extends Activity {
   protected void onDestroy() {
     super.onDestroy();
     worker.shutdown();
+    updateWorker.shutdownNow();
   }
 
   /**
@@ -367,13 +418,16 @@ public final class MainActivity extends Activity {
     shell.setOrientation(LinearLayout.VERTICAL);
     shell.addView(topBar());
 
-    LinearLayout page = Views.page(this);
+    LinearLayout page = Views.page(this, 108);
     buildPage(page);
 
     scroll = (ScrollView) Views.scroll(page);
     scroll.setBackgroundColor(ink(R.color.op_background));
     shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
     frame.addView(shell, new FrameLayout.LayoutParams(-1, -1));
+
+    // Floating Liquid Glass capsule navigation bar over the bottom of the page.
+    frame.addView(buildNavBar(), navLayoutParams());
     final ScrollView target = scroll;
     if (oldY > 0) {
       // ScrollView.scrollTo() clamps to the laid-out height of the view and its child. When this
@@ -402,6 +456,156 @@ public final class MainActivity extends Activity {
               if (target == scroll) target.scrollTo(0, oldY);
             }
           });
+    }
+  }
+
+  /**
+   * Rebuilds only the page inside the existing ScrollView (tab switch), so the Liquid Glass
+   * navigation bar stays in place and its selection indicator can slide for 200ms.
+   */
+  private void renderPageContent() {
+    if (scroll == null) {
+      render();
+      return;
+    }
+    LinearLayout page = Views.page(this, 108);
+    buildPage(page);
+    scroll.removeAllViews();
+    scroll.addView(page, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_HORIZONTAL));
+    scroll.scrollTo(0, 0);
+  }
+
+  private FrameLayout.LayoutParams navLayoutParams() {
+    int width = getResources().getDisplayMetrics().widthPixels - Views.dp(this, 32);
+    width = Math.min(width, Views.dp(this, 440));
+    FrameLayout.LayoutParams lp =
+        new FrameLayout.LayoutParams(
+            Math.max(width, Views.dp(this, 240)),
+            Views.dp(this, 70),
+            Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+    lp.setMargins(0, 0, 0, Views.dp(this, 12));
+    return lp;
+  }
+
+  /** Floating Liquid Glass capsule bar with the three tabs and a sliding selection indicator. */
+  private View buildNavBar() {
+    navIcons.clear();
+    navLabels.clear();
+    FrameLayout bar = new FrameLayout(this);
+    bar.setBackground(LiquidGlassDrawable.capsule(this));
+
+    navIndicator = new View(this);
+    navIndicator.setBackground(LiquidGlassDrawable.indicator(this));
+    bar.addView(
+        navIndicator, new FrameLayout.LayoutParams(0, 0));
+
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    int pad = Views.dp(this, 5);
+    row.setPadding(pad, pad, pad, pad);
+    for (int i = 0; i < Tabs.TABS.length; i++) {
+      final Tabs.Tab t = Tabs.TABS[i];
+      final String label = Lang.t(t.labelKey);
+      LinearLayout cell = new LinearLayout(this);
+      cell.setOrientation(LinearLayout.VERTICAL);
+      cell.setGravity(Gravity.CENTER);
+      cell.setClickable(true);
+      cell.setFocusable(true);
+      cell.setContentDescription(label);
+      cell.setBackground(
+          new RippleDrawable(
+              ColorStateList.valueOf(0x33FFFFFF), null, Views.rounded(this, 0xFFFFFFFF, 999)));
+      cell.setOnClickListener(v -> selectTab(t.id));
+      ImageView icon = new ImageView(this);
+      icon.setImageResource(tabIconRes(t.id));
+      icon.setLayoutParams(new LinearLayout.LayoutParams(Views.dp(this, 22), Views.dp(this, 22)));
+      cell.addView(icon);
+      TextView text = new TextView(this);
+      text.setText(label);
+      text.setTextSize(11);
+      text.setGravity(Gravity.CENTER);
+      text.setSingleLine(true);
+      text.setPadding(0, Views.dp(this, 3), 0, 0);
+      cell.addView(text);
+      row.addView(cell, new LinearLayout.LayoutParams(0, -1, 1f));
+      navIcons.add(icon);
+      navLabels.add(text);
+    }
+    bar.addView(row, new FrameLayout.LayoutParams(-1, -1));
+    bar.addOnLayoutChangeListener(
+        new View.OnLayoutChangeListener() {
+          @Override
+          public void onLayoutChange(
+              View v,
+              int left,
+              int top,
+              int right,
+              int bottom,
+              int oldLeft,
+              int oldTop,
+              int oldRight,
+              int oldBottom) {
+            if (oldRight - oldLeft != right - left || oldBottom - oldTop != bottom - top) {
+              positionNavIndicator(false);
+            }
+          }
+        });
+    navBar = bar;
+    tintNavItems();
+    return bar;
+  }
+
+  private void positionNavIndicator(boolean animate) {
+    if (navBar == null || navIndicator == null) return;
+    int pad = Views.dp(this, 5);
+    int w = navBar.getWidth() - pad * 2;
+    int h = navBar.getHeight() - pad * 2;
+    if (w <= 0 || h <= 0) return;
+    int cellWidth = w / Tabs.TABS.length;
+    FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) navIndicator.getLayoutParams();
+    lp.width = cellWidth;
+    lp.height = h;
+    lp.leftMargin = pad;
+    lp.topMargin = pad;
+    navIndicator.setLayoutParams(lp);
+    float targetX = Tabs.indexOf(tab) * (float) cellWidth;
+    if (animate) {
+      navIndicator.animate().translationX(targetX).setDuration(200).start();
+    } else {
+      navIndicator.animate().cancel();
+      navIndicator.setTranslationX(targetX);
+    }
+  }
+
+  private void tintNavItems() {
+    int selectedIndex = Tabs.indexOf(tab);
+    for (int i = 0; i < navIcons.size() && i < navLabels.size(); i++) {
+      boolean selected = i == selectedIndex;
+      int color = ink(selected ? R.color.op_on_primary_container : R.color.op_text_secondary);
+      navIcons.get(i).setImageTintList(ColorStateList.valueOf(color));
+      TextView label = navLabels.get(i);
+      label.setTextColor(color);
+      label.setTypeface(selected ? Views.medium() : Typeface.create("sans-serif", Typeface.NORMAL));
+    }
+  }
+
+  private void selectTab(String id) {
+    String next = Tabs.normalize(id);
+    if (next.equals(tab)) return;
+    tab = next;
+    positionNavIndicator(true);
+    tintNavItems();
+    renderPageContent();
+  }
+
+  private static int tabIconRes(String id) {
+    switch (Tabs.normalize(id)) {
+      case Tabs.SETTINGS:
+        return R.drawable.op_ic_tab_settings;
+      case Tabs.GUIDE:
+        return R.drawable.op_ic_tab_guide;
+      default:
+        return R.drawable.op_ic_tab_home;
     }
   }
 
@@ -443,6 +647,30 @@ public final class MainActivity extends Activity {
   }
 
   private void buildPage(LinearLayout page) {
+    if (Tabs.SETTINGS.equals(tab)) {
+      buildSettingsPage(page);
+      return;
+    }
+    if (Tabs.GUIDE.equals(tab)) {
+      buildGuidePage(page);
+      return;
+    }
+    buildHomePage(page);
+  }
+
+  private void footer(LinearLayout page) {
+    String ver = versionLabel();
+    Views.caption(
+        page,
+        "PadFont"
+            + (ver.isEmpty() ? "" : " " + ver)
+            + " · "
+            + Lang.t("footer_credit"));
+  }
+
+  // ---------------------------------------------------------------- HOME tab
+
+  private void buildHomePage(LinearLayout page) {
     View refresh =
         Views.tonalTextButton(
             this,
@@ -453,9 +681,6 @@ public final class MainActivity extends Activity {
     refresh.setEnabled(!working() && !statusLoading);
     refresh.setAlpha((working() || statusLoading) ? 0.5f : 1f);
     Views.header(page, Lang.t("header_title"), Lang.t("app_tagline"), refresh);
-
-    // ---- Card 0: Language (auto = device locale, or one of the six languages) ----
-    buildLanguageCard(page);
 
     // ---- Card 1: Status + readiness checklist (tap a row to re-check it) ----
     LinearLayout stCard = Views.card(page);
@@ -709,32 +934,139 @@ public final class MainActivity extends Activity {
       Views.caption(runCard, Lang.t("reapply_caption"));
     }
 
-    // ---- Card 5: Launcher icon (five activity-alias variants) ----
+    footer(page);
+  }
+
+  // ---------------------------------------------------------------- SETTINGS tab
+
+  private void buildSettingsPage(LinearLayout page) {
+    Views.header(page, Lang.t("settings_title"), Lang.t("settings_summary"), null);
+
+    // ---- Theme card ----
+    LinearLayout themeCard = Views.card(page);
+    Views.cardHeader(
+        themeCard, Lang.t("settings_overline"), Lang.t("theme_title"), Lang.t("theme_summary"));
+    final boolean dark = ThemePreference.dark(this);
+    LinearLayout themeRow = pairRow(themeCard);
+    Button darkBtn =
+        dark
+            ? Views.primaryButton(themeRow, "✓ " + Lang.t("theme_dark"), () -> chooseTheme(true))
+            : Views.button(themeRow, Lang.t("theme_dark"), () -> chooseTheme(true));
+    Button lightBtn =
+        !dark
+            ? Views.primaryButton(themeRow, "✓ " + Lang.t("theme_light"), () -> chooseTheme(false))
+            : Views.button(themeRow, Lang.t("theme_light"), () -> chooseTheme(false));
+    boolean locked = working();
+    darkBtn.setEnabled(!locked);
+    lightBtn.setEnabled(!locked);
+    darkBtn.setAlpha(locked ? 0.5f : 1f);
+    lightBtn.setAlpha(locked ? 0.5f : 1f);
+
+    // ---- Liquid Glass transparency card ----
+    LinearLayout glassCard = Views.card(page);
+    Views.cardHeader(
+        glassCard, Lang.t("settings_overline"), Lang.t("glass_title"), Lang.t("glass_summary"));
+    final String glassId = GlassLevel.fromStore(langStore());
+    LinearLayout glassRow = pairRow(glassCard);
+    for (String gid : GlassLevel.IDS) {
+      String label = GlassLevel.labelFor(gid);
+      Button gb =
+          gid.equals(glassId)
+              ? Views.primaryButton(glassRow, "✓ " + label, () -> chooseGlass(gid))
+              : Views.button(glassRow, label, () -> chooseGlass(gid));
+      gb.setEnabled(!locked);
+      gb.setAlpha(locked ? 0.5f : 1f);
+    }
+
+    // ---- Language card ----
+    buildLanguageCard(page);
+
+    // ---- App icon card ----
     buildIconCard(page);
 
-    // ---- Card 6: Guide (detailed manual, prepare-item links, Windows one-click setup) ----
-    buildGuideCard(page);
+    // ---- Update card ----
+    buildUpdateCard(page);
 
-    String ver = versionLabel();
-    Views.caption(
-        page,
-        "PadFont"
-            + (ver.isEmpty() ? "" : " " + ver)
-            + " · "
-            + Lang.t("footer_credit"));
+    footer(page);
+  }
+
+  private void chooseTheme(boolean dark) {
+    if (working()) return;
+    if (ThemePreference.dark(this) == dark) return;
+    ThemePreference.setDark(this, dark);
+    recreate();
+  }
+
+  private void chooseGlass(String id) {
+    if (working()) return;
+    String next = GlassLevel.normalize(id);
+    Lang.Store store = langStore();
+    if (GlassLevel.fromStore(store).equals(next)) return;
+    GlassLevel.save(store, next);
+    render();
+  }
+
+  private void buildUpdateCard(LinearLayout page) {
+    LinearLayout upCard = Views.card(page);
+    Views.cardHeader(
+        upCard, Lang.t("update_overline"), Lang.t("update_title"), Lang.t("update_summary"));
+    Views.caption(upCard, Lang.f("update_current", versionLabel()));
+
+    Switch autoSwitch = new Switch(this);
+    autoSwitch.setText(Lang.t("update_auto"));
+    autoSwitch.setTextSize(Views.BODY);
+    autoSwitch.setTextColor(ink(R.color.op_text));
+    autoSwitch.setChecked(autoUpdate);
+    autoSwitch.setPadding(0, Views.dp(this, 8), 0, Views.dp(this, 8));
+    autoSwitch.setOnCheckedChangeListener(
+        (btn, checked) -> {
+          autoUpdate = checked;
+          getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE)
+              .edit()
+              .putBoolean(P_UPDATE_AUTO, checked)
+              .apply();
+        });
+    upCard.addView(autoSwitch);
+
+    LinearLayout upRow = Views.actions(upCard);
+    Button checkBtn = Views.button(upRow, Lang.t("update_check_now"), this::onCheckUpdateClick);
+    boolean running = updateChecking || updateDownloading;
+    checkBtn.setEnabled(!running);
+    checkBtn.setAlpha(running ? 0.5f : 1f);
+
+    TextView stateView = new TextView(this);
+    stateView.setText(updateStatusText());
+    stateView.setTextSize(Views.CAPTION + 1);
+    stateView.setTextColor(ink(R.color.op_text_secondary));
+    stateView.setLineSpacing(0, 1.15f);
+    stateView.setPadding(0, Views.dp(this, 10), 0, 0);
+    upCard.addView(stateView);
+  }
+
+  // ---------------------------------------------------------------- GUIDE tab
+
+  private void buildGuidePage(LinearLayout page) {
+    buildGuideCard(page);
+    footer(page);
   }
 
   /**
-   * GUIDE card: a detailed, beginner-friendly manual for the whole temporary-root flow. PadFont has
-   * zero permissions, so the prepare buttons never download anything themselves — they hand the
-   * verified URL to the browser with {@link Intent#ACTION_VIEW} (falling back to copying the link
-   * to the clipboard when no browser can open it). The Windows one-liner is copied with
-   * {@link ClipboardManager}.
+   * GUIDE card: a detailed, beginner-friendly manual for the whole temporary-root flow. The
+   * prepare buttons hand the verified URL to the browser with {@link Intent#ACTION_VIEW}
+   * (falling back to copying the link to the clipboard when no browser can open it). The Windows
+   * one-liner is copied with {@link ClipboardManager}.
    */
   private void buildGuideCard(LinearLayout page) {
     LinearLayout guideCard = Views.card(page);
     Views.cardHeader(
         guideCard, Lang.t("guide_overline"), Lang.t("guide_title"), Lang.t("guide_summary"));
+
+    // Real-device verification badge (v1.0.0): OPD2515 · ColorOS 17 apply + soft reboot passed.
+    Views.callout(
+        guideCard,
+        Views.Tone.SUCCESS,
+        Lang.t("guide_verified_title"),
+        Lang.t("guide_verified_text"));
 
     Views.callout(guideCard, Views.Tone.INFO, Lang.t("guide_diff_title"), Lang.t("guide_diff_text"));
     Views.body(guideCard, Lang.t("guide_step1"));
@@ -819,9 +1151,9 @@ public final class MainActivity extends Activity {
   }
 
   /**
-   * LANGUAGE card: "auto" (device locale) plus the six supported languages, each shown in its own
-   * language. Tapping stores the picker value in SharedPreferences("ui").lang and recreates so the
-   * whole screen switches immediately. Locked while a root action or check is in flight.
+   * LANGUAGE card (Settings tab): "auto" (device locale) plus the six supported languages, each
+   * shown in its own language. Tapping stores the picker value in SharedPreferences("ui").lang and
+   * recreates so the whole screen switches immediately. Locked while an action or check is running.
    */
   private void buildLanguageCard(LinearLayout page) {
     LinearLayout langCard = Views.card(page);
@@ -855,8 +1187,7 @@ public final class MainActivity extends Activity {
   }
 
   /**
-   * Always-horizontal two-button row (language picker and guide links: 2 buttons per row on any
-   * screen).
+   * Always-horizontal multi-button row (language picker, theme, glass level and guide links).
    */
   private LinearLayout pairRow(LinearLayout parent) {
     LinearLayout row = new LinearLayout(this);
@@ -1039,9 +1370,10 @@ public final class MainActivity extends Activity {
   }
 
   /**
-   * "v0.1.5" taken from the installed APK's versionName. The footer used to be a hand-edited literal,
-   * so any version bump that forgot to edit it (as happened to PadCTS v0.1.5) would show the wrong
-   * version; read it from the package so the footer can never drift from the manifest version again.
+   * "v1.0.0" taken from the installed APK's versionName. The footer used to be a hand-edited
+   * literal, so any version bump that forgot to edit it (as happened to PadCTS v0.1.5) would show
+   * the wrong version; read it from the package so the footer can never drift from the manifest
+   * version again.
    */
   private String versionLabel() {
     try {
@@ -1543,5 +1875,272 @@ public final class MainActivity extends Activity {
                 render();
               });
         });
+  }
+
+  // ---------------------------------------------------------------- in-app update
+
+  private void loadUpdateState() {
+    SharedPreferences p = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
+    autoUpdate = p.getBoolean(P_UPDATE_AUTO, true);
+    lastUpdateCheckMs = p.getLong(P_UPDATE_LAST_MS, 0L);
+    updateMessage = p.getString(P_UPDATE_MSG, "");
+    lastUpdateTag = p.getString(P_UPDATE_TAG, "");
+    lastUpdateHadNewer = p.getBoolean(P_UPDATE_NEWER, false);
+    promptedVersion = p.getString(P_UPDATE_PROMPTED, "");
+  }
+
+  private void saveUpdateState() {
+    getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE)
+        .edit()
+        .putLong(P_UPDATE_LAST_MS, lastUpdateCheckMs)
+        .putString(P_UPDATE_MSG, updateMessage == null ? "" : updateMessage)
+        .putString(P_UPDATE_TAG, lastUpdateTag == null ? "" : lastUpdateTag)
+        .putBoolean(P_UPDATE_NEWER, lastUpdateHadNewer)
+        .putString(P_UPDATE_PROMPTED, promptedVersion == null ? "" : promptedVersion)
+        .apply();
+  }
+
+  /** Once a day on launch, only when automatic checking is enabled. Silent on any failure. */
+  private void maybeAutoCheckUpdate() {
+    if (!autoUpdate) return;
+    long now = System.currentTimeMillis();
+    if (lastUpdateCheckMs > 0 && now - lastUpdateCheckMs < UPDATE_INTERVAL_MS) return;
+    checkForUpdate(false);
+  }
+
+  private void onCheckUpdateClick() {
+    if (updateChecking || updateDownloading) return;
+    checkForUpdate(true);
+  }
+
+  private void checkForUpdate(final boolean manual) {
+    if (updateChecking || updateDownloading) return;
+    updateChecking = true;
+    updateMessage = "";
+    if (manual && Tabs.SETTINGS.equals(tab)) render();
+    final String current = versionLabel();
+    updateWorker.submit(
+        () -> {
+          final AppUpdater.Result res = AppUpdater.checkLatest(current);
+          postUi(
+              () -> {
+                updateChecking = false;
+                lastUpdateCheckMs = System.currentTimeMillis();
+                if (res.ok) {
+                  lastUpdateTag = res.release.displayTag();
+                  lastUpdateHadNewer = res.updateAvailable;
+                  updateMessage =
+                      res.updateAvailable
+                          ? Lang.f("update_available_status", res.release.version)
+                          : Lang.f("update_up_to_date", res.release.version);
+                } else {
+                  lastUpdateHadNewer = false;
+                  updateMessage = Lang.f("update_failed", res.error);
+                }
+                saveUpdateState();
+                if (Tabs.SETTINGS.equals(tab)) render();
+                if (res.ok
+                    && res.updateAvailable
+                    && !res.release.version.equals(promptedVersion)) {
+                  promptedVersion = res.release.version;
+                  saveUpdateState();
+                  showUpdateDialog(res.release, current);
+                }
+              });
+        });
+  }
+
+  /** Liquid Glass popup for a newly found release: versions, up to 6 changelog lines, buttons. */
+  private void showUpdateDialog(final AppUpdater.Release rel, String currentVersion) {
+    LinearLayout box = new LinearLayout(this);
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setBackground(LiquidGlassDrawable.dialog(this));
+    int pad = Views.dp(this, 22);
+    box.setPadding(pad, pad, pad, Views.dp(this, 16));
+    Views.overline(box, Lang.t("update_overline"));
+    Views.title(box, Lang.f("update_dialog_title", rel.version));
+    TextView versions = new TextView(this);
+    versions.setText(
+        Lang.f("update_dialog_versions", AppUpdater.normalizeVersion(currentVersion), rel.version));
+    versions.setTextSize(Views.BODY);
+    versions.setTextColor(ink(R.color.op_text_secondary));
+    versions.setPadding(0, Views.dp(this, 2), 0, Views.dp(this, 6));
+    box.addView(versions);
+    Views.subheading(box, Lang.t("update_dialog_notes_title"));
+    String notes = rel.notes();
+    TextView notesView = new TextView(this);
+    notesView.setText(notes.isEmpty() ? Lang.t("update_dialog_notes_empty") : notes);
+    notesView.setTextSize(Views.CAPTION + 1);
+    notesView.setTextColor(ink(R.color.op_text_secondary));
+    notesView.setLineSpacing(0, 1.18f);
+    box.addView(notesView);
+    final AlertDialog[] holder = new AlertDialog[1];
+    LinearLayout buttons = pairRow(box);
+    Views.button(
+        buttons,
+        Lang.t("update_later"),
+        () -> {
+          if (holder[0] != null) holder[0].dismiss();
+        });
+    Views.primaryButton(
+        buttons,
+        Lang.t("update_now"),
+        () -> {
+          if (holder[0] != null) holder[0].dismiss();
+          startUpdate(rel);
+        });
+    AlertDialog dialog = new AlertDialog.Builder(this).setView(box).create();
+    holder[0] = dialog;
+    dialog.show();
+    Window w = dialog.getWindow();
+    if (w != null) {
+      w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0x00000000));
+      int width = (int) (getResources().getDisplayMetrics().widthPixels * 0.9f);
+      w.setLayout(Math.min(width, Views.dp(this, 520)), ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+  }
+
+  /**
+   * Downloads the release APK, verifies its SHA-256 (from the release .sha256 asset or the API
+   * asset digest), then opens the system installer — asking for "Install unknown apps" first
+   * when that permission is not granted yet.
+   */
+  private void startUpdate(final AppUpdater.Release rel) {
+    if (updateChecking || updateDownloading) return;
+    if (rel == null || rel.apkUrl == null || rel.apkName == null) {
+      updateMessage = Lang.t("update_no_asset");
+      saveUpdateState();
+      if (Tabs.SETTINGS.equals(tab)) render();
+      return;
+    }
+    final String digest = rel.digestSha256;
+    updateDownloading = true;
+    updateMessage = Lang.t("update_downloading");
+    saveUpdateState();
+    if (Tabs.SETTINGS.equals(tab)) render();
+    updateWorker.submit(
+        () -> {
+          final File dir = new File(getCacheDir(), "updates");
+          final File apk = new File(dir, rel.apkName);
+          try {
+            if (!dir.isDirectory() && !dir.mkdirs()) {
+              throw new IOException("cache/updates mkdirs failed");
+            }
+            // SHA-256 comes from the .sha256 asset when present, else from the API asset digest.
+            String expected = null;
+            if (rel.shaUrl != null) {
+              try {
+                String shaText =
+                    AppUpdater.httpGetString(
+                        rel.shaUrl, AppUpdater.TIMEOUT_MS, AppUpdater.TIMEOUT_MS);
+                expected = AppUpdater.parseSha256File(shaText);
+              } catch (IOException ignored) {
+              }
+            }
+            if (expected == null) expected = digest;
+            if (expected == null) throw new IOException(Lang.t("update_no_asset"));
+
+            AppUpdater.downloadToFile(rel.apkUrl, apk);
+            postUi(
+                () -> {
+                  updateMessage = Lang.t("update_verifying");
+                  if (Tabs.SETTINGS.equals(tab)) render();
+                });
+            if (!AppUpdater.verifySha256(apk, expected)) {
+              //noinspection ResultOfMethodCallIgnored
+              apk.delete();
+              postUi(
+                  () -> {
+                    updateDownloading = false;
+                    updateMessage = Lang.t("update_verify_failed");
+                    saveUpdateState();
+                    if (Tabs.SETTINGS.equals(tab)) render();
+                    Toast.makeText(
+                            MainActivity.this, updateMessage, Toast.LENGTH_LONG)
+                        .show();
+                  });
+              return;
+            }
+            postUi(
+                () -> {
+                  updateDownloading = false;
+                  updateMessage = Lang.t("update_install_ready");
+                  saveUpdateState();
+                  if (Tabs.SETTINGS.equals(tab)) render();
+                  beginInstall(apk);
+                });
+          } catch (Throwable t) {
+            final String msg = t.getMessage() == null ? t.toString() : t.getMessage();
+            postUi(
+                () -> {
+                  updateDownloading = false;
+                  updateMessage = Lang.f("update_download_failed", msg);
+                  saveUpdateState();
+                  if (Tabs.SETTINGS.equals(tab)) render();
+                });
+          }
+        });
+  }
+
+  /** Asks for "Install unknown apps" when needed; otherwise opens the APK install screen. */
+  private void beginInstall(File apk) {
+    if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+      pendingInstall = apk;
+      Toast.makeText(this, Lang.t("update_need_install_permission"), Toast.LENGTH_LONG).show();
+      try {
+        Intent i =
+            new Intent(
+                android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:" + getPackageName()));
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(i);
+      } catch (RuntimeException ignored) {
+      }
+      return;
+    }
+    launchInstaller(apk);
+  }
+
+  /** Hands the verified APK to the system installer through UpdateFileProvider (read grant). */
+  private void launchInstaller(File apk) {
+    try {
+      Uri uri = UpdateFileProvider.uriFor(apk.getName());
+      Intent i = new Intent(Intent.ACTION_VIEW);
+      i.setDataAndType(uri, UpdateFileProvider.MIME_APK);
+      i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+      startActivity(i);
+    } catch (RuntimeException e) {
+      String msg = e.getMessage() == null ? e.toString() : e.getMessage();
+      updateMessage = Lang.f("update_install_open_failed", msg);
+      saveUpdateState();
+      if (Tabs.SETTINGS.equals(tab)) render();
+    }
+  }
+
+  private String updateStatusText() {
+    if (updateChecking) return Lang.t("update_checking");
+    if (updateDownloading && !updateMessage.isEmpty()) return updateMessage;
+    StringBuilder sb = new StringBuilder();
+    if (!updateMessage.isEmpty()) {
+      sb.append(updateMessage);
+    } else if (lastUpdateCheckMs > 0) {
+      sb.append(Lang.f("update_up_to_date", AppUpdater.normalizeVersion(versionLabel())));
+    } else {
+      sb.append(Lang.t("update_never_checked"));
+    }
+    if (lastUpdateCheckMs > 0) {
+      if (sb.length() > 0) sb.append('\n');
+      sb.append(Lang.f("update_last_checked", formatCheckTime(lastUpdateCheckMs)));
+      if (!lastUpdateTag.isEmpty()) sb.append(" · ").append(lastUpdateTag);
+    }
+    return sb.toString();
+  }
+
+  private static String formatCheckTime(long ms) {
+    try {
+      return new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(new Date(ms));
+    } catch (RuntimeException e) {
+      return String.valueOf(ms);
+    }
   }
 }

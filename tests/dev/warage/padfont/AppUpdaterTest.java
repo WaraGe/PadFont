@@ -1,0 +1,346 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package dev.warage.padfont;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Desktop JVM tests for PadFont v1.0.0's updater core (AppUpdater) and the manifest permission
+ * contract: semver comparison, GitHub latest-release JSON parsing (fixture), SHA-256 parsing and
+ * verification, 6-line release-note summary, download URL/User-Agent/timeout constants and the
+ * "exactly two permissions (INTERNET + REQUEST_INSTALL_PACKAGES)" rule.
+ */
+public final class AppUpdaterTest {
+  private static int checks = 0;
+
+  public static void main(String[] args) throws Exception {
+    // ---- 1. API constants ----
+    check("WaraGe/PadFont".equals(AppUpdater.REPO), "repo is WaraGe/PadFont");
+    check(
+        "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
+            .equals(AppUpdater.RELEASES_LATEST_API),
+        "latest release API URL");
+    check("PadFont/1.0.0".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.0.0");
+    check(AppUpdater.TIMEOUT_MS == 8000, "check timeout is 8 seconds");
+    check(AppUpdater.MAX_NOTES_LINES == 6, "popup shows at most 6 changelog lines");
+    check(AppUpdater.RELEASES_LATEST_API.startsWith("https://"), "API URL is https");
+
+    // ---- 2. Version normalization + semver comparison ----
+    check("1.0.0".equals(AppUpdater.normalizeVersion("v1.0.0")), "strip lowercase v");
+    check("1.0.0".equals(AppUpdater.normalizeVersion("V1.0.0")), "strip uppercase V");
+    check("1.0.0".equals(AppUpdater.normalizeVersion(" 1.0.0 ")), "trim version");
+    check(("v" + AppUpdater.normalizeVersion("v1.0.0")).equals("v1.0.0"),
+        "normalized version formats with v");
+    check(AppUpdater.compareVersions("v1.0.0", "1.0.0") == 0, "v1.0.0 == 1.0.0");
+    check(AppUpdater.compareVersions("v1.0.1", "1.0.0") > 0, "1.0.1 > 1.0.0");
+    check(AppUpdater.compareVersions("1.0.0", "v1.0.1") < 0, "1.0.0 < 1.0.1");
+    check(AppUpdater.compareVersions("v0.2.10", "v0.2.9") > 0, "numeric compare: 0.2.10 > 0.2.9");
+    check(AppUpdater.compareVersions("v1.0.0", "v0.9.9") > 0, "1.0.0 > 0.9.9");
+    check(AppUpdater.compareVersions("v2.0", "v1.9.9") > 0, "2.0 > 1.9.9");
+    check(AppUpdater.compareVersions("v1.0.0", "v1.0") == 0, "missing part counts as 0");
+    check(AppUpdater.compareVersions("v1.0.0-beta.1", "v1.0.0") < 0, "prerelease < release");
+    check(AppUpdater.compareVersions("v1.0.0", "v1.0.0-beta.1") > 0, "release > prerelease");
+    check(AppUpdater.compareVersions("v1.0.0-beta.2", "v1.0.0-beta.1") > 0, "beta.2 > beta.1");
+    check(AppUpdater.compareVersions(null, "1.0.0") < 0, "null version is oldest");
+    check(AppUpdater.compareVersions("1.0.0", null) > 0, "anything > null version");
+    check(AppUpdater.isNewer("v1.0.0", "v1.0.1"), "isNewer(1.0.0, v1.0.1)");
+    check(!AppUpdater.isNewer("v1.0.0", "v1.0.0"), "not newer when equal");
+    check(!AppUpdater.isNewer("1.0.0", "v1.0.0"), "not newer with/without v");
+    check(!AppUpdater.isNewer("v1.0.0", "v0.9.9"), "not newer when older");
+
+    // ---- 3. SHA-256 parsing + verification ----
+    String abcSha = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    check(abcSha.equals(AppUpdater.sha256Hex("abc".getBytes(StandardCharsets.UTF_8))),
+        "sha256Hex(abc) known vector");
+    check(
+        abcSha.equals(AppUpdater.parseSha256File(abcSha + "  PadFont-1.0.0.apk\n")),
+        "parseSha256File: hash + two spaces + filename");
+    check(
+        abcSha.equals(AppUpdater.parseSha256File(abcSha.toUpperCase() + "\n")),
+        "parseSha256File lower-cases hex");
+    check(AppUpdater.parseSha256File("sha256:" + abcSha) != null, "digest prefix ignored");
+    check(AppUpdater.parseSha256File("not a hash") == null, "garbage -> null");
+    check(AppUpdater.parseSha256File(abcSha.substring(0, 63)) == null, "63 hex chars -> null");
+    check(AppUpdater.parseSha256File(null) == null, "null -> null");
+    check(AppUpdater.parseSha256File("") == null, "empty -> null");
+
+    File tmp = File.createTempFile("padfont-updater-test", ".apk");
+    try {
+      try (FileOutputStream out = new FileOutputStream(tmp)) {
+        out.write("abc".getBytes(StandardCharsets.UTF_8));
+      }
+      check(AppUpdater.verifySha256(tmp, abcSha), "verifySha256 accepts matching file");
+      check(
+          AppUpdater.verifySha256(tmp, abcSha.toUpperCase() + "  PadFont-1.0.0.apk"),
+          "verifySha256 accepts uppercase hash + filename");
+      check(
+          !AppUpdater.verifySha256(
+              tmp, "0000000000000000000000000000000000000000000000000000000000000000"),
+          "verifySha256 rejects mismatching hash");
+      check(!AppUpdater.verifySha256(tmp, "short"), "verifySha256 rejects malformed hash");
+      check(!AppUpdater.verifySha256(tmp, null), "verifySha256 rejects null hash");
+      check(
+          !AppUpdater.verifySha256(new File(tmp.getAbsolutePath() + ".missing"), abcSha),
+          "verifySha256 rejects missing file");
+    } finally {
+      //noinspection ResultOfMethodCallIgnored
+      tmp.delete();
+    }
+
+    // ---- 4. Changelog summary ----
+    String body =
+        "# Title\n\n## Fixes\n- One fix\n\n```\ncode fence\n```\n\n"
+            + "- Two fix " + repeat('x', 200) + "\n- Three\n- Four\n- Five\n- Six\n- Seven\n";
+    String notes = AppUpdater.summarizeNotes(body, 6);
+    String[] lines = notes.split("\n");
+    check(lines.length == 6, "summary limited to 6 lines (got " + lines.length + ")");
+    check(!notes.contains("#"), "heading markers stripped");
+    check(!notes.contains("```"), "code fences skipped");
+    check(!notes.contains("code fence"), "code block content skipped");
+    check(lines[0].equals("Title") && lines[1].equals("Fixes"), "headings kept without # markers");
+    check(lines[2].contains("One fix"), "first changelog bullet kept");
+    check(lines[3].endsWith("…"), "very long line shortened with ellipsis");
+    check(!notes.contains("Seven"), "7th line is cut off");
+    check(AppUpdater.summarizeNotes(null, 6).isEmpty(), "null body -> empty summary");
+    check(AppUpdater.summarizeNotes("x", 0).isEmpty(), "maxLines 0 -> empty summary");
+
+    // ---- 5. GitHub latest-release JSON parsing (fixture) ----
+    String json =
+        new String(
+            Files.readAllBytes(
+                new File("tests/fixtures/github/padfont-v1.0.0-latest.json").toPath()),
+            StandardCharsets.UTF_8);
+    AppUpdater.Release rel = AppUpdater.parseLatestRelease(json);
+    check("v1.0.1".equals(rel.tagName), "fixture tag v1.0.1");
+    check("1.0.1".equals(rel.version), "fixture version 1.0.1");
+    check("v1.0.1".equals(rel.displayTag()), "displayTag prefixes v");
+    check("PadFont v1.0.1 — Liquid Glass patch".equals(rel.name), "unicode in name parsed");
+    check("https://github.com/WaraGe/PadFont/releases/tag/v1.0.1".equals(rel.htmlUrl), "html_url");
+    check(!rel.prerelease && !rel.draft, "stable release flags");
+    check("PadFont-1.0.1.apk".equals(rel.apkName), "apk asset picked");
+    check(
+        "https://github.com/WaraGe/PadFont/releases/download/v1.0.1/PadFont-1.0.1.apk"
+            .equals(rel.apkUrl),
+        "apk download URL");
+    check(rel.apkSize == 479000L, "apk size parsed from numeric field");
+    check("PadFont-1.0.1.apk.sha256".equals(rel.shaName), "sha256 asset picked");
+    check(rel.shaUrl != null && rel.shaUrl.endsWith("PadFont-1.0.1.apk.sha256"), "sha256 URL");
+    check(
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".equals(rel.digestSha256),
+        "API asset digest sha256:<hex> parsed");
+    String rn = rel.notes();
+    check(rn.split("\n").length <= 6 && rn.contains("Fix a small update dialog"), "release notes");
+    check(!rn.contains("not part of the summary"), "fenced code skipped in release notes");
+
+    // Escapes, compact whitespace and asset selection when the version match is missing.
+    String compact =
+        "{\"tag_name\":\"v2.0.0\",\"name\":\"N\",\"body\":\"line1\\nline2\\u0021\","
+            + "\"draft\":false,\"prerelease\":true,\"assets\":["
+            + "{\"name\":\"PadFont-9.9.9.apk.sha256\",\"size\":84,\"browser_download_url\":\"https://x/y.sha256\"},"
+            + "{\"name\":\"PadFont-9.9.9.apk\",\"size\":100,\"browser_download_url\":\"https://x/y.apk\",\"digest\":\"sha256:" + abcSha + "\"}"
+            + "]}";
+    AppUpdater.Release c = AppUpdater.parseLatestRelease(compact);
+    check("2.0.0".equals(c.version), "compact JSON version");
+    check("line1\nline2!".equals(c.body), "escaped newline and \\u unicode parsed");
+    check(c.prerelease, "prerelease flag parsed");
+    check("PadFont-9.9.9.apk".equals(c.apkName), "falls back to first PadFont-*.apk asset");
+    check(abcSha.equals(c.digestSha256), "digest parsed without sha asset");
+    check("PadFont-9.9.9.apk.sha256".equals(c.shaName)
+            && "https://x/y.sha256".equals(c.shaUrl),
+        "sha asset matched to the chosen apk");
+
+    String noAssets = "{\"tag_name\":\"v3.0.0\",\"assets\":[]}";
+    AppUpdater.Release na = AppUpdater.parseLatestRelease(noAssets);
+    check(na.apkName == null && na.apkUrl == null, "release without APK asset tolerated");
+    check(na.notes().isEmpty(), "missing body -> empty notes");
+
+    boolean threw = false;
+    try {
+      AppUpdater.parseLatestRelease("not json");
+    } catch (IOException expected) {
+      threw = true;
+    }
+    check(threw, "malformed JSON throws IOException");
+    threw = false;
+    try {
+      AppUpdater.parseLatestRelease("{\"assets\":[]}");
+    } catch (IOException expected) {
+      threw = true;
+    }
+    check(threw, "missing tag_name throws IOException");
+    threw = false;
+    try {
+      AppUpdater.parseLatestRelease("[1,2,3]");
+    } catch (IOException expected) {
+      threw = true;
+    }
+    check(threw, "non-object JSON throws IOException");
+
+    // Result factories
+    AppUpdater.Result ok = AppUpdater.Result.available(rel);
+    check(ok.ok && ok.updateAvailable && ok.release == rel && ok.error == null, "Result.available");
+    AppUpdater.Result latest = AppUpdater.Result.upToDate(rel);
+    check(latest.ok && !latest.updateAvailable && latest.release == rel, "Result.upToDate");
+    AppUpdater.Result fail = AppUpdater.Result.failure("HTTP 403");
+    check(!fail.ok && !fail.updateAvailable && "HTTP 403".equals(fail.error), "Result.failure");
+    check("".equals(AppUpdater.Result.failure(null).error), "failure(null) sanitized");
+
+    // ---- 6. Static source checks: timeouts, User-Agent, no cleartext ----
+    String updaterSrc = read("src/dev/warage/padfont/AppUpdater.java");
+    for (String needle : new String[] {
+      "https://api.github.com/repos/", "PadFont/1.0.0", "setConnectTimeout(connectTimeoutMs)",
+      "setReadTimeout(readTimeoutMs)", "MessageDigest.getInstance(\"SHA-256\")",
+      "setRequestProperty(\"User-Agent\", USER_AGENT)", "MAX_NOTES_LINES = 6", "TIMEOUT_MS = 8000"
+    }) {
+      check(updaterSrc.contains(needle), "AppUpdater source has: " + needle);
+    }
+    check(!updaterSrc.contains("http://"), "AppUpdater has no cleartext http:// URL");
+
+    // ---- 6b. Real HTTP GET + downloadToFile + SHA-256 verification against a local server ----
+    File dl = new File(System.getProperty("java.io.tmpdir"), "padfont-dl-test-" + System.nanoTime() + ".apk");
+    try (ServerSocket ss = new ServerSocket(0)) {
+      final int port = ss.getLocalPort();
+      Thread server = new Thread(() -> {
+        for (int i = 0; i < 3; i++) {
+          try (Socket sock = ss.accept()) {
+            InputStream in = sock.getInputStream();
+            byte[] buf = new byte[1024];
+            int n;
+            StringBuilder req = new StringBuilder();
+            while ((n = in.read(buf)) != -1) {
+              req.append(new String(buf, 0, n, StandardCharsets.ISO_8859_1));
+              if (req.indexOf("\r\n\r\n") >= 0) break;
+            }
+            OutputStream out = sock.getOutputStream();
+            if (req.toString().startsWith("GET /missing ")) {
+              out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                  .getBytes(StandardCharsets.ISO_8859_1));
+            } else if (req.toString().startsWith("GET /apk ")) {
+              out.write(("HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\n")
+                  .getBytes(StandardCharsets.ISO_8859_1));
+              out.write("abc".getBytes(StandardCharsets.UTF_8));
+            } else {
+              out.write(("HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\n")
+                  .getBytes(StandardCharsets.ISO_8859_1));
+              out.write("abc".getBytes(StandardCharsets.UTF_8));
+            }
+            out.flush();
+          } catch (IOException ignored) {
+          }
+        }
+      });
+      server.setDaemon(true);
+      server.start();
+      String httpBody = AppUpdater.httpGetString("http://127.0.0.1:" + port + "/hello", 3000, 3000);
+      check("abc".equals(httpBody), "httpGetString reads an HTTP 200 body");
+      long bytes = AppUpdater.downloadToFile("http://127.0.0.1:" + port + "/apk", dl);
+      check(bytes == 3 && dl.isFile() && dl.length() == 3, "downloadToFile writes the APK atomically");
+      check(AppUpdater.verifySha256(dl, abcSha), "downloaded file passes SHA-256 verification");
+      check(!dl.getName().endsWith(".part") && !new File(dl.getAbsolutePath() + ".part").exists(),
+          "download leaves no .part file behind");
+      boolean http404 = false;
+      try {
+        AppUpdater.httpGetString("http://127.0.0.1:" + port + "/missing", 3000, 3000);
+      } catch (IOException e) {
+        http404 = e.getMessage() != null && e.getMessage().contains("404");
+      }
+      check(http404, "httpGetString throws on HTTP 404");
+    } finally {
+      //noinspection ResultOfMethodCallIgnored
+      dl.delete();
+      //noinspection ResultOfMethodCallIgnored
+      new File(dl.getAbsolutePath() + ".part").delete();
+    }
+    // ---- 7. AndroidManifest.xml: exactly two permissions for the in-app update ----
+    String manifest = read("AndroidManifest.xml");
+    List<String> perms = new ArrayList<>();
+    Matcher pm = Pattern.compile("<uses-permission\\s+android:name=\"([^\"]+)\"").matcher(manifest);
+    while (pm.find()) perms.add(pm.group(1));
+    check(perms.size() == 2, "manifest declares exactly 2 permissions (got " + perms + ")");
+    Set<String> permSet = new LinkedHashSet<>(perms);
+    check(
+        permSet.equals(
+            new HashSet<>(
+                Arrays.asList(
+                    "android.permission.INTERNET",
+                    "android.permission.REQUEST_INSTALL_PACKAGES"))),
+        "permissions are exactly INTERNET + REQUEST_INSTALL_PACKAGES");
+    check(!manifest.contains("WRITE_EXTERNAL_STORAGE") && !manifest.contains("READ_EXTERNAL_STORAGE"),
+        "no storage permissions");
+    check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
+        "no notification/foreground-service permissions");
+    check(manifest.contains("android:versionName=\"1.0.0\""), "manifest versionName 1.0.0");
+    check(manifest.contains("android:versionCode=\"22\""), "manifest versionCode 22");
+    check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
+    check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
+        "UpdateFileProvider authority");
+    check(manifest.contains("android:exported=\"false\""), "UpdateFileProvider not exported");
+    check(manifest.contains("android:grantUriPermissions=\"true\""),
+        "UpdateFileProvider grants temporary read URI permission");
+    Matcher inlineAll = Pattern.compile("permission\\.").matcher(manifest);
+    int permMentions = 0;
+    while (inlineAll.find()) permMentions++;
+    check(permMentions == 2, "no other android.permission.* mention in the manifest");
+
+    // ---- 8. UpdateFileProvider safety rules in source ----
+    String providerSrc = read("src/dev/warage/padfont/UpdateFileProvider.java");
+    for (String needle : new String[] {
+      "extends ContentProvider", "dev.warage.padfont.updates", "\"updates\"", "safeApkName",
+      "endsWith(\".apk\")", "getCanonicalPath()", "MODE_READ_ONLY", "read-only provider",
+      "application/vnd.android.package-archive", "getCacheDir()"
+    }) {
+      check(providerSrc.contains(needle), "UpdateFileProvider source has: " + needle);
+    }
+    check(providerSrc.contains("uri.getLastPathSegment()"), "provider takes only the last path segment");
+    check(!providerSrc.contains("getExternal"), "provider never exposes external storage");
+
+    System.out.println("PASS: AppUpdater + manifest JVM tests (" + checks + " checks)");
+  }
+
+  private static String repeat(char ch, int n) {
+    StringBuilder sb = new StringBuilder(n);
+    for (int i = 0; i < n; i++) sb.append(ch);
+    return sb.toString();
+  }
+
+  private static String read(String path) throws IOException {
+    return new String(Files.readAllBytes(new File(path).toPath()), StandardCharsets.UTF_8);
+  }
+
+  private static void check(boolean ok, String label) {
+    checks++;
+    if (!ok) throw new AssertionError("FAILED: " + label);
+  }
+
+  private static final class MapStore implements Lang.Store {
+    private final Map<String, String> data = new HashMap<>();
+
+    @Override
+    public String read(String key, String fallback) {
+      String v = data.get(key);
+      return v == null ? fallback : v;
+    }
+
+    @Override
+    public void write(String key, String value) {
+      data.put(key, value);
+    }
+  }
+}

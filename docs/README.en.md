@@ -7,14 +7,16 @@
 A lightweight Android app that changes the **system font** on the OPPO Pad Mini (OPD2515 · ColorOS 17) using **temporary root (`su`) only**.
 
 - **No Xposed, Vector, Zygisk or Ember hooks** — none of the hook code that caused the `system_server` (`oplus.fg`) `DeadObjectException` soft-reboot crash in Ember (`wolfdate25/ember`).
-- **Zero permissions** — it does not even request `INTERNET`. Root is used only to run `su -c` commands.
+ - **Only two permissions, both for in-app updates** — `INTERNET` and `REQUEST_INSTALL_PACKAGES`, used only to check, download and install official GitHub releases from inside the app. Root is used only to run `su -c` commands. Zero hooks.
+- **Liquid Glass 3-tab UI** — a floating Liquid Glass capsule navigation bar with **Home (Apply) · Settings · Guide**. Translucent tint, sheen highlight, 1dp specular border, soft shadow and a 200ms sliding selection indicator (API 33+ RuntimeShader gloss with a safe fallback), built only with Android APIs.
+- **In-app update** — the Settings tab checks the latest official GitHub release (once a day on launch + manual check); the Liquid Glass popup offers `[Update]`, downloads the APK, verifies its **SHA-256** and opens the system installer.
 - **`/system` is never modified** — fonts and patched font XMLs are only overlaid with temporary `mount --bind`. A full reboot always brings the stock font back, so there is no bootloop risk.
 - **In-app detailed guide (`GUIDE`)** — eight prepare-item buttons that open the official pages in your browser, six beginner steps, PowerShell and CMD copy buttons, a `-Lang` example and an FAQ, all in six languages.
 - **Windows one-click setup script (`tools/setup-windows.ps1`)** — installs ADB if missing, downloads and installs KernelSU v3.3.1 · Shizuku · Shark-en · PadFont, opens Google Play when needed and prints a `PASS / FAIL / SKIP / UNKNOWN` summary table. Output in six languages (`ko`/`en`/`zh`/`ja`/`ru`/`th`).
 - **Five custom launcher icons** — Amber (default), Cobalt, Sage, Titanium and Burgundy.
 - **Six UI languages** — 한국어 · English · 中文 · 日本語 · Русский · ไทย, with automatic device-language detection (any other language falls back to English) and a manual picker.
 
-Version: **v0.2.10** (pre-release, not yet verified on a physical OPD2515 · EBUSY fix: unmount staged mounts → move into canonical paths → apply the canonical mounts.list)
+Version: **v1.0.0** (stable release · **verified on a physical OPD2515 · ColorOS 17: font apply + soft reboot** · Liquid Glass UI · in-app update · two permissions · full history in [CHANGELOG.md](../CHANGELOG.md))
 
 ---
 
@@ -38,11 +40,11 @@ Version: **v0.2.10** (pre-release, not yet verified on a physical OPD2515 · EBU
 |---|---|---|
 | Hook modules | **None** (no Zygisk Next · Vector) | Needs Zygisk Next · Vector (per the original DCInside guide) |
 | Root usage | `su` commands only | Vector daemon · launcher hooks |
-| Android permissions | **Zero** (not even `INTERNET`) | — |
+| Android permissions | **Two** (`INTERNET` · `REQUEST_INSTALL_PACKAGES`, in-app update only) | — |
 | System partition | Never modified (temporary `mount --bind`) | — |
 | After a full reboot | Temporary root and font are cleared → stock font returns (apps and settings stay) | — |
 | Re-applying | Shark-en → KernelSU → PadFont again | — |
-| In-app guide | `GUIDE` card (prepare buttons · 6 steps · FAQ) | — |
+| In-app guide | **Guide tab** (device-verified badge · prepare buttons · 6 steps · FAQ) | — |
 
 PadFont changes the system font with su (KernelSU) alone — no Zygisk Next, Vector or Ember hooks. It is much lighter and avoids hook-related crashes. A full reboot clears temporary root and the font, so just apply again in the order Shark-en → KernelSU → PadFont; installed apps and settings stay.
 
@@ -139,7 +141,7 @@ adb uninstall dev.warage.padcts          # PadCTS (if installed)
 
 ## ④ Manual install — step by step (for beginners)
 
-The same content is in the app's **`GUIDE`** card in six languages.
+The same content is in the app's **Guide (`GUIDE`)** tab in six languages.
 
 1. **Developer options · USB (or wireless) debugging** — Settings → About device → tap Build number 7 times → Developer options → turn on **USB debugging**. Connect the tablet to the PC with a cable, or turn on wireless debugging on the same Wi-Fi. (Needed for the PC one-click setup.)
 2. **Install Shizuku · KernelSU v3.3.1 · Shark-en v2.6.1** — download from the requirements table above or use the PC one-click setup. If a ColorOS security warning (unknown sources) or a slide verification appears on the tablet screen, pass it on the screen. Use KernelSU **v3.3.1** only, and keep Shark-en pinned to **v2.6.1**.
@@ -161,7 +163,7 @@ The same content is in the app's **`GUIDE`** card in six languages.
 - **Q. Why does text inside Google Play, Chrome or Gmail stay the same?** — Those apps use their own downloadable fonts (`FontsProvider`) instead of the system font. This is normal.
 - **Q. Is it OK if Ember is already installed?** — Yes. PadFont only writes to `/data/adb/padfont/`, separate from Ember (`/data/adb/oppopilot/`). You do not need to apply both.
 - **Q. Does PadFont change Breeno, the default assistant or safecenter settings?** — **No.** PadFont only changes system fonts. It never disables Breeno, changes the default assistant or edits `safecenter_system_optimization` (that is PadCTS's job).
-- **Q. Tapping a button does not download anything inside the app?** — Right. PadFont has zero permissions (no `INTERNET`), so the buttons only open the official page in your browser; if no browser can open, the link is copied to the clipboard.
+- **Q. Tapping a prepare button does not download anything inside the app?** — The prepare buttons only open the official page in your browser (or copy the link when no browser can open). `INTERNET` is used only for the **in-app update** in the Settings tab (official GitHub release check + APK download), and the downloaded APK goes to the installer only when its **SHA-256** matches.
 
 ---
 
@@ -174,15 +176,18 @@ The same content is in the app's **`GUIDE`** card in six languages.
 
 ---
 
-## ⑦ Zero permissions · security
+## ⑦ Two permissions · security
 
-- **Zero Android permissions** — the manifest has no `<uses-permission>` at all, not even `INTERNET`. The guide buttons only open the browser via `Intent.ACTION_VIEW`; the app itself never downloads files.
+- **Exactly two Android permissions** — `INTERNET` and `REQUEST_INSTALL_PACKAGES`, both for the **in-app update only**: `INTERNET` checks the latest stable release of `WaraGe/PadFont` at `api.github.com` and downloads the release asset (`PadFont-*.apk` · `.sha256`) from `github.com`; `REQUEST_INSTALL_PACKAGES` only opens the system installer after you tap `[Update]`. No storage, contacts, notification or other permissions.
+- **SHA-256 verification** — a downloaded APK is compared with the release `.sha256` asset (or the GitHub API `digest`); only a match reaches the installer. A mismatch deletes the file and shows an error.
 - **No hooks** — no Xposed, Zygisk Next, Vector or launcher hook code.
 - **`/system` untouched** — temporary `mount --bind` only; a full reboot always restores stock.
-- **Write scope** — only `/data/adb/padfont/` and (optional) `/data/adb/post-fs-data.d/padfont.sh`.
+- **Write scope** — only `/data/adb/padfont/` and (optional) `/data/adb/post-fs-data.d/padfont.sh`. The in-app update writes only `cache/updates/*.apk` and exposes just that file to the installer through a dependency-free, non-exported `ContentProvider` (`UpdateFileProvider`) with a temporary read grant.
+- **No background service or notifications** — the update check runs silently at most once a day when the app opens and is skipped without errors when offline.
 - **PC script** — writes only to `%TEMP%` and `%LOCALAPPDATA%\PadTools`, and only contacts official https hosts (`api.github.com` · `github.com` · `raw.githubusercontent.com` · `dl.google.com` · `play.google.com`). It never touches Breeno, the assistant, `safecenter_system_optimization` or `settings put`.
 
 ---
+
 
 ## Notes and cautions
 
@@ -193,12 +198,11 @@ The same content is in the app's **`GUIDE`** card in six languages.
 - **No conflict with Ember** — PadFont only uses `/data/adb/padfont/` and `/data/adb/post-fs-data.d/padfont.sh`.
 - **License** — GPL-3.0-only, following [`wolfdate25/ember`](https://github.com/wolfdate25/ember). See [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
-## Not yet verified on a real device
+## Verified on a real device
 
-- **OPD2515 · ColorOS 17 physical device**: applying a font, soft reboot and OTF (CFF) rendering are still unverified (the reason v1.0.0 is on hold).
-- **Windows PowerShell 5.1 / 7 run of `tools/setup-windows.ps1`**: no `pwsh` in the build sandbox — only tokenized syntax and static checks were run; a real run on Windows (ADB download, install, summary table, Google Play open) is unverified.
-- **In-app guide buttons**: opening the browser via `Intent.ACTION_VIEW` and the clipboard copy are unverified on a real device.
-- **All six languages on a physical device**: text width, line wrapping and font coverage for Thai/Russian/Chinese/Japanese are unverified.
-- **Emulator UI smoke test**: could not run locally (no `/dev/kvm`); only script syntax, offline helper checks and the JVM unit tests were run here.
+- **OPD2515 · ColorOS 17 physical device**: applying a font + soft reboot was confirmed successful (v0.2.10 EBUSY fix included) — the basis of the stable v1.0.0 release.
+- **Still unverified**: the in-app update flow on a physical device (download, SHA-256 check, "Install unknown apps" prompt and installer screen), a real Windows PowerShell 5.1 / 7 run of `tools/setup-windows.ps1` (no `pwsh` in the build sandbox), guide buttons opening the browser / copying to the clipboard, text width and wrapping of all six languages on a physical device, and the emulator UI smoke job (no `/dev/kvm` locally).
+- **Changelog**: the full history is in [CHANGELOG.md](../CHANGELOG.md) and the v1.0.0 release notes are in [docs/releases/v1.0.0.md](releases/v1.0.0.md).
 
+Other languages of this document: [한국어](../README.md) · [中文](README.zh.md) · [日本語](README.ja.md) · [Русский](README.ru.md) · [ไทย](README.th.md).
 Other languages of this document: [한국어](../README.md) · [中文](README.zh.md) · [日本語](README.ja.md) · [Русский](README.ru.md) · [ไทย](README.th.md).
