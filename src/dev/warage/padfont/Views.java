@@ -96,7 +96,7 @@ final class Views {
     LinearLayout row = new LinearLayout(c);
     row.setOrientation(wide(c) ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
     LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-    p.setMargins(0, dp(c, 8), 0, 0);
+    p.setMargins(0, dp(c, 10), 0, 0);
     parent.addView(row, p);
     return row;
   }
@@ -120,12 +120,13 @@ final class Views {
     Context c = parent.getContext();
     LinearLayout card = new LinearLayout(c);
     card.setOrientation(LinearLayout.VERTICAL);
-    // Liquid Glass card surface: translucent tint, sheen highlight, 1dp specular border and a
-    // soft outer shadow (transparency follows the Settings → Liquid Glass level).
+    // v1.2 Liquid Glass card surface: multi-stop tint, top sheen + bottom bounce highlight,
+    // sub-1dp gradient inner rim and a deeper five-layer shadow (follows the 0–100% slider).
+    // Side padding stays 18 dp so the narrow-window (360–480 dp) width budgets do not shrink.
     card.setBackground(LiquidGlassDrawable.card(c));
-    card.setPadding(dp(c, 18), dp(c, 16), dp(c, 18), dp(c, 18));
+    card.setPadding(dp(c, 18), dp(c, 18), dp(c, 18), dp(c, 20));
     LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-    p.setMargins(0, 0, 0, dp(c, 16));
+    p.setMargins(0, 0, 0, dp(c, 18));
     parent.addView(card, p);
     return card;
   }
@@ -135,7 +136,7 @@ final class Views {
     View line = new View(c);
     line.setBackgroundColor(color(c, R.color.op_outline));
     LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, Math.max(1, dp(c, 1)));
-    p.setMargins(0, dp(c, 14), 0, dp(c, 10));
+    p.setMargins(0, dp(c, 16), 0, dp(c, 12));
     parent.addView(line, p);
   }
 
@@ -149,20 +150,20 @@ final class Views {
     t.setTextSize(size);
     t.setTextColor(color(c, colorRes));
     if (emphasis) t.setTypeface(medium());
-    t.setLineSpacing(0, 1.18f);
+    t.setLineSpacing(0, 1.2f);
     parent.addView(t);
     return t;
   }
 
   static TextView title(LinearLayout parent, String value) {
     TextView t = styled(parent, value, TITLE, R.color.op_text, true);
-    t.setPadding(0, 0, 0, dp(parent.getContext(), 4));
+    t.setPadding(0, 0, 0, dp(parent.getContext(), 6));
     return t;
   }
 
   static TextView heading(LinearLayout parent, String value) {
     TextView t = styled(parent, value, HEADING, R.color.op_text, true);
-    t.setPadding(0, dp(parent.getContext(), 2), 0, dp(parent.getContext(), 4));
+    t.setPadding(0, dp(parent.getContext(), 3), 0, dp(parent.getContext(), 6));
     return t;
   }
 
@@ -170,27 +171,29 @@ final class Views {
   static TextView subheading(LinearLayout parent, String value) {
     Context c = parent.getContext();
     TextView t = styled(parent, value, HEADING - 2, R.color.op_text, true);
-    t.setPadding(0, dp(c, 14), 0, dp(c, 2));
+    t.setPadding(0, dp(c, 16), 0, dp(c, 3));
     return t;
   }
 
   static TextView body(LinearLayout parent, String value) {
     TextView t = styled(parent, value, BODY, R.color.op_text_secondary, false);
-    t.setPadding(0, dp(parent.getContext(), 2), 0, dp(parent.getContext(), 6));
+    t.setLineSpacing(0, 1.24f);
+    t.setPadding(0, dp(parent.getContext(), 2), 0, dp(parent.getContext(), 8));
     return t;
   }
 
   static TextView caption(LinearLayout parent, String value) {
     TextView t = styled(parent, value, CAPTION, R.color.op_text_muted, false);
-    t.setPadding(0, dp(parent.getContext(), 2), 0, dp(parent.getContext(), 2));
+    t.setLineSpacing(0, 1.16f);
+    t.setPadding(0, dp(parent.getContext(), 2), 0, dp(parent.getContext(), 3));
     return t;
   }
 
   /** Small all-caps label above a heading. */
   static TextView overline(LinearLayout parent, String value) {
     TextView t = styled(parent, value, LABEL, R.color.op_primary, true);
-    t.setLetterSpacing(0.08f);
-    t.setPadding(0, 0, 0, dp(parent.getContext(), 4));
+    t.setLetterSpacing(0.10f);
+    t.setPadding(0, 0, 0, dp(parent.getContext(), 6));
     return t;
   }
 
@@ -223,7 +226,8 @@ final class Views {
     t.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
     if (summary != null) {
       TextView s = styled(words, summary, BODY, R.color.op_text_secondary, false);
-      s.setPadding(0, dp(c, 4), 0, 0);
+      s.setLineSpacing(0, 1.22f);
+      s.setPadding(0, dp(c, 6), 0, 0);
     }
     row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
     if (trailing != null) {
@@ -232,7 +236,7 @@ final class Views {
       row.addView(trailing, tp);
     }
     LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-    p.setMargins(0, 0, 0, dp(c, 20));
+    p.setMargins(0, 0, 0, dp(c, 22));
     page.addView(row, p);
   }
 
@@ -254,8 +258,8 @@ final class Views {
             ColorStateList.valueOf((fg & 0x00ffffff) | 0x33000000),
             rounded(c, color(c, R.color.op_primary_container), 999),
             null));
-    b.setPadding(dp(c, 12), dp(c, 8), dp(c, 14), dp(c, 8));
-    b.setMinimumHeight(dp(c, 40));
+    b.setPadding(dp(c, 13), dp(c, 9), dp(c, 16), dp(c, 9));
+    b.setMinimumHeight(dp(c, 42));
     ImageView i = icon(c, iconRes, fg, 18);
     b.addView(i);
     TextView t = new TextView(c);
@@ -277,7 +281,8 @@ final class Views {
     title(card, title);
     if (summary != null && !summary.isEmpty()) {
       TextView s = styled(card, summary, BODY, R.color.op_text_secondary, false);
-      s.setPadding(0, 0, 0, dp(card.getContext(), 4));
+      s.setLineSpacing(0, 1.22f);
+      s.setPadding(0, 0, 0, dp(card.getContext(), 8));
     }
   }
 
@@ -322,19 +327,19 @@ final class Views {
     b.setBackground(
         new RippleDrawable(
             ColorStateList.valueOf((textColor & 0x00ffffff) | 0x33000000),
-            rounded(c, fill, 14),
+            rounded(c, fill, 16),
             null));
-    b.setMinHeight(dp(c, 48));
-    b.setMinimumHeight(dp(c, 48));
-    b.setPadding(dp(c, 18), dp(c, 10), dp(c, 18), dp(c, 10));
+    b.setMinHeight(dp(c, 50));
+    b.setMinimumHeight(dp(c, 50));
+    b.setPadding(dp(c, 18), dp(c, 12), dp(c, 18), dp(c, 12));
     b.setOnClickListener(v -> action.run());
     LinearLayout.LayoutParams p;
     if (l.getOrientation() == LinearLayout.HORIZONTAL) {
       p = new LinearLayout.LayoutParams(0, -2, 1);
-      p.setMargins(0, dp(c, 4), dp(c, 8), dp(c, 4));
+      p.setMargins(0, dp(c, 5), dp(c, 8), dp(c, 5));
     } else {
       p = new LinearLayout.LayoutParams(-1, -2);
-      p.setMargins(0, dp(c, 4), 0, dp(c, 4));
+      p.setMargins(0, dp(c, 5), 0, dp(c, 5));
     }
     l.addView(b, p);
     return b;
@@ -430,15 +435,15 @@ final class Views {
     LinearLayout row = new LinearLayout(c);
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setMinimumHeight(dp(c, 56));
-    row.setPadding(dp(c, 8), dp(c, 8), dp(c, 8), dp(c, 8));
+    row.setMinimumHeight(dp(c, 60));
+    row.setPadding(dp(c, 8), dp(c, 10), dp(c, 8), dp(c, 10));
     row.setClickable(true);
     row.setFocusable(true);
     row.setBackground(
         new RippleDrawable(
             ColorStateList.valueOf(color(c, R.color.op_outline)),
             null,
-            rounded(c, 0xffffffff, 12)));
+            rounded(c, 0xffffffff, 14)));
     row.setContentDescription(
         check.label
             + ", "
@@ -523,7 +528,7 @@ final class Views {
     t.setTypeface(medium());
     t.setTextColor(color(c, fgRes));
     t.setBackground(rounded(c, color(c, bgRes), 999));
-    t.setPadding(dp(c, 10), dp(c, 5), dp(c, 10), dp(c, 5));
+    t.setPadding(dp(c, 11), dp(c, 6), dp(c, 11), dp(c, 6));
     LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
     p.setMargins(0, dp(c, 4), dp(c, 6), 0);
     t.setLayoutParams(p);
@@ -657,8 +662,8 @@ final class Views {
         glyph = R.drawable.op_ic_info;
     }
     LinearLayout box = new LinearLayout(c);
-    box.setBackground(rounded(c, color(c, bg), 14));
-    box.setPadding(dp(c, 14), dp(c, 12), dp(c, 14), dp(c, 12));
+    box.setBackground(rounded(c, color(c, bg), 16));
+    box.setPadding(dp(c, 16), dp(c, 14), dp(c, 16), dp(c, 14));
     ImageView i = icon(c, glyph, color(c, fg), 20);
     ((LinearLayout.LayoutParams) i.getLayoutParams()).setMargins(0, dp(c, 1), dp(c, 12), 0);
     box.addView(i);
@@ -671,7 +676,7 @@ final class Views {
     styled(words, text, CAPTION + 1, R.color.op_text, false);
     box.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
     LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-    p.setMargins(0, dp(c, 8), 0, dp(c, 8));
+    p.setMargins(0, dp(c, 10), 0, dp(c, 10));
     parent.addView(box, p);
     return box;
   }
@@ -685,12 +690,12 @@ final class Views {
     String pref = "open." + key;
     LinearLayout row = new LinearLayout(c);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setMinimumHeight(dp(c, 44));
+    row.setMinimumHeight(dp(c, 48));
     row.setBackground(
         new RippleDrawable(
             ColorStateList.valueOf(color(c, R.color.op_outline)),
             null,
-            rounded(c, 0xffffffff, 12)));
+            rounded(c, 0xffffffff, 14)));
     TextView label = new TextView(c);
     label.setText(title);
     label.setTextSize(BODY);

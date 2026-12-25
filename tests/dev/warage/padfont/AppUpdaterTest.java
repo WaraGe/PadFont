@@ -41,7 +41,7 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.1.9".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.1.9");
+    check("PadFont/1.2".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.2");
     // v1.1.9: only a manual check / check-then-install shows the busy state (busy line +
     // disabled update buttons); the silent daily auto check must not touch the UI state.
     check(!AppUpdater.checkShowsBusy(false, false),
@@ -49,6 +49,38 @@ public final class AppUpdaterTest {
     check(AppUpdater.checkShowsBusy(true, false), "manual [check now] shows the busy state");
     check(AppUpdater.checkShowsBusy(true, true), "check-then-install shows the busy state");
     check(AppUpdater.checkShowsBusy(false, true), "install-after shows the busy state");
+    // v1.2: launch popup toggle + same-version snooze + silent automatic failure rules.
+    final long dayMs = 24L * 60L * 60L * 1000L;
+    final long t0 = 1_800_000_000_000L;
+    check(AppUpdater.shouldCheckOnLaunch(true, false, t0 - 1000L, t0, dayMs),
+        "launch popup ON checks on every launch (no 24h gate)");
+    check(AppUpdater.shouldCheckOnLaunch(true, true, t0, t0, dayMs),
+        "launch popup ON ignores the daily interval");
+    check(!AppUpdater.shouldCheckOnLaunch(false, false, 0L, t0, dayMs),
+        "launch popup OFF and daily auto OFF never checks");
+    check(!AppUpdater.shouldCheckOnLaunch(false, true, t0 - 1000L, t0, dayMs)
+            && AppUpdater.shouldCheckOnLaunch(false, true, t0 - dayMs, t0, dayMs)
+            && AppUpdater.shouldCheckOnLaunch(false, true, 0L, t0, dayMs)
+            && AppUpdater.shouldCheckOnLaunch(false, true, t0 + 1L, t0, dayMs),
+        "launch popup OFF keeps the daily auto check (first run / 24h / clock rollback)");
+    check(AppUpdater.shouldShowUpdateDialog(true, "1.2", "", true, false)
+            && !AppUpdater.shouldShowUpdateDialog(true, "1.2", "1.2", true, false)
+            && AppUpdater.shouldShowUpdateDialog(true, "1.2", "1.1.9", true, false),
+        "launch popup ON: unseen version pops, same-version 'Later' snooze suppresses repeats, a newer release pops again");
+    check(!AppUpdater.shouldShowUpdateDialog(true, "1.2", "", false, false)
+            && !AppUpdater.shouldShowUpdateDialog(false, "1.2", "", true, false),
+        "launch popup OFF or no update available -> no automatic popup");
+    check(AppUpdater.shouldShowUpdateDialog(true, "1.2", "1.2", false, true)
+            && AppUpdater.shouldShowUpdateDialog(true, "1.2", "", false, true),
+        "manual check always reopens the dialog for an available update");
+    check(!AppUpdater.shouldShowUpdateDialog(true, " ", "", true, false)
+            && !AppUpdater.shouldShowUpdateDialog(true, null, "", true, false),
+        "blank latest version never pops automatically");
+    check(AppUpdater.silentCheckFailure(false, false)
+            && !AppUpdater.silentCheckFailure(true, false)
+            && !AppUpdater.silentCheckFailure(true, true)
+            && !AppUpdater.silentCheckFailure(false, true),
+        "only automatic checks ignore a failure silently (403/offline)");
     check(
         "https://github.com/WaraGe/PadFont/releases/latest".equals(AppUpdater.RELEASES_LATEST_WEB),
         "web latest-release fallback URL");
@@ -245,7 +277,7 @@ public final class AppUpdaterTest {
     // ---- 6. Static source checks: timeouts, User-Agent, no cleartext ----
     String updaterSrc = read("src/dev/warage/padfont/AppUpdater.java");
     for (String needle : new String[] {
-      "https://api.github.com/repos/", "PadFont/1.1", "setConnectTimeout(connectTimeoutMs)",
+      "https://api.github.com/repos/", "PadFont/1.2", "setConnectTimeout(connectTimeoutMs)",
       "setReadTimeout(readTimeoutMs)", "MessageDigest.getInstance(\"SHA-256\")",
       "setRequestProperty(\"User-Agent\", USER_AGENT)", "MAX_NOTES_LINES = 6", "TIMEOUT_MS = 8000"
     }) {
@@ -570,8 +602,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.1.9\""), "manifest versionName 1.1.9");
-    check(manifest.contains("android:versionCode=\"33\""), "manifest versionCode 33");
+    check(manifest.contains("android:versionName=\"1.2\""), "manifest versionName 1.2");
+    check(manifest.contains("android:versionCode=\"34\""), "manifest versionCode 34");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");

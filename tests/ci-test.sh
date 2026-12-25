@@ -193,10 +193,10 @@ if grep -qF 'android:configChanges="uiMode|orientation|screenSize|screenLayout|s
 else
   fail "configChanges lacks fontScale|density|locale|layoutDirection: a background config change destroys the activity mid-apply and lets a second apply overlap the running su script"
 fi
-if grep -qF 'android:versionName="1.1.9"' AndroidManifest.xml && grep -qF 'android:versionCode="33"' AndroidManifest.xml; then
-  ok "manifest version 1.1.9 / code 33"
+if grep -qF 'android:versionName="1.2"' AndroidManifest.xml && grep -qF 'android:versionCode="34"' AndroidManifest.xml; then
+  ok "manifest version 1.2 / code 34"
 else
-  fail "manifest version is not 1.1.9 / code 33"
+  fail "manifest version is not 1.2 / code 34"
 fi
 if command -v python3 >/dev/null 2>&1; then
   PERM_OUT=$(python3 - <<'PYEOF'
@@ -741,7 +741,10 @@ for needle in \
   'Build.VERSION.SDK_INT < 33' \
   '// 1) Soft outer shadow' \
   'highlightPaint.setShader' \
-  '// 5) 1dp gradient specular border' \
+  '// 5) Sub-1dp gradient specular inner rim.' \
+  'bouncePaint.setShader' \
+  'for (int i = 5; i >= 1; i--)' \
+  'setTransparencyPercent' \
   'GlassLevel.surfaceAlpha'; do
   if grep -qF -- "$needle" "$GLASS"; then ok "LiquidGlassDrawable has: $needle"; else fail "LiquidGlassDrawable missing: $needle"; fi
 done
@@ -760,7 +763,7 @@ for needle in \
   'https://api.github.com/repos/' \
   'REPO = "WaraGe/PadFont"' \
   'RELEASES_LATEST_API' \
-  'USER_AGENT = "PadFont/1.1.9"' \
+  'USER_AGENT = "PadFont/1.2"' \
   'RELEASES_LATEST_WEB' \
   'fetchLatestTag(' \
   'fallbackRelease(' \
@@ -808,7 +811,7 @@ for needle in \
   'private void buildSettingsPage(LinearLayout page)' \
   'private void buildGuidePage(LinearLayout page)' \
   'buildUpdateCard(page);' \
-  'Views.page(this, 108)' \
+  'Views.page(this, 140)' \
   'frame.addView(GlassDock.wrap(scroll, buildNavBar(), 3), navLayoutParams())' \
   'out.putString("tab", tab);' \
   'private void chooseTheme(String mode)' \
@@ -825,7 +828,18 @@ for needle in \
   'private void showInstallBlockedDialog(final String reason)' \
   'InstallCheck.check(' \
   'i.setClipData(ClipData.newRawUri("apk", uri));' \
-  'private void chooseGlass(String id)' \
+  'private void applyGlassPercentLive(int percent)' \
+  'final SeekBar glassSeek = new SeekBar(this);' \
+  'glassSeek.setMax(GlassLevel.MAX_PERCENT);' \
+  'new SeekBar.OnSeekBarChangeListener()' \
+  'GlassLevel.save(langStore(), p)' \
+  'applyGlassPercentLive(p)' \
+  'Switch popupSwitch = new Switch(this);' \
+  'Lang.t("update_launch_popup")' \
+  'P_UPDATE_POPUP = "update_popup"' \
+  'AppUpdater.shouldCheckOnLaunch(' \
+  'AppUpdater.shouldShowUpdateDialog(' \
+  'AppUpdater.silentCheckFailure(manual, installAfter)' \
   'private void checkForUpdate(final boolean manual)' \
   'private void showUpdateDialog(final AppUpdater.Release rel, String currentVersion)' \
   'private void startUpdate(final AppUpdater.Release rel)' \

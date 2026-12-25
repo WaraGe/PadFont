@@ -63,42 +63,71 @@ public final class UiModelTest {
     Lang.setActive("ko");
     check(Tabs.labelFor("bogus").equals("홈"), "unknown tab label falls back to home");
 
-    // ---- 2. GlassLevel model ----
-    check(GlassLevel.IDS.length == 3, "three glass levels");
-    check(Arrays.equals(GlassLevel.IDS, new String[] {"clear", "medium", "dense"}),
-        "glass levels clear/medium/dense");
-    check(GlassLevel.DEFAULT_ID.equals(GlassLevel.MEDIUM), "default glass level is medium");
-    check(GlassLevel.normalize("clear").equals("clear"), "clear normalized");
-    check(GlassLevel.normalize("bogus").equals("medium"), "unknown glass level -> medium");
-    check(GlassLevel.normalize(null).equals("medium"), "null glass level -> medium");
-    check(GlassLevel.indexOf("clear") == 0 && GlassLevel.indexOf("dense") == 2, "glass indexes");
-    check(GlassLevel.surfaceAlpha("clear") < GlassLevel.surfaceAlpha("medium"), "clear < medium alpha");
-    check(GlassLevel.surfaceAlpha("medium") < GlassLevel.surfaceAlpha("dense"), "medium < dense alpha");
-    check(GlassLevel.surfaceAlpha("dense") <= 255 && GlassLevel.surfaceAlpha("clear") > 0,
-        "glass alpha in 0..255");
+    // ---- 2. GlassLevel model (v1.2: 0-100% transparency slider + legacy preset migration) ----
+    check(GlassLevel.MIN_PERCENT == 0 && GlassLevel.MAX_PERCENT == 100,
+        "transparency slider spans 0..100 percent");
+    check(GlassLevel.DEFAULT_PERCENT == 23, "default slider value is 23% (old medium alpha 196)");
+    check(GlassLevel.clamp(-5) == 0 && GlassLevel.clamp(150) == 100 && GlassLevel.clamp(37) == 37,
+        "clamp keeps the slider inside 0..100");
+    check(GlassLevel.surfaceAlpha(0) == 255, "0% is the densest / fully opaque (alpha 255)");
+    check(GlassLevel.surfaceAlpha(100) == 0, "100% is fully clear (alpha 0)");
+    check(GlassLevel.surfaceAlpha(50) == 128, "50% maps to alpha 128");
+    check(GlassLevel.surfaceAlpha(41) == 150 && GlassLevel.surfaceAlpha(23) == 196
+            && GlassLevel.surfaceAlpha(9) == 232,
+        "legacy preset percents reproduce the old preset alphas 150 / 196 / 232");
+    check(GlassLevel.surfaceAlpha(-10) == 255 && GlassLevel.surfaceAlpha(130) == 0,
+        "surfaceAlpha clamps out-of-range percents");
+    int prevAlpha = 256;
+    boolean monotonic = true;
+    for (int p = 0; p <= 100; p++) {
+      int a = GlassLevel.surfaceAlpha(p);
+      check(a >= 0 && a <= 255, "alpha in 0..255 for " + p + "%");
+      if (a > prevAlpha) monotonic = false;
+      prevAlpha = a;
+    }
+    check(monotonic, "surface alpha never increases as transparency percent rises");
+    check(GlassLevel.percentFromStored("clear") == GlassLevel.LEGACY_CLEAR_PERCENT
+            && GlassLevel.percentFromStored("medium") == GlassLevel.LEGACY_MEDIUM_PERCENT
+            && GlassLevel.percentFromStored("dense") == GlassLevel.LEGACY_DENSE_PERCENT,
+        "legacy preset ids migrate to 41% / 23% / 9%");
+    check(GlassLevel.percentFromStored(" 42 ") == 42, "numeric stored percent parsed");
+    check(GlassLevel.percentFromStored("42%") == 42, "percent suffix and blanks tolerated");
+    check(GlassLevel.percentFromStored("-7") == 0 && GlassLevel.percentFromStored("180") == 100,
+        "numeric stored values clamp to 0..100");
+    check(GlassLevel.percentFromStored(null) == GlassLevel.DEFAULT_PERCENT
+            && GlassLevel.percentFromStored("") == GlassLevel.DEFAULT_PERCENT
+            && GlassLevel.percentFromStored("bogus") == GlassLevel.DEFAULT_PERCENT
+            && GlassLevel.percentFromStored("4.5") == GlassLevel.DEFAULT_PERCENT,
+        "missing / blank / unknown stored values fall back to the default 23%");
     check(GlassLevel.PREFS.equals("ui") && GlassLevel.KEY.equals("glass"), "glass prefs keys");
-    for (int i = 0; i < GlassLevel.IDS.length; i++) {
-      String key = GlassLevel.LABEL_KEYS[i];
-      check(Lang.hasKey(key), "glass label key exists: " + key);
+    MapStore store = new MapStore();
+    check(GlassLevel.fromStore(store) == GlassLevel.DEFAULT_PERCENT,
+        "missing stored glass -> default 23%");
+    GlassLevel.save(store, 64);
+    check("64".equals(store.data.get(GlassLevel.KEY)) && GlassLevel.fromStore(store) == 64,
+        "save writes a decimal percent and fromStore reads it");
+    GlassLevel.save(store, 140);
+    check("100".equals(store.data.get(GlassLevel.KEY)), "save clamps to 100");
+    GlassLevel.save(store, -3);
+    check("0".equals(store.data.get(GlassLevel.KEY)), "save clamps to 0");
+    store.data.put(GlassLevel.KEY, "dense");
+    check(GlassLevel.fromStore(store) == GlassLevel.LEGACY_DENSE_PERCENT,
+        "legacy preset stored on an upgraded device migrates to 9%");
+    check(GlassLevel.fromStore(null) == GlassLevel.DEFAULT_PERCENT, "null store -> default");
+    GlassLevel.save(null, 50);
+    check(true, "save tolerates null store");
+    for (String key :
+        new String[] {"glass_title", "glass_summary", "glass_slider_desc", "glass_slider_hint",
+            "glass_value"}) {
+      check(Lang.hasKey(key), "v1.2 glass Lang key exists: " + key);
       for (String code : Lang.CODES) {
         String v = Lang.raw(code, key);
-        check(v != null && !v.trim().isEmpty(), code + " glass label non-empty: " + key);
+        check(v != null && !v.trim().isEmpty(), code + " glass string non-empty: " + key);
       }
     }
-    MapStore store = new MapStore();
-    check(GlassLevel.fromStore(store).equals("medium"), "missing stored glass -> medium");
-    GlassLevel.save(store, "dense");
-    check("dense".equals(store.data.get(GlassLevel.KEY)), "save dence writes key");
-    check(GlassLevel.fromStore(store).equals("dense"), "fromStore reads dense");
-    GlassLevel.save(store, "bogus");
-    check(GlassLevel.fromStore(store).equals("medium"), "save normalizes unknown -> medium");
-    check(GlassLevel.fromStore(null).equals("medium"), "null store -> medium");
-    GlassLevel.save(null, "clear");
-    check(true, "save tolerates null store");
-    Lang.setActive("en");
-    check("Clear".equals(GlassLevel.labelFor("clear")), "en clear label");
-    Lang.setActive("ko");
-    check("맑게".equals(GlassLevel.labelFor("clear")), "ko clear label");
+    check("37%".equals(Lang.f("glass_value", 37)) && "0%".equals(Lang.f("glass_value", 0))
+            && "100%".equals(Lang.f("glass_value", 100)),
+        "glass_value formats the live percent in every state");
 
     // ---- 2b. ThemeMode model (auto / light / dark, v1.1.1) ----
     check(ThemeMode.AUTO.equals("auto") && ThemeMode.LIGHT.equals("light")
@@ -186,7 +215,7 @@ public final class UiModelTest {
             && !IconChoice.changesInAppIcon("amber", "amber"),
         "changesInAppIcon follows normalize");
 
-    // ---- 3. Liquid Glass drawable source checks ----
+    // ---- 3. Liquid Glass drawable source checks (v1.2 premium layers) ----
     String glass = read("src/dev/warage/padfont/LiquidGlassDrawable.java");
     check(glass.contains("extends Drawable"), "LiquidGlassDrawable extends Drawable");
     check(glass.contains("public static LiquidGlassDrawable capsule("), "capsule factory");
@@ -199,15 +228,28 @@ public final class UiModelTest {
     check(glass.contains("catch (Throwable"), "RuntimeShader safe fallback");
     check(glass.contains("canvas.drawRoundRect"), "rounded rect drawing");
     check(glass.contains("// 1) Soft outer shadow"), "soft outer shadow layer");
+    check(glass.contains("for (int i = 5; i >= 1; i--)"),
+        "v1.2: deeper five-layer outer shadow");
     check(glass.contains("highlightPaint.setShader"), "top-to-bottom sheen highlight");
-    check(glass.contains("half4(a, a, a, a)") && !glass.contains("canvas.clipRect"), "premultiplied gloss without a hard seam");
-    check(glass.contains("// 5) 1dp gradient specular border"), "1dp gradient specular border");
-    check(glass.contains("setStrokeWidth(Math.max(1f, density))"), "border is 1dp");
+    check(glass.contains("bouncePaint.setShader"), "v1.2: subtle bottom bounce highlight");
+    check(glass.contains("canvas.drawRoundRect(rect, r, r, bouncePaint);"),
+        "v1.2: bottom bounce is drawn as its own layer");
+    check(glass.contains("half4(a, a, a, a)") && !glass.contains("canvas.clipRect"),
+        "premultiplied gloss without a hard seam");
+    check(glass.contains("// 5) Sub-1dp gradient specular inner rim."),
+        "v1.2: refined gradient inner rim");
+    check(glass.contains("Math.max(1f, density * 0.75f)"),
+        "inner rim stroke is sub-1dp (0.75dp, floor 1px)");
+    check(glass.contains("innerRect.inset(half, half)"), "inner rim is inset inside the glass edge");
     check(glass.contains("onBoundsChange(Rect bounds)"), "shaders built in onBoundsChange");
     String drawBody = methodBody(glass, "public void draw(Canvas canvas)");
     check(drawBody.length() > 200, "draw(Canvas) found");
     check(!drawBody.contains("new "), "draw() allocates nothing (no 'new' in draw body)");
-    check(glass.contains("GlassLevel.surfaceAlpha"), "glass transparency follows GlassLevel");
+    check(glass.contains("GlassLevel.surfaceAlpha"), "glass transparency follows GlassLevel percent");
+    check(glass.contains("public void setTransparencyPercent(int percent)"),
+        "v1.2: live slider updates a drawable's transparency percent");
+    check(glass.contains("innerRect.set(rect);"), "inner rim rect is preallocated");
+    check(!glass.contains("http://"), "LiquidGlassDrawable has no cleartext URL");
 
     // ---- 4. Views / MainActivity Liquid Glass tab wiring ----
     String views = read("src/dev/warage/padfont/Views.java");
@@ -231,7 +273,7 @@ public final class UiModelTest {
       "buildLanguageCard(page);",
       "buildIconCard(page);",
       "buildUpdateCard(page);",
-      "Views.page(this, 108)",
+      "Views.page(this, 140)",
       "frame.addView(GlassDock.wrap(scroll, buildNavBar(), 3), navLayoutParams())",
       "out.putString(\"tab\", tab);",
       "tab = Tabs.normalize(state.getString(\"tab\"));",
@@ -251,8 +293,16 @@ public final class UiModelTest {
       "logo.setImageResource(previewIconRes(iconId));",
       "private static int inAppIconRes(String id)",
       "IconChoice.inAppDrawableName(id)",
-      "private void chooseGlass(String id)",
+      "private void applyGlassPercentLive(int percent)",
       "GlassLevel.fromStore(langStore())",
+      "final SeekBar glassSeek = new SeekBar(this);",
+      "glassSeek.setMax(GlassLevel.MAX_PERCENT);",
+      "new SeekBar.OnSeekBarChangeListener()",
+      "Lang.f(\"glass_value\", p)",
+      "GlassLevel.save(langStore(), p)",
+      "applyGlassPercentLive(p)",
+      "Lang.t(\"glass_slider_hint\")",
+      "((LiquidGlassDrawable) bg).setTransparencyPercent(percent)",
       "private static int tabIconRes(String id)",
       "R.drawable.op_ic_tab_home",
       "R.drawable.op_ic_tab_settings",
@@ -311,7 +361,16 @@ public final class UiModelTest {
       "import android.content.ActivityNotFoundException;",
       "startActivity(i);",
       "Lang.t(\"update_no_installer\")",
-      "manual || !res.release.version.equals(promptedVersion)",
+      "AppUpdater.shouldShowUpdateDialog(",
+      "AppUpdater.shouldCheckOnLaunch(",
+      "AppUpdater.silentCheckFailure(manual, installAfter)",
+      "P_UPDATE_POPUP = \"update_popup\"",
+      "private boolean launchPopup = true;",
+      "launchPopup = p.getBoolean(P_UPDATE_POPUP, true);",
+      "Switch popupSwitch = new Switch(this);",
+      "Lang.t(\"update_launch_popup\")",
+      "Lang.t(\"update_launch_popup_desc\")",
+      ".putBoolean(P_UPDATE_POPUP, checked)",
       "pendingRelease = res.updateAvailable ? res.release : null;",
       "Lang.t(\"update_open_release_page\")",
       "P_UPDATE_ACTIVE = \"update_active\"",
@@ -535,7 +594,7 @@ public final class UiModelTest {
             && deliveryCheck.contains("updateChecking = false;")
             && deliveryCheck.contains("if (installAfter) {")
             && deliveryCheck.contains("startUpdate(res.release);")
-            && deliveryCheck.contains("manual || !res.release.version.equals(promptedVersion)")
+            && deliveryCheck.contains("AppUpdater.shouldShowUpdateDialog(")
             && deliveryCheck.contains("showUpdateDialog(res.release, current);"),
         "checkDelivery ignores a destroyed screen, reopens the dialog for a manual check and continues check-then-install straight into startUpdate");
     String checkForUpdateBody = methodBody(main, "private void checkForUpdate(final boolean manual)");
@@ -580,28 +639,30 @@ public final class UiModelTest {
             + " whose screen died without adopting it leaves the stamp unrecorded, so the next launch"
             + " (24h elapsed) runs the daily check again");
     String autoBodyV119 = methodBody(main, "private void maybeAutoCheckUpdate()");
-    check(autoBodyV119.contains("if (lastUpdateCheckMs > 0 && now - lastUpdateCheckMs < UPDATE_INTERVAL_MS) return;")
+    check(autoBodyV119.contains("AppUpdater.shouldCheckOnLaunch(")
+            && autoBodyV119.contains("launchPopup, autoUpdate, lastUpdateCheckMs, now, UPDATE_INTERVAL_MS")
             && autoBodyV119.contains("checkForUpdate(false);"),
-        "v1.1.9: maybeAutoCheckUpdate still starts the daily silent check (checkForUpdate(false)) on a"
-            + " recreated screen when 24h elapsed, now without the busy state");
+        "v1.2: maybeAutoCheckUpdate asks AppUpdater.shouldCheckOnLaunch (launch popup every launch,"
+            + " daily check when popup is off) and starts the silent check (checkForUpdate(false))");
     String buildUpdateV119 = methodBody(main, "private void buildUpdateCard(LinearLayout page)");
     check(buildUpdateV119.contains("boolean running = updateChecking || updateDownloading;")
             && buildUpdateV119.contains("checkBtn.setEnabled(!running);")
             && buildUpdateV119.contains("installBtn.setEnabled(!running);"),
         "v1.1.9: the update buttons follow updateChecking, which a silent check no longer sets");
 
-    // ---- 9. v1.1.9 version + documentation coherence ----
+    // ---- 9. v1.2 version + documentation coherence ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.1.9\"")
-            && manifest.contains("android:versionCode=\"33\""),
-        "manifest is v1.1.9 / versionCode 33");
+    check(manifest.contains("android:versionName=\"1.2\"")
+            && manifest.contains("android:versionCode=\"34\""),
+        "manifest is v1.2 / versionCode 34");
     String changelog = read("CHANGELOG.md");
-    check(changelog.contains("## v1.1.9") && changelog.contains("## v1.1.8"),
-        "CHANGELOG.md records v1.1.9 above v1.1.8");
-    String notes = read("docs/releases/v1.1.9.md");
-    check(notes.contains("PadFont v1.1.9") && notes.contains("PadFont-1.1.9.apk")
-            && notes.contains("checkQuiet") && notes.contains("versionCode 33"),
-        "docs/releases/v1.1.9.md exists and names the silent-check busy fix and the APK");
+    check(changelog.contains("## v1.2") && changelog.contains("## v1.1.9"),
+        "CHANGELOG.md records v1.2 above v1.1.9");
+    String notes = read("docs/releases/v1.2.md");
+    check(notes.contains("PadFont v1.2") && notes.contains("PadFont-1.2.apk")
+            && notes.contains("versionCode 34") && notes.contains("Liquid Glass")
+            && notes.contains("0~100%"),
+        "docs/releases/v1.2.md exists and names the slider, launch popup and the APK");
     String[] readmePaths = {
       "GUIDE-v1.0.md", "docs/README.en.md", "docs/README.zh.md", "docs/README.ja.md",
       "docs/README.ru.md", "docs/README.th.md"
@@ -609,9 +670,88 @@ public final class UiModelTest {
     boolean readmesOk = true;
     for (String path : readmePaths) {
       String r = read(path);
-      if (!r.contains("v1.1.9") || !r.contains("v1.1.8")) readmesOk = false;
+      if (!r.contains("v1.2") || !r.contains("v1.1.9")) readmesOk = false;
     }
-    check(readmesOk, "all six READMEs carry v1.1.9 and keep the v1.1.8 history");
+    check(readmesOk, "all six READMEs carry v1.2 and keep the v1.1.9 history");
+
+    // ---- 10. v1.2: launch popup ON/OFF + snooze + re-create guard, transparency slider ----
+    // The old v1.1 behaviour (daily-only check, silent check showing the dialog however it was
+    // configured, failure status overwriting the card) is covered by the pure helpers below.
+    final long day = 24L * 60L * 60L * 1000L;
+    final long now = 1_800_000_000_000L;
+    check(AppUpdater.shouldCheckOnLaunch(true, false, now - 1000L, now, day),
+        "launch popup ON: every launch checks, even right after the last check");
+    check(AppUpdater.shouldCheckOnLaunch(true, true, 0L, now, day),
+        "launch popup ON checks on a fresh install too");
+    check(AppUpdater.shouldCheckOnLaunch(false, true, 0L, now, day),
+        "launch popup OFF + daily auto ON: first launch checks");
+    check(!AppUpdater.shouldCheckOnLaunch(false, true, now - 1000L, now, day),
+        "launch popup OFF + daily auto ON: within 24h no check");
+    check(AppUpdater.shouldCheckOnLaunch(false, true, now - day, now, day),
+        "launch popup OFF + daily auto ON: after 24h checks again");
+    check(AppUpdater.shouldCheckOnLaunch(false, true, now + 5000L, now, day),
+        "a clock moved backwards still triggers a check");
+    check(!AppUpdater.shouldCheckOnLaunch(false, false, 0L, now, day)
+            && !AppUpdater.shouldCheckOnLaunch(false, false, now - day * 2, now, day),
+        "launch popup OFF + daily auto OFF: never checks automatically");
+    check(!AppUpdater.shouldShowUpdateDialog(false, "1.2", "", true, false),
+        "no update available -> no dialog");
+    check(AppUpdater.shouldShowUpdateDialog(true, "1.2", "", true, false),
+        "launch popup ON: unseen new version pops up");
+    check(AppUpdater.shouldShowUpdateDialog(true, "1.2", "1.1.9", true, false),
+        "launch popup ON: a newer version than the snoozed one pops up again");
+    check(!AppUpdater.shouldShowUpdateDialog(true, "1.2", "1.2", true, false),
+        "launch popup ON: same version snoozed with 'Later' never pops up again on launch/recreate");
+    check(!AppUpdater.shouldShowUpdateDialog(true, "1.2", "1.2", false, false),
+        "launch popup OFF: silent check never opens the popup");
+    check(AppUpdater.shouldShowUpdateDialog(true, "1.2", "1.2", false, true),
+        "manual [check now] always reopens the popup even for a snoozed version");
+    check(AppUpdater.shouldShowUpdateDialog(true, "1.2", "1.2", true, false) == false
+            && AppUpdater.shouldShowUpdateDialog(true, "1.2", "", true, false),
+        "first launch after a new release pops up exactly once");
+    check(AppUpdater.silentCheckFailure(false, false) && !AppUpdater.silentCheckFailure(true, false)
+            && !AppUpdater.silentCheckFailure(true, true) && !AppUpdater.silentCheckFailure(false, true),
+        "only automatic checks (manual=false, installAfter=false) ignore a failure silently");
+    String deliveryV12 =
+        methodBody(main, "private CheckDelivery checkDelivery(final boolean manual, final boolean installAfter)");
+    int destroyedIdx = deliveryV12.indexOf("if (isDestroyed() || isFinishing()) return;");
+    int silentIdx = deliveryV12.indexOf("if (!res.ok && AppUpdater.silentCheckFailure(manual, installAfter)) return;");
+    int stampIdx = deliveryV12.indexOf("lastUpdateCheckMs = System.currentTimeMillis();");
+    check(destroyedIdx >= 0 && silentIdx > destroyedIdx && stampIdx > silentIdx,
+        "v1.2: a failed automatic check returns silently before the stamp/status update (403/offline ignored)");
+    check(deliveryV12.indexOf("AppUpdater.shouldShowUpdateDialog(") > stampIdx
+            && deliveryV12.indexOf("promptedVersion = res.release.version;") > deliveryV12.indexOf("AppUpdater.shouldShowUpdateDialog(")
+            && deliveryV12.indexOf("showUpdateDialog(res.release, current);") > deliveryV12.indexOf("promptedVersion = res.release.version;"),
+        "v1.2: dialog decision uses shouldShowUpdateDialog and records promptedVersion before showing");
+    String buildUpdateV12 = methodBody(main, "private void buildUpdateCard(LinearLayout page)");
+    check(buildUpdateV12.contains("Switch popupSwitch = new Switch(this);")
+            && buildUpdateV12.contains("popupSwitch.setChecked(launchPopup);")
+            && buildUpdateV12.contains(".putBoolean(P_UPDATE_POPUP, checked)")
+            && buildUpdateV12.contains("Lang.t(\"update_launch_popup_desc\")")
+            && buildUpdateV12.indexOf("popupSwitch.setChecked(launchPopup);") < buildUpdateV12.indexOf("Switch autoSwitch = new Switch(this);"),
+        "v1.2: the update card has the launch popup switch (default ON) above the daily auto switch");
+    String loadStateV12 = methodBody(main, "private void loadUpdateState()");
+    check(loadStateV12.contains("launchPopup = p.getBoolean(P_UPDATE_POPUP, true);"),
+        "v1.2: launch popup preference is loaded with default ON");
+    check(createBody.contains("maybeAutoCheckUpdate();"),
+        "onCreate runs maybeAutoCheckUpdate after the first render");
+    String settingsV12 = methodBody(main, "private void buildSettingsPage(LinearLayout page)");
+    check(settingsV12.contains("final SeekBar glassSeek = new SeekBar(this);")
+            && settingsV12.contains("glassSeek.setMax(GlassLevel.MAX_PERCENT);")
+            && settingsV12.contains("glassSeek.setProgress(glassPercent);")
+            && settingsV12.contains("new SeekBar.OnSeekBarChangeListener()")
+            && !settingsV12.contains("for (String gid : GlassLevel.IDS)")
+            && !main.contains("chooseGlass("),
+        "v1.2: the three preset glass buttons are replaced by a 0-100% SeekBar with a change listener");
+    String liveV12 = methodBody(main, "private void applyGlassPercentLive(int percent)");
+    String walkV12 = methodBody(main, "private static void applyGlassPercent(View v, int percent)");
+    check(liveV12.contains("applyGlassPercent(frame, percent);")
+            && walkV12.contains("bg instanceof LiquidGlassDrawable")
+            && walkV12.contains("setTransparencyPercent(percent)")
+            && walkV12.contains("v instanceof ViewGroup"),
+        "v1.2: live %.drag walks the visible view tree and updates every LiquidGlassDrawable");
+    check(main.contains("Views.page(this, 140)") && main.contains("navLayoutParams()"),
+        "v1.2: the page reserves generous bottom padding for the floating dock/footer");
 
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
   }

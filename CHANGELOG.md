@@ -2,6 +2,25 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.2 (2026-12-25) — 실행 시 업데이트 팝업 ON/OFF · Liquid Glass 0~100% 투명도 슬라이더 · 고급 유리 질감 (정식)
+
+- **앱 실행 시 업데이트 팝업 + ON/OFF 토글** (`MainActivity`, `AppUpdater.shouldCheckOnLaunch` / `shouldShowUpdateDialog` / `silentCheckFailure`):
+  - 설정 → 앱 업데이트 카드에 **"실행 시 업데이트 알림 팝업"** 스위치를 추가했습니다(기본 ON). ON이면 앱을 열 때(`onCreate` → `maybeAutoCheckUpdate`)마다 조용히 최신 릴리스를 확인하고, 새 버전이 있으면 하루 1회 간격을 기다리지 않고 바로 Liquid Glass 팝업으로 안내합니다. OFF면 자동 팝업 없이 기존 일일 자동 확인 설정(`update_auto`)에 따라 하루 1회만 조용히 확인하고, 수동 [지금 업데이트 확인] 버튼은 항상 동작합니다.
+  - 403 rate-limit·오프라인 등 **자동 확인 실패는 조용히 무시**합니다(오류 문구·마지막 확인 시각을 덮어쓰지 않고 다음 실행에서 재시도). 수동 확인·확인 후 설치는 기존처럼 오류를 표시합니다.
+  - 같은 버전 "나중에" 스누즈(`promptedVersion`)와 새 버전 재안내, 화면 재생성 시 무한 팝업 방지(저장된 `promptedVersion` 가드 + 자동 확인은 busy 상태·이어받기 대상에서 제외)는 그대로 유지했습니다. 9차의 `checkShowsBusy(manual, installAfter)`와 `UPDATE_CHECK`/`UPDATE_DOWNLOAD` `SingleFlight` 회귀 없음.
+- **Liquid Glass 투명도 0~100% 슬라이더** (`GlassLevel`, `MainActivity`, `LiquidGlassDrawable`):
+  - 3단계 프리셋 버튼을 **0~100% SeekBar 슬라이더**로 교체했습니다. 현재 `%` 숫자를 실시간 표시하고, 드래그하는 동안 화면에 보이는 모든 유리 표면(하단 캡슐 바·선택 인디케이터·카드)이 즉시 바뀌며 값이 저장됩니다.
+  - 값 의미: **0% = 가장 진하고 불투명(틴트 alpha 255), 100% = 완전히 투명(alpha 0)**, 기본값 23%(기존 "보통" alpha 196과 동일). 기존 저장값은 화면이 그대로 유지되도록 매핑했습니다: `clear`(150) → 41%, `medium`(196) → 23%, `dense`(232) → 9% — 되돌리면 정확히 150/196/232가 됩니다.
+  - 슬라이더는 `working()`(폰트 작업·항목 확인·업데이트 다운로드) 중 잠깁니다.
+- **고급 Liquid Glass 질감·UI/UX 개편** (`LiquidGlassDrawable`, `Views`, `MainActivity`):
+  - 다층 스페큘러: 상단 sheen 하이라이트 + 하단 bounce 하이라이트, 4스톱 유리 틴트, API 33+ RuntimeShader 광택(상단 sheen + 하단 bounce)과 안전 폴백.
+  - 1dp 이하(0.75dp, 최소 1px) 그라데이션 **내측 테두리(inner rim)**를 유리 가장자리 안쪽에 그려 더 또렷하고 정교하게 만들었습니다.
+  - 5겹 소프트 외곽 그림자 + 유리 가장자리에 붙는 contact shadow로 깊이감을 살렸습니다.
+  - 카드·타이포 위계·버튼 간격/패딩을 정돈하고(카드 상하 여백, 제목/본문 행간, 버튼 50dp 높이·5dp 간격, callout/divider/disclosure 여백), 하단 플로팅 도크를 74dp·아래 여백 16dp로, 페이지 하단 여백을 140dp로 늘려 도크와 맨 아래 푸터가 닿지 않게 했습니다. 좁은 창(360~480dp) 폭 예산과 6개 언어 레이아웃 규칙은 그대로 유지합니다.
+- 버전: `v1.2` (`versionName="1.2"`, `versionCode="34"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.2` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
+- 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 460 · Lang 2,783 · Guide 718 · AppUpdater+manifest 209 · UI model 587 · font.sh 23 · CI 도우미 454 — 합계 **5,234체크**.
+- 릴리스 노트: [docs/releases/v1.2.md](docs/releases/v1.2.md)
+
 ## v1.1.9 (2026-12-25) — 조용한 일일 자동 확인이 재생성 화면에서 busy 상태를 띄우던 문제 (정식)
 
 - **조용한 일일 자동 확인이 재생성 화면에서 busy 상태·비활성 버튼을 보여주던 문제** (`MainActivity.startCheck`, `AppUpdater.checkShowsBusy`): v1.1.8의 `startCheck()`는 `manual`/`installAfter`를 보기 전에 `updateChecking=true`·`updateMessage=""`·설정 카드 `render()`를 먼저 실행했습니다. 그래서 24시간이 지나 실행된 일일 자동 확인(`manual=false`, `installAfter=false`)이 진행 중일 때 테마·언어 전환 등으로 화면이 재생성되면, 새 설정 화면의 `maybeAutoCheckUpdate()` → `startCheck(false, false)`가 그 확인을 조용히 이어받으면서 "업데이트를 확인하는 중…"과 비활성화된 [지금 업데이트 확인]·[업데이트 설치] 버튼(`running = updateChecking || updateDownloading`)을 보여줬습니다. v1.1.8 릴리스 노트의 "조용한 일일 자동 확인은 busy 행을 띄우지 않는다"와 어긋나는 동작이었습니다. 이제 busy 상태는 `AppUpdater.checkShowsBusy(manual, installAfter)`가 참일 때(수동 확인·확인 후 설치)에만 설정되고, 조용한 자동 확인은 프로세스 공용 `UPDATE_CHECK` 단일 슬롯만 공유하며 UI 상태를 건드리지 않습니다(PadCTS `checkQuiet` 동등). 24시간 간격(`maybeAutoCheckUpdate`)·`lastUpdateCheckMs` 기록 시점(살아 있는 화면이 결과를 받은 뒤에만 기록, `isDestroyed() || isFinishing()` 가드 뒤)은 그대로라 재생성 화면이 이어받지 못한 경우에도 다음 실행에서 24시간 확인이 정상적으로 다시 돕니다.

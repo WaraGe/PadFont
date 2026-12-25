@@ -38,6 +38,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -69,6 +70,8 @@ public final class MainActivity extends Activity {
 
   // Update SharedPreferences (file "ui", alongside Lang / Theme / Icon / Glass keys).
   private static final String P_UPDATE_AUTO = "update_auto";
+  /** v1.2: show the update popup on launch (default ON). */
+  private static final String P_UPDATE_POPUP = "update_popup";
   private static final String P_UPDATE_LAST_MS = "update_last_ms";
   private static final String P_UPDATE_MSG = "update_msg";
   private static final String P_UPDATE_TAG = "update_tag";
@@ -163,6 +166,7 @@ public final class MainActivity extends Activity {
 
   // ---- In-app update ----
   private boolean autoUpdate = true;
+  private boolean launchPopup = true;
   private boolean updateChecking;
   private boolean updateDownloading;
   private String updateMessage = "";
@@ -496,7 +500,7 @@ public final class MainActivity extends Activity {
     shell.setOrientation(LinearLayout.VERTICAL);
     shell.addView(topBar());
 
-    LinearLayout page = Views.page(this, 108);
+    LinearLayout page = Views.page(this, 140);
     buildPage(page);
 
     scroll = (ScrollView) Views.scroll(page);
@@ -546,7 +550,7 @@ public final class MainActivity extends Activity {
       render();
       return;
     }
-    LinearLayout page = Views.page(this, 108);
+    LinearLayout page = Views.page(this, 140);
     buildPage(page);
     scroll.removeAllViews();
     scroll.addView(page, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_HORIZONTAL));
@@ -559,9 +563,9 @@ public final class MainActivity extends Activity {
     FrameLayout.LayoutParams lp =
         new FrameLayout.LayoutParams(
             Math.max(width, Views.dp(this, 240)),
-            Views.dp(this, 70),
+            Views.dp(this, 74),
             Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-    lp.setMargins(0, 0, 0, Views.dp(this, 12));
+    lp.setMargins(0, 0, 0, Views.dp(this, 16));
     return lp;
   }
 
@@ -690,7 +694,7 @@ public final class MainActivity extends Activity {
   private View topBar() {
     LinearLayout bar = new LinearLayout(this);
     bar.setGravity(Gravity.CENTER_VERTICAL);
-    bar.setPadding(Views.dp(this, 16), Views.dp(this, 6), Views.dp(this, 4), 0);
+    bar.setPadding(Views.dp(this, 18), Views.dp(this, 8), Views.dp(this, 6), Views.dp(this, 2));
     // In-app logo follows the icon picked in Settings (same five designs as the launcher icon):
     // amber is the default, so the header shows the amber mark until another one is chosen.
     ImageView logo = new ImageView(this);
@@ -700,8 +704,8 @@ public final class MainActivity extends Activity {
     logo.setClipToOutline(true);
     logo.setContentDescription("PadFont");
     LinearLayout.LayoutParams lp =
-        new LinearLayout.LayoutParams(Views.dp(this, 28), Views.dp(this, 28));
-    lp.setMargins(0, 0, Views.dp(this, 10), 0);
+        new LinearLayout.LayoutParams(Views.dp(this, 30), Views.dp(this, 30));
+    lp.setMargins(0, 0, Views.dp(this, 12), 0);
     bar.addView(logo, lp);
     TextView brand = new TextView(this);
     brand.setText("PadFont");
@@ -1058,24 +1062,57 @@ public final class MainActivity extends Activity {
     lightBtn.setAlpha(locked ? 0.5f : 1f);
     Views.caption(themeCard, Lang.t("theme_auto_hint"));
 
-    // ---- Liquid Glass transparency card ----
+    // ---- Liquid Glass transparency card (v1.2: 0–100% slider, live while dragging) ----
     LinearLayout glassCard = Views.card(page);
     Views.cardHeader(
         glassCard, Lang.t("settings_overline"), Lang.t("glass_title"), Lang.t("glass_summary"));
-    final String glassId = GlassLevel.fromStore(langStore());
-    // v1.1.7: Views.actions — a 3-up horizontal row gives each button only ~53 dp of text at
-    // 360 dp (~93 dp at 480 dp), so Russian "✓ Прозрачный" (~113 dp) wrapped onto two lines.
-    // Narrow windows stack the three buttons full width; ≥ 600 dp keeps them side by side.
-    LinearLayout glassRow = Views.actions(glassCard);
-    for (String gid : GlassLevel.IDS) {
-      String label = GlassLevel.labelFor(gid);
-      Button gb =
-          gid.equals(glassId)
-              ? Views.primaryButton(glassRow, "✓ " + label, () -> chooseGlass(gid))
-              : Views.button(glassRow, label, () -> chooseGlass(gid));
-      gb.setEnabled(!locked);
-      gb.setAlpha(locked ? 0.5f : 1f);
-    }
+    final int glassPercent = GlassLevel.fromStore(langStore());
+    final TextView glassValue = new TextView(this);
+    glassValue.setText(Lang.f("glass_value", glassPercent));
+    glassValue.setTextSize(Views.TITLE);
+    glassValue.setTypeface(Views.medium());
+    glassValue.setTextColor(ink(R.color.op_primary));
+    glassValue.setGravity(Gravity.END);
+    glassValue.setSingleLine(true);
+    glassValue.setContentDescription(Lang.t("glass_slider_desc"));
+    glassCard.addView(glassValue, new LinearLayout.LayoutParams(-1, -2));
+
+    final SeekBar glassSeek = new SeekBar(this);
+    glassSeek.setMax(GlassLevel.MAX_PERCENT);
+    glassSeek.setProgress(glassPercent);
+    glassSeek.setContentDescription(Lang.t("glass_slider_desc"));
+    glassSeek.setProgressTintList(ColorStateList.valueOf(ink(R.color.op_primary)));
+    glassSeek.setThumbTintList(ColorStateList.valueOf(ink(R.color.op_primary)));
+    glassSeek.setProgressBackgroundTintList(ColorStateList.valueOf(ink(R.color.op_surface_high)));
+    glassSeek.setEnabled(!locked);
+    glassSeek.setAlpha(locked ? 0.5f : 1f);
+    LinearLayout.LayoutParams seekLp = new LinearLayout.LayoutParams(-1, -2);
+    seekLp.setMargins(0, Views.dp(this, 4), 0, 0);
+    glassCard.addView(glassSeek, seekLp);
+
+    glassSeek.setOnSeekBarChangeListener(
+        new SeekBar.OnSeekBarChangeListener() {
+          @Override
+          public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+            int p = GlassLevel.clamp(progress);
+            glassValue.setText(Lang.f("glass_value", p));
+            // Live reflection while dragging + persist every step (also set via accessibility).
+            if (GlassLevel.fromStore(langStore()) != p) GlassLevel.save(langStore(), p);
+            applyGlassPercentLive(p);
+          }
+
+          @Override
+          public void onStartTrackingTouch(SeekBar bar) {}
+
+          @Override
+          public void onStopTrackingTouch(SeekBar bar) {
+            int p = GlassLevel.clamp(bar.getProgress());
+            glassValue.setText(Lang.f("glass_value", p));
+            GlassLevel.save(langStore(), p);
+            applyGlassPercentLive(p);
+          }
+        });
+    Views.caption(glassCard, Lang.t("glass_slider_hint"));
 
     // ---- Language card ----
     buildLanguageCard(page);
@@ -1097,13 +1134,27 @@ public final class MainActivity extends Activity {
     recreate();
   }
 
-  private void chooseGlass(String id) {
-    if (working()) return;
-    String next = GlassLevel.normalize(id);
-    Lang.Store store = langStore();
-    if (GlassLevel.fromStore(store).equals(next)) return;
-    GlassLevel.save(store, next);
-    render();
+  /**
+   * v1.2: updates every visible Liquid Glass surface with the slider's 0–100% transparency live.
+   * The dialog surfaces are rebuilt from the saved preference when they open next.
+   */
+  private void applyGlassPercentLive(int percent) {
+    applyGlassPercent(frame, percent);
+  }
+
+  private static void applyGlassPercent(View v, int percent) {
+    if (v == null) return;
+    android.graphics.drawable.Drawable bg = v.getBackground();
+    if (bg instanceof LiquidGlassDrawable) {
+      ((LiquidGlassDrawable) bg).setTransparencyPercent(percent);
+      v.invalidate();
+    }
+    if (v instanceof ViewGroup) {
+      ViewGroup group = (ViewGroup) v;
+      for (int i = 0; i < group.getChildCount(); i++) {
+        applyGlassPercent(group.getChildAt(i), percent);
+      }
+    }
   }
 
   private void buildUpdateCard(LinearLayout page) {
@@ -1112,12 +1163,31 @@ public final class MainActivity extends Activity {
         upCard, Lang.t("update_overline"), Lang.t("update_title"), Lang.t("update_summary"));
     Views.caption(upCard, Lang.f("update_current", versionLabel()));
 
+    // v1.2: launch popup toggle (default ON) — on every app launch, check quietly and pop up
+    // right away when a newer version exists (same-version "Later" snooze is kept).
+    Switch popupSwitch = new Switch(this);
+    popupSwitch.setText(Lang.t("update_launch_popup"));
+    popupSwitch.setTextSize(Views.BODY);
+    popupSwitch.setTextColor(ink(R.color.op_text));
+    popupSwitch.setChecked(launchPopup);
+    popupSwitch.setPadding(0, Views.dp(this, 10), 0, Views.dp(this, 4));
+    popupSwitch.setOnCheckedChangeListener(
+        (btn, checked) -> {
+          launchPopup = checked;
+          getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE)
+              .edit()
+              .putBoolean(P_UPDATE_POPUP, checked)
+              .apply();
+        });
+    upCard.addView(popupSwitch);
+    Views.caption(upCard, Lang.t("update_launch_popup_desc"));
+
     Switch autoSwitch = new Switch(this);
     autoSwitch.setText(Lang.t("update_auto"));
     autoSwitch.setTextSize(Views.BODY);
     autoSwitch.setTextColor(ink(R.color.op_text));
     autoSwitch.setChecked(autoUpdate);
-    autoSwitch.setPadding(0, Views.dp(this, 8), 0, Views.dp(this, 8));
+    autoSwitch.setPadding(0, Views.dp(this, 10), 0, Views.dp(this, 8));
     autoSwitch.setOnCheckedChangeListener(
         (btn, checked) -> {
           autoUpdate = checked;
@@ -2023,6 +2093,7 @@ public final class MainActivity extends Activity {
   private void loadUpdateState() {
     SharedPreferences p = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
     autoUpdate = p.getBoolean(P_UPDATE_AUTO, true);
+    launchPopup = p.getBoolean(P_UPDATE_POPUP, true);
     lastUpdateCheckMs = p.getLong(P_UPDATE_LAST_MS, 0L);
     updateMessage = p.getString(P_UPDATE_MSG, "");
     lastUpdateTag = p.getString(P_UPDATE_TAG, "");
@@ -2088,11 +2159,16 @@ public final class MainActivity extends Activity {
     if (Tabs.SETTINGS.equals(tab)) render();
   }
 
-  /** Once a day on launch, only when automatic checking is enabled. Silent on any failure. */
+  /**
+   * v1.2: on launch, when the launch popup toggle is ON every launch checks quietly and a newer
+   * release pops up right away (same-version "Later" snooze via promptedVersion stops repeats).
+   * With the toggle OFF only the old daily silent check runs when automatic checking is enabled.
+   * Any failure (403 rate limit, offline) is ignored silently.
+   */
   private void maybeAutoCheckUpdate() {
-    if (!autoUpdate) return;
     long now = System.currentTimeMillis();
-    if (lastUpdateCheckMs > 0 && now - lastUpdateCheckMs < UPDATE_INTERVAL_MS) return;
+    if (!AppUpdater.shouldCheckOnLaunch(
+        launchPopup, autoUpdate, lastUpdateCheckMs, now, UPDATE_INTERVAL_MS)) return;
     checkForUpdate(false);
   }
 
@@ -2196,6 +2272,10 @@ public final class MainActivity extends Activity {
       public void onChecked(AppUpdater.Result res, String current) {
         if (isDestroyed() || isFinishing()) return;
         updateChecking = false;
+        // v1.2: a launch/daily automatic check never bothers the user about 403 rate limits or
+        // being offline — leave the stored status and last-check stamp untouched so the next
+        // launch retries quietly.
+        if (!res.ok && AppUpdater.silentCheckFailure(manual, installAfter)) return;
         lastUpdateCheckMs = System.currentTimeMillis();
         if (installAfter) {
           // checkThenInstall: go straight to the download/installer when a newer release exists.
@@ -2240,8 +2320,12 @@ public final class MainActivity extends Activity {
         // always reopens the install dialog — v1.1.1: "Later" used to hide the dialog for
         // that version forever, which made in-app updates look broken.
         if (res.ok
-            && res.updateAvailable
-            && (manual || !res.release.version.equals(promptedVersion))) {
+            && AppUpdater.shouldShowUpdateDialog(
+                res.updateAvailable,
+                res.release.version,
+                promptedVersion,
+                launchPopup,
+                manual)) {
           if (!res.release.version.equals(promptedVersion)) {
             promptedVersion = res.release.version;
             saveUpdateState();

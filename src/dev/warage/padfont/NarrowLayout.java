@@ -92,9 +92,9 @@ public final class NarrowLayout {
   }
 
   /**
-   * The width from which the 3-up Liquid Glass button row fits the widest label (Russian
-   * "✓ Прозрачный" ≈ 108 dp): 523 dp (checked by the tests at 522/523/560/600). Below that the
-   * row stacks with Views.actions (which switches at 600 dp, so 523–599 dp stack as well).
+   * Historical v1.1.7 constant: the width from which the old 3-up Liquid Glass preset button row
+   * fit the widest label (Russian "✓ Прозрачный" ≈ 108 dp): 523 dp. v1.2 replaced that row with
+   * the 0–100% SeekBar slider; kept for budget checks of other k-up rows.
    */
   public static final int THREE_UP_FITS_MIN_DP = 523;
 }

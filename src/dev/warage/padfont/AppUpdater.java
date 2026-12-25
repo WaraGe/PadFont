@@ -22,7 +22,7 @@ import java.util.Map;
 
 /**
  * Update checker for PadFont. It asks the public GitHub Releases API for the latest release of
- * {@link #REPO} (8-second connect/read timeout, {@code User-Agent: PadFont/1.1.5}), compares the
+ * {@link #REPO} (8-second connect/read timeout, {@code User-Agent: PadFont/1.2}), compares the
  * tag with the installed version, extracts the {@code PadFont-*.apk} and its {@code .sha256}
  * asset (or the API {@code digest}) and verifies the downloaded APK before it is handed to the
  * system installer. If the API is rate-limited (403) it falls back to the github.com
@@ -43,7 +43,7 @@ public final class AppUpdater {
   public static final String RELEASES_TAG_BASE = "https://github.com/" + REPO + "/releases/tag/";
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
-  public static final String USER_AGENT = "PadFont/1.1.9";
+  public static final String USER_AGENT = "PadFont/1.2";
   public static final int TIMEOUT_MS = 8000;
   public static final int DOWNLOAD_READ_TIMEOUT_MS = 30000;
   public static final long MAX_APK_BYTES = 64L * 1024L * 1024L;
@@ -160,6 +160,52 @@ public final class AppUpdater {
    */
   public static boolean checkShowsBusy(boolean manual, boolean installAfter) {
     return manual || installAfter;
+  }
+
+  /**
+   * v1.2: whether a launch should run the automatic release check. With the launch popup toggle
+   * ON, every app launch checks (no 24-hour gate) so a new version pops up right away. With the
+   * toggle OFF the old daily behaviour stays: only when the daily auto check is enabled and either
+   * no check has run yet, 24 hours have passed, or the clock moved backwards.
+   */
+  public static boolean shouldCheckOnLaunch(
+      boolean launchPopup, boolean autoUpdate, long lastCheckMs, long now, long intervalMs) {
+    if (launchPopup) return true;
+    if (!autoUpdate) return false;
+    if (lastCheckMs <= 0) return true;
+    if (now < lastCheckMs) return true;
+    return now - lastCheckMs >= intervalMs;
+  }
+
+  /**
+   * v1.2: whether a finished check should open the update popup dialog. A manual [check now]
+   * always opens it for an available update. Automatic checks open it only when the launch popup
+   * toggle is ON and this version has not been shown already — the persisted "Later" snooze
+   * (promptedVersion) stops the same version from popping up again on every launch or screen
+   * recreation, while a newer release pops up again.
+   */
+  public static boolean shouldShowUpdateDialog(
+      boolean updateAvailable,
+      String latestVersion,
+      String promptedVersion,
+      boolean launchPopup,
+      boolean manual) {
+    if (!updateAvailable) return false;
+    if (manual) return true;
+    if (!launchPopup) return false;
+    String v = latestVersion == null ? "" : latestVersion.trim();
+    if (v.isEmpty()) return false;
+    String p = promptedVersion == null ? "" : promptedVersion.trim();
+    return !v.equals(p);
+  }
+
+  /**
+   * v1.2: a failed check is ignored silently (no error status, no message change) when it was an
+   * automatic check (launch popup check or daily auto check) — 403 rate limits and offline phones
+   * must not bother the user on launch. Manual checks and check-then-install still report the error.
+   */
+  public static boolean silentCheckFailure(boolean manual, boolean installAfter) {
+    return !manual && !installAfter;
   }
 
   /**

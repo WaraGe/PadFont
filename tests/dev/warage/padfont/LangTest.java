@@ -261,7 +261,9 @@ public final class LangTest {
         String out = Lang.format(code, key, dummyArgs(pattern, max));
         formatted++;
         // A formatting failure inside Lang.format returns the raw pattern, still containing %.
-        if (leftSpec.matcher(out).find() || out.contains("%") || out.equals(pattern)) formatLeaks++;
+        // A single trailing '%' is the percent sign itself (glass_value: "%1$d%%" -> "42%").
+        String checkOut = out.endsWith("%") ? out.substring(0, out.length() - 1) : out;
+        if (leftSpec.matcher(checkOut).find() || checkOut.contains("%") || out.equals(pattern)) formatLeaks++;
       }
     }
     check(formatLeaks == 0 && formatted >= 6 * 30,
@@ -293,9 +295,16 @@ public final class LangTest {
           combinationBad++;
         }
       }
-      for (String glass : GlassLevel.IDS) {
-        String label = GlassLevel.labelFor(glass);
-        if (label == null || label.trim().isEmpty() || label.equals(glass)) combinationBad++;
+      for (String glassKey :
+          new String[] {"glass_title", "glass_summary", "glass_slider_desc", "glass_slider_hint"}) {
+        String label = Lang.t(code, glassKey);
+        if (label == null || label.trim().isEmpty() || label.equals(glassKey)) combinationBad++;
+      }
+      String glassValue = Lang.format(code, "glass_value", 42);
+      if (!"42%".equals(glassValue)) combinationBad++;
+      for (String popupKey : new String[] {"update_launch_popup", "update_launch_popup_desc"}) {
+        String label = Lang.t(code, popupKey);
+        if (label == null || label.trim().isEmpty() || label.equals(popupKey)) combinationBad++;
       }
       for (IconChoice.Option o : IconChoice.OPTIONS) {
         String label = IconChoice.labelFor(o.id);
@@ -489,14 +498,13 @@ public final class LangTest {
     check(linksAt > 0 && mainUi.substring(linksAt, Math.min(mainUi.length(), linksAt + 260)).contains("Views.actions(guideCard)"),
         "guide link buttons stack in narrow windows (Views.actions) instead of half-width pair rows");
 
-    // ---- 11. v1.1.7: narrow-window button rows (3-up Liquid Glass row, blocked-install dialog) ----
+    // ---- 11. v1.2: 0-100% transparency slider + narrow-window button rows ----
+    // v1.1.7 stacked the 3-up Liquid Glass preset row below 600 dp because Russian
+    // "✓ Прозрачный" (~108 dp) wrapped at 360–480 dp. v1.2 replaces the presets with a full-width
+    // SeekBar (0–100%) + a right-aligned "%d%%" value label, so there is no 3-up row any more.
     // NarrowLayout.buttonTextBudgetDp: button 15 sp, 18 dp side padding, 8 dp right margin per
-    // column. At 360–480 dp the 3-up glass row gives each button 53–93 dp of text while Russian
-    // "✓ Прозрачный" (selected) needs ~108 dp — it wrapped onto two lines. The v1.1.7 glass row
-    // uses Views.actions (stacked below 600 dp). The blocked-install dialog's two-button row also
-    // cannot hold Russian "Открыть страницу релиза" even in the 520 dp dialog, so it stacks.
-    double maxGlassLabel = 0;
-    String maxGlassName = "";
+    // column. The blocked-install dialog's two-button row cannot hold Russian
+    // "Открыть страницу релиза" even in the 520 dp dialog, so it stacks.
     double maxThemeLabel = 0;
     String maxThemeName = "";
     double maxLangLabel = 0;
@@ -505,14 +513,6 @@ public final class LangTest {
     String maxBlockedName = "";
     for (String code : Lang.CODES) {
       Lang.setActive(code);
-      for (String g : GlassLevel.IDS) {
-        String label = "✓ " + GlassLevel.labelFor(g);
-        double w = estWidthDp(label, 15f);
-        if (w > maxGlassLabel) {
-          maxGlassLabel = w;
-          maxGlassName = code + ":" + label;
-        }
-      }
       for (String m : ThemeMode.ALL) {
         String label = "✓ " + ThemeMode.labelFor(m);
         double w = estWidthDp(label, 15f);
@@ -538,22 +538,26 @@ public final class LangTest {
       }
     }
     Lang.setActive("ko");
-    double glass360 = NarrowLayout.buttonTextBudgetDp(360, 3);
-    double glass411 = NarrowLayout.buttonTextBudgetDp(411, 3);
-    double glass480 = NarrowLayout.buttonTextBudgetDp(480, 3);
-    check(maxGlassLabel > glass360 && maxGlassLabel > glass411 && maxGlassLabel > glass480,
-        "reproduced: the 3-up glass row leaves only " + Math.round(glass360) + "/"
-            + Math.round(glass411) + "/" + Math.round(glass480) + " dp of text at 360/411/480 dp "
-            + "— narrower than " + maxGlassName + " (" + Math.round(maxGlassLabel) + "dp), so it wrapped");
-    check(!NarrowLayout.buttonRowFits(360, 3, (float) maxGlassLabel)
-            && !NarrowLayout.buttonRowFits(480, 3, (float) maxGlassLabel)
-            && !NarrowLayout.buttonRowFits(NarrowLayout.THREE_UP_FITS_MIN_DP - 1, 3, (float) maxGlassLabel)
-            && NarrowLayout.buttonRowFits(NarrowLayout.THREE_UP_FITS_MIN_DP, 3, (float) maxGlassLabel)
-            && NarrowLayout.buttonRowFits(560, 3, (float) maxGlassLabel)
-            && NarrowLayout.buttonRowFits(600, 3, (float) maxGlassLabel),
-        "3-up glass row fits from " + NarrowLayout.THREE_UP_FITS_MIN_DP + " dp up "
-            + "(checked 522/523/560/600, budget " + Math.round(NarrowLayout.buttonTextBudgetDp(600, 3))
-            + "dp at 600 ≥ " + Math.round(maxGlassLabel) + "dp)");
+    // v1.2 slider: the SeekBar fills the card (288–408 dp of content at 360–480 dp) and the
+    // right-aligned live value ("100%" at 20 sp) fits beside nothing else — full trailer width.
+    double maxGlassValue = 0;
+    for (int p = 0; p <= 100; p++) {
+      maxGlassValue = Math.max(maxGlassValue, estWidthDp(Lang.f("glass_value", p), 20f));
+    }
+    check(maxGlassValue < NarrowLayout.cardContentWidthDp(360),
+        "the 0-100% value label (widest " + Math.round(maxGlassValue) + "dp) fits the slider card at 360 dp");
+    int sliderStringBad = 0;
+    for (String code : Lang.CODES) {
+      for (String key :
+          new String[] {"glass_title", "glass_summary", "glass_slider_desc", "glass_slider_hint",
+              "update_launch_popup", "update_launch_popup_desc"}) {
+        String v = Lang.t(code, key);
+        if (v == null || v.trim().isEmpty() || v.equals(key)) sliderStringBad++;
+      }
+      if (!"100%".equals(Lang.format(code, "glass_value", 100))) sliderStringBad++;
+    }
+    check(sliderStringBad == 0,
+        "v1.2 slider + launch popup strings resolve in all 6 languages (bad=" + sliderStringBad + ")");
     // Theme auto (single full-width button) and the 2-up language picker stay horizontal.
     double themeAutoFull360 = NarrowLayout.cardContentWidthDp(360) - 8 - 36;
     check(maxThemeLabel <= themeAutoFull360,
@@ -572,17 +576,20 @@ public final class LangTest {
             + "dp), so the button stacks full width (" + Math.round(dialogStacked) + "dp)");
     check(viewsSrc.contains("static LinearLayout buttonColumn(LinearLayout parent)")
             && viewsSrc.contains("static LinearLayout actions(LinearLayout parent)")
-            && mainUi.contains("LinearLayout glassRow = Views.actions(glassCard);")
-            && !mainUi.contains("LinearLayout glassRow = pairRow(glassCard);")
+            && mainUi.contains("final SeekBar glassSeek = new SeekBar(this);")
+            && mainUi.contains("glassSeek.setMax(GlassLevel.MAX_PERCENT);")
+            && mainUi.contains("glassSeek.setProgress(glassPercent);")
+            && !mainUi.contains("for (String gid : GlassLevel.IDS)")
+            && !mainUi.contains("LinearLayout glassRow = Views.actions(glassCard);")
             && mainUi.contains("LinearLayout buttons = Views.buttonColumn(box);"),
-        "MainActivity: the 3-up glass row stacks via Views.actions and the blocked dialog uses Views.buttonColumn");
+        "MainActivity: the 3 presets are replaced by the 0-100% SeekBar slider and the blocked dialog uses Views.buttonColumn");
 
     System.out.println("PASS: Lang JVM tests (" + checks + " checks)");
   }
 
-  /** Chip width: 12sp label + 10/10 horizontal padding + 6 dp right margin (Views.chip). */
+  /** Chip width: 12sp label + 11/11 horizontal padding + 6 dp right margin (Views.chip v1.2). */
   private static double chipWidth(String label, float sp) {
-    return estWidthDp(label, sp) + 20 + 6;
+    return estWidthDp(label, sp) + 22 + 6;
   }
 
   private static int countOf(String haystack, String needle) {
