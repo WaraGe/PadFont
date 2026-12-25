@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="dev.warage.padfont"
-    android:versionCode="30"
-    android:versionName="1.1.6">
+    android:versionCode="31"
+    android:versionName="1.1.7">
   <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35"/>
   <!-- Exactly two permissions, both only for the in-app update from official GitHub releases:
        INTERNET to check/download the release, REQUEST_INSTALL_PACKAGES to open the installer.

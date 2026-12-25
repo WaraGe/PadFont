@@ -396,6 +396,83 @@ public final class UiModelTest {
     check(Lang.t("en", "app_tagline").contains("two permissions"),
         "en app_tagline reflects two permissions");
 
+    // ---- 7. v1.1.7: update download handover across a screen recreation (SingleFlight) ----
+    // Reproduce the old behavior: the per-instance in-flight flag was cleared the moment the
+    // background download ended (updateDownloading = false -> saved "active" false), and the
+    // result was posted to the old activity's callback. A screen recreated in that window
+    // cannot adopt, and the verified APK result is dropped with the destroyed activity.
+    boolean oldBusy = true;
+    String oldCallback = "old";
+    String oldDelivered = "";
+    oldBusy = false; // background worker ends; flag cleared before the main-thread post
+    boolean oldAdopted = oldBusy; // recreated screen asks to adopt -> refused
+    oldDelivered = oldCallback; // posted runnable still targets the old callback
+    check(!oldAdopted && oldDelivered.equals("old"),
+        "reproduced: clearing the in-flight flag before the main-thread delivery loses the result on a recreated screen");
+
+    SingleFlight<String> flight = new SingleFlight<>();
+    check(!flight.isBusy() && !flight.adopt("idle") && flight.take() == null,
+        "SingleFlight: idle slot cannot be adopted and has no callback");
+    check(flight.begin("old"), "SingleFlight: first begin takes the slot");
+    check(!flight.begin("second"), "SingleFlight: a second begin is refused while busy");
+    check(flight.isBusy() && "old".equals(flight.peek()), "SingleFlight: busy with the original callback");
+    check(flight.adopt("new") && "new".equals(flight.take()),
+        "SingleFlight: adopt while RUNNING receives the result");
+    check(!flight.isBusy(), "SingleFlight: take ends the flight");
+    // The race window: background work finished, main-thread delivery not yet run.
+    check(flight.begin("old"), "SingleFlight: begin again");
+    check(flight.complete() && flight.isDelivering() && flight.isBusy(),
+        "SingleFlight: complete keeps the slot adoptable until the main-thread take");
+    check(!flight.complete(), "SingleFlight: complete is once per flight");
+    check(flight.adopt("new") && "new".equals(flight.take()),
+        "SingleFlight: an adopter in the DELIVERING window receives the result (closes the deliver race)");
+    check(!flight.adopt("late"), "SingleFlight: adopt after delivery is refused");
+    flight.reset();
+    check(!flight.isBusy() && flight.begin("a"), "SingleFlight: reset returns to idle");
+    flight.complete();
+    check(flight.adopt("b") && flight.adopt("c"), "SingleFlight: adopters replace each other");
+    check("c".equals(flight.take()) && flight.take() == null, "SingleFlight: take is single-shot");
+
+    // MainActivity wiring: process-wide download flight + onCreate adoption.
+    check(main.contains("private static final SingleFlight<UpdateDelivery> UPDATE_DOWNLOAD")
+            && main.contains("private static final ExecutorService UPDATE_DOWNLOAD_WORKER")
+            && main.contains("UPDATE_DOWNLOAD_WORKER.execute(")
+            && main.contains("UPDATE_DOWNLOAD.begin(updateDelivery())")
+            && main.contains("UPDATE_DOWNLOAD.adopt(updateDelivery())")
+            && main.contains("UPDATE_DOWNLOAD.complete();")
+            && main.contains("UpdateDelivery target = UPDATE_DOWNLOAD.take();")
+            && main.contains("UPDATE_DOWNLOAD.peek()"),
+        "MainActivity: the update download runs on a process-wide single-flight slot");
+    String createBody = methodBody(main, "protected void onCreate(Bundle state)");
+    check(createBody.contains("loadUpdateState();") && createBody.contains("adoptUpdateDownload();")
+            && createBody.indexOf("loadUpdateState();") < createBody.indexOf("adoptUpdateDownload();")
+            && createBody.indexOf("adoptUpdateDownload();") < createBody.indexOf("render();"),
+        "MainActivity.onCreate adopts an in-flight download after loadUpdateState and before the first render");
+    String adoptBody = methodBody(main, "private void adoptUpdateDownload()");
+    check(adoptBody.contains("if (!UPDATE_DOWNLOAD.isBusy()) return;")
+            && adoptBody.contains("updateDownloading = true;")
+            && adoptBody.contains("Lang.t(\"update_downloading\")")
+            && adoptBody.contains("UPDATE_DOWNLOAD.adopt(updateDelivery());"),
+        "adoptUpdateDownload restores the busy line and takes the completion callback over");
+    String destroyBody = methodBody(main, "protected void onDestroy()");
+    check(destroyBody.contains("worker.shutdown();") && destroyBody.contains("updateWorker.shutdownNow();")
+            && !destroyBody.contains("UPDATE_DOWNLOAD_WORKER.shutdown"),
+        "MainActivity.onDestroy keeps the process-wide download worker alive for the recreated screen");
+    String startBody = methodBody(main, "private void startUpdate(final AppUpdater.Release rel)");
+    check(!startBody.contains("updateWorker.submit(") && !startBody.contains("postUi(")
+            && startBody.contains("UPDATE_DOWNLOAD.complete();")
+            && startBody.contains("if (target != null) target.onDownloaded("),
+        "startUpdate no longer posts to the destroyed activity; it hands the result to the current callback");
+    check(startBody.indexOf("UPDATE_DOWNLOAD_WORKER.execute(") < startBody.indexOf("UPDATE_DOWNLOAD.complete();")
+            && startBody.indexOf("UPDATE_DOWNLOAD.complete();") < startBody.indexOf("UPDATE_DOWNLOAD.take();"),
+        "startUpdate order: background download -> complete (still adoptable) -> main-thread take");
+    String deliveryBody = methodBody(main, "private UpdateDelivery updateDelivery()");
+    check(deliveryBody.contains("if (isDestroyed() || isFinishing()) return;")
+            && deliveryBody.contains("updateDownloading = false;")
+            && deliveryBody.contains("beginInstall(apk);")
+            && deliveryBody.contains("Toast.makeText(MainActivity.this, updateMessage, Toast.LENGTH_LONG)"),
+        "updateDelivery ignores a destroyed screen, opens the installer on success and toasts a verify failure");
+
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
   }
 

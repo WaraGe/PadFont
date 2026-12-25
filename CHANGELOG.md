@@ -2,6 +2,16 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.1.7 (2026-12-25) — 업데이트 다운로드 중 화면 재생성 이어받기 · 좁은 창 3열 유리 버튼/다이얼로그 정리 (정식)
+
+- **업데이트 다운로드 중 화면이 재생성되면 완료 APK를 잃던 문제** (`SingleFlight`, `MainActivity`): 앱 내 업데이트 다운로드는 화면 인스턴스의 `updateWorker`에서 돌았고 `onDestroy()`가 `shutdownNow()`로 끊었으며 결과는 `postUi()`로 죽은 화면에만 전달했습니다. 자동 테마에서 시스템 다크 모드가 바뀌거나(`onConfigurationChanged → recreate()`), 시스템이 화면을 재생성하면 검증까지 끝난 APK가 `cache/updates`에 남은 채 설치 화면이 뜨지 않고 "다운로드 중…" 표시만 사라졌습니다(PadCTS `UpdateCenter.adoptDownload`와의 동등성 누락). 이제 다운로드·검증은 프로세스 공용 `UPDATE_DOWNLOAD_WORKER`와 `SingleFlight<UpdateDelivery>`에서 실행되고, `onCreate()`의 `adoptUpdateDownload()`가 진행 중인 작업의 완료 콜백을 이어받습니다. `SingleFlight`는 백그라운드 작업이 끝난 뒤 메인 스레드 전달 직전(`DELIVERING`)까지 슬롯을 열어 두어, 그 창에서 재생성된 화면도 결과(완료 APK → `beginInstall`, 검증 실패 토스트, 실패 문구)를 받습니다. `onDestroy()`는 검증 확인용 `updateWorker`만 정리하고 공용 다운로드 작업은 살려 둡니다.
+- **좁은 창(360~480 dp)에서 3열 Liquid Glass 투명도 버튼이 두 줄로 접히던 문제** (`Views.actions`, `NarrowLayout.buttonTextBudgetDp`): 3열 가로 버튼은 360 dp에서 버튼마다 글자 폭이 ~53 dp(480 dp에서 ~93 dp)뿐인데, 선택 표시가 붙은 러시아어 "✓ Прозрачный"은 ~108 dp가 필요해 두 줄로 접혔습니다(중국어·태국어 "กลาง" 60 dp도 360 dp에서 넘침). `NarrowLayout.buttonTextBudgetDp()`·`buttonRowFits()`로 예산을 계산했고 523 dp부터 3열이 들어맞으며, 투명도 행은 `Views.actions()`로 바꿔 600 dp 미만에서 세 버튼이 전체 폭으로 세로 배치됩니다. 설치 차단 다이얼로그의 두 버튼 행도 러시아어 "Открыть страницу релиза"(~206 dp)가 520 dp 다이얼로그의 반폭 셀(~194 dp)에 들어가지 않아 `Views.buttonColumn()`으로 항상 세로 배치합니다.
+- **경계 검증 결과 유지**: `NarrowLayout` 경계 — 아이콘 3⇄5열 560 dp(560 dp 5열 셀 98.4 dp ≥ 태국어 "ไทเทเนียม" 96 dp), 준비 상태 pill 600 dp, 버튼 가로/세로 600 dp. 하단 탭 3열 라벨은 360 dp 셀 106 dp 안에 들어가며(가장 긴 러시아어 "Руководство" 75 dp) 기존 단일 줄 표시를 유지합니다. 언어 2열 선택(360 dp 예산 102 dp ≥ "✓ Русский" 80 dp), 테마 자동 전체 폭 버튼(248 dp ≥ "✓ Авто (система)" 126 dp), 업데이트 팝업 버튼도 예산 안에 들어가 변경 없음.
+- **감사 결과 변경 없음**: `InstallCheck`(서명 lineage 부분집합 판정·다운그레이드·다른 패키지), `AppUpdater`(`.sha256`/API digest 교차 검증·원자적 저장·`pruneUpdateDownloads`·`sanitizeProjection`), `FontRepository`/`RootRunner`(동시 drain·타임아웃)에 새 결함 없음. 업스트림 `872446136-source/LiquidFont` `7911c31`·`wolfdate25/ember` `55d6e7e` 변동 없음.
+- 버전: `v1.1.7` (`versionName="1.1.7"`, `versionCode="31"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.1.7` · 권한 2개 유지.
+- 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 460 · Lang 2,748(+6) · Guide 718 · AppUpdater+manifest 196 · UI model 399(+22) · font.sh 23 · CI 도우미 440 — 합계 **4,984체크**.
+- 릴리스 노트: [docs/releases/v1.1.7.md](docs/releases/v1.1.7.md)
+
 ## v1.1.6 (2026-12-25) — 좁은 창(360~480dp) 6개 언어 레이아웃 · 설치 화면 직접 실행 · 설치 인텐트 흐름 정합 (정식)
 
 - **좁은 창(멀티윈도우/분할화면 360~480 dp)에서 6개 언어 라벨이 잘리던 문제** (`NarrowLayout`, `Views`, `MainActivity`):

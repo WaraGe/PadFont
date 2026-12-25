@@ -489,6 +489,94 @@ public final class LangTest {
     check(linksAt > 0 && mainUi.substring(linksAt, Math.min(mainUi.length(), linksAt + 260)).contains("Views.actions(guideCard)"),
         "guide link buttons stack in narrow windows (Views.actions) instead of half-width pair rows");
 
+    // ---- 11. v1.1.7: narrow-window button rows (3-up Liquid Glass row, blocked-install dialog) ----
+    // NarrowLayout.buttonTextBudgetDp: button 15 sp, 18 dp side padding, 8 dp right margin per
+    // column. At 360–480 dp the 3-up glass row gives each button 53–93 dp of text while Russian
+    // "✓ Прозрачный" (selected) needs ~108 dp — it wrapped onto two lines. The v1.1.7 glass row
+    // uses Views.actions (stacked below 600 dp). The blocked-install dialog's two-button row also
+    // cannot hold Russian "Открыть страницу релиза" even in the 520 dp dialog, so it stacks.
+    double maxGlassLabel = 0;
+    String maxGlassName = "";
+    double maxThemeLabel = 0;
+    String maxThemeName = "";
+    double maxLangLabel = 0;
+    String maxLangName = "";
+    double maxBlockedBtn = 0;
+    String maxBlockedName = "";
+    for (String code : Lang.CODES) {
+      Lang.setActive(code);
+      for (String g : GlassLevel.IDS) {
+        String label = "✓ " + GlassLevel.labelFor(g);
+        double w = estWidthDp(label, 15f);
+        if (w > maxGlassLabel) {
+          maxGlassLabel = w;
+          maxGlassName = code + ":" + label;
+        }
+      }
+      for (String m : ThemeMode.ALL) {
+        String label = "✓ " + ThemeMode.labelFor(m);
+        double w = estWidthDp(label, 15f);
+        if (w > maxThemeLabel) {
+          maxThemeLabel = w;
+          maxThemeName = code + ":" + label;
+        }
+      }
+      for (int i = 0; i < Lang.NATIVE_NAMES.length; i++) {
+        String label = "✓ " + Lang.NATIVE_NAMES[i];
+        double w = estWidthDp(label, 15f);
+        if (w > maxLangLabel) {
+          maxLangLabel = w;
+          maxLangName = code + ":" + label;
+        }
+      }
+      for (String key : new String[] {"update_close", "update_open_release_page"}) {
+        double w = estWidthDp(Lang.t(code, key), 15f);
+        if (w > maxBlockedBtn) {
+          maxBlockedBtn = w;
+          maxBlockedName = code + ":" + Lang.t(code, key);
+        }
+      }
+    }
+    Lang.setActive("ko");
+    double glass360 = NarrowLayout.buttonTextBudgetDp(360, 3);
+    double glass411 = NarrowLayout.buttonTextBudgetDp(411, 3);
+    double glass480 = NarrowLayout.buttonTextBudgetDp(480, 3);
+    check(maxGlassLabel > glass360 && maxGlassLabel > glass411 && maxGlassLabel > glass480,
+        "reproduced: the 3-up glass row leaves only " + Math.round(glass360) + "/"
+            + Math.round(glass411) + "/" + Math.round(glass480) + " dp of text at 360/411/480 dp "
+            + "— narrower than " + maxGlassName + " (" + Math.round(maxGlassLabel) + "dp), so it wrapped");
+    check(!NarrowLayout.buttonRowFits(360, 3, (float) maxGlassLabel)
+            && !NarrowLayout.buttonRowFits(480, 3, (float) maxGlassLabel)
+            && !NarrowLayout.buttonRowFits(NarrowLayout.THREE_UP_FITS_MIN_DP - 1, 3, (float) maxGlassLabel)
+            && NarrowLayout.buttonRowFits(NarrowLayout.THREE_UP_FITS_MIN_DP, 3, (float) maxGlassLabel)
+            && NarrowLayout.buttonRowFits(560, 3, (float) maxGlassLabel)
+            && NarrowLayout.buttonRowFits(600, 3, (float) maxGlassLabel),
+        "3-up glass row fits from " + NarrowLayout.THREE_UP_FITS_MIN_DP + " dp up "
+            + "(checked 522/523/560/600, budget " + Math.round(NarrowLayout.buttonTextBudgetDp(600, 3))
+            + "dp at 600 ≥ " + Math.round(maxGlassLabel) + "dp)");
+    // Theme auto (single full-width button) and the 2-up language picker stay horizontal.
+    double themeAutoFull360 = NarrowLayout.cardContentWidthDp(360) - 8 - 36;
+    check(maxThemeLabel <= themeAutoFull360,
+        "theme auto button fits its full-width narrow cell (" + Math.round(maxThemeLabel) + " ≤ "
+            + Math.round(themeAutoFull360) + "dp, " + maxThemeName + ")");
+    check(NarrowLayout.buttonRowFits(360, 2, (float) maxLangLabel),
+        "2-up language picker fits at 360 dp (" + Math.round(maxLangLabel) + " ≤ "
+            + Math.round(NarrowLayout.buttonTextBudgetDp(360, 2)) + "dp, " + maxLangName + ")");
+    // Blocked-install dialog: 520 dp dialog − 2×22 padding = 476 dp content; 2-up cell budget 194.
+    double dialogContent520 = 520f - 2f * 22f;
+    double dialogTwoUp = (dialogContent520 - 16f) / 2f - 36f;
+    double dialogStacked = dialogContent520 - 36f;
+    check(maxBlockedBtn > dialogTwoUp && maxBlockedBtn <= dialogStacked,
+        "reproduced: blocked-install dialog 2-up label budget " + Math.round(dialogTwoUp)
+            + "dp < " + maxBlockedName + " (" + Math.round(maxBlockedBtn)
+            + "dp), so the button stacks full width (" + Math.round(dialogStacked) + "dp)");
+    check(viewsSrc.contains("static LinearLayout buttonColumn(LinearLayout parent)")
+            && viewsSrc.contains("static LinearLayout actions(LinearLayout parent)")
+            && mainUi.contains("LinearLayout glassRow = Views.actions(glassCard);")
+            && !mainUi.contains("LinearLayout glassRow = pairRow(glassCard);")
+            && mainUi.contains("LinearLayout buttons = Views.buttonColumn(box);"),
+        "MainActivity: the 3-up glass row stacks via Views.actions and the blocked dialog uses Views.buttonColumn");
+
     System.out.println("PASS: Lang JVM tests (" + checks + " checks)");
   }
 

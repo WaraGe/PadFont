@@ -101,6 +101,21 @@ final class Views {
     return row;
   }
 
+  /**
+   * Always-vertical button column for dialog boxes (v1.1.7). A dialog is at most 520 dp wide, and
+   * side by side the update-blocked dialog's "Открыть страницу релиза" (~206 dp at 15 sp) does
+   * not fit its half-width cell in any language setting, so its buttons stack.
+   */
+  static LinearLayout buttonColumn(LinearLayout parent) {
+    Context c = parent.getContext();
+    LinearLayout col = new LinearLayout(c);
+    col.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+    p.setMargins(0, dp(c, 8), 0, 0);
+    parent.addView(col, p);
+    return col;
+  }
+
   static LinearLayout card(LinearLayout parent) {
     Context c = parent.getContext();
     LinearLayout card = new LinearLayout(c);

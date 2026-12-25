@@ -75,15 +75,37 @@ public final class MainActivity extends Activity {
   private static final String P_UPDATE_NEWER = "update_newer";
   private static final String P_UPDATE_PROMPTED = "update_prompted";
   private static final String P_UPDATE_PENDING = "update_pending_apk";
-  /** True while this instance's updateWorker is downloading/verifying (v1.1.4, survives recreate). */
+  /** True while an update download/verify is active (v1.1.4, survives recreate). */
   private static final String P_UPDATE_ACTIVE = "update_active";
   private static final long UPDATE_INTERVAL_MS = 24L * 60L * 60L * 1000L;
 
   private final RootRunner root = new RootRunner();
   private final FontRepository repo = new FontRepository(root);
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
+  /** Release checks run on this instance's worker and end with the activity. */
   private final ExecutorService updateWorker = Executors.newSingleThreadExecutor();
   private final Handler main = new Handler(Looper.getMainLooper());
+
+  /**
+   * v1.1.7: the update download+verify task runs on a process-wide worker, not on this instance,
+   * and its completion callback can be adopted by a screen recreated mid-download (system
+   * dark-mode flip in Auto theme, low-memory recreation, "don't keep activities"). Before, the
+   * per-instance updateWorker was shut down in onDestroy() and postUi() dropped the verified
+   * APK result with the destroyed activity, so the recreated screen showed neither the finished
+   * download nor the installer (PadCTS's UpdateCenter.adoptDownload parity).
+   */
+  private static final SingleFlight<UpdateDelivery> UPDATE_DOWNLOAD = new SingleFlight<>();
+  private static final ExecutorService UPDATE_DOWNLOAD_WORKER = Executors.newSingleThreadExecutor();
+  private static final Handler UPDATE_MAIN = new Handler(Looper.getMainLooper());
+
+  /** Result channel of the in-flight update download; every call lands on the main thread. */
+  private interface UpdateDelivery {
+    /** The download finished and SHA-256 verification is starting (progress line). */
+    void onVerifying();
+
+    /** {@code ok} true: {@code apk} is the verified file in cache/updates. */
+    void onDownloaded(boolean ok, File apk, String message, boolean toast);
+  }
 
   private FrameLayout frame;
   private ScrollView scroll;
@@ -164,6 +186,7 @@ public final class MainActivity extends Activity {
     fontShAsset = readAsset("padfont/font.sh");
     iconId = enabledIconFromPackage();
     loadUpdateState();
+    adoptUpdateDownload();
     if (Build.VERSION.SDK_INT >= 30) {
       getWindow().setDecorFitsSystemWindows(false);
     }
@@ -318,6 +341,8 @@ public final class MainActivity extends Activity {
   protected void onDestroy() {
     super.onDestroy();
     worker.shutdown();
+    // Only the release check belongs to this instance; the download flight lives in
+    // UPDATE_DOWNLOAD / UPDATE_DOWNLOAD_WORKER so a recreated screen can adopt it (v1.1.7).
     updateWorker.shutdownNow();
   }
 
@@ -1019,7 +1044,10 @@ public final class MainActivity extends Activity {
     Views.cardHeader(
         glassCard, Lang.t("settings_overline"), Lang.t("glass_title"), Lang.t("glass_summary"));
     final String glassId = GlassLevel.fromStore(langStore());
-    LinearLayout glassRow = pairRow(glassCard);
+    // v1.1.7: Views.actions — a 3-up horizontal row gives each button only ~53 dp of text at
+    // 360 dp (~93 dp at 480 dp), so Russian "✓ Прозрачный" (~113 dp) wrapped onto two lines.
+    // Narrow windows stack the three buttons full width; ≥ 600 dp keeps them side by side.
+    LinearLayout glassRow = Views.actions(glassCard);
     for (String gid : GlassLevel.IDS) {
       String label = GlassLevel.labelFor(gid);
       Button gb =
@@ -2216,16 +2244,30 @@ public final class MainActivity extends Activity {
       if (Tabs.SETTINGS.equals(tab)) render();
       return;
     }
+    if (!UPDATE_DOWNLOAD.begin(updateDelivery())) {
+      // Another screen instance already started this download: take its result over.
+      updateDownloading = true;
+      updateMessage = Lang.t("update_downloading");
+      saveUpdateState();
+      UPDATE_DOWNLOAD.adopt(updateDelivery());
+      if (Tabs.SETTINGS.equals(tab)) render();
+      return;
+    }
     pendingRelease = rel;
     final String digest = rel.digestSha256;
+    final String apkName = rel.apkName;
     updateDownloading = true;
     updateMessage = Lang.t("update_downloading");
     saveUpdateState();
     if (Tabs.SETTINGS.equals(tab)) render();
-    updateWorker.submit(
+    final Context app = getApplicationContext();
+    UPDATE_DOWNLOAD_WORKER.execute(
         () -> {
-          final File dir = new File(getCacheDir(), "updates");
-          final File apk = new File(dir, rel.apkName);
+          final File dir = new File(app.getCacheDir(), "updates");
+          File apk = new File(dir, apkName);
+          boolean ok = false;
+          String message;
+          boolean toast = false;
           try {
             if (!dir.isDirectory() && !dir.mkdirs()) {
               throw new IOException("cache/updates mkdirs failed");
@@ -2249,48 +2291,84 @@ public final class MainActivity extends Activity {
             if (expected == null) throw new IOException(Lang.t("update_no_asset"));
 
             AppUpdater.downloadToFile(rel.apkUrl, apk);
-            postUi(
+            // Progress goes to whichever screen owns the callback right now (nil when the
+            // screen is gone and nobody adopted the flight yet).
+            final UpdateDelivery running = UPDATE_DOWNLOAD.peek();
+            UPDATE_MAIN.post(
                 () -> {
-                  updateMessage = Lang.t("update_verifying");
-                  if (Tabs.SETTINGS.equals(tab)) render();
+                  if (running != null) running.onVerifying();
                 });
             if (!AppUpdater.verifySha256(apk, expected)) {
               //noinspection ResultOfMethodCallIgnored
               apk.delete();
-              postUi(
-                  () -> {
-                    updateDownloading = false;
-                    updateMessage = Lang.t("update_verify_failed");
-                    saveUpdateState();
-                    if (Tabs.SETTINGS.equals(tab)) render();
-                    Toast.makeText(
-                            MainActivity.this, updateMessage, Toast.LENGTH_LONG)
-                        .show();
-                  });
-              return;
+              apk = null;
+              message = Lang.t("update_verify_failed");
+              toast = true;
+            } else {
+              // v1.1.5: a verified new APK is in place — remove older PadFont-*.apk files and
+              // stale *.part files from cache/updates (after the commit, never before).
+              AppUpdater.pruneUpdateDownloads(dir, apk.getName());
+              message = Lang.t("update_install_ready");
+              ok = true;
             }
-            // v1.1.5: a verified new APK is in place — remove older PadFont-*.apk files and
-            // stale *.part files from cache/updates (after the commit, never before).
-            AppUpdater.pruneUpdateDownloads(dir, apk.getName());
-            postUi(
-                () -> {
-                  updateDownloading = false;
-                  updateMessage = Lang.t("update_install_ready");
-                  saveUpdateState();
-                  if (Tabs.SETTINGS.equals(tab)) render();
-                  beginInstall(apk);
-                });
           } catch (Throwable t) {
             final String msg = t.getMessage() == null ? t.toString() : t.getMessage();
-            postUi(
-                () -> {
-                  updateDownloading = false;
-                  updateMessage = Lang.f("update_download_failed", msg);
-                  saveUpdateState();
-                  if (Tabs.SETTINGS.equals(tab)) render();
-                });
+            message = Lang.f("update_download_failed", msg);
+            apk = null;
+            ok = false;
           }
+          // v1.1.7: mark the flight deliverable first, then take the callback on the main
+          // thread. A screen recreated in between still adopts and receives this result.
+          UPDATE_DOWNLOAD.complete();
+          final boolean fOk = ok;
+          final File fApk = apk;
+          final String fMessage = message;
+          final boolean fToast = toast;
+          UPDATE_MAIN.post(
+              () -> {
+                UpdateDelivery target = UPDATE_DOWNLOAD.take();
+                if (target != null) target.onDownloaded(fOk, fApk, fMessage, fToast);
+              });
         });
+  }
+
+  /**
+   * v1.1.7: a screen recreated while the update download runs takes the completion callback
+   * over, so the verified APK still opens the installer on this instance. A process that was
+   * killed mid-download has no in-flight task: the persisted active flag stays cleared by
+   * loadUpdateState().
+   */
+  private void adoptUpdateDownload() {
+    if (!UPDATE_DOWNLOAD.isBusy()) return;
+    updateDownloading = true;
+    updateMessage = Lang.t("update_downloading");
+    saveUpdateState();
+    UPDATE_DOWNLOAD.adopt(updateDelivery());
+  }
+
+  private UpdateDelivery updateDelivery() {
+    return new UpdateDelivery() {
+      @Override
+      public void onVerifying() {
+        if (isDestroyed() || isFinishing()) return;
+        updateMessage = Lang.t("update_verifying");
+        if (Tabs.SETTINGS.equals(tab)) render();
+      }
+
+      @Override
+      public void onDownloaded(boolean ok, File apk, String message, boolean toast) {
+        if (isDestroyed() || isFinishing()) return;
+        updateDownloading = false;
+        updateMessage = message == null ? "" : message;
+        saveUpdateState();
+        if (Tabs.SETTINGS.equals(tab)) render();
+        if (ok && apk != null) {
+          beginInstall(apk);
+        } else if (toast && !updateMessage.isEmpty()) {
+          Toast.makeText(MainActivity.this, updateMessage, Toast.LENGTH_LONG).show();
+        }
+      }
+    };
   }
 
   /**
@@ -2408,7 +2486,7 @@ public final class MainActivity extends Activity {
     body.setPadding(0, Views.dp(this, 6), 0, Views.dp(this, 6));
     box.addView(body);
     final AlertDialog[] holder = new AlertDialog[1];
-    LinearLayout buttons = pairRow(box);
+    LinearLayout buttons = Views.buttonColumn(box);
     Views.button(
         buttons,
         Lang.t("update_close"),

@@ -73,4 +73,28 @@ public final class NarrowLayout {
     if (columns <= 0) return 0f;
     return cardContentWidthDp(screenWidthDp) / columns;
   }
+
+  /**
+   * v1.1.7: text width left for one label in a horizontal k-up button row. The design system's
+   * button (Views.styledButton) is 15 sp with 18 dp left/right padding and an 8 dp right margin
+   * between buttons in a horizontal row. At 360 dp the 3-up Liquid Glass row left only ~53 dp
+   * per button (~93 dp at 480 dp), so Russian "✓ Прозрачный" (~113 dp) wrapped onto two lines.
+   */
+  public static float buttonTextBudgetDp(int screenWidthDp, int columns) {
+    if (columns <= 0) return 0f;
+    float button = (cardContentWidthDp(screenWidthDp) - 8f * columns) / columns;
+    return button - 36f;
+  }
+
+  /** True when a k-up horizontal button row leaves room for {@code labelDp} on one line. */
+  public static boolean buttonRowFits(int screenWidthDp, int columns, float labelDp) {
+    return labelDp <= buttonTextBudgetDp(screenWidthDp, columns);
+  }
+
+  /**
+   * The width from which the 3-up Liquid Glass button row fits the widest label (Russian
+   * "✓ Прозрачный" ≈ 108 dp): 523 dp (checked by the tests at 522/523/560/600). Below that the
+   * row stacks with Views.actions (which switches at 600 dp, so 523–599 dp stack as well).
+   */
+  public static final int THREE_UP_FITS_MIN_DP = 523;
 }

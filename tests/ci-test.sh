@@ -193,10 +193,10 @@ if grep -qF 'android:configChanges="uiMode|orientation|screenSize|screenLayout|s
 else
   fail "configChanges lacks fontScale|density|locale|layoutDirection: a background config change destroys the activity mid-apply and lets a second apply overlap the running su script"
 fi
-if grep -qF 'android:versionName="1.1.6"' AndroidManifest.xml && grep -qF 'android:versionCode="30"' AndroidManifest.xml; then
-  ok "manifest version 1.1.6 / code 30"
+if grep -qF 'android:versionName="1.1.7"' AndroidManifest.xml && grep -qF 'android:versionCode="31"' AndroidManifest.xml; then
+  ok "manifest version 1.1.7 / code 31"
 else
-  fail "manifest version is not 1.1.6 / code 30"
+  fail "manifest version is not 1.1.7 / code 31"
 fi
 if command -v python3 >/dev/null 2>&1; then
   PERM_OUT=$(python3 - <<'PYEOF'
@@ -760,7 +760,7 @@ for needle in \
   'https://api.github.com/repos/' \
   'REPO = "WaraGe/PadFont"' \
   'RELEASES_LATEST_API' \
-  'USER_AGENT = "PadFont/1.1.6"' \
+  'USER_AGENT = "PadFont/1.1.7"' \
   'RELEASES_LATEST_WEB' \
   'fetchLatestTag(' \
   'fallbackRelease(' \
