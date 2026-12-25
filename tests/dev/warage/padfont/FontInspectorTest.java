@@ -1040,11 +1040,16 @@ public final class FontInspectorTest {
         "staged apply script sets FONT_LIST to mounts.list.stage");
     check(
         FontRepository.commitUnmountScript()
-            .equals("sh /data/adb/padfont/font.sh restore\nrc=$?\necho \"@@rc=$rc\"\nexit $rc\n"),
-        "commit unmount script runs font.sh restore first");
+            .equals(
+                "FONT_KEEP_HOOK=1 sh /data/adb/padfont/font.sh restore\nrc=$?\necho \"@@rc=$rc\"\nexit $rc\n"),
+        "commit unmount script runs font.sh restore first and keeps the boot hook");
     check(
         !FontRepository.commitUnmountScript().contains("apply"),
         "commit unmount script never applies a mounts list");
+    check(
+        new String(Files.readAllBytes(new File("assets/padfont/font.sh").toPath()), StandardCharsets.UTF_8)
+            .contains("if [ -z \"${FONT_KEEP_HOOK:-}\" ]; then remove_boot_hook || true; fi"),
+        "font.sh restore skips removing the boot hook when FONT_KEEP_HOOK=1 (v1.1.2)");
     List<String> commitKeys = Arrays.asList("fonts.xml", "font_fallback.xml");
     String commitMove = FontRepository.commitMoveScript(commitKeys);
     int cFont =
@@ -1290,6 +1295,38 @@ public final class FontInspectorTest {
             && read(new File(pf3, "mounts.list")).contains("|/system/fonts/SysSans-En-Regular.ttf"),
         "re-apply replaces the saved meta and mounts.list");
 
+    // v1.1.2: final canonical apply fails after the staged files moved (the EBUSY-recovery commit
+    // window). The commit unmount must NOT have removed the post-fs-data boot hook: with the
+    // hook still present, a cold reboot re-applies the saved canonical configuration. Without
+    // FONT_KEEP_HOOK the hook would be gone here (reproduced by the plain restore path).
+    File sandbox4 = new File("build/jvm-tests/apply-sandbox-final-fail");
+    deleteRec(sandbox4);
+    sandboxStock(sandbox4, stockXml);
+    SandboxRootRunner fake4 = new SandboxRootRunner(sandbox4);
+    fake4.failFinalApply = true;
+    FontRepository.ApplyResult finalFailed =
+        new FontRepository(fake4)
+            .apply(bothStatic, "Pretendard.ttf", both, FontInspector.SCOPE_ALL, fontSh);
+    check(!finalFailed.ok, "a failed final canonical apply makes apply fail");
+    check(
+        finalFailed.message.contains("마지막 마운트 적용 실패"),
+        "final apply failure uses repo_final_apply_failed: " + finalFailed.message);
+    File pf4 = new File(sandbox4, "data/adb/padfont");
+    File hook4 = new File(sandbox4, "data/adb/post-fs-data.d/padfont.sh");
+    check(
+        hook4.isFile(),
+        "boot hook survives the commit window (FONT_KEEP_HOOK) when the final apply fails");
+    check(
+        hook4.isFile() && read(hook4).contains("font.sh apply"),
+        "surviving boot hook still runs the canonical font.sh apply");
+    check(
+        new File(pf4, "custom.ttf").isFile() && new File(pf4, "mounts.list").isFile(),
+        "final apply failure leaves the canonical files in place for the boot hook");
+    // Control: a plain font.sh restore (user's stock restore) still removes the hook.
+    RootRunner.Result plainRestore =
+        fake4.su("sh " + FontRepository.DIR + "/font.sh restore", 30);
+    check(plainRestore.ok() && !hook4.isFile(), "plain restore still removes the boot hook");
+
     System.out.println("PASS: FontInspector + FontRepository JVM tests (" + checks + " checks)");
   }
 
@@ -1409,6 +1446,8 @@ public final class FontInspectorTest {
     final List<String> scripts = new ArrayList<>();
     final Set<String> mountedSources = new LinkedHashSet<>();
     boolean failRestoreWhileStageMounted = false;
+    /** v1.1.2: simulates the final canonical apply failing after the staged files were moved. */
+    boolean failFinalApply = false;
     int ebusyHits = 0;
     int runCount = 0;
 
@@ -1462,7 +1501,7 @@ public final class FontInspectorTest {
         } else if (t.equals(applyLine)) {
           lineApply = true;
           listFromLine = null;
-        } else if (t.startsWith(restoreLine)) {
+        } else if (t.startsWith(restoreLine) || t.startsWith("FONT_KEEP_HOOK=1 " + restoreLine)) {
           lineRestore = true;
         }
         if (t.startsWith("mv -f ")) {
@@ -1484,6 +1523,10 @@ public final class FontInspectorTest {
             false,
             "",
             "Could not unmount /system/fonts/SysSans-En-Regular.ttf");
+      }
+      if (failFinalApply && script.equals(FontRepository.canonicalApplyScript())) {
+        return new RootRunner.Result(
+            true, null, 1, false, "", "Bind mount failed: /system/etc/fonts.xml");
       }
       RootRunner.Result r = run(rewritten, timeoutSec);
       if (r.ok()) {

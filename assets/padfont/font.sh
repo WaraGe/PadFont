@@ -206,7 +206,11 @@ case "$cmd" in
     ;;
   restore)
     unmount_all
-    remove_boot_hook || true
+    # PadFont v1.1.2: FONT_KEEP_HOOK=1 is used while a new on-disk configuration is being
+    # committed (staged mounts unmounted -> files moved -> canonical list applied). The boot hook
+    # must survive that window: if the app process dies or the final apply fails, a cold reboot
+    # still re-applies the saved canonical configuration through the hook.
+    if [ -z "${FONT_KEEP_HOOK:-}" ]; then remove_boot_hook || true; fi
     set_status off
     echo "restored"
     ;;

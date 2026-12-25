@@ -2,6 +2,13 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.1.2 (2026-12-25) — EBUSY 복구 구간의 부팅 훅 보존 (정식)
+
+- **커밋 구간에서 부팅 훅이 사라지던 문제** (`assets/padfont/font.sh`, `FontRepository.commitUnmountScript`): v0.2.10의 EBUSY 수정은 `font.sh restore` → `mv` → `font.sh apply` 순서로 바꿨는데, 그 `restore`가 `/data/adb/post-fs-data.d/padfont.sh` 부팅 훅까지 지웠습니다. 그래서 `restore` 뒤 `mv`·마지막 `apply` 사이에 앱 프로세스가 죽거나 마지막 `apply`가 실패하면(`repo_final_apply_failed`) 정식 파일은 남아도 부팅 훅이 없어, 콜드 리부트 뒤 저장된 폰트가 자동으로 다시 적용되지 않았습니다. `font.sh restore`가 `FONT_KEEP_HOOK=1`일 때는 훅을 남기게 하고, 커밋용 `commitUnmountScript()`가 `FONT_KEEP_HOOK=1`로 실행합니다. 일반 [순정 복구]의 `restore`는 기존처럼 훅을 지웁니다.
+- **테스트**: 샌드박스 실동작 테스트로 마지막 정식 `apply`를 실패시켰을 때 부팅 훅이 남아 있고 `font.sh apply`를 가리키는지, 그리고 일반 `restore`는 여전히 훅을 지우는지 확인(FontInspector 452체크). 전체 4,892체크 통과.
+- **버전**: `versionName="1.1.2"` · `versionCode="26"` · `User-Agent` `PadFont/1.1.2` · 패키지 `dev.warage.padfont` · minSdk 28 · targetSdk 35 · 권한 `INTERNET` + `REQUEST_INSTALL_PACKAGES` 정확히 2개 유지 · 원래 서명키 `408e290b…fd239d` v3-only.
+- 릴리스 노트: [docs/releases/v1.1.2.md](docs/releases/v1.1.2.md)
+
 ## v1.1.1 (2026-12-25) — 인앱 업데이트 수정 · 인앱 아이콘 연동 · 자동 테마 (정식)
 
 - **인앱 업데이트 원인 조사·수정** (`AppUpdater`, `MainActivity`, `InstallCheck`):

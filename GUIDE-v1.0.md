@@ -17,7 +17,7 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 - **테마 자동(시스템)** — 다크(기본) · 라이트 외에 기기의 다크 모드 설정을 따라가는 자동이 있습니다.
 - **6개 언어 지원** — 한국어 · English · 中文 · 日本語 · Русский · ไทย (기기 언어 자동 + 직접 선택).
 
-버전: **v1.1.1** (정식 출시 · v1.1 이후 수정 포함 · **OPD2515 · ColorOS 17 실기기에서 폰트 적용 + 소프트 리부팅 검증 완료** · Liquid Glass UI · 앱 내 업데이트 수정 · 인앱 아이콘 연동 · 자동 테마 · 권한 2개)
+버전: **v1.1.2** (정식 출시 · **OPD2515 · ColorOS 17 실기기에서 폰트 적용 + 소프트 리부팅 검증 완료** · Liquid Glass UI · 앱 내 업데이트(403 폴백·서명 확인) · 인앱 아이콘 연동 · 자동 테마 · EBUSY 복구 훅 보존 · 권한 2개)
 
 > **서명키 · 앱 내 업데이트 안내 (v1.1.1)** · `v1.1.1`은 `v0.1.0`~`v1.1`과 같은 원래 서명키(`408e290b…fd239d`)로 서명했습니다. `v1.0.0`·`v0.2.x`·`v1.1` 사용자는 바로 덮어쓰기 업데이트할 수 있습니다. 새 서명키로 올라갔던 `v1.0`(2026-12-25 01:05 KST)을 설치한 사용자는 순정 복구 → 소프트 리부팅으로 폰트를 되돌린 뒤 기존 PadFont 앱을 삭제하고 새 APK를 설치하세요(재설치 후 KernelSU 권한 재허용). 이제 앱 내 업데이트가 설치 전에 서명키 불일치를 감지해 같은 안내를 보여줍니다.
 
@@ -315,6 +315,11 @@ GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌�
 - **Ember 잔여물과 충돌 없음** — PadFont는 `/data/adb/padfont/`와 `/data/adb/post-fs-data.d/padfont.sh`만 사용합니다.
 
 ---
+
+## 변경점 (v1.1.2)
+
+- **EBUSY 복구 구간의 부팅 훅 보존** (versionCode 26 · versionName `1.1.2`) — 커밋 순서 `font.sh restore` → `mv` → `font.sh apply`에서 `restore`가 `/data/adb/post-fs-data.d/padfont.sh` 부팅 훅까지 지워, `mv`·마지막 `apply` 사이에 프로세스가 죽거나 마지막 `apply`가 실패하면 콜드 리부트 뒤 저장된 폰트가 자동 적용되지 않았습니다. `commitUnmountScript()`가 `FONT_KEEP_HOOK=1`로 복구를 실행해 훅을 유지합니다(일반 [순정 복구]는 그대로 훅을 삭제).
+- 상세 릴리스 노트: [docs/releases/v1.1.2.md](docs/releases/v1.1.2.md).
 
 ## 변경점 (v1.1.1)
 

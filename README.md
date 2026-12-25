@@ -2,7 +2,9 @@
 
 한국어 | [English](docs/README.en.md) | [中文](docs/README.zh.md) | [日本語](docs/README.ja.md) | [Русский](docs/README.ru.md) | [ไทย](docs/README.th.md)
 
-**OPPO Pad Mini · OPD2515 · ColorOS 17**　[최신 배포 APK](https://github.com/WaraGe/PadFont/releases/latest) · [상세 설치 가이드(v1.1.1)](GUIDE-v1.0.md) · [변경 이력](CHANGELOG.md)
+**OPPO Pad Mini · OPD2515 · ColorOS 17**　[최신 배포 APK](https://github.com/WaraGe/PadFont/releases/latest) · [상세 설치 가이드(v1.1.2)](GUIDE-v1.0.md) · [변경 이력](CHANGELOG.md)
+
+> **부팅 훅 보존 수정 (v1.1.2)** · 폰트 적용 커밋 구간(`font.sh restore` → `mv` → `font.sh apply`)에서 `restore`가 부팅 훅을 지워, 그 사이 프로세스가 죽거나 마지막 `apply`가 실패하면 콜드 리부트 뒤 저장된 폰트가 자동 적용되지 않던 문제를 고쳤습니다(`FONT_KEEP_HOOK=1`, 일반 순정 복구는 그대로 훅 삭제). 서명키는 `v0.1.0`~`v1.1.1`과 같은 원래 키(`408e290b…fd239d`)입니다.
 
 > **서명키 · 앱 내 업데이트 안내 (v1.1.1)** · `v1.1.1`은 `v0.1.0`~`v1.1`과 같은 원래 서명키(`408e290b…fd239d`)로 서명했습니다. 그래서 **`v1.0.0`·`v0.2.x`·`v1.1` 사용자는 바로 덮어쓰기 업데이트**할 수 있습니다. 새 서명키로 올라갔던 `v1.0`(2026-12-25 01:05 KST)이 깔린 기기는 업데이트 설치가 서명 불일치로 거부되는데, 이제 앱 내 업데이트가 설치 전에 이를 감지해 안내합니다. 이 경우 순정 복구 → 소프트 리부팅으로 폰트를 되돌린 뒤 기존 앱을 삭제하고 새 APK를 설치하세요. 다시 설치하면 KernelSU 권한을 다시 허용해야 하며 앱 내부 데이터는 지워집니다.
 

@@ -702,9 +702,15 @@ public final class FontRepository {
    * Unmounts the staged bind mounts before the staged files are moved. A file that is the source
    * of an active bind mount cannot be renamed (the kernel rejects it with EBUSY), so this restore
    * must succeed before {@link #commitMoveScript(List)} runs.
+   *
+   * <p>v1.1.2: {@code FONT_KEEP_HOOK=1} keeps the post-fs-data boot hook that the staged apply
+   * installed. A plain {@code font.sh restore} deletes the hook; then a process death or a failed
+   * final apply in the commit window would leave the device without a hook, so a cold reboot
+   * would silently stop applying the saved font. Keeping it means the hook always points at the
+   * canonical {@code mounts.list} (old until the move, new after it) and a reboot recovers.
    */
   static String commitUnmountScript() {
-    return "sh "
+    return "FONT_KEEP_HOOK=1 sh "
         + DIR
         + "/font.sh restore\n"
         + "rc=$?\n"
