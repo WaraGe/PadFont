@@ -550,6 +550,10 @@ public final class LangTest {
     for (String code : Lang.CODES) {
       for (String key :
           new String[] {"glass_title", "glass_summary", "glass_slider_desc", "glass_slider_hint",
+              "glass_dock_title", "glass_dock_summary", "glass_dock_scope",
+              "glass_dock_slider_desc", "glass_dock_hint", "glass_card_title",
+              "glass_card_summary", "glass_card_scope", "glass_card_slider_desc", "glass_card_hint",
+              "glass_end_min", "glass_end_max",
               "update_launch_popup", "update_launch_popup_desc"}) {
         String v = Lang.t(code, key);
         if (v == null || v.trim().isEmpty() || v.equals(key)) sliderStringBad++;
@@ -576,9 +580,11 @@ public final class LangTest {
             + "dp), so the button stacks full width (" + Math.round(dialogStacked) + "dp)");
     check(viewsSrc.contains("static LinearLayout buttonColumn(LinearLayout parent)")
             && viewsSrc.contains("static LinearLayout actions(LinearLayout parent)")
-            && mainUi.contains("final SeekBar glassSeek = new SeekBar(this);")
-            && mainUi.contains("glassSeek.setMax(GlassLevel.MAX_PERCENT);")
-            && mainUi.contains("glassSeek.setProgress(glassPercent);")
+            && mainUi.contains("final GlassSeekBar seek = new GlassSeekBar(this);")
+            && mainUi.contains("seek.setMax(GlassLevel.MAX_PERCENT);")
+            && mainUi.contains("seek.setProgress(startPercent);")
+            && mainUi.contains("buildGlassSliderCard(page, true);")
+            && mainUi.contains("buildGlassSliderCard(page, false);")
             && !mainUi.contains("for (String gid : GlassLevel.IDS)")
             && !mainUi.contains("LinearLayout glassRow = Views.actions(glassCard);")
             && mainUi.contains("LinearLayout buttons = Views.buttonColumn(box);"),

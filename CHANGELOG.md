@@ -2,6 +2,24 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.2.1 (2026-12-25) — 100% 진짜 맑은 유리 · 하단 바/카드 투명도 슬라이더 분리 · 라이트 모드 대비 긴급 수정 (정식)
+
+- **하단 바/카드 투명도 슬라이더 완전 분리** (`GlassLevel`, `MainActivity`, `LiquidGlassDrawable`):
+  - v1.2의 단일 슬라이더가 하단 캡슐 도크와 카드를 함께 움직여, 하단 바를 조절하면 카드까지 날아가던 문제를 고쳤습니다. 이제 설정에 **하단 바 투명도**(`dock_glass_pct`, 캡슐 바 + 선택 인디케이터 + 도크 블러만)와 **카드 투명도**(`card_glass_pct`, 카드 표면만) 두 카드가 있고, **업데이트 팝업·다이얼로그는 두 슬라이더에서 완전히 제외**해 항상 또렷한 불투명 유리 배경(고정 `DIALOG_FIXED_PERCENT = 0`)으로 표시합니다.
+  - 기본값: 하단 바 **35%**, 카드 **20%**(가독성 좋고 또렷한 값). 드래그 중에는 해당 범위의 유리 표면만 즉시 바뀝니다(`applyDockPercentLive` / `applyCardPercentLive`).
+  - **안전 마이그레이션**: v1.2 `glass` 값과 v1.1 프리셋(`clear`/`medium`/`dense`)은 하단 바 값으로만 옮기고 카드는 기본 20%로 시작합니다(`GlassLevel.migrate`, 앱 시작 1회, 기존 v1.2.1 값은 덮어쓰지 않음).
+- **100% = 진짜 맑게 투명한 유리** (`LiquidGlassDrawable`, `GlassDock`, `GlassLevel`):
+  - v1.2 `alphaFor()`의 종류별 덧셈 오프셋(100%에서도 카드 28 · 인디케이터 36 · 팝업 40 잔여 회색 틴트)을 없애고 `255 × (1−p/100)^gamma` 곡선으로 모든 종류가 **0% → 255(불투명), 100% → 0(완전 투명)** 이 되게 했습니다(alpha < 10은 0으로 내림). 100%에서는 fill을 그리지 않고 sheen·bounce·RuntimeShader gloss도 투명도에 비례해 사라집니다.
+  - 외곽 그림자는 **`Canvas.clipOutPath(outerPath)`로 유리 바깥에만** 그려 유리 내부를 회색으로 물들이지 않습니다(경로는 `onBoundsChange`에서 미리 할당, `draw()` 할당 0).
+  - 100%에서는 얇은 스페큘러 테두리(0.75dp + 라이트 테마용 아래 가장자리 명암)와 은은한 바깥 그림자만 남습니다.
+  - 도크 뒤 블러(`GlassDock.Backdrop`)는 하단 바 투명도를 따라 줄어들고 **100%에서는 블러/백킹 레이어를 아예 그리지 않습니다**. 업데이트 팝업·설치 차단 다이얼로그는 두 슬라이더에서 제외한 고정 불투명 유리(`GlassLevel.DIALOG_FIXED_PERCENT = 0`)로 그려, 투명도 조절 중에도 팝업이 투명해지지 않고 항상 또렷하게 읽힙니다.
+- **앰비언트 배경** (`AmbientBackground`): 라이트/다크 단색 평면 대신 은은한 세로 그라데이션 + 광원 오브 4개(라이트 하늘·라벤더·살구·민트 / 다크 딥 블루·바이올렛·틸)를 깔고 페이지 `ScrollView`를 투명으로 바꿔 100% 투명 유리 뒤로 배경·카드가 맑게 비치게 했습니다(`onDraw()` 할당 0).
+- **커스텀 슬라이더** (`GlassSeekBar`): 둥근 트랙 + 원형 손잡이(링·가운데 점·소프트 그림자)를 직접 그립니다. 좌우 20dp 여백으로 0%/100% 끝·360dp 좁은 창·가로 모드에서도 잘리지 않습니다(높이 48dp, 드래그 중 부모 스크롤 가로채기 방지, 접근성 `SeekBar` 지원). 각 카드 상단 왼쪽 범위 라벨 + **오른쪽 `XX%`**(20sp, 최소 64dp)와 트랙 아래 `0% · 불투명` / `100% · 완전 투명` 라벨을 배치했습니다.
+- **라이트 모드 대비·가시성 전수 점검**: 라이트 `op_text_muted`를 `#66727F` → `#566270`으로 강화하고, 라이트에서 흰 카드 위 흰색이라 안 보이던 슬라이더 트랙(`op_surface_high`)을 `op_track`(라이트 `#B3BFCD` / 다크 `#3C4450`)으로 교체했습니다. 6개 언어에 새 라벨·설명·접근성 문자열을 추가했고, 텍스트/버튼/아이콘 틴트가 모두 테마 색상 리소스를 쓰는지 확인했으며 WCAG 대비 검사를 테스트에 넣었습니다.
+- 버전: `v1.2.1` (`versionName="1.2.1"`, `versionCode="35"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.2.1` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
+- 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 460 · Lang 2,867 · Guide 718 · AppUpdater+manifest 209 · UI model 1,445 · font.sh 23 · CI 도우미 463 — 합계 **6,185체크**.
+- 릴리스 노트: [docs/releases/v1.2.1.md](docs/releases/v1.2.1.md)
+
 ## v1.2 (2026-12-25) — 실행 시 업데이트 팝업 ON/OFF · Liquid Glass 0~100% 투명도 슬라이더 · 고급 유리 질감 (정식)
 
 - **앱 실행 시 업데이트 팝업 + ON/OFF 토글** (`MainActivity`, `AppUpdater.shouldCheckOnLaunch` / `shouldShowUpdateDialog` / `silentCheckFailure`):

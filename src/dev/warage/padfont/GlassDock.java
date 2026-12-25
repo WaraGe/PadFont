@@ -1,12 +1,20 @@
+// SPDX-License-Identifier: GPL-3.0-only
 package dev.warage.padfont;
 
+import android.content.Context;
 import android.graphics.*;
 import android.os.Build;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ScrollView;
 
-/** Blur only the strip behind the controls. Never capture the dock itself. */
+/**
+ * v1.2.1: blurs only the strip behind the dock, and only while the dock is translucent. The
+ * blur strength follows the dock transparency slider (the card slider never touches it); at 100%
+ * clear transparency the backdrop layer draws nothing at all, so the page behind the dock shows
+ * crisp and unblurred. Never captures the dock itself.
+ */
 final class GlassDock {
   static View wrap(ScrollView page, View bar, int insetDp) {
     FrameLayout dock = new FrameLayout(page.getContext());
@@ -40,26 +48,79 @@ final class GlassDock {
     return dock;
   }
 
+  /** Live-updates the dock backdrop blur while the dock transparency slider is dragged. */
+  static void setDockPercent(View root, int percent) {
+    if (root instanceof ViewGroup) {
+      ViewGroup group = (ViewGroup) root;
+      for (int i = 0; i < group.getChildCount(); i++) {
+        setDockPercent(group.getChildAt(i), percent);
+      }
+      return;
+    }
+    if (root instanceof Backdrop) ((Backdrop) root).setPercent(percent);
+  }
+
   private static final class Backdrop extends View {
     final ScrollView page;
     final float inset;
+    final float baseBlur;
     final int[] src = new int[2], dst = new int[2];
     final Path mask = new Path();
     final RenderNode node = new RenderNode("Dock backdrop");
+    int percent;
+    float blurPx;
+
     Backdrop(ScrollView page, float inset) {
       super(page.getContext());
       this.page = page;
       this.inset = inset;
-      float blur = 12 * getResources().getDisplayMetrics().density;
-      node.setRenderEffect(RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP));
+      this.baseBlur = 11 * getResources().getDisplayMetrics().density;
+      this.percent = readDockPercent(getContext());
+      applyPercent();
       setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
+
+    private static int readDockPercent(Context c) {
+      try {
+        android.content.SharedPreferences p =
+            c.getSharedPreferences(GlassLevel.PREFS, Context.MODE_PRIVATE);
+        return GlassLevel.dockPercent(
+            p.getString(GlassLevel.DOCK_KEY, null), p.getString(GlassLevel.KEY, null));
+      } catch (RuntimeException e) {
+        return GlassLevel.DEFAULT_DOCK_PERCENT;
+      }
+    }
+
+    void setPercent(int percent) {
+      int p = GlassLevel.clamp(percent);
+      if (p == this.percent) return;
+      this.percent = p;
+      applyPercent();
+      invalidate();
+    }
+
+    /** Blur fades out with opacity and is exactly off at 100% clear transparency. */
+    private void applyPercent() {
+      float op = (GlassLevel.MAX_PERCENT - percent) / 100f;
+      blurPx = percent >= GlassLevel.MAX_PERCENT ? 0f : baseBlur * (float) Math.pow(op, 1.6f);
+      if (blurPx < 0.6f) blurPx = 0f;
+      if (Build.VERSION.SDK_INT >= 31) {
+        node.setRenderEffect(
+            blurPx > 0f
+                ? RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP)
+                : null);
+      }
+    }
+
     protected void onSizeChanged(int w, int h, int oldW, int oldH) {
       mask.reset();
       mask.addRoundRect(inset, inset, w-inset, h-inset, h/2f, h/2f, Path.Direction.CW);
       node.setPosition(0,0,w,h);
     }
+
     protected void onDraw(Canvas c) {
+      // 100% clear (or near it): no blur, no backing layer — the page behind shows through.
+      if (percent >= GlassLevel.MAX_PERCENT || blurPx <= 0f) return;
       if (!c.isHardwareAccelerated() || !page.isLaidOut()) return;
       page.getLocationInWindow(src);
       getLocationInWindow(dst);

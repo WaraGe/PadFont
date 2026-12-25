@@ -63,63 +63,120 @@ public final class UiModelTest {
     Lang.setActive("ko");
     check(Tabs.labelFor("bogus").equals("홈"), "unknown tab label falls back to home");
 
-    // ---- 2. GlassLevel model (v1.2: 0-100% transparency slider + legacy preset migration) ----
+    // ---- 2. GlassLevel model (v1.2.1: separate dock / card transparency sliders) ----
     check(GlassLevel.MIN_PERCENT == 0 && GlassLevel.MAX_PERCENT == 100,
-        "transparency slider spans 0..100 percent");
-    check(GlassLevel.DEFAULT_PERCENT == 23, "default slider value is 23% (old medium alpha 196)");
+        "transparency sliders span 0..100 percent");
+    check(GlassLevel.DEFAULT_DOCK_PERCENT == 35 && GlassLevel.DEFAULT_CARD_PERCENT == 20,
+        "defaults: dock 35%, card 20% (crisp and readable)");
     check(GlassLevel.clamp(-5) == 0 && GlassLevel.clamp(150) == 100 && GlassLevel.clamp(37) == 37,
         "clamp keeps the slider inside 0..100");
-    check(GlassLevel.surfaceAlpha(0) == 255, "0% is the densest / fully opaque (alpha 255)");
-    check(GlassLevel.surfaceAlpha(100) == 0, "100% is fully clear (alpha 0)");
-    check(GlassLevel.surfaceAlpha(50) == 128, "50% maps to alpha 128");
+    check(GlassLevel.surfaceAlpha(0) == 255 && GlassLevel.surfaceAlpha(100) == 0
+            && GlassLevel.surfaceAlpha(50) == 128,
+        "linear surfaceAlpha: 0% 255, 50% 128, 100% 0");
     check(GlassLevel.surfaceAlpha(41) == 150 && GlassLevel.surfaceAlpha(23) == 196
             && GlassLevel.surfaceAlpha(9) == 232,
-        "legacy preset percents reproduce the old preset alphas 150 / 196 / 232");
-    check(GlassLevel.surfaceAlpha(-10) == 255 && GlassLevel.surfaceAlpha(130) == 0,
-        "surfaceAlpha clamps out-of-range percents");
-    int prevAlpha = 256;
-    boolean monotonic = true;
-    for (int p = 0; p <= 100; p++) {
-      int a = GlassLevel.surfaceAlpha(p);
-      check(a >= 0 && a <= 255, "alpha in 0..255 for " + p + "%");
-      if (a > prevAlpha) monotonic = false;
-      prevAlpha = a;
+        "legacy percents 41/23/9 round-trip the old preset alphas 150/196/232");
+    // v1.2.1: every kind reaches exactly 255 at 0% and exactly 0 at 100%. The v1.2 additive
+    // offsets left alpha 28-40 at 100% (card 28, indicator 36, dialog 40) -> milky glass.
+    for (int kind : new int[] {GlassLevel.KIND_DOCK, GlassLevel.KIND_INDICATOR,
+        GlassLevel.KIND_CARD, GlassLevel.KIND_DIALOG}) {
+      check(GlassLevel.alphaFor(kind, 0) == 255, "kind " + kind + " is opaque at 0%");
+      check(GlassLevel.alphaFor(kind, 100) == 0, "kind " + kind + " is fully clear at 100%");
+      check(GlassLevel.alphaFor(kind, 98) == 0, "kind " + kind + " leaves no haze near 100%");
+      int prev = 256;
+      for (int p = 0; p <= 100; p++) {
+        int a = GlassLevel.alphaFor(kind, p);
+        check(a >= 0 && a <= 255, "alpha in range for kind " + kind + " at " + p);
+        check(a <= prev, "alpha never increases with percent for kind " + kind);
+        prev = a;
+      }
     }
-    check(monotonic, "surface alpha never increases as transparency percent rises");
+    check(GlassLevel.isDockKind(GlassLevel.KIND_DOCK)
+            && GlassLevel.isDockKind(GlassLevel.KIND_INDICATOR)
+            && !GlassLevel.isDockKind(GlassLevel.KIND_CARD)
+            && !GlassLevel.isDockKind(GlassLevel.KIND_DIALOG),
+        "dock scope = capsule + indicator; card scope = card + dialog");
+    check(GlassLevel.DIALOG_FIXED_PERCENT == 0,
+        "dialogs/popups are excluded from both sliders and fixed at 0% (opaque, always readable)");
+    // strict parsing + legacy presets
     check(GlassLevel.percentFromStored("clear") == GlassLevel.LEGACY_CLEAR_PERCENT
             && GlassLevel.percentFromStored("medium") == GlassLevel.LEGACY_MEDIUM_PERCENT
             && GlassLevel.percentFromStored("dense") == GlassLevel.LEGACY_DENSE_PERCENT,
-        "legacy preset ids migrate to 41% / 23% / 9%");
-    check(GlassLevel.percentFromStored(" 42 ") == 42, "numeric stored percent parsed");
-    check(GlassLevel.percentFromStored("42%") == 42, "percent suffix and blanks tolerated");
+        "legacy preset ids map to their exact percents");
+    check(GlassLevel.percentFromStored(" 42 ") == 42
+            && GlassLevel.percentFromStored("42%") == 42,
+        "numeric stored percent parsed with blanks / % suffix");
     check(GlassLevel.percentFromStored("-7") == 0 && GlassLevel.percentFromStored("180") == 100,
-        "numeric stored values clamp to 0..100");
-    check(GlassLevel.percentFromStored(null) == GlassLevel.DEFAULT_PERCENT
-            && GlassLevel.percentFromStored("") == GlassLevel.DEFAULT_PERCENT
-            && GlassLevel.percentFromStored("bogus") == GlassLevel.DEFAULT_PERCENT
-            && GlassLevel.percentFromStored("4.5") == GlassLevel.DEFAULT_PERCENT,
-        "missing / blank / unknown stored values fall back to the default 23%");
-    check(GlassLevel.PREFS.equals("ui") && GlassLevel.KEY.equals("glass"), "glass prefs keys");
-    MapStore store = new MapStore();
-    check(GlassLevel.fromStore(store) == GlassLevel.DEFAULT_PERCENT,
-        "missing stored glass -> default 23%");
-    GlassLevel.save(store, 64);
-    check("64".equals(store.data.get(GlassLevel.KEY)) && GlassLevel.fromStore(store) == 64,
-        "save writes a decimal percent and fromStore reads it");
-    GlassLevel.save(store, 140);
-    check("100".equals(store.data.get(GlassLevel.KEY)), "save clamps to 100");
-    GlassLevel.save(store, -3);
-    check("0".equals(store.data.get(GlassLevel.KEY)), "save clamps to 0");
-    store.data.put(GlassLevel.KEY, "dense");
-    check(GlassLevel.fromStore(store) == GlassLevel.LEGACY_DENSE_PERCENT,
-        "legacy preset stored on an upgraded device migrates to 9%");
-    check(GlassLevel.fromStore(null) == GlassLevel.DEFAULT_PERCENT, "null store -> default");
-    GlassLevel.save(null, 50);
-    check(true, "save tolerates null store");
+        "out-of-range stored percent clamped");
+    check(GlassLevel.percentFromStored(null) == GlassLevel.DEFAULT_DOCK_PERCENT
+            && GlassLevel.percentFromStored("") == GlassLevel.DEFAULT_DOCK_PERCENT
+            && GlassLevel.percentFromStored("bogus") == GlassLevel.DEFAULT_DOCK_PERCENT
+            && GlassLevel.percentFromStored("4.5") == GlassLevel.DEFAULT_DOCK_PERCENT,
+        "missing / invalid stored value -> dock default");
+    check(GlassLevel.PREFS.equals("ui") && GlassLevel.KEY.equals("glass")
+            && GlassLevel.DOCK_KEY.equals("dock_glass_pct")
+            && GlassLevel.CARD_KEY.equals("card_glass_pct"),
+        "prefs keys: legacy glass + split dock_glass_pct / card_glass_pct");
+
+    // v1.2.1 split: the dock percent and the card percent are stored and read independently.
+    MapStore split = new MapStore();
+    check(GlassLevel.dockFromStore(split) == GlassLevel.DEFAULT_DOCK_PERCENT
+            && GlassLevel.cardFromStore(split) == GlassLevel.DEFAULT_CARD_PERCENT,
+        "fresh install: dock 35% / card 20%");
+    GlassLevel.saveDock(split, 64);
+    check("64".equals(split.data.get(GlassLevel.DOCK_KEY))
+            && GlassLevel.dockFromStore(split) == 64
+            && GlassLevel.cardFromStore(split) == GlassLevel.DEFAULT_CARD_PERCENT,
+        "saving the dock percent never changes the card percent");
+    GlassLevel.saveCard(split, 12);
+    check("12".equals(split.data.get(GlassLevel.CARD_KEY))
+            && GlassLevel.cardFromStore(split) == 12
+            && GlassLevel.dockFromStore(split) == 64,
+        "saving the card percent never changes the dock percent");
+    GlassLevel.saveDock(split, 140);
+    GlassLevel.saveCard(split, -3);
+    check("100".equals(split.data.get(GlassLevel.DOCK_KEY))
+            && "0".equals(split.data.get(GlassLevel.CARD_KEY)),
+        "both saves clamp to 0..100");
+    // v1.2 migration: the old single slider belongs to the dock; cards keep the readable default.
+    MapStore old100 = new MapStore();
+    old100.data.put(GlassLevel.KEY, "100");
+    check(GlassLevel.dockFromStore(old100) == 100,
+        "v1.2 glass=100 migrates to the dock value");
+    check(GlassLevel.cardFromStore(old100) == GlassLevel.DEFAULT_CARD_PERCENT,
+        "v1.2 glass=100 never wipes out the cards after upgrade");
+    GlassLevel.migrate(old100);
+    check("100".equals(old100.data.get(GlassLevel.DOCK_KEY))
+            && String.valueOf(GlassLevel.DEFAULT_CARD_PERCENT)
+                .equals(old100.data.get(GlassLevel.CARD_KEY)),
+        "migrate() writes dock_glass_pct from the old value and card_glass_pct default");
+    MapStore oldPreset = new MapStore();
+    oldPreset.data.put(GlassLevel.KEY, "dense");
+    check(GlassLevel.dockFromStore(oldPreset) == GlassLevel.LEGACY_DENSE_PERCENT
+            && GlassLevel.cardFromStore(oldPreset) == GlassLevel.DEFAULT_CARD_PERCENT,
+        "v1.1 preset 'dense' migrates to the dock value only");
+    MapStore both = new MapStore();
+    both.data.put(GlassLevel.KEY, "100");
+    both.data.put(GlassLevel.DOCK_KEY, "18");
+    both.data.put(GlassLevel.CARD_KEY, "7");
+    GlassLevel.migrate(both);
+    check("18".equals(both.data.get(GlassLevel.DOCK_KEY))
+            && "7".equals(both.data.get(GlassLevel.CARD_KEY)),
+        "migrate() never overwrites existing v1.2.1 values");
+    check(GlassLevel.dockFromStore(null) == GlassLevel.DEFAULT_DOCK_PERCENT
+            && GlassLevel.cardFromStore(null) == GlassLevel.DEFAULT_CARD_PERCENT,
+        "null store -> defaults");
+    GlassLevel.saveDock(null, 50);
+    GlassLevel.saveCard(null, 50);
+    GlassLevel.migrate(null);
+
     for (String key :
         new String[] {"glass_title", "glass_summary", "glass_slider_desc", "glass_slider_hint",
-            "glass_value"}) {
-      check(Lang.hasKey(key), "v1.2 glass Lang key exists: " + key);
+            "glass_value", "glass_dock_title", "glass_dock_summary", "glass_dock_scope",
+            "glass_dock_slider_desc", "glass_dock_hint", "glass_card_title",
+            "glass_card_summary", "glass_card_scope", "glass_card_slider_desc", "glass_card_hint",
+            "glass_end_min", "glass_end_max"}) {
+      check(Lang.hasKey(key), "glass Lang key exists: " + key);
       for (String code : Lang.CODES) {
         String v = Lang.raw(code, key);
         check(v != null && !v.trim().isEmpty(), code + " glass string non-empty: " + key);
@@ -215,7 +272,7 @@ public final class UiModelTest {
             && !IconChoice.changesInAppIcon("amber", "amber"),
         "changesInAppIcon follows normalize");
 
-    // ---- 3. Liquid Glass drawable source checks (v1.2 premium layers) ----
+    // ---- 3. Liquid Glass drawable source checks (v1.2.1 clear-glass pass) ----
     String glass = read("src/dev/warage/padfont/LiquidGlassDrawable.java");
     check(glass.contains("extends Drawable"), "LiquidGlassDrawable extends Drawable");
     check(glass.contains("public static LiquidGlassDrawable capsule("), "capsule factory");
@@ -231,23 +288,47 @@ public final class UiModelTest {
     check(glass.contains("for (int i = 5; i >= 1; i--)"),
         "v1.2: deeper five-layer outer shadow");
     check(glass.contains("highlightPaint.setShader"), "top-to-bottom sheen highlight");
-    check(glass.contains("bouncePaint.setShader"), "v1.2: subtle bottom bounce highlight");
+    check(glass.contains("bouncePaint.setShader"), "subtle bottom bounce highlight");
     check(glass.contains("canvas.drawRoundRect(rect, r, r, bouncePaint);"),
-        "v1.2: bottom bounce is drawn as its own layer");
+        "bottom bounce is drawn as its own layer");
     check(glass.contains("half4(a, a, a, a)") && !glass.contains("canvas.clipRect"),
         "premultiplied gloss without a hard seam");
-    check(glass.contains("// 5) Sub-1dp gradient specular inner rim."),
-        "v1.2: refined gradient inner rim");
+    check(glass.contains("// 5) Sub-1dp gradient specular inner rim + edge contour"),
+        "v1.2.1: refined gradient inner rim + edge contour");
     check(glass.contains("Math.max(1f, density * 0.75f)"),
         "inner rim stroke is sub-1dp (0.75dp, floor 1px)");
     check(glass.contains("innerRect.inset(half, half)"), "inner rim is inset inside the glass edge");
     check(glass.contains("onBoundsChange(Rect bounds)"), "shaders built in onBoundsChange");
+    // v1.2.1 regressions:
+    //  (a) the outer shadow is clipped OUT of the glass path so it can never tint the interior;
+    check(glass.contains("canvas.clipOutPath(outerPath)"),
+        "v1.2.1: outer shadow is clipped outside the glass path (never paints under the glass)");
+    check(glass.contains("outerPath.reset();") && glass.contains("outerPath.addRoundRect(")
+            && glass.contains("private final Path outerPath = new Path();"),
+        "v1.2.1: the clip-out path is preallocated (built in onBoundsChange)");
+    //  (b) at 100% the tint alpha is 0 and fill/sheen/bounce/gloss are skipped entirely;
+    check(glass.contains("if (tintAlpha > 0) {")
+            && glass.indexOf("canvas.drawRoundRect(rect, r, r, fillPaint);")
+                > glass.indexOf("if (tintAlpha > 0) {"),
+        "v1.2.1: fill / sheen / bounce / gloss only draw when tintAlpha > 0 (100% = clear)");
+    check(glass.contains("sheenAlpha = Math.round((light ? 0x5C : 0x16) * op);")
+            && glass.contains("bounceAlpha = Math.round((light ? 0x2E : 0x1C) * op);")
+            && glass.contains("float op = tintAlpha / 255f;"),
+        "v1.2.1: sheen and bounce fade to 0 with the tint opacity");
+    check(glass.contains("setFloatUniform(\"strength\", op)"),
+        "v1.2.1: RuntimeShader gloss strength follows the opacity (0 at 100%)");
+    check(glass.contains("GlassLevel.alphaFor(kind, p)"),
+        "v1.2.1: per-kind alpha curve from GlassLevel (0 at 100% for every kind)");
+    check(glass.contains("GlassLevel.DOCK_KEY") && glass.contains("GlassLevel.CARD_KEY")
+            && glass.contains("GlassLevel.isDockKind(kind)"),
+        "v1.2.1: dock kinds read the dock key, card/dialog kinds read the card key");
+    check(glass.contains("public boolean isDockSurface()"),
+        "v1.2.1: live slider traversal can tell dock surfaces from card surfaces");
+    check(glass.contains("public void setTransparencyPercent(int percent)"),
+        "v1.2.1: live slider updates a drawable's transparency percent");
     String drawBody = methodBody(glass, "public void draw(Canvas canvas)");
     check(drawBody.length() > 200, "draw(Canvas) found");
     check(!drawBody.contains("new "), "draw() allocates nothing (no 'new' in draw body)");
-    check(glass.contains("GlassLevel.surfaceAlpha"), "glass transparency follows GlassLevel percent");
-    check(glass.contains("public void setTransparencyPercent(int percent)"),
-        "v1.2: live slider updates a drawable's transparency percent");
     check(glass.contains("innerRect.set(rect);"), "inner rim rect is preallocated");
     check(!glass.contains("http://"), "LiquidGlassDrawable has no cleartext URL");
 
@@ -293,16 +374,24 @@ public final class UiModelTest {
       "logo.setImageResource(previewIconRes(iconId));",
       "private static int inAppIconRes(String id)",
       "IconChoice.inAppDrawableName(id)",
-      "private void applyGlassPercentLive(int percent)",
-      "GlassLevel.fromStore(langStore())",
-      "final SeekBar glassSeek = new SeekBar(this);",
-      "glassSeek.setMax(GlassLevel.MAX_PERCENT);",
-      "new SeekBar.OnSeekBarChangeListener()",
+      "private void applyDockPercentLive(int percent)",
+      "private void applyCardPercentLive(int percent)",
+      "private void buildGlassSliderCard(LinearLayout page, final boolean dock)",
+      "final GlassSeekBar seek = new GlassSeekBar(this);",
+      "seek.setMax(GlassLevel.MAX_PERCENT);",
+      "new GlassSeekBar.OnChangeListener()",
       "Lang.f(\"glass_value\", p)",
-      "GlassLevel.save(langStore(), p)",
-      "applyGlassPercentLive(p)",
-      "Lang.t(\"glass_slider_hint\")",
-      "((LiquidGlassDrawable) bg).setTransparencyPercent(percent)",
+      "GlassLevel.saveDock(store, p)",
+      "GlassLevel.saveCard(store, p)",
+      "applyDockPercentLive(p)",
+      "applyCardPercentLive(p)",
+      "GlassDock.setDockPercent(frame, percent)",
+      "g.isDockSurface() == dockScope",
+      "setTransparencyPercent(percent)",
+      "GlassLevel.migrate(langStore());",
+      "new AmbientBackground(this, lastRenderedDark)",
+      "seek.setColors(",
+      "Lang.t(dock ? \"glass_dock_hint\" : \"glass_card_hint\")",
       "private static int tabIconRes(String id)",
       "R.drawable.op_ic_tab_home",
       "R.drawable.op_ic_tab_settings",
@@ -650,19 +739,23 @@ public final class UiModelTest {
             && buildUpdateV119.contains("installBtn.setEnabled(!running);"),
         "v1.1.9: the update buttons follow updateChecking, which a silent check no longer sets");
 
-    // ---- 9. v1.2 version + documentation coherence ----
+    // ---- 9. v1.2.1 version + documentation coherence ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.2\"")
-            && manifest.contains("android:versionCode=\"34\""),
-        "manifest is v1.2 / versionCode 34");
+    check(manifest.contains("android:versionName=\"1.2.1\"")
+            && manifest.contains("android:versionCode=\"35\""),
+        "manifest is v1.2.1 / versionCode 35");
     String changelog = read("CHANGELOG.md");
-    check(changelog.contains("## v1.2") && changelog.contains("## v1.1.9"),
-        "CHANGELOG.md records v1.2 above v1.1.9");
-    String notes = read("docs/releases/v1.2.md");
-    check(notes.contains("PadFont v1.2") && notes.contains("PadFont-1.2.apk")
-            && notes.contains("versionCode 34") && notes.contains("Liquid Glass")
-            && notes.contains("0~100%"),
-        "docs/releases/v1.2.md exists and names the slider, launch popup and the APK");
+    check(changelog.contains("## v1.2.1") && changelog.contains("## v1.2")
+            && changelog.contains("## v1.1.9"),
+        "CHANGELOG.md records v1.2.1 above v1.2 and v1.1.9");
+    String notes = read("docs/releases/v1.2.1.md");
+    check(notes.contains("PadFont v1.2.1") && notes.contains("PadFont-1.2.1.apk")
+            && notes.contains("versionCode 35") && notes.contains("Liquid Glass")
+            && notes.contains("하단 바") && notes.contains("카드") && notes.contains("100%"),
+        "docs/releases/v1.2.1.md exists and names the split sliders, clear 100% glass and the APK");
+    String notes12 = read("docs/releases/v1.2.md");
+    check(notes12.contains("PadFont v1.2") && notes12.contains("versionCode 34"),
+        "docs/releases/v1.2.md history is kept");
     String[] readmePaths = {
       "GUIDE-v1.0.md", "docs/README.en.md", "docs/README.zh.md", "docs/README.ja.md",
       "docs/README.ru.md", "docs/README.th.md"
@@ -670,9 +763,9 @@ public final class UiModelTest {
     boolean readmesOk = true;
     for (String path : readmePaths) {
       String r = read(path);
-      if (!r.contains("v1.2") || !r.contains("v1.1.9")) readmesOk = false;
+      if (!r.contains("v1.2.1") || !r.contains("v1.2") || !r.contains("v1.1.9")) readmesOk = false;
     }
-    check(readmesOk, "all six READMEs carry v1.2 and keep the v1.1.9 history");
+    check(readmesOk, "all six READMEs carry v1.2.1 and keep the v1.2 / v1.1.9 history");
 
     // ---- 10. v1.2: launch popup ON/OFF + snooze + re-create guard, transparency slider ----
     // The old v1.1 behaviour (daily-only check, silent check showing the dialog however it was
@@ -735,23 +828,116 @@ public final class UiModelTest {
         "v1.2: launch popup preference is loaded with default ON");
     check(createBody.contains("maybeAutoCheckUpdate();"),
         "onCreate runs maybeAutoCheckUpdate after the first render");
-    String settingsV12 = methodBody(main, "private void buildSettingsPage(LinearLayout page)");
-    check(settingsV12.contains("final SeekBar glassSeek = new SeekBar(this);")
-            && settingsV12.contains("glassSeek.setMax(GlassLevel.MAX_PERCENT);")
-            && settingsV12.contains("glassSeek.setProgress(glassPercent);")
-            && settingsV12.contains("new SeekBar.OnSeekBarChangeListener()")
-            && !settingsV12.contains("for (String gid : GlassLevel.IDS)")
+    String settingsV121 = methodBody(main, "private void buildSettingsPage(LinearLayout page)");
+    check(settingsV121.contains("buildGlassSliderCard(page, true);")
+            && settingsV121.contains("buildGlassSliderCard(page, false);")
+            && !settingsV121.contains("for (String gid : GlassLevel.IDS)")
             && !main.contains("chooseGlass("),
-        "v1.2: the three preset glass buttons are replaced by a 0-100% SeekBar with a change listener");
-    String liveV12 = methodBody(main, "private void applyGlassPercentLive(int percent)");
-    String walkV12 = methodBody(main, "private static void applyGlassPercent(View v, int percent)");
-    check(liveV12.contains("applyGlassPercent(frame, percent);")
-            && walkV12.contains("bg instanceof LiquidGlassDrawable")
-            && walkV12.contains("setTransparencyPercent(percent)")
-            && walkV12.contains("v instanceof ViewGroup"),
-        "v1.2: live %.drag walks the visible view tree and updates every LiquidGlassDrawable");
+        "v1.2.1: the settings page builds two independent glass slider cards (dock, card)");
+    String sliderCard = methodBody(main, "private void buildGlassSliderCard(LinearLayout page, final boolean dock)");
+    check(sliderCard.contains("final GlassSeekBar seek = new GlassSeekBar(this);")
+            && sliderCard.contains("seek.setMax(GlassLevel.MAX_PERCENT);")
+            && sliderCard.contains("seek.setProgress(startPercent);")
+            && sliderCard.contains("new GlassSeekBar.OnChangeListener()")
+            && sliderCard.contains("Lang.f(\"glass_value\", p)")
+            && sliderCard.contains("GlassLevel.saveDock(store, p)")
+            && sliderCard.contains("GlassLevel.saveCard(store, p)")
+            && sliderCard.contains("applyDockPercentLive(p)")
+            && sliderCard.contains("applyCardPercentLive(p)")
+            && sliderCard.contains("value.setGravity(Gravity.END);")
+            && sliderCard.contains("seek.setColors(")
+            && sliderCard.contains("Lang.t(dock ? \"glass_dock_hint\" : \"glass_card_hint\")")
+            && !sliderCard.contains("new SeekBar(this)"),
+        "v1.2.1: each card has the custom GlassSeekBar, a top-right XX% value and its own save/live call");
+    String dockLive = methodBody(main, "private void applyDockPercentLive(int percent)");
+    String cardLive = methodBody(main, "private void applyCardPercentLive(int percent)");
+    String walkV121 = methodBody(main, "private static void applyGlassPercent(View v, int percent, boolean dockScope)");
+    check(dockLive.contains("applyGlassPercent(frame, percent, true);")
+            && dockLive.contains("GlassDock.setDockPercent(frame, percent);")
+            && cardLive.contains("applyGlassPercent(frame, percent, false);")
+            && !cardLive.contains("GlassDock.setDockPercent"),
+        "v1.2.1: dock drag updates only dock surfaces + backdrop; card drag updates only cards");
+    check(walkV121.contains("bg instanceof LiquidGlassDrawable")
+            && walkV121.contains("g.followsTransparencySlider() && g.isDockSurface() == dockScope")
+            && walkV121.contains("setTransparencyPercent(percent)")
+            && walkV121.contains("v instanceof ViewGroup"),
+        "v1.2.1: live drag walks the view tree and only updates drawables of the matching scope");
+    // Dialogs / popups (update popup, install-blocked dialog) are excluded from both sliders.
+    String dialogFactory = methodBody(glass, "public static LiquidGlassDrawable dialog(Context c)");
+    check(dialogFactory.contains("GlassLevel.DIALOG_FIXED_PERCENT")
+            && !dialogFactory.contains("CARD_KEY") && !dialogFactory.contains("DOCK_KEY")
+            && glass.contains("public boolean followsTransparencySlider()")
+            && glass.contains("return kind != GlassLevel.KIND_DIALOG;")
+            && glass.contains("if (kind == GlassLevel.KIND_DIALOG) return; // dialogs/popups are fixed opaque"),
+        "v1.2.1: dialogs/popups use a fixed opaque glass and ignore both transparency sliders");
     check(main.contains("Views.page(this, 140)") && main.contains("navLayoutParams()"),
         "v1.2: the page reserves generous bottom padding for the floating dock/footer");
+
+    // ---- 11. v1.2.1: clear 100% glass, blur off at 100%, ambient backdrop, custom slider, contrast ----
+    String glassDock = read("src/dev/warage/padfont/GlassDock.java");
+    check(glassDock.contains("static void setDockPercent(View root, int percent)")
+            && glassDock.contains("if (percent >= GlassLevel.MAX_PERCENT || blurPx <= 0f) return;")
+            && glassDock.contains("blurPx = percent >= GlassLevel.MAX_PERCENT ? 0f : baseBlur * (float) Math.pow(op, 1.6f);")
+            && glassDock.contains("node.setRenderEffect(")
+                  && glassDock.contains("no blur, no backing layer"),
+        "v1.2.1: the dock backdrop blur fades with the dock slider and is completely off at 100%");
+    String seek = read("src/dev/warage/padfont/GlassSeekBar.java");
+    check(seek.contains("final class GlassSeekBar extends View")
+            && seek.contains("canvas.drawCircle(cx, cy, thumbRadius, thumbFillPaint);")
+            && seek.contains("canvas.drawRoundRect(left, cy - trackHalf, right, cy + trackHalf")
+            && seek.contains("touchPad = Math.round(20f * density);")
+            && seek.contains("int desiredH = Math.round(48f * density);")
+            && seek.contains("requestDisallowInterceptTouchEvent(true)")
+            && seek.contains("case MotionEvent.ACTION_MOVE:")
+            && seek.contains("setClassName(\"android.widget.SeekBar\")")
+            && seek.contains("interface OnChangeListener"),
+        "v1.2.1: custom GlassSeekBar with rounded track, circular thumb and 20dp side padding (never clipped)");
+    String seekDraw = methodBody(seek, "protected void onDraw(Canvas canvas)");
+    check(!seekDraw.contains("new "), "GlassSeekBar.onDraw allocates nothing");
+    String ambient = read("src/dev/warage/padfont/AmbientBackground.java");
+    check(ambient.contains("final class AmbientBackground extends View")
+            && ambient.contains("RadialGradient")
+            && ambient.contains("LinearGradient")
+            && ambient.contains("DARK_ORBS") && ambient.contains("LIGHT_ORBS")
+            && ambient.contains("protected void onDraw(Canvas canvas)"),
+        "v1.2.1: AmbientBackground draws a soft gradient + light orbs in the active light/dark palette");
+    String ambientDraw = methodBody(ambient, "protected void onDraw(Canvas canvas)");
+    check(!ambientDraw.contains("new "), "AmbientBackground.onDraw allocates nothing");
+    check(main.contains("scroll.setBackgroundColor(0x00000000);"),
+        "v1.2.1: the page ScrollView is transparent so the ambient backdrop shows through the glass");
+    check(main.contains("frame.addView(\n        new AmbientBackground(this, lastRenderedDark), new FrameLayout.LayoutParams(-1, -1));"),
+        "v1.2.1: the ambient backdrop is the bottom layer of the frame");
+    check(views.contains("card.setBackground(LiquidGlassDrawable.card(c));"),
+        "views: cards still use the LiquidGlassDrawable card surface");
+
+    // Light-mode / dark-mode text contrast audit (WCAG ratio >= 4.5 for text pairs).
+    Map<String, Integer> lightColors = parseColors(read("res/values/colors.xml"));
+    Map<String, Integer> darkColors = parseColors(read("res/values-night/colors.xml"));
+    check(lightColors.containsKey("op_track") && darkColors.containsKey("op_track"),
+        "both palettes define op_track for the custom slider track");
+    String[][] textPairs = {
+      {"op_text", "op_surface"}, {"op_text", "op_background"},
+      {"op_text_secondary", "op_surface"}, {"op_text_muted", "op_surface"},
+      {"op_text_muted", "op_surface_high"}, {"op_primary", "op_surface"},
+      {"op_on_primary", "op_primary"}, {"op_on_primary_container", "op_primary_container"},
+      {"op_primary", "op_primary_container"},
+      {"op_success", "op_success_container"}, {"op_danger", "op_danger_container"},
+      {"op_warning", "op_warning_container"}
+    };
+    for (String[] pair : textPairs) {
+      double lc = contrast(lightColors.get(pair[0]), lightColors.get(pair[1]));
+      double dc = contrast(darkColors.get(pair[0]), darkColors.get(pair[1]));
+      check(lc >= 4.5, "light contrast " + pair[0] + " on " + pair[1] + " = " + Math.round(lc * 100) / 100.0);
+      check(dc >= 4.5, "dark contrast " + pair[0] + " on " + pair[1] + " = " + Math.round(dc * 100) / 100.0);
+    }
+    // Light muted text must also stay readable over the light ambient backdrop (#E9EFF8).
+    check(contrast(lightColors.get("op_text_muted"), 0xFFE9EFF8) >= 4.5,
+        "light muted text stays >= 4.5:1 over the tinted ambient background");
+    check(contrast(lightColors.get("op_text"), 0xFFE9EFF8) >= 7.0,
+        "light primary text stays >= 7:1 over the tinted ambient background");
+    check(contrast(darkColors.get("op_text"), 0xFF070B14) >= 7.0
+            && contrast(darkColors.get("op_text_muted"), 0xFF070B14) >= 4.5,
+        "dark text stays readable over the dark ambient background");
 
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
   }
@@ -771,6 +957,40 @@ public final class UiModelTest {
       }
     }
     return "";
+  }
+
+  /** Parses {{@code <color name="x">#AARRGGBB</color>}} entries from a values colors.xml. */
+  private static Map<String, Integer> parseColors(String xml) throws IOException {
+    Map<String, Integer> out = new HashMap<>();
+    java.util.regex.Matcher m =
+        java.util.regex.Pattern.compile(
+                "<color name=\"([a-z0-9_]+)\">#([0-9A-Fa-f]{6,8})</color>")
+            .matcher(xml);
+    while (m.find()) {
+      String hex = m.group(2);
+      long v = Long.parseLong(hex, 16);
+      if (hex.length() == 6) v |= 0xFF000000L;
+      out.put(m.group(1), (int) v);
+    }
+    return out;
+  }
+
+  private static double contrast(int fg, int bg) {
+    double l1 = relLuminance(fg);
+    double l2 = relLuminance(bg);
+    double hi = Math.max(l1, l2), lo = Math.min(l1, l2);
+    return (hi + 0.05) / (lo + 0.05);
+  }
+
+  private static double relLuminance(int color) {
+    double r = ((color >> 16) & 0xFF) / 255.0;
+    double g = ((color >> 8) & 0xFF) / 255.0;
+    double b = (color & 0xFF) / 255.0;
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  }
+
+  private static double lin(double c) {
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
   }
 
   private static String read(String path) throws IOException {

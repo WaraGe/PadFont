@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PadFont — Liquid Glass drawable (v1.2 premium glass pass):
-// translucent multi-stop tint, top sheen + subtle bottom bounce highlight, a sub-1dp gradient
-// inner rim, a deeper five-layer soft shadow and a light API 33+ RuntimeShader gloss with a safe
-// fallback for older APIs. The tint follows the 0–100% transparency slider (GlassLevel).
+// PadFont — Liquid Glass drawable (v1.2.1 clear-glass pass):
+// • 0% = opaque, 100% = genuinely clear glass: tint, sheen, bounce and gloss all reach alpha 0,
+//   leaving only a thin specular rim and an outside-only soft shadow;
+// • the drop shadow is clipped OUT of the glass shape (Canvas.clipOutPath) so it can never tint
+//   the glass interior grey;
+// • dock surfaces (capsule + indicator) and card surfaces (cards + dialogs) follow two separate
+//   transparency preferences (GlassLevel.DOCK_KEY / GlassLevel.CARD_KEY).
 // Pure Android API, zero external dependencies. onDraw() allocates nothing.
 package dev.warage.padfont;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -23,12 +28,14 @@ import android.os.Build;
 /**
  * One Drawable for every Liquid Glass surface: the floating bottom capsule navigation bar, its
  * sliding selection indicator, cards and the update popup. API 28–30 use the clean translucent
- * gradient fallback; API 31+ may add hardware blur; API 33+ adds a subtle RuntimeShader gloss and
- * falls back silently if the shader cannot be created.
+ * gradient fallback; API 31+ may add hardware blur (GlassDock, scaled down to nothing at 100%);
+ * API 33+ adds a subtle RuntimeShader gloss and falls back silently if the shader cannot be
+ * created.
  *
- * <p>v1.2: every surface re-reads the 0–100% transparency preference, and
- * {@link #setTransparencyPercent(int)} lets the Settings slider update every visible glass
- * surface live while dragging without rebuilding the page.
+ * <p>v1.2.1: dock kinds read {@link GlassLevel#DOCK_KEY} (migrating the v1.2 {@code glass} value),
+ * card/dialog kinds read {@link GlassLevel#CARD_KEY}, so moving one slider never changes the
+ * other. {@link #setTransparencyPercent(int)} updates only this drawable's own kind live while
+ * dragging.
  */
 public final class LiquidGlassDrawable extends Drawable {
   private static final String AGSL_GLOSS =
@@ -42,106 +49,134 @@ public final class LiquidGlassDrawable extends Drawable {
           + "  return half4(a, a, a, a);\n"
           + "}\n";
 
-  private static final int KIND_CAPSULE = 0;
-  private static final int KIND_INDICATOR = 1;
-  private static final int KIND_DIALOG = 2;
-  private static final int KIND_CARD = 3;
-
   private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint highlightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint bouncePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint borderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint edgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final Paint glossPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
   private final RectF rect = new RectF();
   private final RectF innerRect = new RectF();
   private final RectF shadowRect = new RectF();
+  private final Path outerPath = new Path();
 
   private final float density;
   private final float radius;
   private final int kind;
   private final int tintColor;
   private final int shadowPad;
+  private int percent;
   private int tintAlpha;
+  private int sheenAlpha;
+  private int bounceAlpha;
   private Shader glossShader;
   private boolean runtimeGloss;
 
-  private LiquidGlassDrawable(Context c, int kind, int tintColor, int tintAlpha, float radiusPx) {
+  private LiquidGlassDrawable(Context c, int kind, int tintColor, int percent, float radiusPx) {
     Context app = c.getApplicationContext() == null ? c : c.getApplicationContext();
     this.density = app.getResources().getDisplayMetrics().density;
     this.kind = kind;
     this.tintColor = tintColor;
-    this.tintAlpha = Math.max(0, Math.min(255, tintAlpha));
+    this.percent = GlassLevel.clamp(percent);
+    this.tintAlpha = GlassLevel.alphaFor(kind, this.percent);
     this.radius = radiusPx;
     // Deeper multi-layer shadow needs a little more room inside the view bounds.
-    this.shadowPad = Math.max(2, Math.round(4f * density));
+    this.shadowPad = Math.max(2, Math.round(6f * density));
     fillPaint.setStyle(Paint.Style.FILL);
     highlightPaint.setStyle(Paint.Style.FILL);
     bouncePaint.setStyle(Paint.Style.FILL);
     borderPaint.setStyle(Paint.Style.STROKE);
     borderPaint.setStrokeWidth(Math.max(1f, density * 0.75f));
+    edgePaint.setStyle(Paint.Style.STROKE);
+    edgePaint.setStrokeWidth(Math.max(1f, density * 0.75f));
     shadowPaint.setStyle(Paint.Style.FILL);
     glossPaint.setStyle(Paint.Style.FILL);
     setupRuntimeShader();
   }
 
-  /** Floating capsule navigation bar: strongest glass look, follows the picked transparency. */
+  /** Floating capsule navigation bar: dock scope, follows the dock transparency slider. */
   public static LiquidGlassDrawable capsule(Context c) {
-    return create(c, KIND_CAPSULE, 999f * c.getResources().getDisplayMetrics().density);
+    return create(c, GlassLevel.KIND_DOCK, 999f * c.getResources().getDisplayMetrics().density);
   }
 
-  /** Sliding selection pill inside the capsule bar. */
+  /** Sliding selection pill inside the capsule bar: dock scope. */
   public static LiquidGlassDrawable indicator(Context c) {
-    return create(c, KIND_INDICATOR, 999f * c.getResources().getDisplayMetrics().density);
-  }
-
-  /** Update popup dialog surface. */
-  public static LiquidGlassDrawable dialog(Context c) {
-    return create(c, KIND_DIALOG, 28f * c.getResources().getDisplayMetrics().density);
-  }
-
-  /** Card surface: readable glass with a 22dp corner radius (mirrors Views.card). */
-  public static LiquidGlassDrawable card(Context c) {
-    return create(c, KIND_CARD, 22f * c.getResources().getDisplayMetrics().density);
-  }
-
-  private static LiquidGlassDrawable create(Context c, int kind, float radiusPx) {
-    int base = c.getColor(kind == KIND_INDICATOR ? R.color.op_primary_container : R.color.op_surface);
-    int alpha = alphaFor(kind, GlassLevel.surfaceAlpha(glassPercent(c)));
-    return new LiquidGlassDrawable(c, kind, base, alpha, radiusPx);
-  }
-
-  /** Surface alpha for a kind, derived from the base glass alpha (0..255). */
-  static int alphaFor(int kind, int baseAlpha) {
-    switch (kind) {
-      case KIND_CAPSULE:
-        return Math.max(0, baseAlpha - 14);
-      case KIND_INDICATOR:
-        return Math.min(248, baseAlpha + 36);
-      case KIND_DIALOG:
-        return Math.min(250, baseAlpha + 40);
-      default:
-        return Math.min(242, baseAlpha + 28);
-    }
-  }
-
-  private static int glassPercent(Context c) {
-    try {
-      String raw =
-          c.getSharedPreferences(GlassLevel.PREFS, Context.MODE_PRIVATE)
-              .getString(GlassLevel.KEY, null);
-      return GlassLevel.percentFromStored(raw);
-    } catch (RuntimeException e) {
-      return GlassLevel.DEFAULT_PERCENT;
-    }
+    return create(
+        c, GlassLevel.KIND_INDICATOR, 999f * c.getResources().getDisplayMetrics().density);
   }
 
   /**
-   * v1.2: live-updates the glass tint for a 0–100% transparency percent (0% opaque, 100% clear)
-   * without recreating the page. Called by the Settings slider while dragging.
+   * Update popup / dialog surface: FIXED opaque glass (v1.2.1 — dialogs are excluded from both
+   * transparency sliders, so a popup over a dimmed screen always stays crisp and readable).
+   */
+  public static LiquidGlassDrawable dialog(Context c) {
+    Context app = c.getApplicationContext() == null ? c : c.getApplicationContext();
+    int base = c.getColor(R.color.op_surface);
+    return new LiquidGlassDrawable(
+        c,
+        GlassLevel.KIND_DIALOG,
+        base,
+        GlassLevel.DIALOG_FIXED_PERCENT,
+        28f * c.getResources().getDisplayMetrics().density);
+  }
+
+  /** Card surface: card scope, readable glass with a 22dp corner radius (mirrors Views.card). */
+  public static LiquidGlassDrawable card(Context c) {
+    return create(c, GlassLevel.KIND_CARD, 22f * c.getResources().getDisplayMetrics().density);
+  }
+
+  private static LiquidGlassDrawable create(Context c, int kind, float radiusPx) {
+    int base =
+        c.getColor(kind == GlassLevel.KIND_INDICATOR ? R.color.op_primary_container : R.color.op_surface);
+    return new LiquidGlassDrawable(c, kind, base, readPercent(c, kind), radiusPx);
+  }
+
+  /** Reads the transparency percent for this kind's own preference (dock vs card). */
+  private static int readPercent(Context c, int kind) {
+    try {
+      SharedPreferences p = c.getSharedPreferences(GlassLevel.PREFS, Context.MODE_PRIVATE);
+      if (GlassLevel.isDockKind(kind)) {
+        return GlassLevel.dockPercent(
+            p.getString(GlassLevel.DOCK_KEY, null), p.getString(GlassLevel.KEY, null));
+      }
+      return GlassLevel.cardPercent(p.getString(GlassLevel.CARD_KEY, null));
+    } catch (RuntimeException e) {
+      return GlassLevel.isDockKind(kind)
+          ? GlassLevel.DEFAULT_DOCK_PERCENT
+          : GlassLevel.DEFAULT_CARD_PERCENT;
+    }
+  }
+
+  /** True for dock surfaces (capsule + indicator); false for cards and dialogs. */
+  public boolean isDockSurface() {
+    return GlassLevel.isDockKind(kind);
+  }
+
+  /**
+   * True for surfaces that follow a transparency slider (dock kinds and cards). Dialogs/popups
+   * are excluded and stay fixed opaque regardless of either slider.
+   */
+  public boolean followsTransparencySlider() {
+    return kind != GlassLevel.KIND_DIALOG;
+  }
+
+  /** Current transparency percent (tests / diagnostics). */
+  public int transparencyPercent() {
+    return percent;
+  }
+
+  /**
+   * v1.2.1: live-updates this surface's tint for a 0–100% transparency percent (0% opaque,
+   * 100% clear). Called by the Settings sliders while dragging; each slider only touches the
+   * surfaces of its own scope.
    */
   public void setTransparencyPercent(int percent) {
-    int alpha = alphaFor(kind, GlassLevel.surfaceAlpha(percent));
+    if (kind == GlassLevel.KIND_DIALOG) return; // dialogs/popups are fixed opaque
+    int p = GlassLevel.clamp(percent);
+    if (p == this.percent) return;
+    this.percent = p;
+    int alpha = GlassLevel.alphaFor(kind, p);
     if (alpha == tintAlpha) return;
     tintAlpha = alpha;
     if (rect.width() > 0 && rect.height() > 0) buildShaders();
@@ -154,7 +189,7 @@ public final class LiquidGlassDrawable extends Drawable {
     if (Build.VERSION.SDK_INT < 33) return;
     try {
       RuntimeShader shader = new RuntimeShader(AGSL_GLOSS);
-      shader.setFloatUniform("strength", 1f);
+      shader.setFloatUniform("strength", tintAlpha / 255f);
       glossPaint.setShader(shader);
       glossShader = shader;
       runtimeGloss = true;
@@ -180,60 +215,76 @@ public final class LiquidGlassDrawable extends Drawable {
     if (rect.width() <= 0 || rect.height() <= 0) {
       rect.set(bounds);
     }
+    float r = Math.min(radius, Math.min(rect.width(), rect.height()) * 0.5f);
+    outerPath.reset();
+    outerPath.addRoundRect(rect, r, r, Path.Direction.CW);
     buildShaders();
   }
 
   /** Builds every gradient/shader from the current rect and tint alpha (never called from draw). */
   private void buildShaders() {
-    float r = Math.min(radius, Math.min(rect.width(), rect.height()) * 0.5f);
     boolean light = luminance(tintColor) > 0.62f;
+    float op = tintAlpha / 255f;
 
-    // Multi-stop glass tint: bright top, tint body, deeper bottom for more depth.
-    int top = withAlpha(mix(tintColor, Color.WHITE, light ? 0.11f : 0.055f), tintAlpha);
+    // Multi-stop glass tint: bright top, tint body, deeper bottom for more depth. Every stop
+    // carries tintAlpha, so at 100% (alpha 0) the whole fill disappears.
+    int top = withAlpha(mix(tintColor, Color.WHITE, light ? 0.10f : 0.055f), tintAlpha);
     int mid = withAlpha(tintColor, tintAlpha);
-    int low = withAlpha(mix(tintColor, Color.BLACK, light ? 0.05f : 0.17f),
-        Math.max(0, tintAlpha - 4));
-    int bottom = withAlpha(mix(tintColor, Color.BLACK, light ? 0.07f : 0.22f),
-        Math.max(0, tintAlpha - 8));
+    // Depth comes from the darker colour stops, never from extra alpha: 0% stays fully opaque
+    // (alpha 255) and 100% stays fully clear (alpha 0) at every stop.
+    int low = withAlpha(mix(tintColor, Color.BLACK, light ? 0.05f : 0.17f), tintAlpha);
+    int bottom = withAlpha(mix(tintColor, Color.BLACK, light ? 0.07f : 0.22f), tintAlpha);
     fillPaint.setShader(
         new LinearGradient(
             rect.left, rect.top, rect.left, rect.bottom,
             new int[] {top, mid, low, bottom},
             new float[] {0f, 0.42f, 0.82f, 1f}, Shader.TileMode.CLAMP));
 
-    // Top sheen: a soft curved-looking specular band that fades over the top ~20%.
+    // Top sheen and bottom bounce fade out with the tint: no milky highlight at 100%.
+    sheenAlpha = Math.round((light ? 0x5C : 0x16) * op);
+    bounceAlpha = Math.round((light ? 0x2E : 0x1C) * op);
     highlightPaint.setShader(
         new LinearGradient(
             rect.left, rect.top, rect.left, rect.top + rect.height() * 0.20f,
-            light ? 0x66FFFFFF : 0x16FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
-
-    // Subtle bottom bounce: light catching the lower inner edge.
+            withAlpha(0xFFFFFFFF, sheenAlpha), 0x00FFFFFF, Shader.TileMode.CLAMP));
     bouncePaint.setShader(
         new LinearGradient(
             rect.left, rect.bottom, rect.left, rect.bottom - rect.height() * 0.18f,
-            light ? 0x33FFFFFF : 0x1CFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+            withAlpha(0xFFFFFFFF, bounceAlpha), 0x00FFFFFF, Shader.TileMode.CLAMP));
 
-    // Refined inner rim: a sub-1dp gradient specular border just inside the glass edge.
+    // Thin specular rim: always visible, even at 100% clear glass.
     float rimW = Math.max(1f, density * 0.75f);
     borderPaint.setStrokeWidth(rimW);
+    edgePaint.setStrokeWidth(rimW);
     innerRect.set(rect);
     float half = rimW * 0.5f;
     innerRect.inset(half, half);
-    int specA = light ? 0xE6FFFFFF : 0xB8FFFFFF;
-    int specB = light ? 0x70FFFFFF : 0x48FFFFFF;
-    int specC = light ? 0x30FFFFFF : 0x22FFFFFF;
+    int specA = light ? 0xF2FFFFFF : 0xCCFFFFFF;
+    int specB = light ? 0x8CFFFFFF : 0x55FFFFFF;
+    int specC = light ? 0x2EFFFFFF : 0x26FFFFFF;
     borderPaint.setShader(
         new LinearGradient(
             innerRect.left, innerRect.top, innerRect.right, innerRect.bottom,
             new int[] {specA, specB, specC}, new float[] {0f, 0.52f, 1f},
             Shader.TileMode.CLAMP));
+    // Edge shading gives the clear glass a contour on a light background (top-left stays
+    // transparent so the white specular highlight reads as the lit edge). Dark mode uses a
+    // faint white lower edge instead.
+    int edgeA = light ? 0x0012202C : 0x00FFFFFF;
+    int edgeB = light ? 0x0012202C : 0x14FFFFFF;
+    int edgeC = light ? 0x4712202C : 0x40FFFFFF;
+    edgePaint.setShader(
+        new LinearGradient(
+            innerRect.left, innerRect.top, innerRect.right, innerRect.bottom,
+            new int[] {edgeA, edgeB, edgeC}, new float[] {0f, 0.55f, 1f},
+            Shader.TileMode.CLAMP));
 
-    shadowPaint.setColor(light ? 0xFF000000 : 0xFF000000);
+    shadowPaint.setColor(0xFF000000);
 
-    glossPaint.setColor(withAlpha(0xFFFFFFFF, 255));
     if (runtimeGloss && glossShader != null) {
       try {
         ((RuntimeShader) glossShader).setFloatUniform("size", rect.width(), rect.height());
+        ((RuntimeShader) glossShader).setFloatUniform("strength", op);
       } catch (Throwable ignored) {
         runtimeGloss = false;
         glossPaint.setShader(null);
@@ -248,6 +299,10 @@ public final class LiquidGlassDrawable extends Drawable {
     float d = density;
 
     // 1) Soft outer shadow: five cheap translucent layers for a deeper, smoother drop shadow.
+    //    Clipped OUT of the glass shape so no shadow is ever painted under the glass (which
+    //    used to tint the translucent interior grey). The path is preallocated in onBoundsChange.
+    canvas.save();
+    canvas.clipOutPath(outerPath);
     for (int i = 5; i >= 1; i--) {
       float grow = i * d * 0.62f;
       float drop = d * 1.1f + i * d * 0.48f;
@@ -263,28 +318,33 @@ public final class LiquidGlassDrawable extends Drawable {
     shadowRect.set(rect.left, rect.top + d * 0.6f, rect.right, rect.bottom + d * 0.6f);
     shadowPaint.setAlpha(26);
     canvas.drawRoundRect(shadowRect, r, r, shadowPaint);
+    canvas.restore();
 
-    // 2) Translucent multi-stop tint.
-    canvas.drawRoundRect(rect, r, r, fillPaint);
+    if (tintAlpha > 0) {
+      // 2) Translucent multi-stop tint.
+      canvas.drawRoundRect(rect, r, r, fillPaint);
 
-    // 3) Top sheen + subtle bottom bounce specular highlights.
-    canvas.drawRoundRect(rect, r, r, highlightPaint);
-    canvas.drawRoundRect(rect, r, r, bouncePaint);
+      // 3) Top sheen + subtle bottom bounce specular highlights (scaled with the tint).
+      if (sheenAlpha > 0) canvas.drawRoundRect(rect, r, r, highlightPaint);
+      if (bounceAlpha > 0) canvas.drawRoundRect(rect, r, r, bouncePaint);
 
-    // 4) API 33+ RuntimeShader gloss (safe fallback: skip when unavailable).
-    if (runtimeGloss && glossPaint.getShader() != null) {
-      try {
-        canvas.drawRoundRect(rect, r, r, glossPaint);
-      } catch (Throwable t) {
-        runtimeGloss = false;
-        glossPaint.setShader(null);
+      // 4) API 33+ RuntimeShader gloss (safe fallback: skip when unavailable).
+      if (runtimeGloss && glossPaint.getShader() != null) {
+        try {
+          canvas.drawRoundRect(rect, r, r, glossPaint);
+        } catch (Throwable t) {
+          runtimeGloss = false;
+          glossPaint.setShader(null);
+        }
       }
     }
 
-    // 5) Sub-1dp gradient specular inner rim.
+    // 5) Sub-1dp gradient specular inner rim + edge contour (kept at 100% clear glass).
     float rimHalf = borderPaint.getStrokeWidth() * 0.5f;
     canvas.drawRoundRect(innerRect, Math.max(0f, r - rimHalf), Math.max(0f, r - rimHalf),
         borderPaint);
+    canvas.drawRoundRect(innerRect, Math.max(0f, r - rimHalf), Math.max(0f, r - rimHalf),
+        edgePaint);
   }
 
   @Override

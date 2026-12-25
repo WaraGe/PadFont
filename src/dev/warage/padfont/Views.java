@@ -120,8 +120,8 @@ final class Views {
     Context c = parent.getContext();
     LinearLayout card = new LinearLayout(c);
     card.setOrientation(LinearLayout.VERTICAL);
-    // v1.2 Liquid Glass card surface: multi-stop tint, top sheen + bottom bounce highlight,
-    // sub-1dp gradient inner rim and a deeper five-layer shadow (follows the 0–100% slider).
+    // v1.2.1 Liquid Glass card surface: follows the card transparency slider only (cards and
+    // the dock are independent), with a clear 100% state (no tint, rim + outside shadow only).
     // Side padding stays 18 dp so the narrow-window (360–480 dp) width budgets do not shrink.
     card.setBackground(LiquidGlassDrawable.card(c));
     card.setPadding(dp(c, 18), dp(c, 18), dp(c, 18), dp(c, 20));

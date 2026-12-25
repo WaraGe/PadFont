@@ -6,9 +6,10 @@
   <color name="op_surface">#FFFFFFFF</color>
   <color name="op_surface_high">#FFF4F4F4</color>
   <color name="op_outline">#FFDAE0E7</color>
+  <color name="op_track">#FFB3BFCD</color>
   <color name="op_text">#FF14202C</color>
   <color name="op_text_secondary">#FF475565</color>
-  <color name="op_text_muted">#FF66727F</color>
+  <color name="op_text_muted">#FF566270</color>
   <color name="op_primary">#FF1B5FA8</color>
   <color name="op_on_primary">#FFFFFFFF</color>
   <color name="op_primary_container">#FFDCE8F7</color>

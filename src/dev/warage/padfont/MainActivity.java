@@ -17,6 +17,7 @@ import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.database.Cursor;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
@@ -38,7 +39,6 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
-import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -206,6 +206,8 @@ public final class MainActivity extends Activity {
   protected void onCreate(Bundle state) {
     super.onCreate(state);
     applyLanguage();
+    // v1.2.1: split the v1.2 single glass slider into dock_glass_pct + card_glass_pct once.
+    GlassLevel.migrate(langStore());
     fontShAsset = readAsset("padfont/font.sh");
     iconId = enabledIconFromPackage();
     loadUpdateState();
@@ -496,6 +498,11 @@ public final class MainActivity extends Activity {
     frame.setBackgroundColor(ink(R.color.op_background));
     frame.removeAllViews();
 
+    // v1.2.1: soft ambient gradient + light orbs behind the transparent cards and dock, so the
+    // glass transparency and specular rims actually show against the backdrop.
+    frame.addView(
+        new AmbientBackground(this, lastRenderedDark), new FrameLayout.LayoutParams(-1, -1));
+
     LinearLayout shell = new LinearLayout(this);
     shell.setOrientation(LinearLayout.VERTICAL);
     shell.addView(topBar());
@@ -504,7 +511,8 @@ public final class MainActivity extends Activity {
     buildPage(page);
 
     scroll = (ScrollView) Views.scroll(page);
-    scroll.setBackgroundColor(ink(R.color.op_background));
+    // Transparent so the ambient backdrop shows through the cards; the dock sits on top of it.
+    scroll.setBackgroundColor(0x00000000);
     shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
     frame.addView(shell, new FrameLayout.LayoutParams(-1, -1));
 
@@ -1062,57 +1070,9 @@ public final class MainActivity extends Activity {
     lightBtn.setAlpha(locked ? 0.5f : 1f);
     Views.caption(themeCard, Lang.t("theme_auto_hint"));
 
-    // ---- Liquid Glass transparency card (v1.2: 0–100% slider, live while dragging) ----
-    LinearLayout glassCard = Views.card(page);
-    Views.cardHeader(
-        glassCard, Lang.t("settings_overline"), Lang.t("glass_title"), Lang.t("glass_summary"));
-    final int glassPercent = GlassLevel.fromStore(langStore());
-    final TextView glassValue = new TextView(this);
-    glassValue.setText(Lang.f("glass_value", glassPercent));
-    glassValue.setTextSize(Views.TITLE);
-    glassValue.setTypeface(Views.medium());
-    glassValue.setTextColor(ink(R.color.op_primary));
-    glassValue.setGravity(Gravity.END);
-    glassValue.setSingleLine(true);
-    glassValue.setContentDescription(Lang.t("glass_slider_desc"));
-    glassCard.addView(glassValue, new LinearLayout.LayoutParams(-1, -2));
-
-    final SeekBar glassSeek = new SeekBar(this);
-    glassSeek.setMax(GlassLevel.MAX_PERCENT);
-    glassSeek.setProgress(glassPercent);
-    glassSeek.setContentDescription(Lang.t("glass_slider_desc"));
-    glassSeek.setProgressTintList(ColorStateList.valueOf(ink(R.color.op_primary)));
-    glassSeek.setThumbTintList(ColorStateList.valueOf(ink(R.color.op_primary)));
-    glassSeek.setProgressBackgroundTintList(ColorStateList.valueOf(ink(R.color.op_surface_high)));
-    glassSeek.setEnabled(!locked);
-    glassSeek.setAlpha(locked ? 0.5f : 1f);
-    LinearLayout.LayoutParams seekLp = new LinearLayout.LayoutParams(-1, -2);
-    seekLp.setMargins(0, Views.dp(this, 4), 0, 0);
-    glassCard.addView(glassSeek, seekLp);
-
-    glassSeek.setOnSeekBarChangeListener(
-        new SeekBar.OnSeekBarChangeListener() {
-          @Override
-          public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-            int p = GlassLevel.clamp(progress);
-            glassValue.setText(Lang.f("glass_value", p));
-            // Live reflection while dragging + persist every step (also set via accessibility).
-            if (GlassLevel.fromStore(langStore()) != p) GlassLevel.save(langStore(), p);
-            applyGlassPercentLive(p);
-          }
-
-          @Override
-          public void onStartTrackingTouch(SeekBar bar) {}
-
-          @Override
-          public void onStopTrackingTouch(SeekBar bar) {
-            int p = GlassLevel.clamp(bar.getProgress());
-            glassValue.setText(Lang.f("glass_value", p));
-            GlassLevel.save(langStore(), p);
-            applyGlassPercentLive(p);
-          }
-        });
-    Views.caption(glassCard, Lang.t("glass_slider_hint"));
+    // ---- Liquid Glass transparency cards (v1.2.1: dock and card sliders are independent) ----
+    buildGlassSliderCard(page, true);
+    buildGlassSliderCard(page, false);
 
     // ---- Language card ----
     buildLanguageCard(page);
@@ -1126,6 +1086,117 @@ public final class MainActivity extends Activity {
     footer(page);
   }
 
+  /**
+   * v1.2.1: one Liquid Glass transparency card. {@code dock == true} builds the bottom-bar
+   * slider ({@link GlassLevel#DOCK_KEY}); false builds the card slider ({@link
+   * GlassLevel#CARD_KEY}). Each slider shows a left scope label, the live "XX%" value at the top
+   * right, the custom {@link GlassSeekBar} (rounded track + circular thumb inside the bounds),
+   * 0%/100% end labels and a hint, and updates only its own scope live while dragging.
+   */
+  private void buildGlassSliderCard(LinearLayout page, final boolean dock) {
+    final Lang.Store store = langStore();
+    final int startPercent =
+        dock ? GlassLevel.dockFromStore(store) : GlassLevel.cardFromStore(store);
+    LinearLayout card = Views.card(page);
+    Views.cardHeader(
+        card,
+        Lang.t("settings_overline"),
+        Lang.t(dock ? "glass_dock_title" : "glass_card_title"),
+        Lang.t(dock ? "glass_dock_summary" : "glass_card_summary"));
+
+    LinearLayout valueRow = new LinearLayout(this);
+    valueRow.setOrientation(LinearLayout.HORIZONTAL);
+    valueRow.setGravity(Gravity.CENTER_VERTICAL);
+    TextView scope = new TextView(this);
+    scope.setText(Lang.t(dock ? "glass_dock_scope" : "glass_card_scope"));
+    scope.setTextSize(Views.CAPTION + 1);
+    scope.setTextColor(ink(R.color.op_text_secondary));
+    scope.setMaxLines(2);
+    LinearLayout.LayoutParams scopeLp = new LinearLayout.LayoutParams(0, -2, 1f);
+    scopeLp.setMargins(0, 0, Views.dp(this, 10), 0);
+    valueRow.addView(scope, scopeLp);
+    final TextView value = new TextView(this);
+    value.setText(Lang.f("glass_value", startPercent));
+    value.setTextSize(Views.TITLE);
+    value.setTypeface(Views.medium());
+    value.setTextColor(ink(R.color.op_primary));
+    value.setGravity(Gravity.END);
+    value.setSingleLine(true);
+    value.setIncludeFontPadding(false);
+    value.setMinWidth(Views.dp(this, 64));
+    value.setContentDescription(
+        Lang.t(dock ? "glass_dock_slider_desc" : "glass_card_slider_desc"));
+    valueRow.addView(value, new LinearLayout.LayoutParams(-2, -2));
+    card.addView(valueRow, new LinearLayout.LayoutParams(-1, -2));
+
+    final GlassSeekBar seek = new GlassSeekBar(this);
+    seek.setMax(GlassLevel.MAX_PERCENT);
+    seek.setProgress(startPercent);
+    seek.setContentDescription(
+        Lang.t(dock ? "glass_dock_slider_desc" : "glass_card_slider_desc"));
+    seek.setColors(
+        ink(R.color.op_track),
+        ink(R.color.op_primary),
+        ink(R.color.op_surface),
+        ink(R.color.op_primary));
+    boolean locked = working();
+    seek.setEnabled(!locked);
+    seek.setAlpha(locked ? 0.5f : 1f);
+    LinearLayout.LayoutParams seekLp = new LinearLayout.LayoutParams(-1, -2);
+    seekLp.setMargins(0, Views.dp(this, 2), 0, 0);
+    card.addView(seek, seekLp);
+
+    LinearLayout ends = new LinearLayout(this);
+    ends.setOrientation(LinearLayout.HORIZONTAL);
+    ends.setGravity(Gravity.CENTER_VERTICAL);
+    TextView endMin = new TextView(this);
+    endMin.setText(Lang.t("glass_end_min"));
+    endMin.setTextSize(Views.CAPTION);
+    endMin.setTextColor(ink(R.color.op_text_muted));
+    ends.addView(endMin, new LinearLayout.LayoutParams(0, -2, 1f));
+    TextView endMax = new TextView(this);
+    endMax.setText(Lang.t("glass_end_max"));
+    endMax.setTextSize(Views.CAPTION);
+    endMax.setTextColor(ink(R.color.op_text_muted));
+    endMax.setGravity(Gravity.END);
+    ends.addView(endMax, new LinearLayout.LayoutParams(-2, -2));
+    card.addView(ends, new LinearLayout.LayoutParams(-1, -2));
+
+    seek.setOnChangeListener(
+        new GlassSeekBar.OnChangeListener() {
+          @Override
+          public void onProgressChanged(GlassSeekBar bar, int progress, boolean fromUser) {
+            int p = GlassLevel.clamp(progress);
+            value.setText(Lang.f("glass_value", p));
+            // Live reflection while dragging + persist every step (also set via accessibility).
+            if (dock) {
+              if (GlassLevel.dockFromStore(store) != p) GlassLevel.saveDock(store, p);
+              applyDockPercentLive(p);
+            } else {
+              if (GlassLevel.cardFromStore(store) != p) GlassLevel.saveCard(store, p);
+              applyCardPercentLive(p);
+            }
+          }
+
+          @Override
+          public void onStartTrackingTouch(GlassSeekBar bar) {}
+
+          @Override
+          public void onStopTrackingTouch(GlassSeekBar bar) {
+            int p = GlassLevel.clamp(bar.getProgress());
+            value.setText(Lang.f("glass_value", p));
+            if (dock) {
+              GlassLevel.saveDock(store, p);
+              applyDockPercentLive(p);
+            } else {
+              GlassLevel.saveCard(store, p);
+              applyCardPercentLive(p);
+            }
+          }
+        });
+    Views.caption(card, Lang.t(dock ? "glass_dock_hint" : "glass_card_hint"));
+  }
+
   private void chooseTheme(String mode) {
     if (working()) return;
     String next = ThemeMode.normalize(mode);
@@ -1135,24 +1206,32 @@ public final class MainActivity extends Activity {
   }
 
   /**
-   * v1.2: updates every visible Liquid Glass surface with the slider's 0–100% transparency live.
-   * The dialog surfaces are rebuilt from the saved preference when they open next.
+   * v1.2.1: dock slider live update — only the capsule bar and its selection indicator change
+   * (cards are never touched), and the dock backdrop blur follows the same value.
    */
-  private void applyGlassPercentLive(int percent) {
-    applyGlassPercent(frame, percent);
+  private void applyDockPercentLive(int percent) {
+    applyGlassPercent(frame, percent, true);
+    GlassDock.setDockPercent(frame, percent);
   }
 
-  private static void applyGlassPercent(View v, int percent) {
+  /** v1.2.1: card slider live update — only card surfaces (and the popup) change. */
+  private void applyCardPercentLive(int percent) {
+    applyGlassPercent(frame, percent, false);
+  }
+
+  private static void applyGlassPercent(View v, int percent, boolean dockScope) {
     if (v == null) return;
-    android.graphics.drawable.Drawable bg = v.getBackground();
+    Drawable bg = v.getBackground();
     if (bg instanceof LiquidGlassDrawable) {
-      ((LiquidGlassDrawable) bg).setTransparencyPercent(percent);
-      v.invalidate();
+      LiquidGlassDrawable g = (LiquidGlassDrawable) bg;
+      if (g.followsTransparencySlider() && g.isDockSurface() == dockScope) {
+        g.setTransparencyPercent(percent);
+      }
     }
     if (v instanceof ViewGroup) {
       ViewGroup group = (ViewGroup) v;
       for (int i = 0; i < group.getChildCount(); i++) {
-        applyGlassPercent(group.getChildAt(i), percent);
+        applyGlassPercent(group.getChildAt(i), percent, dockScope);
       }
     }
   }
