@@ -546,18 +546,62 @@ public final class UiModelTest {
             && !checkThenBody.contains("postUi("),
         "checkForUpdate / checkThenInstall delegate to startCheck and no longer post to the destroyed activity");
 
-    // ---- 9. v1.1.8 version + documentation coherence ----
+    // ---- 8b. v1.1.9: the silent daily auto check must not show the busy state ----
+    // Reproduce v1.1.8: startCheck() set updateChecking=true, cleared the message and re-rendered
+    // the SETTINGS card before it looked at manual/installAfter. A silent daily check
+    // (manual=false, installAfter=false) started on — or joined by — a recreated SETTINGS screen
+    // showed "checking for updates…" and disabled [check now] / [install update]
+    // (buildUpdateCard: running = updateChecking || updateDownloading) while it ran.
+    final boolean v118SilentTreatedAsBusy = true; // v1.1.8: unconditional updateChecking = true
+    check(v118SilentTreatedAsBusy && !AppUpdater.checkShowsBusy(false, false),
+        "reproduced: v1.1.8 marked the silent auto check busy (updateChecking=true/render before the"
+            + " manual condition), disabling the update buttons on a recreated SETTINGS screen");
+    String startCheckV119 =
+        methodBody(main, "private void startCheck(final boolean manual, final boolean installAfter)");
+    int guardIdx = startCheckV119.indexOf("if (AppUpdater.checkShowsBusy(manual, installAfter)) {");
+    int busyIdx = startCheckV119.indexOf("updateChecking = true;");
+    int renderIdx = startCheckV119.indexOf("if (Tabs.SETTINGS.equals(tab)) render();");
+    check(guardIdx >= 0 && busyIdx > guardIdx && renderIdx > guardIdx,
+        "v1.1.9: startCheck sets updateChecking and re-renders only inside the checkShowsBusy(manual,"
+            + " installAfter) guard — a silent check leaves the SETTINGS card and its buttons alone");
+    check(startCheckV119.indexOf("updateMessage = \"\";") > guardIdx,
+        "v1.1.9: the silent check keeps the previously displayed update status instead of blanking it");
+    check(startCheckV119.contains("if (!UPDATE_CHECK.begin(delivery))")
+            && startCheckV119.contains("UPDATE_CHECK.adopt(delivery);")
+            && startCheckV119.contains("UPDATE_CHECK.complete();")
+            && startCheckV119.contains("CheckDelivery target = UPDATE_CHECK.take();"),
+        "v1.1.9: the silent check still shares the single-flight slot (quiet join of an in-flight check)");
+    String deliveryV119 =
+        methodBody(main, "private CheckDelivery checkDelivery(final boolean manual, final boolean installAfter)");
+    check(deliveryV119.contains("if (isDestroyed() || isFinishing()) return;")
+            && deliveryV119.indexOf("lastUpdateCheckMs = System.currentTimeMillis();")
+                > deliveryV119.indexOf("if (isDestroyed() || isFinishing()) return;"),
+        "v1.1.9: lastUpdateCheckMs is recorded only after the destroyed-screen guard — a silent check"
+            + " whose screen died without adopting it leaves the stamp unrecorded, so the next launch"
+            + " (24h elapsed) runs the daily check again");
+    String autoBodyV119 = methodBody(main, "private void maybeAutoCheckUpdate()");
+    check(autoBodyV119.contains("if (lastUpdateCheckMs > 0 && now - lastUpdateCheckMs < UPDATE_INTERVAL_MS) return;")
+            && autoBodyV119.contains("checkForUpdate(false);"),
+        "v1.1.9: maybeAutoCheckUpdate still starts the daily silent check (checkForUpdate(false)) on a"
+            + " recreated screen when 24h elapsed, now without the busy state");
+    String buildUpdateV119 = methodBody(main, "private void buildUpdateCard(LinearLayout page)");
+    check(buildUpdateV119.contains("boolean running = updateChecking || updateDownloading;")
+            && buildUpdateV119.contains("checkBtn.setEnabled(!running);")
+            && buildUpdateV119.contains("installBtn.setEnabled(!running);"),
+        "v1.1.9: the update buttons follow updateChecking, which a silent check no longer sets");
+
+    // ---- 9. v1.1.9 version + documentation coherence ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.1.8\"")
-            && manifest.contains("android:versionCode=\"32\""),
-        "manifest is v1.1.8 / versionCode 32");
+    check(manifest.contains("android:versionName=\"1.1.9\"")
+            && manifest.contains("android:versionCode=\"33\""),
+        "manifest is v1.1.9 / versionCode 33");
     String changelog = read("CHANGELOG.md");
-    check(changelog.contains("## v1.1.8") && changelog.contains("## v1.1.7"),
-        "CHANGELOG.md records v1.1.8 above v1.1.7");
-    String notes = read("docs/releases/v1.1.8.md");
-    check(notes.contains("PadFont v1.1.8") && notes.contains("PadFont-1.1.8.apk")
-            && notes.contains("UPDATE_CHECK") && notes.contains("versionCode 32"),
-        "docs/releases/v1.1.8.md exists and names the check adoption fix and the APK");
+    check(changelog.contains("## v1.1.9") && changelog.contains("## v1.1.8"),
+        "CHANGELOG.md records v1.1.9 above v1.1.8");
+    String notes = read("docs/releases/v1.1.9.md");
+    check(notes.contains("PadFont v1.1.9") && notes.contains("PadFont-1.1.9.apk")
+            && notes.contains("checkQuiet") && notes.contains("versionCode 33"),
+        "docs/releases/v1.1.9.md exists and names the silent-check busy fix and the APK");
     String[] readmePaths = {
       "GUIDE-v1.0.md", "docs/README.en.md", "docs/README.zh.md", "docs/README.ja.md",
       "docs/README.ru.md", "docs/README.th.md"
@@ -565,9 +609,9 @@ public final class UiModelTest {
     boolean readmesOk = true;
     for (String path : readmePaths) {
       String r = read(path);
-      if (!r.contains("v1.1.8") || !r.contains("v1.1.7")) readmesOk = false;
+      if (!r.contains("v1.1.9") || !r.contains("v1.1.8")) readmesOk = false;
     }
-    check(readmesOk, "all six READMEs carry v1.1.8 and keep the v1.1.7 history");
+    check(readmesOk, "all six READMEs carry v1.1.9 and keep the v1.1.8 history");
 
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
   }

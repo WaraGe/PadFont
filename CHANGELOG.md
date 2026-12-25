@@ -2,6 +2,13 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.1.9 (2026-12-25) — 조용한 일일 자동 확인이 재생성 화면에서 busy 상태를 띄우던 문제 (정식)
+
+- **조용한 일일 자동 확인이 재생성 화면에서 busy 상태·비활성 버튼을 보여주던 문제** (`MainActivity.startCheck`, `AppUpdater.checkShowsBusy`): v1.1.8의 `startCheck()`는 `manual`/`installAfter`를 보기 전에 `updateChecking=true`·`updateMessage=""`·설정 카드 `render()`를 먼저 실행했습니다. 그래서 24시간이 지나 실행된 일일 자동 확인(`manual=false`, `installAfter=false`)이 진행 중일 때 테마·언어 전환 등으로 화면이 재생성되면, 새 설정 화면의 `maybeAutoCheckUpdate()` → `startCheck(false, false)`가 그 확인을 조용히 이어받으면서 "업데이트를 확인하는 중…"과 비활성화된 [지금 업데이트 확인]·[업데이트 설치] 버튼(`running = updateChecking || updateDownloading`)을 보여줬습니다. v1.1.8 릴리스 노트의 "조용한 일일 자동 확인은 busy 행을 띄우지 않는다"와 어긋나는 동작이었습니다. 이제 busy 상태는 `AppUpdater.checkShowsBusy(manual, installAfter)`가 참일 때(수동 확인·확인 후 설치)에만 설정되고, 조용한 자동 확인은 프로세스 공용 `UPDATE_CHECK` 단일 슬롯만 공유하며 UI 상태를 건드리지 않습니다(PadCTS `checkQuiet` 동등). 24시간 간격(`maybeAutoCheckUpdate`)·`lastUpdateCheckMs` 기록 시점(살아 있는 화면이 결과를 받은 뒤에만 기록, `isDestroyed() || isFinishing()` 가드 뒤)은 그대로라 재생성 화면이 이어받지 못한 경우에도 다음 실행에서 24시간 확인이 정상적으로 다시 돕니다.
+- 버전: `v1.1.9` (`versionName="1.1.9"`, `versionCode="33"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.1.9` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
+- 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 460 · Lang 2,748 · Guide 718 · AppUpdater+manifest **200**(+4) · UI model **421**(+7) · font.sh 23 · CI 도우미 440 — 합계 **5,010체크**.
+- 릴리스 노트: [docs/releases/v1.1.9.md](docs/releases/v1.1.9.md)
+
 ## v1.1.8 (2026-12-25) — 업데이트 확인 중 화면 재생성 이어받기 (`UPDATE_CHECK` `SingleFlight`) (정식)
 
 - **업데이트 확인 중 화면이 재생성되면 busy 행·대화상자·결과를 잃던 문제** (`UPDATE_CHECK`, `MainActivity`): 수동 [업데이트 확인]·[업데이트 설치]의 확인(`checkForUpdate`/`checkThenInstall`)은 화면 인스턴스의 `updateWorker`에서 돌고 `postUi()`로 결과를 보냈습니다. 확인 중 테마·언어 전환 등으로 `recreate()`되면 `onDestroy()`가 `updateWorker`를 `shutdownNow()`하고 결과는 파괴된 화면의 `postUi()`에서 버려져, 새 화면은 `updateChecking=false`로 시작해 busy 행·가드·업데이트 대화상자·"최신" 안내/오류가 모두 사라졌습니다(v1.1.7에서 다운로드만 고친 것과의 동등성 누락). 이제 확인도 프로세스 공용 `UPDATE_CHECK`(`SingleFlight<CheckDelivery>`)와 `UPDATE_CHECK_WORKER`, `UPDATE_CHECK_MAIN` 핸들러에서 실행됩니다: 백그라운드 작업이 `checkLatest`를 끝내면 `complete()`로 슬롯을 열어 둔 채 메인 스레드에서 `take()`로 현재 콜백에 결과를 전달하고, 그 전에 재생성된 화면은 `onCreate`의 `adoptUpdateCheck()`로 busy 상태(`updateChecking=true`)를 복원하고 콜백을 넘겨받습니다. `checkManual`/`checkInstallAfter`를 슬롯과 함께 기억해 재생성 화면도 수동 확인(대화상자)과 확인 후 설치(`startUpdate` 연결)를 그대로 계속합니다. 조용한 일일 자동 확인(`manual=false`, `installAfter=false`)은 busy 행이 없는 기존 동작을 지키기 위해 이어받지 않습니다(PadCTS `checkQuiet` 동등). 확인 작업은 `catch (Throwable)`로 실패 `Result`를 만들어 `updateChecking`이 고착되지 않습니다.

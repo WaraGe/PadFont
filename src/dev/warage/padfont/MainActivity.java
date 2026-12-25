@@ -2133,12 +2133,20 @@ public final class MainActivity extends Activity {
    * its result (dialog / install / error) across a recreation; the silent daily auto check
    * ({@code manual} false, {@code installAfter} false) is not adopted, so a recreated screen does
    * not show a busy line for it (PadCTS checkQuiet parity).
+   *
+   * <p>v1.1.9: the silent daily auto check no longer sets {@code updateChecking} or re-renders
+   * the SETTINGS card either. v1.1.8 set both before looking at {@code manual}, so a silent
+   * check started on (or joined by) a recreated SETTINGS screen showed "checking for
+   * updates…" and disabled [check now] / [install update] while it ran. The busy state now
+   * follows {@link AppUpdater#checkShowsBusy(boolean, boolean)}.
    */
   private void startCheck(final boolean manual, final boolean installAfter) {
     if (updateChecking || updateDownloading) return;
-    updateChecking = true;
-    updateMessage = "";
-    if (Tabs.SETTINGS.equals(tab)) render();
+    if (AppUpdater.checkShowsBusy(manual, installAfter)) {
+      updateChecking = true;
+      updateMessage = "";
+      if (Tabs.SETTINGS.equals(tab)) render();
+    }
     checkManual = manual;
     checkInstallAfter = installAfter;
     final CheckDelivery delivery = checkDelivery(manual, installAfter);

@@ -15,12 +15,13 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 - **Windows 원클릭 설치 스크립트 (`tools/setup-windows.ps1`)** — ADB 자동 설치, KernelSU v3.3.1 · Shizuku · Shark-en · PadFont 자동 다운로드·설치, 실패 시 Google Play 열기, 마지막 `PASS / FAIL / SKIP / UNKNOWN` 점검표. 출력은 6개 언어(`ko`/`en`/`zh`/`ja`/`ru`/`th`).
 - **앱 아이콘 5종** — 앰버(기본) · 코발트 · 세이지 · 티타늄 · 버건디. `ICON · 앱 아이콘` 카드에서 누르면 런처 아이콘과 앱 안 상단 헤더 로고가 함께 바뀝니다.
 - **테마 자동(시스템)** — 다크(기본) · 라이트 외에 기기의 다크 모드 설정을 따라가는 자동이 있습니다.
+- **조용한 일일 자동 확인이 재생성 화면에서 busy 상태를 띄우던 문제 (v1.1.9)** — v1.1.8은 `startCheck()`가 `manual` 여부를 보기 전에 `updateChecking=true`와 설정 카드 재렌더를 먼저 실행해, 24시간이 지난 일일 자동 확인이 진행 중일 때 테마·언어 전환 등으로 화면이 재생성되면 새 설정 화면에 "업데이트를 확인하는 중…"이 나타나고 [지금 업데이트 확인]·[업데이트 설치] 버튼이 비활성화됐습니다. 이제 busy 상태는 수동 확인·확인 후 설치에만 적용되고(`AppUpdater.checkShowsBusy`), 조용한 자동 확인은 UI 상태를 건드리지 않고 단일 슬롯만 공유합니다(PadCTS `checkQuiet` 동등).
 - **업데이트 확인 중 재생성 이어받기 (v1.1.8)** — 앱 내 [업데이트 확인]/[업데이트 설치] 확인이 진행 중일 때 테마·언어 전환 등으로 화면이 재생성되면, 예전에는 인스턴스 확인 워커가 종료되고 결과가 죽은 화면으로 가 busy 행·대화상자·"최신" 안내가 사라졌습니다. 이제 확인은 프로세스 공용 `UPDATE_CHECK`(`SingleFlight`)·`UPDATE_CHECK_WORKER`에서 실행되고 `adoptUpdateCheck()`가 busy 상태와 콜백을 이어받습니다. 조용한 일일 자동 확인은 이어받지 않습니다.
 - **다운로드 중 화면 재생성 이어받기 · 좁은 창 버튼 정리 (v1.1.7)** — 앱 내 업데이트를 내려받는 중 시스템 다크 모드 전환 등으로 화면이 재생성돼도 프로세스 공용 다운로드 작업과 `SingleFlight`로 완료 콜백을 이어받아, 검증된 APK가 그대로 설치 화면으로 이어집니다. 좁은 창(360~480 dp)에서는 3열 Liquid Glass 투명도 버튼과 설치 차단 다이얼로그 버튼이 전체 폭 세로 배치로 바뀌어 러시아어·태국어 라벨이 두 줄로 접히지 않습니다.
 - **좁은 창 6개 언어 레이아웃 · 설치 화면 직접 실행 (v1.1.6)** — 멀티윈도우/분할화면(360~480 dp)에서 5열 아이콘 라벨(태국어·일본어)·오른쪽 준비 상태 pill·글꼴 정보 칩 줄·가이드 링크 버튼이 잘리던 문제를 고쳤습니다: 560 dp 미만 아이콘 3열, 600 dp 미만 pill 아래 배치, 칩 `Views.chipFlow()` 줄바꿈, 가이드 링크 세로 배치. 설치 화면은 `resolveActivity()` 게이트 없이 `startActivity()`를 바로 실행하고 `ActivityNotFoundException`만 안내합니다.
 - **6개 언어 지원** — 한국어 · English · 中文 · 日本語 · Русский · ไทย (기기 언어 자동 + 직접 선택).
 
-버전: **v1.1.8** (정식 출시 · **OPD2515 · ColorOS 17 실기기에서 폰트 적용 + 소프트 리부팅 검증 완료** · Liquid Glass UI · 앱 내 업데이트(403 폴백·서명 확인·키 회전 lineage·원자적 저장·다운로드 중 재생성 이어받기) · 인앱 아이콘 연동 · 자동 테마 · 적용 전 구간 부팅 훅 보존 · 권한 2개 · 좁은 창 6개 언어 레이아웃 · 설치 화면 직접 실행)
+버전: **v1.1.9** (정식 출시 · **OPD2515 · ColorOS 17 실기기에서 폰트 적용 + 소프트 리부팅 검증 완료** · Liquid Glass UI · 앱 내 업데이트(403 폴백·서명 확인·키 회전 lineage·원자적 저장·다운로드 중 재생성 이어받기) · 인앱 아이콘 연동 · 자동 테마 · 적용 전 구간 부팅 훅 보존 · 권한 2개 · 좁은 창 6개 언어 레이아웃 · 설치 화면 직접 실행)
 
 > **서명키 · 앱 내 업데이트 안내 (v1.1.1)** · `v1.1.1`은 `v0.1.0`~`v1.1`과 같은 원래 서명키(`408e290b…fd239d`)로 서명했습니다. `v1.0.0`·`v0.2.x`·`v1.1` 사용자는 바로 덮어쓰기 업데이트할 수 있습니다. 새 서명키로 올라갔던 `v1.0`(2026-12-25 01:05 KST)을 설치한 사용자는 순정 복구 → 소프트 리부팅으로 폰트를 되돌린 뒤 기존 PadFont 앱을 삭제하고 새 APK를 설치하세요(재설치 후 KernelSU 권한 재허용). 이제 앱 내 업데이트가 설치 전에 서명키 불일치를 감지해 같은 안내를 보여줍니다.
 
@@ -318,6 +319,12 @@ GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌�
 - **Ember 잔여물과 충돌 없음** — PadFont는 `/data/adb/padfont/`와 `/data/adb/post-fs-data.d/padfont.sh`만 사용합니다.
 
 ---
+
+## 변경점 (v1.1.9)
+
+- **조용한 일일 자동 확인이 재생성 화면에서 busy 상태를 띄우던 문제** (`MainActivity.startCheck`, `AppUpdater.checkShowsBusy`) — v1.1.8의 `startCheck()`는 `manual`/`installAfter`를 보기 전에 `updateChecking=true`·`updateMessage=""`·설정 카드 `render()`를 먼저 실행했습니다. 그래서 24시간이 지난 일일 자동 확인(`manual=false`, `installAfter=false`)이 진행 중일 때 테마·언어 전환 등으로 화면이 재생성되면, 새 설정 화면의 `maybeAutoCheckUpdate()`가 그 확인을 조용히 이어받으면서 "업데이트를 확인하는 중…"과 비활성화된 [지금 업데이트 확인]·[업데이트 설치] 버튼을 보여줬습니다(버튼 활성 조건 `running = updateChecking || updateDownloading`). 이제 busy 상태는 `AppUpdater.checkShowsBusy(manual, installAfter)`가 참일 때(수동 확인·확인 후 설치)에만 설정되고, 조용한 자동 확인은 단일 슬롯(`UPDATE_CHECK`)만 공유하며 UI 상태를 건드리지 않습니다(PadCTS `checkQuiet` 동등). `lastUpdateCheckMs`는 살아 있는 화면이 결과를 받은 뒤에만 기록되므로, 재생성 화면이 이어받지 못한 경우에도 다음 실행에서 24시간 확인이 그대로 다시 돕니다.
+- 자산: `PadFont-1.1.9.apk` + `PadFont-1.1.9.apk.sha256` · versionName `1.1.9` · versionCode `33`.
+- 상세 릴리스 노트: [docs/releases/v1.1.9.md](docs/releases/v1.1.9.md).
 
 ## 변경점 (v1.1.8)
 

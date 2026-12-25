@@ -43,7 +43,7 @@ public final class AppUpdater {
   public static final String RELEASES_TAG_BASE = "https://github.com/" + REPO + "/releases/tag/";
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
-  public static final String USER_AGENT = "PadFont/1.1.8";
+  public static final String USER_AGENT = "PadFont/1.1.9";
   public static final int TIMEOUT_MS = 8000;
   public static final int DOWNLOAD_READ_TIMEOUT_MS = 30000;
   public static final long MAX_APK_BYTES = 64L * 1024L * 1024L;
@@ -150,6 +150,17 @@ public final class AppUpdater {
   }
 
   // ---------------------------------------------------------------- network
+
+  /**
+   * v1.1.9: whether a release check shows the busy state (the "checking for updates…" line and
+   * the disabled update buttons). Only the manual [check now] and check-then-install show it;
+   * the silent daily auto check ({@code manual} false, {@code installAfter} false) runs without
+   * touching the UI state (PadCTS {@code checkQuiet} parity), so a screen recreated while it is
+   * in flight does not suddenly show "checking for updates…" and grey out the update buttons.
+   */
+  public static boolean checkShowsBusy(boolean manual, boolean installAfter) {
+    return manual || installAfter;
+  }
 
   /**
    * Fetches the latest release and compares it with {@code currentVersion}. Never throws: a

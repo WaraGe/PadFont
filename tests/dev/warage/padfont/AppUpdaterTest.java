@@ -41,7 +41,14 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.1.8".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.1.8");
+    check("PadFont/1.1.9".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.1.9");
+    // v1.1.9: only a manual check / check-then-install shows the busy state (busy line +
+    // disabled update buttons); the silent daily auto check must not touch the UI state.
+    check(!AppUpdater.checkShowsBusy(false, false),
+        "silent daily auto check (manual=false, installAfter=false) does not show the busy state");
+    check(AppUpdater.checkShowsBusy(true, false), "manual [check now] shows the busy state");
+    check(AppUpdater.checkShowsBusy(true, true), "check-then-install shows the busy state");
+    check(AppUpdater.checkShowsBusy(false, true), "install-after shows the busy state");
     check(
         "https://github.com/WaraGe/PadFont/releases/latest".equals(AppUpdater.RELEASES_LATEST_WEB),
         "web latest-release fallback URL");
@@ -563,8 +570,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.1.8\""), "manifest versionName 1.1.8");
-    check(manifest.contains("android:versionCode=\"32\""), "manifest versionCode 32");
+    check(manifest.contains("android:versionName=\"1.1.9\""), "manifest versionName 1.1.9");
+    check(manifest.contains("android:versionCode=\"33\""), "manifest versionCode 33");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");
