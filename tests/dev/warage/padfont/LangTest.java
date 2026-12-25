@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
 public final class LangTest {
   private static int checks = 0;
 
-  public static void main(String[] args) {
+  public static void main(String[] args) throws Exception {
     // ---- 1. Supported languages ----
     check(Lang.CODES.length == 6, "six supported languages");
     check(Arrays.equals(Lang.CODES, new String[] {"ko", "en", "zh", "ja", "ru", "th"}),
@@ -244,7 +244,305 @@ public final class LangTest {
     check(FontRepository.restoreFailureMessage("1", "").equals("이전 임시 마운트 해제 실패 (restore exit 1)"),
         "ko restore failure message restored");
 
+    // ---- 9. v1.1.5: 6-language formatting, call-site arity, fixed-width label budget ----
+    // 9a. Every placeholder string formats cleanly for dummy arguments in all six languages:
+    // no leftover %1$s / {1} shown to the user when the arguments are passed.
+    Pattern leftSpec = Pattern.compile("%\\d+\\$|\\{\\d+\\}");
+    int formatLeaks = 0;
+    int formatted = 0;
+    for (String key : keys) {
+      for (String code : Lang.CODES) {
+        String pattern = Lang.t(code, key);
+        int max = maxPlaceholder(pattern);
+        if (max <= 0) continue;
+        String out = Lang.format(code, key, dummyArgs(pattern, max));
+        formatted++;
+        // A formatting failure inside Lang.format returns the raw pattern, still containing %.
+        if (leftSpec.matcher(out).find() || out.contains("%") || out.equals(pattern)) formatLeaks++;
+      }
+    }
+    check(formatLeaks == 0 && formatted >= 6 * 30,
+        "every placeholder string formats cleanly in all 6 languages (" + formatted + " checks, leaks="
+            + formatLeaks + ")");
+
+    // 9b. Every Lang.f("key", ...) call site in the app passes as many arguments as the pattern
+    // needs in every language — a missing argument used to make String.format throw and
+    // Lang.format silently return the raw "%1$s" pattern.
+    int[] scanned = scanLangCalls();
+    check(scanned[1] == 0,
+        "all " + scanned[0] + " Lang.f/format call sites pass enough arguments in all 6 languages (mismatches="
+            + scanned[1] + ")");
+    check(scanned[0] >= 50, "scanned Lang.f/format call sites (" + scanned[0] + ")");
+
+    // 9c. ThemeMode x IconChoice x Tabs x GlassLevel x Lang: all 6 languages resolve to real
+    // labels, formatted strings carry no placeholder, and single-line fixed-width labels fit
+    // their cells at the smallest supported tablet width (600 dp).
+    final float iconCellDp = (600f - 2f * 28f - 2f * 18f - 8f) / 5f;
+    final float tabCellDp = Math.min(520f, 600f - 40f) / 3f;
+    int overBudget = 0;
+    String worst = "";
+    int combinationBad = 0;
+    for (String code : Lang.CODES) {
+      Lang.setActive(code);
+      for (String mode : ThemeMode.ALL) {
+        String label = ThemeMode.labelFor(mode);
+        if (label == null || label.equals(ThemeMode.labelKey(mode)) || label.trim().isEmpty()) {
+          combinationBad++;
+        }
+      }
+      for (String glass : GlassLevel.IDS) {
+        String label = GlassLevel.labelFor(glass);
+        if (label == null || label.trim().isEmpty() || label.equals(glass)) combinationBad++;
+      }
+      for (IconChoice.Option o : IconChoice.OPTIONS) {
+        String label = IconChoice.labelFor(o.id);
+        if (label == null || label.equals(o.labelKey) || label.trim().isEmpty()) combinationBad++;
+        String toast = Lang.f("icon_switched_toast", label);
+        if (leftSpec.matcher(toast).find() || !toast.contains(label)) combinationBad++;
+        double width = estWidthDp(label, 12f);
+        if (width > iconCellDp) {
+          overBudget++;
+          worst = code + ":" + label;
+        }
+      }
+      for (Tabs.Tab t : Tabs.TABS) {
+        String label = Tabs.labelFor(t.id);
+        if (label == null || label.equals(t.labelKey) || label.trim().isEmpty()) combinationBad++;
+        double width = estWidthDp(label, 11f);
+        if (width > tabCellDp) {
+          overBudget++;
+          worst = code + ":" + label;
+        }
+      }
+    }
+    Lang.setActive("ko");
+    check(combinationBad == 0,
+        "ThemeMode / IconChoice / GlassLevel labels resolve in all 6 languages (bad=" + combinationBad + ")");
+    check(overBudget == 0,
+        "icon (5-up, 12sp, " + Math.round(iconCellDp) + "dp cell) and tab (3-up, 11sp, "
+            + Math.round(tabCellDp) + "dp cell) labels fit in all 6 languages"
+            + (overBudget > 0 ? " — over: " + worst : ""));
+
     System.out.println("PASS: Lang JVM tests (" + checks + " checks)");
+  }
+
+  /** Highest placeholder index used in a Lang pattern: %1$s style, or plain %s counted in order. */
+  private static int maxPlaceholder(String pattern) {
+    if (pattern == null) return 0;
+    Pattern p = Pattern.compile("%(?:(\\d+)\\$)?[-#+ 0,(]*\\d*(?:\\.\\d+)?[a-zA-Z%]");
+    Matcher m = p.matcher(pattern);
+    int max = 0;
+    int order = 0;
+    while (m.find()) {
+      if ("%%".equals(m.group())) continue;
+      if (m.group(1) != null) {
+        max = Math.max(max, Integer.parseInt(m.group(1)));
+      } else {
+        order++;
+        max = Math.max(max, order);
+      }
+    }
+    return max;
+  }
+
+  /** Dummy arguments with the types each format specifier expects (so valid patterns format). */
+  private static Object[] dummyArgs(String pattern, int max) {
+    Object[] args = new Object[max];
+    for (int i = 0; i < max; i++) args[i] = "X" + (i + 1);
+    Pattern p = Pattern.compile("%(?:(\\d+)\\$)?[-#+ 0,(]*\\d*(?:\\.\\d+)?[a-zA-Z%]");
+    Matcher m = p.matcher(pattern);
+    int order = 0;
+    while (m.find()) {
+      String spec = m.group();
+      if ("%%".equals(spec) || spec.endsWith("n")) continue;
+      int idx;
+      if (m.group(1) != null) idx = Integer.parseInt(m.group(1)) - 1;
+      else idx = order;
+      order = idx + 1;
+      char conv = spec.charAt(spec.length() - 1);
+      if (idx < 0 || idx >= max) continue;
+      switch (conv) {
+        case 'd':
+        case 'o':
+        case 'x':
+        case 'X':
+          args[idx] = Integer.valueOf(7);
+          break;
+        case 'f':
+        case 'e':
+        case 'E':
+        case 'g':
+        case 'G':
+        case 'a':
+        case 'A':
+          args[idx] = Double.valueOf(1.5);
+          break;
+        case 'c':
+          args[idx] = Character.valueOf('X');
+          break;
+        default:
+          args[idx] = "X" + (idx + 1);
+      }
+    }
+    return args;
+  }
+
+  /** Conservative single-line width estimate in dp (CJK/Hangul/Thai base 1em, other 0.62em, marks 0). */
+  private static double estWidthDp(String s, float sp) {
+    if (s == null) return 0;
+    double em = 0;
+    for (int i = 0; i < s.length(); i++) {
+      char ch = s.charAt(i);
+      int type = Character.getType(ch);
+      if (type == Character.NON_SPACING_MARK
+          || type == Character.COMBINING_SPACING_MARK
+          || type == Character.ENCLOSING_MARK) continue;
+      if (ch == ' ') {
+        em += 0.35;
+        continue;
+      }
+      Character.UnicodeScript script = Character.UnicodeScript.of(ch);
+      if (script == Character.UnicodeScript.HAN
+          || script == Character.UnicodeScript.HIRAGANA
+          || script == Character.UnicodeScript.KATAKANA
+          || script == Character.UnicodeScript.HANGUL
+          || script == Character.UnicodeScript.THAI) {
+        em += 1.0;
+      } else {
+        em += 0.62;
+      }
+    }
+    return em * sp;
+  }
+
+  /**
+   * Scans every src/dev/warage/padfont/*.java file for Lang.f / Lang.format calls with a literal
+   * key and returns {calls, mismatches}: mismatches counts languages where the pattern needs more
+   * arguments than the call passes.
+   */
+  private static int[] scanLangCalls() throws Exception {
+    java.io.File dir = new java.io.File("src/dev/warage/padfont");
+    java.io.File[] files = dir.listFiles((d, name) -> name.endsWith(".java") && !name.equals("Lang.java"));
+    int calls = 0;
+    int mismatches = 0;
+    if (files == null) return new int[] {0, 0};
+    Pattern call = Pattern.compile("Lang\\.(f|format)\\s*\\(");
+    Pattern keyLiteral = Pattern.compile("^\"([a-z0-9_]+)\"$");
+    for (java.io.File f : files) {
+      String src = stripComments(
+          new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8));
+      Matcher m = call.matcher(src);
+      while (m.find()) {
+        List<String> args = splitArgs(src, m.end() - 1);
+        if (args == null || args.isEmpty()) continue;
+        int keyIdx = "format".equals(m.group(1)) ? 1 : 0;
+        if (args.size() <= keyIdx) continue;
+        Matcher km = keyLiteral.matcher(args.get(keyIdx).trim());
+        if (!km.matches()) continue;
+        String key = km.group(1);
+        int argCount = 0;
+        for (int i = keyIdx + 1; i < args.size(); i++) {
+          if (!args.get(i).isEmpty()) argCount++;
+        }
+        if (!Lang.hasKey(key)) {
+          mismatches++;
+          continue;
+        }
+        for (String code : Lang.CODES) {
+          if (maxPlaceholder(Lang.t(code, key)) > argCount) mismatches++;
+        }
+        calls++;
+      }
+    }
+    return new int[] {calls, mismatches};
+  }
+
+  /** Removes // and block comments while keeping string/char literals intact. */
+  private static String stripComments(String s) {
+    StringBuilder out = new StringBuilder(s.length());
+    int i = 0;
+    int n = s.length();
+    while (i < n) {
+      char c = s.charAt(i);
+      if (c == '"') {
+        out.append(c);
+        i++;
+        while (i < n) {
+          char d = s.charAt(i);
+          out.append(d);
+          i++;
+          if (d == '\\' && i < n) {
+            out.append(s.charAt(i));
+            i++;
+          } else if (d == '"') {
+            break;
+          }
+        }
+      } else if (c == '\'') {
+        out.append(c);
+        i++;
+        while (i < n) {
+          char d = s.charAt(i);
+          out.append(d);
+          i++;
+          if (d == '\\' && i < n) {
+            out.append(s.charAt(i));
+            i++;
+          } else if (d == '\'') {
+            break;
+          }
+        }
+      } else if (c == '/' && i + 1 < n && s.charAt(i + 1) == '/') {
+        while (i < n && s.charAt(i) != '\n') i++;
+      } else if (c == '/' && i + 1 < n && s.charAt(i + 1) == '*') {
+        i += 2;
+        while (i + 1 < n && !(s.charAt(i) == '*' && s.charAt(i + 1) == '/')) i++;
+        i = Math.min(n, i + 2);
+      } else {
+        out.append(c);
+        i++;
+      }
+    }
+    return out.toString();
+  }
+
+  /** Splits the argument list of the call whose '(' is at {@code openParen}; null if unbalanced. */
+  private static List<String> splitArgs(String s, int openParen) {
+    List<String> args = new ArrayList<>();
+    StringBuilder cur = new StringBuilder();
+    int depth = 1;
+    char inStr = 0;
+    boolean esc = false;
+    for (int i = openParen + 1; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (inStr != 0) {
+        cur.append(c);
+        if (esc) esc = false;
+        else if (c == '\\') esc = true;
+        else if (c == inStr) inStr = 0;
+        continue;
+      }
+      if (c == '"' || c == '\'') {
+        inStr = c;
+        cur.append(c);
+      } else if (c == '(' || c == '[' || c == '{') {
+        depth++;
+        cur.append(c);
+      } else if (c == ')' || c == ']' || c == '}') {
+        depth--;
+        if (depth == 0) {
+          args.add(cur.toString().trim());
+          return args;
+        }
+        cur.append(c);
+      } else if (c == ',' && depth == 1) {
+        args.add(cur.toString().trim());
+        cur.setLength(0);
+      } else {
+        cur.append(c);
+      }
+    }
+    return null;
   }
 
   private static List<String> placeholders(Pattern p, String text) {

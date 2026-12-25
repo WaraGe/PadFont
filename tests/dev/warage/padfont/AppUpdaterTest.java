@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package dev.warage.padfont;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -38,7 +41,7 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.1.4".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.1.4");
+    check("PadFont/1.1.5".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.1.5");
     check(
         "https://github.com/WaraGe/PadFont/releases/latest".equals(AppUpdater.RELEASES_LATEST_WEB),
         "web latest-release fallback URL");
@@ -443,6 +446,105 @@ public final class AppUpdaterTest {
       //noinspection ResultOfMethodCallIgnored
       new File(dl.getAbsolutePath() + ".part").delete();
     }
+    // ---- 6c. v1.1.5: download cleanup on RuntimeException, atomic replace, cache pruning ----
+    File cacheDir = new File(System.getProperty("java.io.tmpdir"), "padfont-cache-test-" + System.nanoTime());
+    check(cacheDir.mkdirs() || cacheDir.isDirectory(), "temp cache dir");
+    File keep = new File(cacheDir, "PadFont-1.1.5.apk");
+    File prev = new File(cacheDir, "PadFont-1.1.4.apk");
+    File older = new File(cacheDir, "PadFont-1.1.3.apk");
+    File stalePart = new File(cacheDir, "PadFont-1.1.2.apk.part");
+    File unrelated = new File(cacheDir, "notes.txt");
+    writeText(keep, "NEW-VERIFIED");
+    writeText(prev, "PREV-VERIFIED");
+    writeText(older, "OLDER");
+    writeText(stalePart, "PART");
+    writeText(unrelated, "KEEP-ME");
+    int pruned = AppUpdater.pruneUpdateDownloads(cacheDir, keep.getName());
+    check(pruned == 3 && keep.isFile() && !prev.exists() && !older.exists() && !stalePart.exists()
+            && unrelated.isFile(),
+        "pruneUpdateDownloads keeps the verified APK and unrelated files, drops older PadFont-*.apk/.part");
+    check(AppUpdater.pruneUpdateDownloads(cacheDir, null) == 1 && !keep.isFile() && unrelated.isFile(),
+        "pruneUpdateDownloads(dir, null) clears the whole download cache after the update is installed");
+    check(AppUpdater.pruneUpdateDownloads(null, null) == 0
+            && AppUpdater.pruneUpdateDownloads(new File(cacheDir, "missing"), null) == 0,
+        "pruneUpdateDownloads tolerates null/missing dir");
+
+    // Existing verified APK in place: a download failure (even a RuntimeException) must keep it
+    // and leave no .part; a success replaces it atomically via rename.
+    File dst = new File(cacheDir, "PadFont-1.1.5.apk");
+    File dstPart = new File(dst.getAbsolutePath() + ".part");
+    writeText(dst, "OLD-VERIFIED");
+    InputStream exploding = new InputStream() {
+      boolean first = true;
+      @Override public int read() throws IOException {
+        if (first) {
+          first = false;
+          return 'a';
+        }
+        throw new RuntimeException("simulated RuntimeException mid-download");
+      }
+    };
+    boolean rte = false;
+    try {
+      AppUpdater.downloadToFile(new FakeHttp(200, exploding), dst);
+    } catch (RuntimeException e) {
+      rte = true;
+    }
+    check(rte, "downloadToFile rethrows a RuntimeException from the stream");
+    check("OLD-VERIFIED".equals(readText(dst)) && !dstPart.exists(),
+        "a RuntimeException leaves no .part file and keeps the previously verified APK (v1.1.5)");
+    boolean httpFailed = false;
+    try {
+      AppUpdater.downloadToFile(new FakeHttp(500, null), dst);
+    } catch (IOException e) {
+      httpFailed = e.getMessage() != null && e.getMessage().contains("500");
+    }
+    check(httpFailed && "OLD-VERIFIED".equals(readText(dst)) && !dstPart.exists(),
+        "an HTTP error keeps the existing APK and leaves no .part file");
+    long replaced = AppUpdater.downloadToFile(
+        new FakeHttp(200, new ByteArrayInputStream("NEW-APK".getBytes(StandardCharsets.UTF_8))), dst);
+    check(replaced == 7 && "NEW-APK".equals(readText(dst)) && !dstPart.exists(),
+        "a successful download replaces the existing APK in one rename and leaves no .part file");
+    File oversized = new File(cacheDir, "PadFont-2.0.0.apk");
+    boolean tooBig = false;
+    try {
+      AppUpdater.downloadToFile(new FakeHttp(200, new InputStream() {
+        @Override public int read() {
+          return 'x';
+        }
+        @Override public int read(byte[] b, int off, int len) {
+          java.util.Arrays.fill(b, off, off + len, (byte) 'x');
+          return len;
+        }
+      }), oversized);
+    } catch (IOException e) {
+      tooBig = e.getMessage() != null && e.getMessage().contains("64 MB");
+    }
+    check(tooBig && !oversized.exists() && !new File(oversized.getAbsolutePath() + ".part").exists(),
+        "the 64 MB limit aborts the download and removes the .part file");
+
+    // v1.1.5: UpdateFileProvider projection sanitizing + source contract.
+    String[] defaults = {AppUpdater.COLUMN_DISPLAY_NAME, AppUpdater.COLUMN_SIZE};
+    check(Arrays.equals(defaults, AppUpdater.sanitizeProjection(null))
+            && "_display_name".equals(AppUpdater.COLUMN_DISPLAY_NAME)
+            && "_size".equals(AppUpdater.COLUMN_SIZE),
+        "sanitizeProjection defaults to OpenableColumns _display_name + _size");
+    check(Arrays.equals(new String[] {"_display_name", "_data", "custom"},
+            AppUpdater.sanitizeProjection(new String[] {"_display_name", "_data", "custom"})),
+        "sanitizeProjection keeps unknown columns so they read back as null");
+    check(Arrays.equals(new String[] {"_size"},
+            AppUpdater.sanitizeProjection(new String[] {null, "", "  ", "_size"})),
+        "sanitizeProjection drops null/blank column names (no null MatrixCursor column)");
+    check(Arrays.equals(defaults, AppUpdater.sanitizeProjection(new String[] {null, ""})),
+        "sanitizeProjection falls back to defaults when nothing usable remains");
+    for (File f : new File[] {dst, cacheDir}) {
+      if (f != null) {
+        File[] kids = f.isDirectory() ? f.listFiles() : null;
+        if (kids != null) for (File k : kids) k.delete();
+        f.delete();
+      }
+    }
+
     // ---- 7. AndroidManifest.xml: exactly two permissions for the in-app update ----
     String manifest = read("AndroidManifest.xml");
     List<String> perms = new ArrayList<>();
@@ -461,8 +563,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.1.4\""), "manifest versionName 1.1.4");
-    check(manifest.contains("android:versionCode=\"28\""), "manifest versionCode 28");
+    check(manifest.contains("android:versionName=\"1.1.5\""), "manifest versionName 1.1.5");
+    check(manifest.contains("android:versionCode=\"29\""), "manifest versionCode 29");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");
@@ -485,6 +587,25 @@ public final class AppUpdaterTest {
     }
     check(providerSrc.contains("uri.getLastPathSegment()"), "provider takes only the last path segment");
     check(!providerSrc.contains("getExternal"), "provider never exposes external storage");
+    // v1.1.5: query() answers DISPLAY_NAME/SIZE with a sanitized MatrixCursor instead of null.
+    for (String needle : new String[] {
+      "String[] cols = AppUpdater.sanitizeProjection(projection);",
+      "MatrixCursor cursor = new MatrixCursor(cols, 1);",
+      "OpenableColumns.DISPLAY_NAME.equals(col)",
+      "OpenableColumns.SIZE.equals(col)",
+      "else row[i] = null;",
+      "if (file == null) return null;"
+    }) {
+      check(providerSrc.contains(needle), "UpdateFileProvider query source has: " + needle);
+    }
+    String mainSrc = read("src/dev/warage/padfont/MainActivity.java");
+    check(mainSrc.contains("AppUpdater.pruneUpdateDownloads(dir, apk.getName());")
+            && mainSrc.contains("AppUpdater.pruneUpdateDownloads(new File(getCacheDir(), \"updates\"), null);")
+            && mainSrc.indexOf("AppUpdater.verifySha256(apk, expected)")
+                < mainSrc.indexOf("AppUpdater.pruneUpdateDownloads(dir, apk.getName());")
+            && mainSrc.indexOf("AppUpdater.pruneUpdateDownloads(dir, apk.getName());")
+                < mainSrc.indexOf("beginInstall(apk);", mainSrc.indexOf("AppUpdater.verifySha256(apk, expected)")),
+        "MainActivity prunes older downloads only after the new APK verified and on install completion");
 
     System.out.println("PASS: AppUpdater + manifest JVM tests (" + checks + " checks)");
   }
@@ -493,6 +614,44 @@ public final class AppUpdaterTest {
     StringBuilder sb = new StringBuilder(n);
     for (int i = 0; i < n; i++) sb.append(ch);
     return sb.toString();
+  }
+
+  private static void writeText(File f, String text) throws IOException {
+    try (FileOutputStream out = new FileOutputStream(f)) {
+      out.write(text.getBytes(StandardCharsets.UTF_8));
+    }
+  }
+
+  private static String readText(File f) throws IOException {
+    return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+  }
+
+  /** Minimal HttpURLConnection stand-in for download failure / replace tests (JVM only). */
+  private static final class FakeHttp extends HttpURLConnection {
+    private final int code;
+    private final InputStream body;
+
+    FakeHttp(int code, InputStream body) throws IOException {
+      super(new URL("http://127.0.0.1/fake"));
+      this.code = code;
+      this.body = body;
+    }
+
+    @Override public void disconnect() {}
+
+    @Override public boolean usingProxy() {
+      return false;
+    }
+
+    @Override public void connect() throws IOException {}
+
+    @Override public int getResponseCode() throws IOException {
+      return code;
+    }
+
+    @Override public InputStream getInputStream() throws IOException {
+      return body;
+    }
   }
 
   private static String read(String path) throws IOException {

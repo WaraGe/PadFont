@@ -17,7 +17,7 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 - **테마 자동(시스템)** — 다크(기본) · 라이트 외에 기기의 다크 모드 설정을 따라가는 자동이 있습니다.
 - **6개 언어 지원** — 한국어 · English · 中文 · 日本語 · Русский · ไทย (기기 언어 자동 + 직접 선택).
 
-버전: **v1.1.4** (정식 출시 · **OPD2515 · ColorOS 17 실기기에서 폰트 적용 + 소프트 리부팅 검증 완료** · Liquid Glass UI · 앱 내 업데이트(403 폴백·서명 확인·키 회전 lineage·원자적 저장) · 인앱 아이콘 연동 · 자동 테마 · 적용 전 구간 부팅 훅 보존 · 권한 2개)
+버전: **v1.1.5** (정식 출시 · **OPD2515 · ColorOS 17 실기기에서 폰트 적용 + 소프트 리부팅 검증 완료** · Liquid Glass UI · 앱 내 업데이트(403 폴백·서명 확인·키 회전 lineage·원자적 저장) · 인앱 아이콘 연동 · 자동 테마 · 적용 전 구간 부팅 훅 보존 · 권한 2개)
 
 > **서명키 · 앱 내 업데이트 안내 (v1.1.1)** · `v1.1.1`은 `v0.1.0`~`v1.1`과 같은 원래 서명키(`408e290b…fd239d`)로 서명했습니다. `v1.0.0`·`v0.2.x`·`v1.1` 사용자는 바로 덮어쓰기 업데이트할 수 있습니다. 새 서명키로 올라갔던 `v1.0`(2026-12-25 01:05 KST)을 설치한 사용자는 순정 복구 → 소프트 리부팅으로 폰트를 되돌린 뒤 기존 PadFont 앱을 삭제하고 새 APK를 설치하세요(재설치 후 KernelSU 권한 재허용). 이제 앱 내 업데이트가 설치 전에 서명키 불일치를 감지해 같은 안내를 보여줍니다.
 
@@ -315,6 +315,14 @@ GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌�
 - **Ember 잔여물과 충돌 없음** — PadFont는 `/data/adb/padfont/`와 `/data/adb/post-fs-data.d/padfont.sh`만 사용합니다.
 
 ---
+
+## 변경점 (v1.1.5)
+
+- **옛 업데이트 APK 정리** (`AppUpdater.pruneUpdateDownloads`) — 새 APK의 SHA-256 검증을 통과한 직후와 업데이트 설치가 확인된 `reconcileUpdateState()`에서 `cache/updates`의 옛 `PadFont-*.apk`·`*.part`를 지웁니다(설치 중인 검증 APK와 관련 없는 파일은 유지). 이전에는 업데이트마다 약 0.5 MB가 계속 쌓였습니다.
+- **`downloadToFile()` 부분 파일·교체 안전** — `.part` 삭제를 모든 실패(RuntimeException/Error 포함)로 넓혔고, 기존 APK가 있으면 먼저 지우지 않고 rename으로 바로 덮어씁니다(실패 시 이전 검증 APK 보존).
+- **`UpdateFileProvider.query()`** — null 대신 `_display_name`·`_size`를 돌려주는 정리된 `MatrixCursor`를 반환하고 `_data` 등 알 수 없는 열은 null 값으로 둡니다(`sanitizeProjection`).
+- **6개 언어 조합 자동 검증** — placeholder 형식화 누수·`Lang.f` 호출부 인자 수·ThemeMode/IconChoice/Tabs/GlassLevel 라벨 해석·아이콘(5열 12sp)/탭(3열 11sp) 라벨 폭 예산을 6개 언어 전부 자동 검사.
+- 상세 릴리스 노트: [docs/releases/v1.1.5.md](docs/releases/v1.1.5.md).
 
 ## 변경점 (v1.1.4)
 

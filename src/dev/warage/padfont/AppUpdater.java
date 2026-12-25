@@ -22,7 +22,7 @@ import java.util.Map;
 
 /**
  * Update checker for PadFont. It asks the public GitHub Releases API for the latest release of
- * {@link #REPO} (8-second connect/read timeout, {@code User-Agent: PadFont/1.1.2}), compares the
+ * {@link #REPO} (8-second connect/read timeout, {@code User-Agent: PadFont/1.1.5}), compares the
  * tag with the installed version, extracts the {@code PadFont-*.apk} and its {@code .sha256}
  * asset (or the API {@code digest}) and verifies the downloaded APK before it is handed to the
  * system installer. If the API is rate-limited (403) it falls back to the github.com
@@ -43,7 +43,7 @@ public final class AppUpdater {
   public static final String RELEASES_TAG_BASE = "https://github.com/" + REPO + "/releases/tag/";
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
-  public static final String USER_AGENT = "PadFont/1.1.4";
+  public static final String USER_AGENT = "PadFont/1.1.5";
   public static final int TIMEOUT_MS = 8000;
   public static final int DOWNLOAD_READ_TIMEOUT_MS = 30000;
   public static final long MAX_APK_BYTES = 64L * 1024L * 1024L;
@@ -313,11 +313,23 @@ public final class AppUpdater {
   /**
    * Downloads an APK to {@code dst} atomically (writes {@code dst.part} first, then renames) and
    * returns the number of bytes written. Refuses files larger than {@link #MAX_APK_BYTES}.
+   *
+   * <p>v1.1.5: the partial file is removed on any failure, not only IOException — a
+   * RuntimeException/Error (for example OutOfMemoryError while buffering) used to leave a
+   * {@code .part} file in cache/updates for good. The rename now goes straight over an existing
+   * destination (rename(2) replaces it atomically); the old APK is deleted first only when the
+   * platform refuses that rename, so a crash mid-replace cannot lose the previously verified
+   * download.
    */
   public static long downloadToFile(String url, File dst) throws IOException {
-    HttpURLConnection c = open(url, TIMEOUT_MS, DOWNLOAD_READ_TIMEOUT_MS);
+    return downloadToFile(open(url, TIMEOUT_MS, DOWNLOAD_READ_TIMEOUT_MS), dst);
+  }
+
+  /** Same as {@link #downloadToFile(String, File)} with a caller-supplied connection (test seam). */
+  static long downloadToFile(HttpURLConnection c, File dst) throws IOException {
     File parent = dst.getParentFile();
     if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+      c.disconnect();
       throw new IOException("mkdirs failed: " + parent);
     }
     File part = new File(dst.getAbsolutePath() + ".part");
@@ -335,21 +347,27 @@ public final class AppUpdater {
           out.write(buf, 0, n);
         }
       }
-    } catch (IOException e) {
+    } catch (Throwable t) {
       //noinspection ResultOfMethodCallIgnored
       part.delete();
-      throw e;
+      if (t instanceof IOException) throw (IOException) t;
+      if (t instanceof RuntimeException) throw (RuntimeException) t;
+      if (t instanceof Error) throw (Error) t;
+      throw new IOException(t);
     } finally {
       c.disconnect();
     }
-    if (dst.exists()) {
-      //noinspection ResultOfMethodCallIgnored
-      dst.delete();
-    }
     if (!part.renameTo(dst)) {
-      //noinspection ResultOfMethodCallIgnored
-      part.delete();
-      throw new IOException("rename failed: " + dst.getName());
+      // rename(2) replaces the destination atomically on Android; fall back only if refused.
+      if (dst.exists()) {
+        //noinspection ResultOfMethodCallIgnored
+        dst.delete();
+      }
+      if (!part.renameTo(dst)) {
+        //noinspection ResultOfMethodCallIgnored
+        part.delete();
+        throw new IOException("rename failed: " + dst.getName());
+      }
     }
     return total;
   }
@@ -608,6 +626,60 @@ public final class AppUpdater {
     } catch (IOException e) {
       return false;
     }
+  }
+
+  // ---------------------------------------------------------------- update cache hygiene
+
+  public static final String APK_PREFIX = "PadFont-";
+  public static final String APK_SUFFIX = ".apk";
+
+  /** Column names of {@link android.provider.OpenableColumns} used by UpdateFileProvider.query(). */
+  public static final String COLUMN_DISPLAY_NAME = "_display_name";
+
+  public static final String COLUMN_SIZE = "_size";
+
+  /**
+   * Sanitizes the projection a ContentResolver caller passed to UpdateFileProvider.query()
+   * (v1.1.5). Unknown columns (for example {@code _data}) are kept so the caller sees the column
+   * with a null value, but a null or blank column name is dropped: MatrixCursor would otherwise
+   * be built with a null column name, which crashes callers that scan the cursor with
+   * columnName.equals(...). A null projection or one with no usable name falls back to
+   * [_display_name, _size], the two columns AndroidX FileProvider reports. Always a fresh copy.
+   */
+  public static String[] sanitizeProjection(String[] projection) {
+    String[] defaults = {COLUMN_DISPLAY_NAME, COLUMN_SIZE};
+    if (projection == null) return defaults;
+    String[] out = new String[projection.length];
+    int n = 0;
+    for (String col : projection) {
+      if (col == null || col.trim().isEmpty()) continue;
+      out[n++] = col;
+    }
+    if (n == 0) return defaults;
+    return n == out.length ? out : java.util.Arrays.copyOf(out, n);
+  }
+
+  /**
+   * Deletes older downloaded update APKs ({@code PadFont-*.apk}) and stale {@code *.part} files
+   * from {@code dir}, keeping {@code keepName} (the verified APK that is being installed now; pass
+   * null to clear the whole download cache once the update is installed). Returns how many files
+   * were removed. v1.1.5: PadFont never pruned cache/updates, so every in-app update left the
+   * previous ~0.5 MB APK behind for good (PadCTS already cleaned up on commit).
+   */
+  public static int pruneUpdateDownloads(File dir, String keepName) {
+    if (dir == null || !dir.isDirectory()) return 0;
+    File[] files = dir.listFiles();
+    if (files == null) return 0;
+    int deleted = 0;
+    for (File f : files) {
+      if (f == null || !f.isFile()) continue;
+      String n = f.getName();
+      if (keepName != null && n.equals(keepName)) continue;
+      boolean oldApk = n.startsWith(APK_PREFIX) && n.endsWith(APK_SUFFIX);
+      boolean part = n.endsWith(".part");
+      if ((oldApk || part) && f.delete()) deleted++;
+    }
+    return deleted;
   }
 
   // ---------------------------------------------------------------- minimal JSON

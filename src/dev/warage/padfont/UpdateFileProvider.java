@@ -7,8 +7,10 @@ import android.content.ContentProvider;
 import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
+import android.database.MatrixCursor;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
+import android.provider.OpenableColumns;
 import java.io.File;
 import java.io.FileNotFoundException;
 
@@ -17,6 +19,12 @@ import java.io.FileNotFoundException;
  * {@code content://dev.warage.padfont.updates/<name>.apk} with
  * {@code FLAG_GRANT_READ_URI_PERMISSION} and this provider opens only regular {@code .apk} files
  * inside {@code cache/updates}. The provider is not exported and supports read-only access.
+ *
+ * <p>v1.1.5: {@link #query} now answers {@link OpenableColumns#DISPLAY_NAME} and {@link
+ * OpenableColumns#SIZE} (and null for any other requested column, e.g. {@code _data}) like the
+ * AndroidX FileProvider, instead of returning a null cursor. Installers that read the display name
+ * or size of the APK through ContentResolver no longer get nothing back. PadCTS's UpdateProvider
+ * has behaved this way since v1.0.0.
  */
 public final class UpdateFileProvider extends ContentProvider {
   public static final String AUTHORITY = "dev.warage.padfont.updates";
@@ -26,6 +34,31 @@ public final class UpdateFileProvider extends ContentProvider {
   /** Content URI for a downloaded APK file name inside cache/updates. */
   public static Uri uriFor(String apkName) {
     return Uri.parse("content://" + AUTHORITY + "/" + apkName);
+  }
+
+  /**
+   * Resolves the requested Uri to a real .apk file directly inside {@code cache/updates/}, or
+   * null. The canonical-path check guarantees nothing outside that single directory is served.
+   */
+  static File resolveApk(Context c, Uri uri) {
+    if (c == null || uri == null) return null;
+    String path = uri.getPath();
+    if (path == null) return null;
+    while (path.startsWith("/")) path = path.substring(1);
+    String name = uri.getLastPathSegment();
+    // Exactly one path segment: the plain file name (no sub-paths, no empty segments).
+    if (path.isEmpty() || path.indexOf('/') >= 0 || name == null || !path.equals(name)) return null;
+    if (!safeApkName(name)) return null;
+    File dir = new File(c.getCacheDir(), DIR);
+    File file = new File(dir, name);
+    try {
+      String dirPath = dir.getCanonicalPath() + File.separator;
+      String canonical = file.getCanonicalPath();
+      if (!canonical.startsWith(dirPath)) return null;
+    } catch (java.io.IOException e) {
+      return null;
+    }
+    return file.isFile() ? file : null;
   }
 
   @Override
@@ -40,12 +73,24 @@ public final class UpdateFileProvider extends ContentProvider {
       String selection,
       String[] selectionArgs,
       String sortOrder) {
-    return null;
+    File file = resolveApk(getContext(), uri);
+    if (file == null) return null;
+    String[] cols = AppUpdater.sanitizeProjection(projection);
+    MatrixCursor cursor = new MatrixCursor(cols, 1);
+    Object[] row = new Object[cols.length];
+    for (int i = 0; i < cols.length; i++) {
+      String col = cols[i];
+      if (OpenableColumns.DISPLAY_NAME.equals(col)) row[i] = file.getName();
+      else if (OpenableColumns.SIZE.equals(col)) row[i] = file.length();
+      else row[i] = null;
+    }
+    cursor.addRow(row);
+    return cursor;
   }
 
   @Override
   public String getType(Uri uri) {
-    return MIME_APK;
+    return resolveApk(getContext(), uri) == null ? null : MIME_APK;
   }
 
   @Override
@@ -72,16 +117,8 @@ public final class UpdateFileProvider extends ContentProvider {
     if (!safeApkName(name)) throw new FileNotFoundException("invalid update file name");
     Context c = getContext();
     if (c == null) throw new FileNotFoundException("no context");
-    File dir = new File(c.getCacheDir(), DIR);
-    File file = new File(dir, name);
-    try {
-      String dirPath = dir.getCanonicalPath() + File.separator;
-      String path = file.getCanonicalPath();
-      if (!path.startsWith(dirPath)) throw new FileNotFoundException("outside updates folder");
-    } catch (java.io.IOException e) {
-      throw new FileNotFoundException("path check failed");
-    }
-    if (!file.isFile()) throw new FileNotFoundException("update file missing");
+    File file = resolveApk(c, uri);
+    if (file == null) throw new FileNotFoundException("outside updates folder or missing");
     return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
   }
 

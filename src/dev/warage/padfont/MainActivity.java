@@ -2017,6 +2017,10 @@ public final class MainActivity extends Activity {
     pendingRelease = null;
     updateMessage = Lang.f("update_up_to_date", AppUpdater.normalizeVersion(lastUpdateTag));
     saveUpdateState();
+    // v1.1.5: the update is installed, so the verified APK and any older download in
+    // cache/updates are no longer needed; drop them now instead of letting fall upgrades pile up.
+    savePendingInstall(null);
+    AppUpdater.pruneUpdateDownloads(new File(getCacheDir(), "updates"), null);
     if (Tabs.SETTINGS.equals(tab)) render();
   }
 
@@ -2248,6 +2252,9 @@ public final class MainActivity extends Activity {
                   });
               return;
             }
+            // v1.1.5: a verified new APK is in place — remove older PadFont-*.apk files and
+            // stale *.part files from cache/updates (after the commit, never before).
+            AppUpdater.pruneUpdateDownloads(dir, apk.getName());
             postUi(
                 () -> {
                   updateDownloading = false;

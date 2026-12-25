@@ -2,6 +2,16 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.1.5 (2026-12-25) — 옛 업데이트 APK 정리 · `.part` 안전 정리 · UpdateFileProvider query (정식)
+
+- **`cache/updates` 옛 버전 APK 누적 정리** (`AppUpdater.pruneUpdateDownloads`): 새 APK가 SHA-256 검증을 통과한 직후(다음 `beginInstall` 전)와 업데이트 설치가 확인된 `reconcileUpdateState()`에서 옛 `PadFont-*.apk`와 `*.part`를 지웁니다(설치 중인 검증 APK는 유지, 관련 없는 파일은 보존). PadCTS v1.1.4 `storeVerifiedApk`와 같은 정리 규칙이며, 이전에는 업데이트마다 약 0.5 MB가 계속 쌓였습니다.
+- **`AppUpdater.downloadToFile()` 부분 파일·원자적 교체**: `.part` 삭제를 `catch (Throwable)`로 넓혀 IOException이 아닌 RuntimeException/Error(예: OOM)에서도 부분 파일이 남지 않게 했고, 기존 목적지가 있으면 먼저 지우지 않고 `rename`으로 바로 덮어씁니다(rename이 거부될 때만 지우고 재시도). 실패해도 이전에 검증한 APK가 그대로 남습니다. 테스트 이음새 `downloadToFile(HttpURLConnection, File)` 추가.
+- **`UpdateFileProvider.query()` 구현**: null 커서 대신 `OpenableColumns.DISPLAY_NAME`·`SIZE`를 담은 `MatrixCursor`를 돌려주고, `resolveApk()`(한 경로 세그먼트·`safeApkName`·canonical 부모 확인·`isFile`)를 `query`·`getType`·`openFile`이 공유합니다. `AppUpdater.sanitizeProjection()`이 null·빈 열 이름을 걸러내고(AndroidX FileProvider처럼 null 이름 열을 만들지 않음) `_data` 등 알 수 없는 열은 null 값으로 둡니다. `getType`은 검증된 APK일 때만 MIME을 반환합니다.
+- **6개 언어 조합 자동 검증** (`LangTest`): 모든 placeholder 문자열을 6개 언어에서 실제 형식화해 `%1$s` 등이 남지 않는지(인자 타입별 더미 값), 모든 `Lang.f/format` 호출부의 인자 수가 6개 언어 패턴과 맞는지(소스 스캔, 누락 시 `Lang.format`이 원문 패턴을 그대로 노출하던 회귀 방지), ThemeMode·IconChoice·GlassLevel·Tabs 라벨이 6개 언어에서 해석되고 아이콘(5열 12sp)·탭(3열 11sp) 단일 줄 라벨이 600dp 폭에서 잘리지 않는지 자동 검사.
+- **버전**: `versionName="1.1.5"` · `versionCode="29"` · `User-Agent` `PadFont/1.1.5` · 패키지 `dev.warage.padfont` · minSdk 28 · targetSdk 35 · 권한 `INTERNET` + `REQUEST_INSTALL_PACKAGES` 정확히 2개 유지 · 원래 서명키 `408e290b…fd239d` v3-only.
+- **테스트**: FontInspector+FontRepository 460 · Lang 2,729(+5) · Guide 718 · AppUpdater+manifest 196(+20) · UI model 372 · font.sh 23 · CI 도우미 440 — 합계 **4,938체크** 통과.
+- 릴리스 노트: [docs/releases/v1.1.5.md](docs/releases/v1.1.5.md)
+
 ## v1.1.4 (2026-12-25) — 적용 준비 단계 부팅 훅 보존 · 다운로드 상태 정리 (정식)
 
 - **prep 단계에서 부팅 훅이 지워지던 문제** (`FontRepository.applyPrepScript`): 저장된 설정(`custom.ttf` + `mounts.list`)이 있는데도 prep의 `font.sh restore`가 `FONT_KEEP_HOOK` 없이 실행되어 `/data/adb/post-fs-data.d/padfont.sh`를 적용 시작 시점에 지웠습니다. prep 이후 마지막 `apply` 전에 프로세스가 죽으면 저장 폰트가 언마운트된 채 훅도 사라져 콜드 리부트 자동 적용이 안 됐습니다(v1.1.2 커밋 구간 수정의 앞 구간). 이제 저장된 설정이 있을 때만 `FONT_KEEP_HOOK=1`로 복구하고, 없을 때는 기존처럼 훅을 지웁니다. 샌드박스에서 prep 직후 “프로세스 사망”을 재현해 훅·저장 파일이 남는 것을 확인.
