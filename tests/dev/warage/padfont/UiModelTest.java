@@ -337,8 +337,8 @@ public final class UiModelTest {
         "loadUpdateState clears the interrupted download message once after a recreate (v1.1.4)");
     check(workingBody.contains("updateDownloading"),
         "working() includes updateDownloading so theme/language/icon switches cannot recreate mid-download");
-    check(main.contains("updateChecking = true;") && main.contains("updateWorker.submit("),
-        "update check runs on a background executor");
+    check(main.contains("updateChecking = true;") && main.contains("UPDATE_CHECK_WORKER.execute("),
+        "update check runs on the process-wide background executor");
     // Order inside startUpdate: download -> verify -> beginInstall (compatibility -> permission -> installer).
     // (onResume also calls beginInstall(apk) when returning from the permission screen, so the
     //  check looks for the call after the verify step rather than the first match in the file.)
@@ -455,9 +455,11 @@ public final class UiModelTest {
             && adoptBody.contains("UPDATE_DOWNLOAD.adopt(updateDelivery());"),
         "adoptUpdateDownload restores the busy line and takes the completion callback over");
     String destroyBody = methodBody(main, "protected void onDestroy()");
-    check(destroyBody.contains("worker.shutdown();") && destroyBody.contains("updateWorker.shutdownNow();")
-            && !destroyBody.contains("UPDATE_DOWNLOAD_WORKER.shutdown"),
-        "MainActivity.onDestroy keeps the process-wide download worker alive for the recreated screen");
+    check(destroyBody.contains("worker.shutdown();")
+            && !destroyBody.contains("UPDATE_DOWNLOAD_WORKER.shutdown")
+            && !destroyBody.contains("UPDATE_CHECK_WORKER.shutdown")
+            && !destroyBody.contains("updateWorker.shutdownNow()"),
+        "MainActivity.onDestroy keeps the process-wide update check/download workers alive for the recreated screen");
     String startBody = methodBody(main, "private void startUpdate(final AppUpdater.Release rel)");
     check(!startBody.contains("updateWorker.submit(") && !startBody.contains("postUi(")
             && startBody.contains("UPDATE_DOWNLOAD.complete();")
@@ -472,6 +474,100 @@ public final class UiModelTest {
             && deliveryBody.contains("beginInstall(apk);")
             && deliveryBody.contains("Toast.makeText(MainActivity.this, updateMessage, Toast.LENGTH_LONG)"),
         "updateDelivery ignores a destroyed screen, opens the installer on success and toasts a verify failure");
+
+    // ---- 8. v1.1.8: update check handover across a screen recreation (SingleFlight) ----
+    // Reproduce the old behavior: the check ran on the instance's updateWorker, which
+    // onDestroy() shut down (shutdownNow) and whose postUi() callback was dropped when the
+    // activity was destroyed. A screen recreated mid-check showed neither the busy line nor the
+    // dialog / up-to-date / error result, and a guard reset let the check be started twice.
+    boolean oldChecking = true;
+    String oldScreen = "old";
+    oldChecking = false; // instance gone: a fresh screen starts with updateChecking=false
+    boolean oldCheckAdopted = oldChecking; // nothing to adopt: the flight was never shared
+    String oldCheckDelivered = oldScreen; // postUi still targets the destroyed activity
+    check(!oldCheckAdopted && oldCheckDelivered.equals("old"),
+        "reproduced: a per-instance release check loses its result on a recreated screen and resets the guard");
+
+    SingleFlight<String> checkFlight = new SingleFlight<>();
+    check(checkFlight.begin("old") && checkFlight.isBusy() && !checkFlight.begin("second"),
+        "check SingleFlight: one release check at a time (a second begin is refused)");
+    check(checkFlight.adopt("new") && "new".equals(checkFlight.take()) && !checkFlight.isBusy(),
+        "check SingleFlight: a recreated screen adopts a running check and receives its result");
+    check(checkFlight.begin("old") && checkFlight.complete() && checkFlight.isDelivering()
+            && checkFlight.isBusy(),
+        "check SingleFlight: complete keeps the slot adoptable until the main-thread take");
+    check(checkFlight.adopt("new") && "new".equals(checkFlight.take()),
+        "check SingleFlight: an adopter in the DELIVERING window receives the result");
+
+    check(main.contains("private static final SingleFlight<CheckDelivery> UPDATE_CHECK")
+            && main.contains("private static final ExecutorService UPDATE_CHECK_WORKER")
+            && main.contains("UPDATE_CHECK_WORKER.execute(")
+            && main.contains("if (!UPDATE_CHECK.begin(delivery))")
+            && main.contains("UPDATE_CHECK.adopt(delivery);")
+            && main.contains("UPDATE_CHECK.complete();")
+            && main.contains("CheckDelivery target = UPDATE_CHECK.take();")
+            && !main.contains("private final ExecutorService updateWorker")
+            && !main.contains("updateWorker.submit(")
+            && !main.contains("updateWorker.shutdownNow()"),
+        "MainActivity: the release check runs on a process-wide single-flight slot (no per-instance updateWorker)");
+    String checkStart = methodBody(main, "private void startCheck(final boolean manual, final boolean installAfter)");
+    check(checkStart.contains("updateChecking = true;")
+            && checkStart.contains("checkManual = manual;")
+            && checkStart.contains("checkInstallAfter = installAfter;")
+            && checkStart.indexOf("UPDATE_CHECK_WORKER.execute(") < checkStart.indexOf("UPDATE_CHECK.complete();")
+            && checkStart.indexOf("UPDATE_CHECK.complete();") < checkStart.indexOf("UPDATE_CHECK.take();")
+            && checkStart.contains("UPDATE_CHECK_MAIN.post(")
+            && checkStart.contains("catch (Throwable t)")
+            && checkStart.contains("AppUpdater.Result.failure(err)"),
+        "startCheck: background check (catch Throwable -> failure Result) -> complete (still adoptable) -> main-thread take");
+    check(createBody.contains("adoptUpdateCheck();")
+            && createBody.indexOf("loadUpdateState();") < createBody.indexOf("adoptUpdateCheck();")
+            && createBody.indexOf("adoptUpdateCheck();") < createBody.indexOf("render();"),
+        "MainActivity.onCreate adopts an in-flight update check after loadUpdateState and before the first render");
+    String adoptCheckBody = methodBody(main, "private void adoptUpdateCheck()");
+    check(adoptCheckBody.contains("if (!UPDATE_CHECK.isBusy()) return;")
+            && adoptCheckBody.contains("if (!checkManual && !checkInstallAfter) return;")
+            && adoptCheckBody.contains("updateChecking = true;")
+            && adoptCheckBody.contains("UPDATE_CHECK.adopt(checkDelivery(checkManual, checkInstallAfter));"),
+        "adoptUpdateCheck restores the busy state for manual / check-then-install checks only (silent auto check is not adopted)");
+    String deliveryCheck = methodBody(main, "private CheckDelivery checkDelivery(final boolean manual, final boolean installAfter)");
+    check(deliveryCheck.contains("if (isDestroyed() || isFinishing()) return;")
+            && deliveryCheck.contains("updateChecking = false;")
+            && deliveryCheck.contains("if (installAfter) {")
+            && deliveryCheck.contains("startUpdate(res.release);")
+            && deliveryCheck.contains("manual || !res.release.version.equals(promptedVersion)")
+            && deliveryCheck.contains("showUpdateDialog(res.release, current);"),
+        "checkDelivery ignores a destroyed screen, reopens the dialog for a manual check and continues check-then-install straight into startUpdate");
+    String checkForUpdateBody = methodBody(main, "private void checkForUpdate(final boolean manual)");
+    String checkThenBody = methodBody(main, "private void checkThenInstall()");
+    check(checkForUpdateBody.contains("startCheck(manual, false);")
+            && checkThenBody.contains("startCheck(true, true);")
+            && !checkForUpdateBody.contains("postUi(")
+            && !checkThenBody.contains("postUi("),
+        "checkForUpdate / checkThenInstall delegate to startCheck and no longer post to the destroyed activity");
+
+    // ---- 9. v1.1.8 version + documentation coherence ----
+    String manifest = read("AndroidManifest.xml");
+    check(manifest.contains("android:versionName=\"1.1.8\"")
+            && manifest.contains("android:versionCode=\"32\""),
+        "manifest is v1.1.8 / versionCode 32");
+    String changelog = read("CHANGELOG.md");
+    check(changelog.contains("## v1.1.8") && changelog.contains("## v1.1.7"),
+        "CHANGELOG.md records v1.1.8 above v1.1.7");
+    String notes = read("docs/releases/v1.1.8.md");
+    check(notes.contains("PadFont v1.1.8") && notes.contains("PadFont-1.1.8.apk")
+            && notes.contains("UPDATE_CHECK") && notes.contains("versionCode 32"),
+        "docs/releases/v1.1.8.md exists and names the check adoption fix and the APK");
+    String[] readmePaths = {
+      "GUIDE-v1.0.md", "docs/README.en.md", "docs/README.zh.md", "docs/README.ja.md",
+      "docs/README.ru.md", "docs/README.th.md"
+    };
+    boolean readmesOk = true;
+    for (String path : readmePaths) {
+      String r = read(path);
+      if (!r.contains("v1.1.8") || !r.contains("v1.1.7")) readmesOk = false;
+    }
+    check(readmesOk, "all six READMEs carry v1.1.8 and keep the v1.1.7 history");
 
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
   }

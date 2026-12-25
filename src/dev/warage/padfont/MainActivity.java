@@ -82,21 +82,40 @@ public final class MainActivity extends Activity {
   private final RootRunner root = new RootRunner();
   private final FontRepository repo = new FontRepository(root);
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
-  /** Release checks run on this instance's worker and end with the activity. */
-  private final ExecutorService updateWorker = Executors.newSingleThreadExecutor();
   private final Handler main = new Handler(Looper.getMainLooper());
 
   /**
    * v1.1.7: the update download+verify task runs on a process-wide worker, not on this instance,
    * and its completion callback can be adopted by a screen recreated mid-download (system
    * dark-mode flip in Auto theme, low-memory recreation, "don't keep activities"). Before, the
-   * per-instance updateWorker was shut down in onDestroy() and postUi() dropped the verified
+   * per-instance check worker was shut down in onDestroy() and postUi() dropped the verified
    * APK result with the destroyed activity, so the recreated screen showed neither the finished
    * download nor the installer (PadCTS's UpdateCenter.adoptDownload parity).
    */
   private static final SingleFlight<UpdateDelivery> UPDATE_DOWNLOAD = new SingleFlight<>();
   private static final ExecutorService UPDATE_DOWNLOAD_WORKER = Executors.newSingleThreadExecutor();
   private static final Handler UPDATE_MAIN = new Handler(Looper.getMainLooper());
+
+  /**
+   * v1.1.8: the release check (manual [check now], check-then-install and the daily auto check)
+   * runs on a process-wide worker too, and its result is handed over through SingleFlight. Before,
+   * it ran on the per-instance updateWorker and posted to this activity: a recreation during the
+   * check (theme/language switch, system dark-mode flip in Auto theme) shut the worker down and
+   * dropped the result, leaving the recreated screen with no busy line, no dialog and no
+   * "up to date"/error message (PadCTS UpdateCenter.adoptCheck parity).
+   */
+  private static final SingleFlight<CheckDelivery> UPDATE_CHECK = new SingleFlight<>();
+  private static final ExecutorService UPDATE_CHECK_WORKER = Executors.newSingleThreadExecutor();
+  private static final Handler UPDATE_CHECK_MAIN = new Handler(Looper.getMainLooper());
+  /** What the running check should do with its result; kept for a recreated screen adopting it. */
+  private static volatile boolean checkManual;
+
+  private static volatile boolean checkInstallAfter;
+
+  /** Result channel of the in-flight release check; every call lands on the main thread. */
+  private interface CheckDelivery {
+    void onChecked(AppUpdater.Result res, String current);
+  }
 
   /** Result channel of the in-flight update download; every call lands on the main thread. */
   private interface UpdateDelivery {
@@ -187,6 +206,7 @@ public final class MainActivity extends Activity {
     iconId = enabledIconFromPackage();
     loadUpdateState();
     adoptUpdateDownload();
+    adoptUpdateCheck();
     if (Build.VERSION.SDK_INT >= 30) {
       getWindow().setDecorFitsSystemWindows(false);
     }
@@ -341,9 +361,8 @@ public final class MainActivity extends Activity {
   protected void onDestroy() {
     super.onDestroy();
     worker.shutdown();
-    // Only the release check belongs to this instance; the download flight lives in
-    // UPDATE_DOWNLOAD / UPDATE_DOWNLOAD_WORKER so a recreated screen can adopt it (v1.1.7).
-    updateWorker.shutdownNow();
+    // The update check and download flights live in UPDATE_CHECK / UPDATE_DOWNLOAD and their
+    // process-wide workers so a recreated screen can adopt them (v1.1.7, v1.1.8).
   }
 
   /**
@@ -1553,8 +1572,9 @@ public final class MainActivity extends Activity {
   // ---------------------------------------------------------------- status / refresh
 
   private boolean working() {
-    // v1.1.4: an in-app update download runs on this instance's updateWorker; recreating the
-    // screen for a theme/language/icon change would shut it down mid-download.
+    // v1.1.4: a download/install in flight blocks theme/language/icon switches so the screen does
+    // not change under the installer flow (the download itself also survives a recreate through
+    // UPDATE_DOWNLOAD, v1.1.7).
     return busy || checkingItem != null || updateDownloading;
   }
 
@@ -2014,11 +2034,10 @@ public final class MainActivity extends Activity {
       File f = new File(new File(getCacheDir(), "updates"), pendingName);
       if (f.isFile()) pendingInstall = f;
     }
-    // v1.1.4: a theme/language switch or a system dark-mode change recreates the activity, and
-    // the old instance's updateWorker is shut down with it (its UI callback is dropped). The
-    // persisted "downloading…"/"verifying…" message then described work that no longer exists
-    // while updateDownloading came back false — a stale state that invited a second download.
-    // A recreate always starts with no worker running, so clear the interrupted message once.
+    // v1.1.4/v1.1.7: a theme/language switch or a system dark-mode change recreates the activity.
+    // The persisted "downloading…"/"verifying…" message means nothing when the process was killed
+    // mid-download, so clear the stale flag once; adoptUpdateDownload() right after restores the
+    // state when the download really survived the recreate in UPDATE_DOWNLOAD.
     if (p.getBoolean(P_UPDATE_ACTIVE, false)) {
       updateDownloading = false;
       if (Lang.t("update_downloading").equals(updateMessage)
@@ -2083,47 +2102,7 @@ public final class MainActivity extends Activity {
   }
 
   private void checkForUpdate(final boolean manual) {
-    if (updateChecking || updateDownloading) return;
-    updateChecking = true;
-    updateMessage = "";
-    if (manual && Tabs.SETTINGS.equals(tab)) render();
-    final String current = versionLabel();
-    updateWorker.submit(
-        () -> {
-          final AppUpdater.Result res = AppUpdater.checkLatest(current);
-          postUi(
-              () -> {
-                updateChecking = false;
-                lastUpdateCheckMs = System.currentTimeMillis();
-                if (res.ok) {
-                  lastUpdateTag = res.release.displayTag();
-                  lastUpdateHadNewer = res.updateAvailable;
-                  pendingRelease = res.updateAvailable ? res.release : null;
-                  updateMessage =
-                      res.updateAvailable
-                          ? Lang.f("update_available_status", res.release.version)
-                          : Lang.f("update_up_to_date", res.release.version);
-                } else {
-                  // Keep any earlier "newer release known" state so the install button stays
-                  // usable when only this check failed (offline, rate-limited, ...).
-                  updateMessage = Lang.f("update_failed", res.error);
-                }
-                saveUpdateState();
-                if (Tabs.SETTINGS.equals(tab)) render();
-                // Auto checks announce a version once (until "Later"), but a manual "check now"
-                // always reopens the install dialog — v1.1.1: "Later" used to hide the dialog for
-                // that version forever, which made in-app updates look broken.
-                if (res.ok
-                    && res.updateAvailable
-                    && (manual || !res.release.version.equals(promptedVersion))) {
-                  if (!res.release.version.equals(promptedVersion)) {
-                    promptedVersion = res.release.version;
-                    saveUpdateState();
-                  }
-                  showUpdateDialog(res.release, current);
-                }
-              });
-        });
+    startCheck(manual, false);
   }
 
   /**
@@ -2145,40 +2124,124 @@ public final class MainActivity extends Activity {
    * another confirmation popup (the user just tapped the install button).
    */
   private void checkThenInstall() {
+    startCheck(true, true);
+  }
+
+  /**
+   * Starts (or joins) the single in-flight release check on the process-wide worker (v1.1.8).
+   * A manual check or check-then-install ({@code manual} true) keeps its busy row, its guard and
+   * its result (dialog / install / error) across a recreation; the silent daily auto check
+   * ({@code manual} false, {@code installAfter} false) is not adopted, so a recreated screen does
+   * not show a busy line for it (PadCTS checkQuiet parity).
+   */
+  private void startCheck(final boolean manual, final boolean installAfter) {
     if (updateChecking || updateDownloading) return;
     updateChecking = true;
     updateMessage = "";
     if (Tabs.SETTINGS.equals(tab)) render();
+    checkManual = manual;
+    checkInstallAfter = installAfter;
+    final CheckDelivery delivery = checkDelivery(manual, installAfter);
+    if (!UPDATE_CHECK.begin(delivery)) {
+      // Another screen instance already runs a check: take its result over.
+      UPDATE_CHECK.adopt(delivery);
+      return;
+    }
     final String current = versionLabel();
-    updateWorker.submit(
+    UPDATE_CHECK_WORKER.execute(
         () -> {
-          final AppUpdater.Result res = AppUpdater.checkLatest(current);
-          postUi(
+          AppUpdater.Result res;
+          try {
+            res = AppUpdater.checkLatest(current);
+          } catch (Throwable t) {
+            final String err = t.getMessage() == null ? t.toString() : t.getMessage();
+            res = AppUpdater.Result.failure(err);
+          }
+          // Mark the flight deliverable first, then take the callback on the main thread. A
+          // screen recreated in between still adopts and receives this result.
+          UPDATE_CHECK.complete();
+          final AppUpdater.Result result = res;
+          UPDATE_CHECK_MAIN.post(
               () -> {
-                updateChecking = false;
-                lastUpdateCheckMs = System.currentTimeMillis();
-                if (res.ok && res.updateAvailable) {
-                  pendingRelease = res.release;
-                  lastUpdateTag = res.release.displayTag();
-                  lastUpdateHadNewer = true;
-                  updateMessage = Lang.f("update_available_status", res.release.version);
-                  saveUpdateState();
-                  if (Tabs.SETTINGS.equals(tab)) render();
-                  startUpdate(res.release);
-                  return;
-                }
-                if (res.ok) {
-                  pendingRelease = null;
-                  lastUpdateTag = res.release.displayTag();
-                  lastUpdateHadNewer = false;
-                  updateMessage = Lang.f("update_up_to_date", res.release.version);
-                } else {
-                  updateMessage = Lang.f("update_failed", res.error);
-                }
-                saveUpdateState();
-                if (Tabs.SETTINGS.equals(tab)) render();
+                CheckDelivery target = UPDATE_CHECK.take();
+                if (target != null) target.onChecked(result, current);
               });
         });
+  }
+
+  /**
+   * v1.1.8: a screen recreated while a release check runs takes the completion callback over and
+   * keeps the busy state (manual check / check-then-install only; the silent auto check is not
+   * adopted so a fresh screen does not suddenly show a busy line for it).
+   */
+  private void adoptUpdateCheck() {
+    if (!UPDATE_CHECK.isBusy()) return;
+    if (!checkManual && !checkInstallAfter) return;
+    updateChecking = true;
+    updateMessage = "";
+    UPDATE_CHECK.adopt(checkDelivery(checkManual, checkInstallAfter));
+  }
+
+  private CheckDelivery checkDelivery(final boolean manual, final boolean installAfter) {
+    return new CheckDelivery() {
+      @Override
+      public void onChecked(AppUpdater.Result res, String current) {
+        if (isDestroyed() || isFinishing()) return;
+        updateChecking = false;
+        lastUpdateCheckMs = System.currentTimeMillis();
+        if (installAfter) {
+          // checkThenInstall: go straight to the download/installer when a newer release exists.
+          if (res.ok && res.updateAvailable) {
+            pendingRelease = res.release;
+            lastUpdateTag = res.release.displayTag();
+            lastUpdateHadNewer = true;
+            updateMessage = Lang.f("update_available_status", res.release.version);
+            saveUpdateState();
+            if (Tabs.SETTINGS.equals(tab)) render();
+            startUpdate(res.release);
+            return;
+          }
+          if (res.ok) {
+            pendingRelease = null;
+            lastUpdateTag = res.release.displayTag();
+            lastUpdateHadNewer = false;
+            updateMessage = Lang.f("update_up_to_date", res.release.version);
+          } else {
+            updateMessage = Lang.f("update_failed", res.error);
+          }
+          saveUpdateState();
+          if (Tabs.SETTINGS.equals(tab)) render();
+          return;
+        }
+        if (res.ok) {
+          lastUpdateTag = res.release.displayTag();
+          lastUpdateHadNewer = res.updateAvailable;
+          pendingRelease = res.updateAvailable ? res.release : null;
+          updateMessage =
+              res.updateAvailable
+                  ? Lang.f("update_available_status", res.release.version)
+                  : Lang.f("update_up_to_date", res.release.version);
+        } else {
+          // Keep any earlier "newer release known" state so the install button stays
+          // usable when only this check failed (offline, rate-limited, ...).
+          updateMessage = Lang.f("update_failed", res.error);
+        }
+        saveUpdateState();
+        if (Tabs.SETTINGS.equals(tab)) render();
+        // Auto checks announce a version once (until "Later"), but a manual "check now"
+        // always reopens the install dialog — v1.1.1: "Later" used to hide the dialog for
+        // that version forever, which made in-app updates look broken.
+        if (res.ok
+            && res.updateAvailable
+            && (manual || !res.release.version.equals(promptedVersion))) {
+          if (!res.release.version.equals(promptedVersion)) {
+            promptedVersion = res.release.version;
+            saveUpdateState();
+          }
+          showUpdateDialog(res.release, current);
+        }
+      }
+    };
   }
 
   /** Liquid Glass popup for a newly found release: versions, up to 6 changelog lines, buttons. */
