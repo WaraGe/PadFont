@@ -2,6 +2,9 @@
 // PadFont — v1.2.1 custom 0–100% glass slider: a rounded track (inactive + active fill) and a
 // circular thumb drawn entirely inside the view bounds (20dp side padding), so the thumb, its
 // ring and soft shadow are never clipped at 360 dp or in landscape. onDraw() allocates nothing.
+// v1.2.3: touch handling follows the platform AbsSeekBar inside a scrolling container — a drag
+// starts only after the horizontal touch slop and a vertical swipe keeps scrolling the
+// ScrollView (see GlassSliderGesture).
 package dev.warage.padfont;
 
 import android.content.Context;
@@ -11,6 +14,7 @@ import android.graphics.Paint;
 import android.os.Build;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.accessibility.AccessibilityNodeInfo;
 
 final class GlassSeekBar extends View {
@@ -36,7 +40,7 @@ final class GlassSeekBar extends View {
   private float trackHalf;
   private float thumbRadius;
   private float ringHalf;
-  private boolean dragging;
+  private final GlassSliderGesture gesture;
   private OnChangeListener listener;
 
   GlassSeekBar(Context c) {
@@ -46,6 +50,9 @@ final class GlassSeekBar extends View {
     thumbRadius = 11f * density;
     ringHalf = 1.4f * density;
     touchPad = Math.round(20f * density);
+    // v1.2.3: platform-SeekBar touch behaviour — a horizontal drag starts only after the touch
+    // slop, and a vertical swipe keeps scrolling the parent ScrollView.
+    gesture = new GlassSliderGesture(ViewConfiguration.get(c).getScaledTouchSlop());
     trackPaint.setStyle(Paint.Style.FILL);
     activePaint.setStyle(Paint.Style.FILL);
     thumbShadowPaint.setStyle(Paint.Style.FILL);
@@ -134,33 +141,63 @@ final class GlassSeekBar extends View {
     if (!isEnabled()) return false;
     switch (e.getActionMasked()) {
       case MotionEvent.ACTION_DOWN:
-        dragging = true;
-        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
-        if (listener != null) listener.onStartTrackingTouch(this);
-        updateFromTouch(e.getX());
+        // v1.2.3: only remember the press point. No value change and NO
+        // requestDisallowInterceptTouchEvent yet — a vertical swipe that starts on the slider (the
+        // sliders are full-width inside the Settings ScrollView) keeps scrolling the page and an
+        // accidental touch does not change the saved transparency (AbsSeekBar behaviour).
+        gesture.down(e.getX(), e.getY());
         return true;
       case MotionEvent.ACTION_MOVE:
-        if (dragging) updateFromTouch(e.getX());
+        switch (gesture.move(e.getX(), e.getY())) {
+          case START_DRAG:
+            // Horizontal travel passed the touch slop: now the drag belongs to the slider.
+            claimDrag();
+            if (listener != null) listener.onStartTrackingTouch(this);
+            updateFromTouch(e.getX());
+            break;
+          case DRAG:
+            updateFromTouch(e.getX());
+            break;
+          default:
+            // IGNORE / YIELD: the ScrollView keeps (or takes) the gesture.
+            break;
+        }
         return true;
       case MotionEvent.ACTION_UP:
-        if (dragging) {
-          updateFromTouch(e.getX());
-          dragging = false;
-          if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
-          if (listener != null) listener.onStopTrackingTouch(this);
-          performClick();
+        switch (gesture.up(e.getX(), e.getY())) {
+          case TAP:
+            // Never passed the touch slop: a tap-seeks to that position, like AbsSeekBar.
+            if (listener != null) listener.onStartTrackingTouch(this);
+            updateFromTouch(e.getX());
+            if (listener != null) listener.onStopTrackingTouch(this);
+            performClick();
+            break;
+          case END_DRAG:
+            updateFromTouch(e.getX());
+            endDrag();
+            performClick();
+            break;
+          default:
+            break;
         }
         return true;
       case MotionEvent.ACTION_CANCEL:
-        if (dragging) {
-          dragging = false;
-          if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
-          if (listener != null) listener.onStopTrackingTouch(this);
-        }
+        if (gesture.cancel()) endDrag();
         return true;
       default:
         return super.onTouchEvent(e);
     }
+  }
+
+  /** Claims the gesture from the scrolling parent once a horizontal drag has really started. */
+  private void claimDrag() {
+    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+  }
+
+  /** Ends a running drag: release the parent scroll again and report the stop. */
+  private void endDrag() {
+    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+    if (listener != null) listener.onStopTrackingTouch(this);
   }
 
   @Override

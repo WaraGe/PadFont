@@ -2,6 +2,16 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.2.3 (2026-12-26) — 슬라이더 스크롤·오터치 수정 (정식)
+
+- **슬라이더를 스칠 때 값이 바뀌고 그 위에서 세로 스크롤이 막히던 문제** (`GlassSeekBar`, 신규 `GlassSliderGesture`):
+  - v1.2/v1.2.1의 `GlassSeekBar.onTouchEvent()`는 `ACTION_DOWN`에서 곧바로 `requestDisallowInterceptTouchEvent(true)`를 부르고 손가락 x 위치로 값을 점프시켰습니다. 두 슬라이더는 설정 탭 `ScrollView` 안의 전체 폭(48 dp 높이) 행이라 ① 슬라이더 위에서 시작한 세로 스와이프가 페이지를 스크롤하지 못했고 ② 살짝 스쳐도 투명도가 바뀌어 바로 저장됐습니다.
+  - 플랫폼 `AbsSeekBar`(PadCTS가 쓰는 SeekBar)와 같은 순수 Java 상태 기계 `GlassSliderGesture`를 추가했습니다. `ACTION_DOWN`은 누른 점만 기억(값 변경·드래그 요청 없음), 가로 이동이 터치 슬롭(`ViewConfiguration.getScaledTouchSlop()`)을 넘으면 그때 `requestDisallowInterceptTouchEvent(true)` + `onStartTrackingTouch` + 첫 값 반영, 세로 우세 이동은 `YIELD`로 부모 스크롤에 양보, 드래그 없이 손을 떼면 `TAP` 지점으로 이동(탭-시크), `ACTION_CANCEL`이면 드래그 종료.
+  - 접근성 스크롤/단계 이동, `XX%` 표시, `dock_glass_pct`/`card_glass_pct` 저장, 도크 블러 연동은 그대로입니다.
+- 버전: `v1.2.3` (`versionName="1.2.3"`, `versionCode="37"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.2.3` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
+- 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 460 · Lang 2,867 · Guide 718 · AppUpdater+manifest 209 · UI model 1,451 · SliderTouchTest 49 · font.sh 23 · CI 도우미 464 — 합계 **6,241체크**.
+- 릴리스 노트: [docs/releases/v1.2.3.md](docs/releases/v1.2.3.md)
+
 ## v1.2.2 (2026-12-25) — 화이트·다크 순정 미니멀 배경 원복 (정식)
 
 - **배경을 순정 미니멀 화이트/다크 단색으로 원복** (`AmbientBackground`, `res/values/colors.xml`, `res/values-night/colors.xml`):

@@ -739,19 +739,25 @@ public final class UiModelTest {
             && buildUpdateV119.contains("installBtn.setEnabled(!running);"),
         "v1.1.9: the update buttons follow updateChecking, which a silent check no longer sets");
 
-    // ---- 9. v1.2.2 version + documentation coherence ----
+    // ---- 9. v1.2.3 version + documentation coherence ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.2.2\"")
-            && manifest.contains("android:versionCode=\"36\""),
-        "manifest is v1.2.2 / versionCode 36");
+    check(manifest.contains("android:versionName=\"1.2.3\"")
+            && manifest.contains("android:versionCode=\"37\""),
+        "manifest is v1.2.3 / versionCode 37");
     String changelog = read("CHANGELOG.md");
-    check(changelog.contains("## v1.2.2") && changelog.contains("## v1.2.1")
-            && changelog.contains("## v1.2") && changelog.contains("## v1.1.9"),
-        "CHANGELOG.md records v1.2.2 above v1.2.1, v1.2 and v1.1.9");
-    String notes = read("docs/releases/v1.2.2.md");
-    check(notes.contains("PadFont v1.2.2") && notes.contains("PadFont-1.2.2.apk")
-            && notes.contains("versionCode 36") && notes.contains("Liquid Glass")
-            && (notes.contains("화이트") || notes.contains("배경")) && notes.contains("다크"),
+    check(changelog.contains("## v1.2.3") && changelog.contains("## v1.2.2")
+            && changelog.contains("## v1.2.1") && changelog.contains("## v1.2")
+            && changelog.contains("## v1.1.9"),
+        "CHANGELOG.md records v1.2.3 above v1.2.2, v1.2.1, v1.2 and v1.1.9");
+    String notes = read("docs/releases/v1.2.3.md");
+    check(notes.contains("PadFont v1.2.3") && notes.contains("PadFont-1.2.3.apk")
+            && notes.contains("versionCode 37") && notes.contains("GlassSliderGesture")
+            && notes.contains("requestDisallowInterceptTouchEvent"),
+        "docs/releases/v1.2.3.md exists and names the slider touch fix and the APK");
+    String notes122 = read("docs/releases/v1.2.2.md");
+    check(notes122.contains("PadFont v1.2.2") && notes122.contains("PadFont-1.2.2.apk")
+            && notes122.contains("versionCode 36") && notes122.contains("Liquid Glass")
+            && (notes122.contains("화이트") || notes122.contains("배경")) && notes122.contains("다크"),
         "docs/releases/v1.2.2.md exists and names the clean white/dark backdrop and the APK");
     String notes121 = read("docs/releases/v1.2.1.md");
     check(notes121.contains("PadFont v1.2.1") && notes121.contains("versionCode 35")
@@ -767,10 +773,11 @@ public final class UiModelTest {
     boolean readmesOk = true;
     for (String path : readmePaths) {
       String r = read(path);
-      if (!r.contains("v1.2.2") || !r.contains("v1.2.1") || !r.contains("v1.2") || !r.contains("v1.1.9"))
+      if (!r.contains("v1.2.3") || !r.contains("v1.2.2") || !r.contains("v1.2.1")
+          || !r.contains("v1.2") || !r.contains("v1.1.9"))
         readmesOk = false;
     }
-    check(readmesOk, "all six READMEs carry v1.2.2 and keep the v1.2.1 / v1.2 / v1.1.9 history");
+    check(readmesOk, "all six READMEs carry v1.2.3 and keep the v1.2.2 / v1.2.1 / v1.2 / v1.1.9 history");
 
     // ---- 10. v1.2: launch popup ON/OFF + snooze + re-create guard, transparency slider ----
     // The old v1.1 behaviour (daily-only check, silent check showing the dialog however it was
