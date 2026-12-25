@@ -2,7 +2,16 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
-## v1.1.3 (2026-12-25) — 서명 회전(lineage) 부분집합 비교 (정식)
+## v1.1.4 (2026-12-25) — 적용 준비 단계 부팅 훅 보존 · 다운로드 상태 정리 (정식)
+
+- **prep 단계에서 부팅 훅이 지워지던 문제** (`FontRepository.applyPrepScript`): 저장된 설정(`custom.ttf` + `mounts.list`)이 있는데도 prep의 `font.sh restore`가 `FONT_KEEP_HOOK` 없이 실행되어 `/data/adb/post-fs-data.d/padfont.sh`를 적용 시작 시점에 지웠습니다. prep 이후 마지막 `apply` 전에 프로세스가 죽으면 저장 폰트가 언마운트된 채 훅도 사라져 콜드 리부트 자동 적용이 안 됐습니다(v1.1.2 커밋 구간 수정의 앞 구간). 이제 저장된 설정이 있을 때만 `FONT_KEEP_HOOK=1`로 복구하고, 없을 때는 기존처럼 훅을 지웁니다. 샌드박스에서 prep 직후 “프로세스 사망”을 재현해 훅·저장 파일이 남는 것을 확인.
+- **다운로드 중 화면 재생성 상태 꼬임** (`MainActivity`): `update_active` 환경설정으로 다운로드 중 여부를 저장해, 테마·언어·아이콘 전환이나 시스템 다크 모드로 액티비티가 재생성되면 남은 “다운로드 중…”/“검증 중…” 문구를 한 번 지우고, 다운로드 중에는 `working()`이 전환을 막습니다.
+- **감사 결과 변경 없음**: KernelSU v3.3.1 `post-fs-data.d`(zygote 이전·블로킹, 실행 권한 755 필요, KSU `su` 도메인 allow-all, `setprop` 금지 — 훅은 `setprop` 미사용) vs `service.d`(late_start service, zygote 이후라 폰트 XML 반영에 부적합), `font.sh`·`FontInspector`·`InstallCheck`·`AppUpdater.downloadToFile`(실패 시 `.part` 삭제·SHA 불일치 시 apk 삭제) 경로.
+- **버전**: `versionName="1.1.4"` · `versionCode="28"` · `User-Agent` `PadFont/1.1.4` · 패키지 `dev.warage.padfont` · minSdk 28 · targetSdk 35 · 권한 `INTERNET` + `REQUEST_INSTALL_PACKAGES` 정확히 2개 유지 · 원래 서명키 `408e290b…fd239d` v3-only.
+- **테스트**: FontInspector+FontRepository 460(+8) · Lang 2,724 · Guide 718 · AppUpdater+manifest 176 · UI model 372(+5) · font.sh 23 · CI 도우미 440 — 합계 **4,913체크** 통과.
+- 릴리스 노트: [docs/releases/v1.1.4.md](docs/releases/v1.1.4.md)
+
+## v1.1.3 (2026-12-25) — 서명 회전(lineage) 부분집합 비교 (정식) — 서명 회전(lineage) 부분집합 비교 (정식)
 
 - **키 회전 APK를 서명키 불일치로 막던 문제** (`InstallCheck.signersCoverInstalled`, `InstallCheck.check`): 설치는 설치된 앱과 APK의 서명 지문 집합이 완전히 같을 때만 통과했습니다. Android APK Signature Scheme v3 키 회전 APK의 서명 이력(`getSigningCertificateHistory()`)은 새 키와 함께 이전에 설치 앱에 서명한 키를 담으므로, 설치 앱의 지문이 APK 이력에 포함(부분집합)되면 Android는 lineage로 업데이트를 허용합니다. 이제 `signersCoverInstalled()`가 부분집합을 호환으로 판정하고, `check()`는 동등(`sameSigners`) 또는 부분집합일 때만 통과시킵니다. 서로 무관한 키(재서명된 v1.0 사례)는 계속 `SIGNER_MISMATCH`입니다. PadCTS v1.1.3의 `AppUpdater.signerSetCoveredBy()`와 동일 규칙입니다.
 - **테스트**: `InstallCheck.signersCoverInstalled`(부분집합·대소문자/공백 무시·동일 집합·무관한 키·누락 키·빈 값)와 `check()` 회전/비회전 사례 8체크 추가(AppUpdater 176체크). 전체 4,900체크 통과.

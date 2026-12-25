@@ -378,43 +378,8 @@ public final class FontRepository {
     //    font into the staging slot and dump the stock XMLs + present font targets. The previously
     //    working saved configuration stays untouched until the new one is validated and committed,
     //    so any failure can roll back to it.
-    StringBuilder prep = new StringBuilder();
-    prep.append("NS=/system/bin/nsenter; [ -x \"$NS\" ] || NS=nsenter\n");
-    prep.append("mkdir -p ").append(DIR).append("/xml ").append(STAGE_XML_DIR).append(" || exit 11\n");
-    prep.append("chmod 700 ").append(DIR).append(" || exit 11\n");
-    prep.append(writeHereDoc(DIR + "/font.sh", fontShAsset));
-    prep.append("chmod 700 ").append(DIR).append("/font.sh || exit 12\n");
-    prep.append("echo '@@had'\n");
-    prep.append("if [ -s ")
-        .append(FONT_FILE)
-        .append(" ] && [ -f ")
-        .append(LIST_FILE)
-        .append(" ]; then echo yes; else echo no; fi\n");
-    prep.append("sh ")
-        .append(DIR)
-        .append("/font.sh restore >/dev/null; rrc=$?; echo '@@restore_rc'; echo \"$rrc\"\n");
-    prep.append("rm -rf ").append(STAGE_DIR).append(" || exit 13\n");
-    prep.append("mkdir -p ").append(STAGE_XML_DIR).append(" || exit 13\n");
-    prep.append("cp ")
-        .append(RootRunner.q(localFont.getAbsolutePath()))
-        .append(' ')
-        .append(STAGE_FONT_FILE)
-        .append(" || exit 13\n");
-    prep.append("chmod 644 ").append(STAGE_FONT_FILE).append(" || exit 14\n");
-    prep.append("for t in");
-    for (String t : ALL_FONT_TARGETS) prep.append(' ').append(t);
-    prep.append("; do \"$NS\" -t 1 -m -- test -f \"$t\" && echo \"@@font:$t\" || true; done\n");
-    for (String xmlPath : XML_TARGETS) {
-      String key = baseName(xmlPath);
-      prep.append("if \"$NS\" -t 1 -m -- test -f ")
-          .append(xmlPath)
-          .append("; then echo '@@xml:")
-          .append(key)
-          .append("'; \"$NS\" -t 1 -m -- cat ")
-          .append(xmlPath)
-          .append("; echo ''; echo '@@end'; fi\n");
-    }
-    RootRunner.Result prepRes = root.su(prep.toString(), 90);
+    String prep = applyPrepScript(fontShAsset, localFont);
+    RootRunner.Result prepRes = root.su(prep, 90);
     Map<String, List<String>> prepSec = sections(prepRes.stdout);
     boolean hadSaved = "yes".equals(first(prepSec, "had", "no"));
     String restoreRc = first(prepSec, "restore_rc", "");
@@ -535,6 +500,58 @@ public final class FontRepository {
           false, Lang.f("repo_final_apply_failed", finalRes.failureDetail()), 0);
     }
     return new ApplyResult(true, Lang.f("repo_applied", finalMounts), finalMounts);
+  }
+
+  /**
+   * Step 1 of {@link #apply}: deploy {@code font.sh}, unmount the old bind mounts, stage the
+   * picked font and dump the stock XMLs + present font targets.
+   *
+   * <p>v1.1.4: when a saved configuration exists ({@code custom.ttf} + {@code mounts.list}), the
+   * unmount runs with {@code FONT_KEEP_HOOK=1}. The plain restore used to delete the
+   * {@code post-fs-data.d} boot hook right at the start of every apply; if the app process died
+   * anywhere between this prep and the final canonical apply, the saved font stayed unmounted and
+   * the hook was gone, so a cold reboot no longer re-applied it. Keeping the hook gives the same
+   * recovery that v1.1.2 added for the commit window. With no saved font the hook is still
+   * removed.
+   */
+  static String applyPrepScript(String fontShAsset, File localFont) {
+    StringBuilder prep = new StringBuilder();
+    prep.append("NS=/system/bin/nsenter; [ -x \"$NS\" ] || NS=nsenter\n");
+    prep.append("mkdir -p ").append(DIR).append("/xml ").append(STAGE_XML_DIR).append(" || exit 11\n");
+    prep.append("chmod 700 ").append(DIR).append(" || exit 11\n");
+    prep.append(writeHereDoc(DIR + "/font.sh", fontShAsset));
+    prep.append("chmod 700 ").append(DIR).append("/font.sh || exit 12\n");
+    prep.append("echo '@@had'\n");
+    prep.append("if [ -s ").append(FONT_FILE).append(" ] && [ -f ").append(LIST_FILE)
+        .append(" ]; then echo yes; else echo no; fi\n");
+    prep.append("if [ -s ").append(FONT_FILE).append(" ] && [ -f ").append(LIST_FILE).append(" ]; then\n");
+    prep.append("FONT_KEEP_HOOK=1 sh ").append(DIR).append("/font.sh restore >/dev/null\n");
+    prep.append("else\n");
+    prep.append("sh ").append(DIR).append("/font.sh restore >/dev/null\n");
+    prep.append("fi\n");
+    prep.append("rrc=$?; echo '@@restore_rc'; echo \"$rrc\"\n");
+    prep.append("rm -rf ").append(STAGE_DIR).append(" || exit 13\n");
+    prep.append("mkdir -p ").append(STAGE_XML_DIR).append(" || exit 13\n");
+    prep.append("cp ")
+        .append(RootRunner.q(localFont.getAbsolutePath()))
+        .append(' ')
+        .append(STAGE_FONT_FILE)
+        .append(" || exit 13\n");
+    prep.append("chmod 644 ").append(STAGE_FONT_FILE).append(" || exit 14\n");
+    prep.append("for t in");
+    for (String t : ALL_FONT_TARGETS) prep.append(' ').append(t);
+    prep.append("; do \"$NS\" -t 1 -m -- test -f \"$t\" && echo \"@@font:$t\" || true; done\n");
+    for (String xmlPath : XML_TARGETS) {
+      String key = baseName(xmlPath);
+      prep.append("if \"$NS\" -t 1 -m -- test -f ")
+          .append(xmlPath)
+          .append("; then echo '@@xml:")
+          .append(key)
+          .append("'; \"$NS\" -t 1 -m -- cat ")
+          .append(xmlPath)
+          .append("; echo ''; echo '@@end'; fi\n");
+    }
+    return prep.toString();
   }
 
   /**

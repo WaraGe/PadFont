@@ -193,10 +193,10 @@ if grep -qF 'android:configChanges="uiMode|orientation|screenSize|screenLayout|s
 else
   fail "configChanges lacks fontScale|density|locale|layoutDirection: a background config change destroys the activity mid-apply and lets a second apply overlap the running su script"
 fi
-if grep -qF 'android:versionName="1.1.3"' AndroidManifest.xml && grep -qF 'android:versionCode="27"' AndroidManifest.xml; then
-  ok "manifest version 1.1.3 / code 27"
+if grep -qF 'android:versionName="1.1.4"' AndroidManifest.xml && grep -qF 'android:versionCode="28"' AndroidManifest.xml; then
+  ok "manifest version 1.1.4 / code 28"
 else
-  fail "manifest version is not 1.1.3 / code 27"
+  fail "manifest version is not 1.1.4 / code 28"
 fi
 if command -v python3 >/dev/null 2>&1; then
   PERM_OUT=$(python3 - <<'PYEOF'
@@ -265,8 +265,8 @@ if grep -qF 'private void onItemCheckClick(String item) {' "$MAIN" && grep -qF '
 else
   fail "onItemCheckClick guard or repo.check wiring is missing"
 fi
-if grep -qF 'private boolean working() {' "$MAIN" && grep -qF 'return busy || checkingItem != null;' "$MAIN" && grep -qF 'if (working() || pickedFile == null || pickedInfo == null) return;' "$MAIN"; then
-  ok "root actions are blocked while busy or a check is running"
+if grep -qF 'private boolean working() {' "$MAIN" && grep -qF 'return busy || checkingItem != null || updateDownloading;' "$MAIN" && grep -qF 'if (working() || pickedFile == null || pickedInfo == null) return;' "$MAIN"; then
+  ok "root actions are blocked while busy, a check is running or an update download is active (v1.1.4)"
 else
   fail "working() guard is missing from root actions"
 fi
@@ -760,7 +760,7 @@ for needle in \
   'https://api.github.com/repos/' \
   'REPO = "WaraGe/PadFont"' \
   'RELEASES_LATEST_API' \
-  'USER_AGENT = "PadFont/1.1.3"' \
+  'USER_AGENT = "PadFont/1.1.4"' \
   'RELEASES_LATEST_WEB' \
   'fetchLatestTag(' \
   'fallbackRelease(' \

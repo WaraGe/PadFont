@@ -17,7 +17,7 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 - **테마 자동(시스템)** — 다크(기본) · 라이트 외에 기기의 다크 모드 설정을 따라가는 자동이 있습니다.
 - **6개 언어 지원** — 한국어 · English · 中文 · 日本語 · Русский · ไทย (기기 언어 자동 + 직접 선택).
 
-버전: **v1.1.3** (정식 출시 · **OPD2515 · ColorOS 17 실기기에서 폰트 적용 + 소프트 리부팅 검증 완료** · Liquid Glass UI · 앱 내 업데이트(403 폴백·서명 확인·키 회전 lineage) · 인앱 아이콘 연동 · 자동 테마 · EBUSY 복구 훅 보존 · 권한 2개)
+버전: **v1.1.4** (정식 출시 · **OPD2515 · ColorOS 17 실기기에서 폰트 적용 + 소프트 리부팅 검증 완료** · Liquid Glass UI · 앱 내 업데이트(403 폴백·서명 확인·키 회전 lineage·원자적 저장) · 인앱 아이콘 연동 · 자동 테마 · 적용 전 구간 부팅 훅 보존 · 권한 2개)
 
 > **서명키 · 앱 내 업데이트 안내 (v1.1.1)** · `v1.1.1`은 `v0.1.0`~`v1.1`과 같은 원래 서명키(`408e290b…fd239d`)로 서명했습니다. `v1.0.0`·`v0.2.x`·`v1.1` 사용자는 바로 덮어쓰기 업데이트할 수 있습니다. 새 서명키로 올라갔던 `v1.0`(2026-12-25 01:05 KST)을 설치한 사용자는 순정 복구 → 소프트 리부팅으로 폰트를 되돌린 뒤 기존 PadFont 앱을 삭제하고 새 APK를 설치하세요(재설치 후 KernelSU 권한 재허용). 이제 앱 내 업데이트가 설치 전에 서명키 불일치를 감지해 같은 안내를 보여줍니다.
 
@@ -315,6 +315,13 @@ GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌�
 - **Ember 잔여물과 충돌 없음** — PadFont는 `/data/adb/padfont/`와 `/data/adb/post-fs-data.d/padfont.sh`만 사용합니다.
 
 ---
+
+## 변경점 (v1.1.4)
+
+- **적용 준비(prep) 단계에서 부팅 훅이 사라지던 문제** (versionCode 28 · versionName `1.1.4`) — `FontRepository.apply()` 1단계(prep)가 저장된 설정이 있을 때도 일반 `font.sh restore`를 실행해 `/data/adb/post-fs-data.d/padfont.sh` 부팅 훅을 적용 시작 시점에 지웠습니다. prep 이후 마지막 정식 `apply` 전까지 앱 프로세스가 죽으면 저장된 폰트가 언마운트된 채 훅도 없어 콜드 리부트 뒤 자동 적용이 되지 않았습니다(v1.1.2가 커밋 구간에 고친 것과 같은 문제가 앞 구간에 남아 있었음). 이제 저장된 설정(`custom.ttf` + `mounts.list`)이 있으면 `FONT_KEEP_HOOK=1`로 복구하고, 저장된 폰트가 없을 때만 훅을 지웁니다(`FontRepository.applyPrepScript`).
+- **업데이트 다운로드 중 화면 재생성으로 상태가 꼬이던 문제** — 테마·언어·아이콘 전환이나 시스템 다크 모드 변경으로 액티비티가 재생성되면 이전 인스턴스의 `updateWorker`가 종료되고 UI 콜백도 버려지는데, “다운로드 중…” 문구만 저장돼 남아 `updateDownloading=false`인데도 진행 중처럼 보이고 다시 다운로드를 유도했습니다. `update_active`를 저장해 재생성 직후 한 번 중단된 문구를 지우고, 다운로드 중에는 `working()`이 테마·언어·아이콘 전환을 막습니다.
+- **감사 결과 변경 없음** — `post-fs-data.d` 훅: KernelSU는 `post-fs-data` 단계(zygote 시작 전, 최대 10초 블로킹)에서 `post-fs-data.d`의 실행 가능(`chmod 755`) 스크립트를 KSU 도메인(`su`, allow-all)에서 실행하고 `setprop`만 금지합니다. 훅은 `setprop`을 쓰지 않고 zygote 이전에 마운트해야 폰트 XML이 반영되므로 `service.d`(late_start service, zygote 이후)로 옮기지 않습니다. `FontInspector`/`FontRepository`의 손상·압축(WOFF)·큰 폰트(48MB 상한)·특수 문자 파일명·저장 공간 부족 롤백 경로와 `InstallCheck`도 점검했으나 새 결함은 없었습니다.
+- 상세 릴리스 노트: [docs/releases/v1.1.4.md](docs/releases/v1.1.4.md).
 
 ## 변경점 (v1.1.3)
 

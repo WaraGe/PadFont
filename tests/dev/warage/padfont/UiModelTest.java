@@ -313,9 +313,29 @@ public final class UiModelTest {
       "manual || !res.release.version.equals(promptedVersion)",
       "pendingRelease = res.updateAvailable ? res.release : null;",
       "Lang.t(\"update_open_release_page\")",
+      "P_UPDATE_ACTIVE = \"update_active\"",
+      ".putBoolean(P_UPDATE_ACTIVE, updateDownloading)",
     }) {
       check(main.contains(needle), "MainActivity update wiring: " + needle);
     }
+    // v1.1.4: a recreate during a download (theme/language switch, system dark-mode change)
+    // shuts the old instance's updateWorker down and drops its UI callback. The new instance must
+    // not keep the stale "downloading…" message with updateDownloading=false, and the
+    // recreate-causing settings actions must wait while a download runs.
+    String loadState = methodBody(main, "private void loadUpdateState()");
+    String saveState = methodBody(main, "private void saveUpdateState()");
+    String workingBody = methodBody(main, "private boolean working()");
+    check(saveState.contains(".putBoolean(P_UPDATE_ACTIVE, updateDownloading)"),
+        "saveUpdateState persists whether a download is active");
+    check(loadState.contains("if (p.getBoolean(P_UPDATE_ACTIVE, false))")
+            && loadState.contains("updateDownloading = false;")
+            && loadState.contains("Lang.t(\"update_downloading\").equals(updateMessage)")
+            && loadState.contains("Lang.t(\"update_verifying\").equals(updateMessage)")
+            && loadState.contains("updateMessage = \"\";")
+            && loadState.contains("p.edit().putBoolean(P_UPDATE_ACTIVE, false).apply();"),
+        "loadUpdateState clears the interrupted download message once after a recreate (v1.1.4)");
+    check(workingBody.contains("updateDownloading"),
+        "working() includes updateDownloading so theme/language/icon switches cannot recreate mid-download");
     check(main.contains("updateChecking = true;") && main.contains("updateWorker.submit("),
         "update check runs on a background executor");
     // Order inside startUpdate: download -> verify -> beginInstall (compatibility -> permission -> installer).

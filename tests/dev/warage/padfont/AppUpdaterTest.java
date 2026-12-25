@@ -38,7 +38,7 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.1.3".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.1.3");
+    check("PadFont/1.1.4".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.1.4");
     check(
         "https://github.com/WaraGe/PadFont/releases/latest".equals(AppUpdater.RELEASES_LATEST_WEB),
         "web latest-release fallback URL");
@@ -461,8 +461,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.1.3\""), "manifest versionName 1.1.3");
-    check(manifest.contains("android:versionCode=\"27\""), "manifest versionCode 27");
+    check(manifest.contains("android:versionName=\"1.1.4\""), "manifest versionName 1.1.4");
+    check(manifest.contains("android:versionCode=\"28\""), "manifest versionCode 28");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");

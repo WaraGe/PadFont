@@ -1322,6 +1322,60 @@ public final class FontInspectorTest {
     check(
         new File(pf4, "custom.ttf").isFile() && new File(pf4, "mounts.list").isFile(),
         "final apply failure leaves the canonical files in place for the boot hook");
+    // v1.1.4: process death right after the prep step must not lose the boot hook when a saved
+    // configuration exists. v1.1.3 ran a plain `font.sh restore` in prep, which deleted
+    // /data/adb/post-fs-data.d/padfont.sh at the very start of every apply; if the app process
+    // died before the final canonical apply, the saved font stayed unmounted and the hook was
+    // gone, so a cold reboot stopped re-applying it. The prep now unmounts with FONT_KEEP_HOOK=1.
+    File sandbox5 = new File("build/jvm-tests/apply-sandbox-prep-death");
+    deleteRec(sandbox5);
+    sandboxStock(sandbox5, stockXml);
+    SandboxRootRunner fake5 = new SandboxRootRunner(sandbox5);
+    FontRepository.ApplyResult prepSetup =
+        new FontRepository(fake5)
+            .apply(bothStatic, "Pretendard.ttf", both, FontInspector.SCOPE_ALL, fontSh);
+    check(prepSetup.ok, "prep-death setup: first apply succeeds: " + prepSetup.message);
+    File hook5 = new File(sandbox5, "data/adb/post-fs-data.d/padfont.sh");
+    check(hook5.isFile(), "prep-death setup: boot hook installed");
+    fake5.dieAfterPrep = true;
+    boolean diedAfterPrep = false;
+    try {
+      new FontRepository(fake5)
+          .apply(bothStatic, "Second.ttf", both, FontInspector.SCOPE_ALL, fontSh);
+    } catch (RuntimeException e) {
+      diedAfterPrep = true;
+    }
+    check(diedAfterPrep && fake5.prepDied, "fake process death after prep propagates");
+    check(
+        hook5.isFile(),
+        "boot hook survives a process death right after prep (FONT_KEEP_HOOK=1 in prep, v1.1.4)");
+    check(
+        hook5.isFile() && read(hook5).contains("font.sh apply"),
+        "surviving prep-window hook still runs the canonical font.sh apply");
+    check(
+        new File(sandbox5, "data/adb/padfont/custom.ttf").isFile()
+            && new File(sandbox5, "data/adb/padfont/mounts.list").isFile(),
+        "saved font and mounts.list stay in place after a prep-time death");
+
+    String prepScript =
+        FontRepository.applyPrepScript("#!/system/bin/sh\necho test-font-sh\n", bothStatic);
+    check(
+        prepScript.contains(
+            "if [ -s "
+                + FontRepository.FONT_FILE
+                + " ] && [ -f "
+                + FontRepository.LIST_FILE
+                + " ]; then\nFONT_KEEP_HOOK=1 sh "
+                + FontRepository.DIR
+                + "/font.sh restore >/dev/null\nelse\nsh "
+                + FontRepository.DIR
+                + "/font.sh restore >/dev/null\nfi\n"),
+        "apply prep keeps the hook only when a saved configuration exists (v1.1.4)");
+    File prepFile = new File(writeDir, "prep-script.sh");
+    write(prepFile, prepScript.getBytes(StandardCharsets.UTF_8));
+    RootRunner.Result prepSyntax = runSh("sh -n " + RootRunner.q(prepFile.getAbsolutePath()));
+    check(prepSyntax.ok(), "generated apply prep script is valid sh: " + prepSyntax.failureDetail());
+
     // Control: a plain font.sh restore (user's stock restore) still removes the hook.
     RootRunner.Result plainRestore =
         fake4.su("sh " + FontRepository.DIR + "/font.sh restore", 30);
@@ -1448,6 +1502,9 @@ public final class FontInspectorTest {
     boolean failRestoreWhileStageMounted = false;
     /** v1.1.2: simulates the final canonical apply failing after the staged files were moved. */
     boolean failFinalApply = false;
+    /** v1.1.4: simulates the app process dying right after the apply prep step ran. */
+    boolean dieAfterPrep = false;
+    boolean prepDied = false;
     int ebusyHits = 0;
     int runCount = 0;
 
@@ -1485,6 +1542,11 @@ public final class FontInspectorTest {
       scripts.add(script);
       String adbDir = new File(sandbox, "data/adb").getAbsolutePath();
       String rewritten = script.replace("/data/adb", adbDir);
+      if (dieAfterPrep && !prepDied && script.contains("@@had")) {
+        prepDied = true;
+        run(rewritten, timeoutSec);
+        throw new RuntimeException("simulated process death after prep");
+      }
       String padfontAbs = padfont.getAbsolutePath();
       String applyLine = "sh " + padfontAbs + "/font.sh apply";
       String restoreLine = "sh " + padfontAbs + "/font.sh restore";

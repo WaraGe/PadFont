@@ -74,6 +74,8 @@ public final class MainActivity extends Activity {
   private static final String P_UPDATE_NEWER = "update_newer";
   private static final String P_UPDATE_PROMPTED = "update_prompted";
   private static final String P_UPDATE_PENDING = "update_pending_apk";
+  /** True while this instance's updateWorker is downloading/verifying (v1.1.4, survives recreate). */
+  private static final String P_UPDATE_ACTIVE = "update_active";
   private static final long UPDATE_INTERVAL_MS = 24L * 60L * 60L * 1000L;
 
   private final RootRunner root = new RootRunner();
@@ -1506,7 +1508,9 @@ public final class MainActivity extends Activity {
   // ---------------------------------------------------------------- status / refresh
 
   private boolean working() {
-    return busy || checkingItem != null;
+    // v1.1.4: an in-app update download runs on this instance's updateWorker; recreating the
+    // screen for a theme/language/icon change would shut it down mid-download.
+    return busy || checkingItem != null || updateDownloading;
   }
 
   private void onRefreshClick() {
@@ -1965,6 +1969,19 @@ public final class MainActivity extends Activity {
       File f = new File(new File(getCacheDir(), "updates"), pendingName);
       if (f.isFile()) pendingInstall = f;
     }
+    // v1.1.4: a theme/language switch or a system dark-mode change recreates the activity, and
+    // the old instance's updateWorker is shut down with it (its UI callback is dropped). The
+    // persisted "downloading…"/"verifying…" message then described work that no longer exists
+    // while updateDownloading came back false — a stale state that invited a second download.
+    // A recreate always starts with no worker running, so clear the interrupted message once.
+    if (p.getBoolean(P_UPDATE_ACTIVE, false)) {
+      updateDownloading = false;
+      if (Lang.t("update_downloading").equals(updateMessage)
+          || Lang.t("update_verifying").equals(updateMessage)) {
+        updateMessage = "";
+      }
+      p.edit().putBoolean(P_UPDATE_ACTIVE, false).apply();
+    }
   }
 
   private void saveUpdateState() {
@@ -1975,6 +1992,7 @@ public final class MainActivity extends Activity {
         .putString(P_UPDATE_TAG, lastUpdateTag == null ? "" : lastUpdateTag)
         .putBoolean(P_UPDATE_NEWER, lastUpdateHadNewer)
         .putString(P_UPDATE_PROMPTED, promptedVersion == null ? "" : promptedVersion)
+        .putBoolean(P_UPDATE_ACTIVE, updateDownloading)
         .apply();
   }
 
