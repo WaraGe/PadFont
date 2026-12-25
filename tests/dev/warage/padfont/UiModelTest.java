@@ -100,6 +100,92 @@ public final class UiModelTest {
     Lang.setActive("ko");
     check("맑게".equals(GlassLevel.labelFor("clear")), "ko clear label");
 
+    // ---- 2b. ThemeMode model (auto / light / dark, v1.1.1) ----
+    check(ThemeMode.AUTO.equals("auto") && ThemeMode.LIGHT.equals("light")
+            && ThemeMode.DARK.equals("dark"), "theme mode ids");
+    check(ThemeMode.PREFS.equals("ui") && ThemeMode.KEY.equals("theme"), "theme prefs keys");
+    check(ThemeMode.normalize("dark").equals("dark") && ThemeMode.normalize("light").equals("light")
+            && ThemeMode.normalize("auto").equals("auto"), "normalize keeps known modes");
+    check(ThemeMode.normalize("SYSTEM").equals("auto") && ThemeMode.normalize(" auto ").equals("auto"),
+        "system alias + trim -> auto");
+    check(ThemeMode.DARK.equals(ThemeMode.normalize(null))
+            && ThemeMode.DARK.equals(ThemeMode.normalize(""))
+            && ThemeMode.DARK.equals(ThemeMode.normalize("bogus")),
+        "missing/empty/unknown theme keeps the v1.1 default (dark)");
+    check(ThemeMode.followsSystem("auto") && ThemeMode.followsSystem("system")
+            && !ThemeMode.followsSystem("dark") && !ThemeMode.followsSystem("light"),
+        "followsSystem only in auto");
+    check(ThemeMode.isDark("dark", ThemeMode.NIGHT_NO), "explicit dark ignores a light system");
+    check(!ThemeMode.isDark("light", ThemeMode.NIGHT_YES), "explicit light ignores a dark system");
+    check(ThemeMode.isDark("auto", ThemeMode.NIGHT_YES) && !ThemeMode.isDark("auto", ThemeMode.NIGHT_NO),
+        "auto follows UI_MODE_NIGHT_YES/NO");
+    check(!ThemeMode.isDark("auto", ThemeMode.NIGHT_UNDEFINED),
+        "auto with undefined night bit falls back to light");
+    check(!ThemeMode.isDark("auto", ThemeMode.NIGHT_UNDEFINED | 0x0f),
+        "auto only looks at the NIGHT_MASK bits");
+    int base = 0x04 | ThemeMode.NIGHT_NO;
+    check(ThemeMode.overrideNightBits("dark", base) == (0x04 | ThemeMode.NIGHT_YES),
+        "dark override sets NIGHT_YES and keeps other uiMode bits");
+    check(ThemeMode.overrideNightBits("light", 0x08 | ThemeMode.NIGHT_YES)
+            == (0x08 | ThemeMode.NIGHT_NO),
+        "light override sets NIGHT_NO");
+    check(ThemeMode.overrideNightBits("auto", base) == base,
+        "auto override keeps the system night bits untouched");
+    check("theme_auto".equals(ThemeMode.labelKey("auto"))
+            && "theme_light".equals(ThemeMode.labelKey("light"))
+            && "theme_dark".equals(ThemeMode.labelKey("dark")),
+        "theme label keys");
+    for (String m : ThemeMode.ALL) {
+      for (String code : Lang.CODES) {
+        String v = Lang.t(code, ThemeMode.labelKey(m));
+        check(v != null && !v.trim().isEmpty() && !v.equals(ThemeMode.labelKey(m)),
+            code + " theme label non-empty: " + m);
+      }
+    }
+    Lang.setActive("en");
+    check("Auto (system)".equals(ThemeMode.labelFor("auto")), "en auto theme label");
+    Lang.setActive("ko");
+    check("자동 (시스템)".equals(ThemeMode.labelFor("auto")), "ko auto theme label");
+    for (String key :
+        new String[] {"theme_summary", "theme_auto_hint", "icon_summary", "update_install_button",
+            "update_close", "update_open_release_page", "update_blocked_title",
+            "update_sig_mismatch_text", "update_sig_mismatch_status", "update_downgrade_text",
+            "update_downgrade_status", "update_package_mismatch_text", "update_package_mismatch_status",
+            "update_cache_missing", "update_no_installer"}) {
+      check(Lang.hasKey(key), "v1.1.1 Lang key exists: " + key);
+      for (String code : Lang.CODES) {
+        String v = Lang.raw(code, key);
+        check(v != null && !v.trim().isEmpty(), code + " has non-empty " + key);
+      }
+    }
+    String themePref = read("src/dev/warage/padfont/ThemePreference.java");
+    for (String needle : new String[] {
+      "ThemeMode.isDark(mode(c), systemNightBits(c))",
+      "ThemeMode.followsSystem(mode(c))",
+      "ThemeMode.normalize(stored)",
+      "ThemeMode.overrideNightBits(mode(base), ui)",
+      "putString(KEY, ThemeMode.normalize(mode))",
+      "uiMode & ThemeMode.NIGHT_MASK"
+    }) {
+      check(themePref.contains(needle), "ThemePreference wiring: " + needle);
+    }
+
+    // ---- 2c. In-app icon mapping (IconChoice -> ic_padfont_icon_<id>) ----
+    for (IconChoice.Option o : IconChoice.OPTIONS) {
+      check(("ic_padfont_icon_" + o.id).equals(IconChoice.inAppDrawableName(o.id)),
+          "in-app drawable name for " + o.id);
+      check(new File("res/drawable-xxhdpi/" + IconChoice.inAppDrawableName(o.id) + ".webp").isFile(),
+          "in-app icon file exists: " + o.id);
+    }
+    check("ic_padfont_icon_amber".equals(IconChoice.inAppDrawableName(null))
+            && "ic_padfont_icon_amber".equals(IconChoice.inAppDrawableName("bogus")),
+        "unknown icon id -> amber in-app drawable");
+    check(IconChoice.changesInAppIcon("amber", "cobalt")
+            && IconChoice.changesInAppIcon("cobalt", "bogus")
+            && !IconChoice.changesInAppIcon("amber", "bogus")
+            && !IconChoice.changesInAppIcon("amber", "amber"),
+        "changesInAppIcon follows normalize");
+
     // ---- 3. Liquid Glass drawable source checks ----
     String glass = read("src/dev/warage/padfont/LiquidGlassDrawable.java");
     check(glass.contains("extends Drawable"), "LiquidGlassDrawable extends Drawable");
@@ -149,7 +235,22 @@ public final class UiModelTest {
       "frame.addView(GlassDock.wrap(scroll, buildNavBar(), 3), navLayoutParams())",
       "out.putString(\"tab\", tab);",
       "tab = Tabs.normalize(state.getString(\"tab\"));",
-      "private void chooseTheme(boolean dark)",
+      "private void chooseTheme(String mode)",
+      "chooseTheme(ThemeMode.AUTO)",
+      "chooseTheme(ThemeMode.DARK)",
+      "chooseTheme(ThemeMode.LIGHT)",
+      "Lang.t(\"theme_auto\")",
+      "Lang.t(\"theme_auto_hint\")",
+      "ThemePreference.followsSystem(this)",
+      "ThemePreference.followsSystem(base)",
+      "if (!ThemePreference.followsSystem(base))",
+      "ThemePreference.setMode(this, next)",
+      "ThemeMode.isDark(ThemeMode.AUTO, newConfig.uiMode & ThemeMode.NIGHT_MASK)",
+      "lastRenderedDark",
+      "lastRenderedDark = ThemePreference.dark(this);",
+      "logo.setImageResource(previewIconRes(iconId));",
+      "private static int inAppIconRes(String id)",
+      "IconChoice.inAppDrawableName(id)",
       "private void chooseGlass(String id)",
       "GlassLevel.fromStore(langStore())",
       "private static int tabIconRes(String id)",
@@ -193,17 +294,43 @@ public final class UiModelTest {
       "update_auto",
       "UPDATE_INTERVAL_MS = 24L * 60L * 60L * 1000L",
       "pendingInstall",
+      "private void onInstallUpdateClick()",
+      "private void checkThenInstall()",
+      "private void reconcileUpdateState()",
+      "private void savePendingInstall(File apk)",
+      "Lang.f(\"update_install_button\", lastUpdateTag)",
+      "private String installCompatibility(File apk)",
+      "private void showInstallBlockedDialog(final String reason)",
+      "private static String signerFingerprints(android.content.pm.PackageInfo info)",
+      "InstallCheck.check(",
+      "InstallCheck.statusKey(reason)",
+      "InstallCheck.messageKey(reason)",
+      "InstallCheck.OK.equals(reason)",
+      "getPackageArchiveInfo(apk.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES)",
+      "i.setClipData(ClipData.newRawUri(\"apk\", uri));",
+      "i.resolveActivity(getPackageManager()) == null",
+      "Lang.t(\"update_no_installer\")",
+      "manual || !res.release.version.equals(promptedVersion)",
+      "pendingRelease = res.updateAvailable ? res.release : null;",
+      "Lang.t(\"update_open_release_page\")",
     }) {
       check(main.contains(needle), "MainActivity update wiring: " + needle);
     }
     check(main.contains("updateChecking = true;") && main.contains("updateWorker.submit("),
         "update check runs on a background executor");
-    // Order inside startUpdate: download -> verify -> beginInstall (permission -> installer).
+    // Order inside startUpdate: download -> verify -> beginInstall (compatibility -> permission -> installer).
+    // (onResume also calls beginInstall(apk) when returning from the permission screen, so the
+    //  check looks for the call after the verify step rather than the first match in the file.)
     int dl = main.indexOf("AppUpdater.downloadToFile(rel.apkUrl, apk)");
     int verify = main.indexOf("AppUpdater.verifySha256(apk, expected)");
-    int install = main.indexOf("beginInstall(apk);");
+    int install = verify > 0 ? main.indexOf("beginInstall(apk);", verify) : -1;
     check(dl > 0 && verify > dl && install > verify,
         "startUpdate order: download -> SHA-256 verify -> install permission/installer");
+    int compat = main.indexOf("installCompatibility(apk)");
+    int perm = main.indexOf("canRequestPackageInstalls()", compat);
+    int launch = main.indexOf("launchInstaller(apk);", perm);
+    check(compat > 0 && perm > compat && launch > perm,
+        "beginInstall order: signing/downgrade check -> permission -> installer");
 
     // ---- 6. Updated honest permission/guide strings ----
     check(Lang.t("en", "guide_perm_note").contains("INTERNET")

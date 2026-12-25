@@ -16,9 +16,9 @@ A lightweight Android app that changes the **system font** on the OPPO Pad Mini 
 - **Five custom launcher icons** — Amber (default), Cobalt, Sage, Titanium and Burgundy.
 - **Six UI languages** — 한국어 · English · 中文 · 日本語 · Русский · ไทย, with automatic device-language detection (any other language falls back to English) and a manual picker.
 
-Version: **v1.1** (stable release · builds on v1.0.0 · **verified on a physical OPD2515 · ColorOS 17: font apply + soft reboot** · Liquid Glass UI · in-app update · two permissions · full history in [CHANGELOG.md](../CHANGELOG.md))
+Version: **v1.1.1** (stable release · builds on v1.1 · **verified on a physical OPD2515 · ColorOS 17: font apply + soft reboot** · Liquid Glass UI · in-app update fix · in-app icon sync · auto theme · two permissions · full history in [CHANGELOG.md](../CHANGELOG.md))
 
-> **Signing key restored (v1.1)** · v1.1 is signed again with the original key used by v1.0.0 and v0.2.x, so **v1.0.0 users can update in place to v1.1**. If you installed the mis-signed v1.0 (2026-12-25 01:05 KST, a different key), restore stock → soft reboot, uninstall that app, then install v1.1 (allow KernelSU again after reinstalling).
+> **Signing key & in-app update (v1.1.1)** · Signed with the same original key as v0.1.0–v1.1 (`408e290b…fd239d`). `v1.0.0` / `v0.2.x` / `v1.1` users can update in place. If you installed the mis-signed v1.0 (2026-12-25 01:05 KST, a different key), restore stock → soft reboot, uninstall that app, then install the new APK. From v1.1.1 the in-app updater checks signing keys before opening the installer and explains this mismatch (allow KernelSU again after reinstalling).
 
 ---
 

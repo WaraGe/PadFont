@@ -22,10 +22,11 @@ import java.util.Map;
 
 /**
  * Update checker for PadFont. It asks the public GitHub Releases API for the latest release of
- * {@link #REPO} (8-second connect/read timeout, {@code User-Agent: PadFont/1.1}), compares the
+ * {@link #REPO} (8-second connect/read timeout, {@code User-Agent: PadFont/1.1.1}), compares the
  * tag with the installed version, extracts the {@code PadFont-*.apk} and its {@code .sha256}
  * asset (or the API {@code digest}) and verifies the downloaded APK before it is handed to the
- * system installer.
+ * system installer. If the API is rate-limited (403) it falls back to the github.com
+ * {@code /releases/latest} redirect and the {@code PadFont-<version>.apk} naming rule.
  */
 public final class AppUpdater {
   private AppUpdater() {}
@@ -33,7 +34,16 @@ public final class AppUpdater {
   public static final String REPO = "WaraGe/PadFont";
   public static final String RELEASES_LATEST_API =
       "https://api.github.com/repos/" + REPO + "/releases/latest";
-  public static final String USER_AGENT = "PadFont/1.1";
+  /**
+   * Web page that 302-redirects to the latest release tag. Used as a fallback when the REST API
+   * is unavailable (for example HTTP 403 rate-limit on a shared mobile carrier IP: the
+   * unauthenticated API allows only 60 requests per hour per IP).
+   */
+  public static final String RELEASES_LATEST_WEB = "https://github.com/" + REPO + "/releases/latest";
+  public static final String RELEASES_TAG_BASE = "https://github.com/" + REPO + "/releases/tag/";
+  public static final String RELEASES_DOWNLOAD_BASE =
+      "https://github.com/" + REPO + "/releases/download/";
+  public static final String USER_AGENT = "PadFont/1.1.1";
   public static final int TIMEOUT_MS = 8000;
   public static final int DOWNLOAD_READ_TIMEOUT_MS = 30000;
   public static final long MAX_APK_BYTES = 64L * 1024L * 1024L;
@@ -144,18 +154,133 @@ public final class AppUpdater {
   /**
    * Fetches the latest release and compares it with {@code currentVersion}. Never throws: a
    * network error, HTTP 403/404, timeout or malformed JSON comes back as {@link Result#failure}.
+   *
+   * <p>When the REST API call fails (rate-limited 403 on a shared carrier IP, 5xx, timeout), it
+   * falls back to the plain github.com {@code /releases/latest} redirect to read the tag and
+   * builds the download URLs from the repository's {@code PadFont-<version>.apk} naming rule.
    */
   public static Result checkLatest(String currentVersion) {
+    return checkLatestFromUrls(currentVersion, RELEASES_LATEST_API, RELEASES_LATEST_WEB);
+  }
+
+  /** Test seam for {@link #checkLatest(String)}: the API URL and web redirect URL are injectable. */
+  static Result checkLatestFromUrls(
+      String currentVersion, String apiUrl, String webLatestUrl) {
+    String apiError;
     try {
-      String json = httpGetString(RELEASES_LATEST_API, TIMEOUT_MS, TIMEOUT_MS);
+      String json = httpGetString(apiUrl, TIMEOUT_MS, TIMEOUT_MS);
       Release rel = parseLatestRelease(json);
       return isNewer(currentVersion, rel.tagName)
           ? Result.available(rel)
           : Result.upToDate(rel);
     } catch (Throwable t) {
-      String msg = t.getMessage() == null ? t.toString() : t.getMessage();
-      return Result.failure(msg);
+      apiError = t.getMessage() == null ? t.toString() : t.getMessage();
     }
+    try {
+      String tag = fetchLatestTag(webLatestUrl);
+      Release rel = fallbackRelease(tag);
+      return isNewer(currentVersion, rel.tagName)
+          ? Result.available(rel)
+          : Result.upToDate(rel);
+    } catch (Throwable t) {
+      String fallbackError = t.getMessage() == null ? t.toString() : t.getMessage();
+      return Result.failure(apiError + " / " + fallbackError);
+    }
+  }
+
+  /**
+   * Reads the latest release tag from the {@code /releases/latest} redirect without following
+   * it. GitHub answers 302 with {@code Location: https://github.com/WaraGe/PadFont/releases/tag/v1.1}.
+   */
+  static String fetchLatestTag(String webLatestUrl) throws IOException {
+    HttpURLConnection c = open(webLatestUrl, TIMEOUT_MS, TIMEOUT_MS);
+    c.setInstanceFollowRedirects(false);
+    try {
+      int code = c.getResponseCode();
+      String location = c.getHeaderField("Location");
+      if (location == null) location = c.getHeaderField("location");
+      String tag = tagFromReleaseLocation(location);
+      if (tag != null && (code == 301 || code == 302 || code == 303 || code == 307 || code == 308)) {
+        return tag;
+      }
+      if (code == 200) {
+        // Some networks/proxies already resolve the redirect: look for /releases/tag/<tag> in the body.
+        try (InputStream in = c.getInputStream()) {
+          String body = readUtf8(in, 512 * 1024);
+          int i = body.indexOf("/releases/tag/");
+          if (i >= 0) {
+            String t = tagFromReleaseLocation("https://github.com" + body.substring(i));
+            if (t != null) return t;
+          }
+        }
+        throw new IOException("latest release tag not found in page");
+      }
+      throw new IOException("redirect HTTP " + code);
+    } finally {
+      c.disconnect();
+    }
+  }
+
+  /**
+   * Extracts the tag (e.g. "v1.1") from a github.com {@code /releases/tag/<tag>} location. Returns
+   * null when the location is not a release-tag URL. Query, fragment and extra path parts are
+   * ignored.
+   */
+  public static String tagFromReleaseLocation(String location) {
+    if (location == null) return null;
+    String l = location.trim();
+    int i = l.indexOf("/releases/tag/");
+    if (i < 0) return null;
+    String t = l.substring(i + "/releases/tag/".length());
+    int cut = t.length();
+    for (char stop : new char[] {'?', '#', '/'}) {
+      int k = t.indexOf(stop);
+      if (k >= 0 && k < cut) cut = k;
+    }
+    t = t.substring(0, cut).trim();
+    if (t.isEmpty()) return null;
+    for (int k = 0; k < t.length(); k++) {
+      char ch = t.charAt(k);
+      boolean ok =
+          (ch >= 'a' && ch <= 'z')
+              || (ch >= 'A' && ch <= 'Z')
+              || (ch >= '0' && ch <= '9')
+              || ch == '.'
+              || ch == '_'
+              || ch == '-'
+              || ch == '+';
+      if (!ok) return null;
+    }
+    return t;
+  }
+
+  /**
+   * Builds a {@link Release} from just a tag using the repository's asset naming rule:
+   * {@code https://github.com/WaraGe/PadFont/releases/download/<tag>/PadFont-<version>.apk} plus
+   * {@code .sha256}. Release notes and the API digest are unavailable on this path (empty / null);
+   * the .sha256 asset is still downloaded and checked before installing.
+   */
+  public static Release fallbackRelease(String tag) throws IOException {
+    if (tag == null || tag.trim().isEmpty()) throw new IOException("no release tag");
+    String t = tag.trim();
+    String version = normalizeVersion(t);
+    if (version.isEmpty()) throw new IOException("bad release tag " + t);
+    String apkName = "PadFont-" + version + ".apk";
+    String base = RELEASES_DOWNLOAD_BASE + t + "/";
+    return new Release(
+        t,
+        version,
+        "PadFont " + t,
+        "",
+        RELEASES_TAG_BASE + t,
+        false,
+        false,
+        apkName,
+        base + apkName,
+        0,
+        apkName + ".sha256",
+        base + apkName + ".sha256",
+        null);
   }
 
   /** GETs a small text resource (8s timeouts by default) with the PadFont User-Agent. */

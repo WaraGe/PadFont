@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-only
 # Runs PadFont's desktop tests: pure-Java core (FontInspector/FontRepository/Lang/Guide/AppUpdater/Tabs/
-# GlassLevel) + font.sh dry runs + CI helper checks.
+# GlassLevel/ThemeMode/InstallCheck) + font.sh dry runs + CI helper checks.
 set -eu
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -22,6 +22,8 @@ mkdir -p build/test-classes
   src/dev/warage/padfont/IconChoice.java \
   src/dev/warage/padfont/Tabs.java \
   src/dev/warage/padfont/GlassLevel.java \
+  src/dev/warage/padfont/ThemeMode.java \
+  src/dev/warage/padfont/InstallCheck.java \
   src/dev/warage/padfont/AppUpdater.java \
   tests/dev/warage/padfont/FontInspectorTest.java \
   tests/dev/warage/padfont/LangTest.java \

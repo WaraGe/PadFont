@@ -73,6 +73,7 @@ public final class MainActivity extends Activity {
   private static final String P_UPDATE_TAG = "update_tag";
   private static final String P_UPDATE_NEWER = "update_newer";
   private static final String P_UPDATE_PROMPTED = "update_prompted";
+  private static final String P_UPDATE_PENDING = "update_pending_apk";
   private static final long UPDATE_INTERVAL_MS = 24L * 60L * 60L * 1000L;
 
   private final RootRunner root = new RootRunner();
@@ -125,8 +126,12 @@ public final class MainActivity extends Activity {
   private String lastUpdateTag = "";
   private boolean lastUpdateHadNewer;
   private String promptedVersion = "";
+  /** Release fetched by the last update check (v1.1.1: remembered so the install button works). */
+  private AppUpdater.Release pendingRelease;
   /** APK waiting for the user to grant "Install unknown apps" in system settings. */
   private File pendingInstall;
+  /** Resolved dark/light of the last render (auto theme detects a system night-mode flip). */
+  private boolean lastRenderedDark = true;
 
   // ---- Picked font ----
   private File pickedFile;
@@ -142,7 +147,11 @@ public final class MainActivity extends Activity {
   @Override
   protected void attachBaseContext(Context base) {
     super.attachBaseContext(base);
-    applyOverrideConfiguration(ThemePreference.override(base));
+    // Explicit dark/light overrides the night resources; auto mode keeps the system uiMode so the
+    // whole screen (colors, Liquid Glass, dock, status bar) follows the device setting.
+    if (!ThemePreference.followsSystem(base)) {
+      applyOverrideConfiguration(ThemePreference.override(base));
+    }
   }
 
   @Override
@@ -274,18 +283,27 @@ public final class MainActivity extends Activity {
   @Override
   protected void onResume() {
     super.onResume();
-    if (firstResume) {
-      firstResume = false;
-      return;
-    }
+    boolean first = firstResume;
+    firstResume = false;
     // Returning from the "Install unknown apps" settings screen: continue the pending install.
+    // Checked before the first-resume guard too, because the pending APK is restored from
+    // SharedPreferences in onCreate (it survives the activity being recreated in settings).
     if (pendingInstall != null
         && Build.VERSION.SDK_INT >= 26
         && getPackageManager().canRequestPackageInstalls()) {
       File apk = pendingInstall;
       pendingInstall = null;
-      launchInstaller(apk);
+      savePendingInstall(null);
+      if (apk.isFile()) {
+        beginInstall(apk);
+      } else {
+        updateMessage = Lang.t("update_cache_missing");
+        saveUpdateState();
+        if (Tabs.SETTINGS.equals(tab)) render();
+      }
     }
+    reconcileUpdateState();
+    if (first) return;
     // GUIDE step 1 sends the user to Shark-en / KernelSU and back: without a re-read on return
     // the status card and buttons stay on the old "권한 필요" state until the refresh icon is
     // tapped. Runs after a cancelled picker too; a picked file already set busy in
@@ -318,6 +336,17 @@ public final class MainActivity extends Activity {
   @Override
   public void onConfigurationChanged(Configuration newConfig) {
     super.onConfigurationChanged(newConfig);
+    // Auto theme: when the device switches between light and dark, recreate once so colors,
+    // Liquid Glass, the dock, the status-bar icon tint and the dialog theme all re-resolve from
+    // the new night resources in one go.
+    if (ThemePreference.followsSystem(this)) {
+      boolean darkNow =
+          ThemeMode.isDark(ThemeMode.AUTO, newConfig.uiMode & ThemeMode.NIGHT_MASK);
+      if (darkNow != lastRenderedDark) {
+        recreate();
+        return;
+      }
+    }
     // In auto mode the UI follows a device locale change; a manual pick stays put.
     applyLanguage();
     render();
@@ -411,7 +440,9 @@ public final class MainActivity extends Activity {
   private void render() {
     int oldY = currentScrollY();
     pendingScrollY = oldY;
+    lastRenderedDark = ThemePreference.dark(this);
     styleSystemBars();
+    frame.setBackgroundColor(ink(R.color.op_background));
     frame.removeAllViews();
 
     LinearLayout shell = new LinearLayout(this);
@@ -613,8 +644,13 @@ public final class MainActivity extends Activity {
     LinearLayout bar = new LinearLayout(this);
     bar.setGravity(Gravity.CENTER_VERTICAL);
     bar.setPadding(Views.dp(this, 16), Views.dp(this, 6), Views.dp(this, 4), 0);
+    // In-app logo follows the icon picked in Settings (same five designs as the launcher icon):
+    // amber is the default, so the header shows the amber mark until another one is chosen.
     ImageView logo = new ImageView(this);
-    logo.setImageResource(R.drawable.ic_padfont);
+    logo.setImageResource(previewIconRes(iconId));
+    logo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+    logo.setBackground(Views.rounded(this, 0x00000000, 8));
+    logo.setClipToOutline(true);
     logo.setContentDescription("PadFont");
     LinearLayout.LayoutParams lp =
         new LinearLayout.LayoutParams(Views.dp(this, 28), Views.dp(this, 28));
@@ -640,6 +676,7 @@ public final class MainActivity extends Activity {
             dark ? Lang.t("theme_to_light") : Lang.t("theme_to_dark"),
             () -> {
               if (working()) return;
+              // Quick toggle stores an explicit light/dark choice (leaves auto mode).
               ThemePreference.setDark(this, !dark);
               recreate();
             }));
@@ -946,21 +983,33 @@ public final class MainActivity extends Activity {
     LinearLayout themeCard = Views.card(page);
     Views.cardHeader(
         themeCard, Lang.t("settings_overline"), Lang.t("theme_title"), Lang.t("theme_summary"));
-    final boolean dark = ThemePreference.dark(this);
+    final String themeMode = ThemePreference.mode(this);
+    boolean locked = working();
+    // Auto (system): follows the device's dark-mode setting (Configuration UI_MODE_NIGHT_MASK).
+    LinearLayout themeAutoRow = pairRow(themeCard);
+    Button autoBtn =
+        ThemeMode.AUTO.equals(themeMode)
+            ? Views.primaryButton(
+                themeAutoRow, "✓ " + Lang.t("theme_auto"), () -> chooseTheme(ThemeMode.AUTO))
+            : Views.button(themeAutoRow, Lang.t("theme_auto"), () -> chooseTheme(ThemeMode.AUTO));
     LinearLayout themeRow = pairRow(themeCard);
     Button darkBtn =
-        dark
-            ? Views.primaryButton(themeRow, "✓ " + Lang.t("theme_dark"), () -> chooseTheme(true))
-            : Views.button(themeRow, Lang.t("theme_dark"), () -> chooseTheme(true));
+        ThemeMode.DARK.equals(themeMode)
+            ? Views.primaryButton(
+                themeRow, "✓ " + Lang.t("theme_dark"), () -> chooseTheme(ThemeMode.DARK))
+            : Views.button(themeRow, Lang.t("theme_dark"), () -> chooseTheme(ThemeMode.DARK));
     Button lightBtn =
-        !dark
-            ? Views.primaryButton(themeRow, "✓ " + Lang.t("theme_light"), () -> chooseTheme(false))
-            : Views.button(themeRow, Lang.t("theme_light"), () -> chooseTheme(false));
-    boolean locked = working();
+        ThemeMode.LIGHT.equals(themeMode)
+            ? Views.primaryButton(
+                themeRow, "✓ " + Lang.t("theme_light"), () -> chooseTheme(ThemeMode.LIGHT))
+            : Views.button(themeRow, Lang.t("theme_light"), () -> chooseTheme(ThemeMode.LIGHT));
+    autoBtn.setEnabled(!locked);
     darkBtn.setEnabled(!locked);
     lightBtn.setEnabled(!locked);
+    autoBtn.setAlpha(locked ? 0.5f : 1f);
     darkBtn.setAlpha(locked ? 0.5f : 1f);
     lightBtn.setAlpha(locked ? 0.5f : 1f);
+    Views.caption(themeCard, Lang.t("theme_auto_hint"));
 
     // ---- Liquid Glass transparency card ----
     LinearLayout glassCard = Views.card(page);
@@ -990,10 +1039,11 @@ public final class MainActivity extends Activity {
     footer(page);
   }
 
-  private void chooseTheme(boolean dark) {
+  private void chooseTheme(String mode) {
     if (working()) return;
-    if (ThemePreference.dark(this) == dark) return;
-    ThemePreference.setDark(this, dark);
+    String next = ThemeMode.normalize(mode);
+    if (ThemePreference.mode(this).equals(next)) return;
+    ThemePreference.setMode(this, next);
     recreate();
   }
 
@@ -1033,6 +1083,18 @@ public final class MainActivity extends Activity {
     boolean running = updateChecking || updateDownloading;
     checkBtn.setEnabled(!running);
     checkBtn.setAlpha(running ? 0.5f : 1f);
+    // A newer release is already known (last check or before): give the install action its own
+    // prominent button so dismissing the popup with "Later" never locks the user out of updating.
+    if (lastUpdateHadNewer && !lastUpdateTag.isEmpty()) {
+      LinearLayout upInstallRow = Views.actions(upCard);
+      Button installBtn =
+          Views.primaryButton(
+              upInstallRow,
+              Lang.f("update_install_button", lastUpdateTag),
+              this::onInstallUpdateClick);
+      installBtn.setEnabled(!running);
+      installBtn.setAlpha(running ? 0.5f : 1f);
+    }
 
     TextView stateView = new TextView(this);
     stateView.setText(updateStatusText());
@@ -1281,19 +1343,29 @@ public final class MainActivity extends Activity {
     return cell;
   }
 
-  private static int previewIconRes(String id) {
-    switch (id) {
-      case "cobalt":
+  /**
+   * In-app drawable for an icon id (top-bar logo and the ICON card thumbnails). Mirrors
+   * {@link IconChoice#inAppDrawableName(String)}: ic_padfont_icon_<id>, amber for unknown ids.
+   */
+  private static int inAppIconRes(String id) {
+    String name = IconChoice.inAppDrawableName(id);
+    switch (name) {
+      case "ic_padfont_icon_cobalt":
         return R.drawable.ic_padfont_icon_cobalt;
-      case "sage":
+      case "ic_padfont_icon_sage":
         return R.drawable.ic_padfont_icon_sage;
-      case "titanium":
+      case "ic_padfont_icon_titanium":
         return R.drawable.ic_padfont_icon_titanium;
-      case "burgundy":
+      case "ic_padfont_icon_burgundy":
         return R.drawable.ic_padfont_icon_burgundy;
       default:
         return R.drawable.ic_padfont_icon_amber;
     }
+  }
+
+  /** Preview thumbnail for the ICON card — the same drawable the header logo uses. */
+  private static int previewIconRes(String id) {
+    return inAppIconRes(id);
   }
 
   /**
@@ -1887,6 +1959,12 @@ public final class MainActivity extends Activity {
     lastUpdateTag = p.getString(P_UPDATE_TAG, "");
     lastUpdateHadNewer = p.getBoolean(P_UPDATE_NEWER, false);
     promptedVersion = p.getString(P_UPDATE_PROMPTED, "");
+    pendingInstall = null;
+    String pendingName = p.getString(P_UPDATE_PENDING, "");
+    if (pendingName != null && !pendingName.isEmpty()) {
+      File f = new File(new File(getCacheDir(), "updates"), pendingName);
+      if (f.isFile()) pendingInstall = f;
+    }
   }
 
   private void saveUpdateState() {
@@ -1898,6 +1976,30 @@ public final class MainActivity extends Activity {
         .putBoolean(P_UPDATE_NEWER, lastUpdateHadNewer)
         .putString(P_UPDATE_PROMPTED, promptedVersion == null ? "" : promptedVersion)
         .apply();
+  }
+
+  /** Remembers the APK waiting for the "Install unknown apps" toggle across recreations. */
+  private void savePendingInstall(File apk) {
+    getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE)
+        .edit()
+        .putString(P_UPDATE_PENDING, apk == null ? "" : apk.getName())
+        .apply();
+  }
+
+  /**
+   * Once the installed build is no longer older than the remembered newer release (the user
+   * finished updating, or installed the APK by hand), clear the "update available" state and
+   * its install button.
+   */
+  private void reconcileUpdateState() {
+    if (!lastUpdateHadNewer || lastUpdateTag.isEmpty()) return;
+    if (AppUpdater.isNewer(versionLabel(), lastUpdateTag)) return;
+    lastUpdateHadNewer = false;
+    pendingInstall = null;
+    pendingRelease = null;
+    updateMessage = Lang.f("update_up_to_date", AppUpdater.normalizeVersion(lastUpdateTag));
+    saveUpdateState();
+    if (Tabs.SETTINGS.equals(tab)) render();
   }
 
   /** Once a day on launch, only when automatic checking is enabled. Silent on any failure. */
@@ -1929,23 +2031,85 @@ public final class MainActivity extends Activity {
                 if (res.ok) {
                   lastUpdateTag = res.release.displayTag();
                   lastUpdateHadNewer = res.updateAvailable;
+                  pendingRelease = res.updateAvailable ? res.release : null;
                   updateMessage =
                       res.updateAvailable
                           ? Lang.f("update_available_status", res.release.version)
                           : Lang.f("update_up_to_date", res.release.version);
                 } else {
-                  lastUpdateHadNewer = false;
+                  // Keep any earlier "newer release known" state so the install button stays
+                  // usable when only this check failed (offline, rate-limited, ...).
                   updateMessage = Lang.f("update_failed", res.error);
                 }
                 saveUpdateState();
                 if (Tabs.SETTINGS.equals(tab)) render();
+                // Auto checks announce a version once (until "Later"), but a manual "check now"
+                // always reopens the install dialog — v1.1.1: "Later" used to hide the dialog for
+                // that version forever, which made in-app updates look broken.
                 if (res.ok
                     && res.updateAvailable
-                    && !res.release.version.equals(promptedVersion)) {
-                  promptedVersion = res.release.version;
-                  saveUpdateState();
+                    && (manual || !res.release.version.equals(promptedVersion))) {
+                  if (!res.release.version.equals(promptedVersion)) {
+                    promptedVersion = res.release.version;
+                    saveUpdateState();
+                  }
                   showUpdateDialog(res.release, current);
                 }
+              });
+        });
+  }
+
+  /**
+   * The primary "[업데이트 설치]" button of the update card: installs the release already fetched
+   * by the last check, or re-checks first when it is no longer in memory (after a recreate).
+   */
+  private void onInstallUpdateClick() {
+    if (updateChecking || updateDownloading) return;
+    AppUpdater.Release rel = pendingRelease;
+    if (rel != null && AppUpdater.isNewer(versionLabel(), rel.tagName)) {
+      startUpdate(rel);
+      return;
+    }
+    checkThenInstall();
+  }
+
+  /**
+   * Re-checks the latest release and, when it is newer, downloads and opens the installer without
+   * another confirmation popup (the user just tapped the install button).
+   */
+  private void checkThenInstall() {
+    if (updateChecking || updateDownloading) return;
+    updateChecking = true;
+    updateMessage = "";
+    if (Tabs.SETTINGS.equals(tab)) render();
+    final String current = versionLabel();
+    updateWorker.submit(
+        () -> {
+          final AppUpdater.Result res = AppUpdater.checkLatest(current);
+          postUi(
+              () -> {
+                updateChecking = false;
+                lastUpdateCheckMs = System.currentTimeMillis();
+                if (res.ok && res.updateAvailable) {
+                  pendingRelease = res.release;
+                  lastUpdateTag = res.release.displayTag();
+                  lastUpdateHadNewer = true;
+                  updateMessage = Lang.f("update_available_status", res.release.version);
+                  saveUpdateState();
+                  if (Tabs.SETTINGS.equals(tab)) render();
+                  startUpdate(res.release);
+                  return;
+                }
+                if (res.ok) {
+                  pendingRelease = null;
+                  lastUpdateTag = res.release.displayTag();
+                  lastUpdateHadNewer = false;
+                  updateMessage = Lang.f("update_up_to_date", res.release.version);
+                } else {
+                  updateMessage = Lang.f("update_failed", res.error);
+                }
+                saveUpdateState();
+                if (Tabs.SETTINGS.equals(tab)) render();
               });
         });
   }
@@ -2013,6 +2177,7 @@ public final class MainActivity extends Activity {
       if (Tabs.SETTINGS.equals(tab)) render();
       return;
     }
+    pendingRelease = rel;
     final String digest = rel.digestSha256;
     updateDownloading = true;
     updateMessage = Lang.t("update_downloading");
@@ -2026,18 +2191,22 @@ public final class MainActivity extends Activity {
             if (!dir.isDirectory() && !dir.mkdirs()) {
               throw new IOException("cache/updates mkdirs failed");
             }
-            // SHA-256 comes from the .sha256 asset when present, else from the API asset digest.
-            String expected = null;
+            // SHA-256 comes from the .sha256 asset when present, else from the API asset digest;
+            // when both are known, both must agree so a swapped asset cannot slip through.
+            String assetSha = null;
             if (rel.shaUrl != null) {
               try {
                 String shaText =
                     AppUpdater.httpGetString(
                         rel.shaUrl, AppUpdater.TIMEOUT_MS, AppUpdater.TIMEOUT_MS);
-                expected = AppUpdater.parseSha256File(shaText);
+                assetSha = AppUpdater.parseSha256File(shaText);
               } catch (IOException ignored) {
               }
             }
-            if (expected == null) expected = digest;
+            if (assetSha != null && digest != null && !assetSha.equals(digest)) {
+              throw new IOException("SHA-256 asset and API digest disagree");
+            }
+            String expected = assetSha != null ? assetSha : digest;
             if (expected == null) throw new IOException(Lang.t("update_no_asset"));
 
             AppUpdater.downloadToFile(rel.apkUrl, apk);
@@ -2082,10 +2251,76 @@ public final class MainActivity extends Activity {
         });
   }
 
+  /**
+   * Pre-install compatibility check between the running app and the downloaded APK. Android's
+   * installer only shows "App not installed" when the signing key differs (e.g. the mis-signed
+   * v1.0 from 2026-12-25 01:05 KST signed with key 1fe61230…18ae81 trying to update an install
+   * signed with the original key 408e290b…fd239d), so that is detected and explained up front.
+   */
+  private String installCompatibility(File apk) {
+    String mineSigners = "";
+    long mineCode = 0;
+    try {
+      android.content.pm.PackageInfo mine =
+          getPackageManager()
+              .getPackageInfo(getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
+      mineSigners = signerFingerprints(mine);
+      mineCode = mine.getLongVersionCode();
+    } catch (PackageManager.NameNotFoundException | RuntimeException e) {
+      // Unknown installed values simply skip that check; the system installer is still final.
+    }
+    String archivePkg = null;
+    String archiveSigners = "";
+    long archiveCode = 0;
+    try {
+      android.content.pm.PackageInfo archive =
+          getPackageManager()
+              .getPackageArchiveInfo(apk.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
+      if (archive != null) {
+        archivePkg = archive.packageName;
+        archiveSigners = signerFingerprints(archive);
+        archiveCode = archive.getLongVersionCode();
+      }
+    } catch (RuntimeException e) {
+      // Unreadable archive: nothing to compare, let the installer decide.
+    }
+    return InstallCheck.check(
+        getPackageName(), archivePkg, mineSigners, archiveSigners, mineCode, archiveCode);
+  }
+
+  /** SHA-256 fingerprints of an app's signing certificates, as one canonical string. */
+  private static String signerFingerprints(android.content.pm.PackageInfo info) {
+    android.content.pm.SigningInfo si = info == null ? null : info.signingInfo;
+    if (si == null) return "";
+    android.content.pm.Signature[] sigs =
+        si.hasMultipleSigners() ? si.getApkContentsSigners() : si.getSigningCertificateHistory();
+    if (sigs == null) return "";
+    String[] hex = new String[sigs.length];
+    for (int i = 0; i < sigs.length; i++) {
+      hex[i] = AppUpdater.sha256Hex(sigs[i].toByteArray());
+    }
+    return InstallCheck.normalizeFingerprints(hex);
+  }
+
   /** Asks for "Install unknown apps" when needed; otherwise opens the APK install screen. */
   private void beginInstall(File apk) {
+    if (apk == null || !apk.isFile()) {
+      updateMessage = Lang.t("update_cache_missing");
+      saveUpdateState();
+      if (Tabs.SETTINGS.equals(tab)) render();
+      return;
+    }
+    final String reason = installCompatibility(apk);
+    if (!InstallCheck.OK.equals(reason)) {
+      updateMessage = Lang.t(InstallCheck.statusKey(reason));
+      saveUpdateState();
+      if (Tabs.SETTINGS.equals(tab)) render();
+      showInstallBlockedDialog(reason);
+      return;
+    }
     if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
       pendingInstall = apk;
+      savePendingInstall(apk);
       Toast.makeText(this, Lang.t("update_need_install_permission"), Toast.LENGTH_LONG).show();
       try {
         Intent i =
@@ -2094,11 +2329,76 @@ public final class MainActivity extends Activity {
                 Uri.parse("package:" + getPackageName()));
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         startActivity(i);
-      } catch (RuntimeException ignored) {
+      } catch (RuntimeException e) {
+        String msg = e.getMessage() == null ? e.toString() : e.getMessage();
+        updateMessage = Lang.f("update_install_open_failed", msg);
+        saveUpdateState();
+        if (Tabs.SETTINGS.equals(tab)) render();
       }
       return;
     }
     launchInstaller(apk);
+  }
+
+  /**
+   * Liquid Glass dialog that explains why the downloaded APK cannot be installed over this app
+   * (signing-key mismatch, downgrade, other package) with the recovery steps and a shortcut to
+   * the release page where the APK can be installed after a clean uninstall.
+   */
+  private void showInstallBlockedDialog(final String reason) {
+    LinearLayout box = new LinearLayout(this);
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setBackground(LiquidGlassDrawable.dialog(this));
+    int pad = Views.dp(this, 22);
+    box.setPadding(pad, pad, pad, Views.dp(this, 16));
+    Views.overline(box, Lang.t("update_overline"));
+    Views.title(box, Lang.t("update_blocked_title"));
+    TextView body = new TextView(this);
+    body.setText(Lang.t(InstallCheck.messageKey(reason)));
+    body.setTextSize(Views.CAPTION + 1);
+    body.setTextColor(ink(R.color.op_text_secondary));
+    body.setLineSpacing(0, 1.18f);
+    body.setPadding(0, Views.dp(this, 6), 0, Views.dp(this, 6));
+    box.addView(body);
+    final AlertDialog[] holder = new AlertDialog[1];
+    LinearLayout buttons = pairRow(box);
+    Views.button(
+        buttons,
+        Lang.t("update_close"),
+        () -> {
+          if (holder[0] != null) holder[0].dismiss();
+        });
+    final AppUpdater.Release rel = pendingRelease;
+    if (rel != null && rel.htmlUrl != null && !rel.htmlUrl.isEmpty()) {
+      Views.primaryButton(
+          buttons,
+          Lang.t("update_open_release_page"),
+          () -> {
+            if (holder[0] != null) holder[0].dismiss();
+            openUrl(rel.htmlUrl);
+          });
+    }
+    AlertDialog dialog = new AlertDialog.Builder(this).setView(box).create();
+    holder[0] = dialog;
+    dialog.show();
+    Window w = dialog.getWindow();
+    if (w != null) {
+      w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0x00000000));
+      int width = (int) (getResources().getDisplayMetrics().widthPixels * 0.9f);
+      w.setLayout(Math.min(width, Views.dp(this, 520)), ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+  }
+
+  /** Opens a link in the browser, falling back to the clipboard when no browser is available. */
+  private void openUrl(String url) {
+    try {
+      Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+      view.addCategory(Intent.CATEGORY_BROWSABLE);
+      startActivity(view);
+    } catch (RuntimeException e) {
+      copyToClipboard(url);
+      Toast.makeText(this, Lang.t("guide_link_copied"), Toast.LENGTH_LONG).show();
+    }
   }
 
   /** Hands the verified APK to the system installer through UpdateFileProvider (read grant). */
@@ -2108,6 +2408,14 @@ public final class MainActivity extends Activity {
       Intent i = new Intent(Intent.ACTION_VIEW);
       i.setDataAndType(uri, UpdateFileProvider.MIME_APK);
       i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+      // The same URI in ClipData keeps the read grant with OEM installers that copy the clip.
+      i.setClipData(ClipData.newRawUri("apk", uri));
+      if (i.resolveActivity(getPackageManager()) == null) {
+        updateMessage = Lang.t("update_no_installer");
+        saveUpdateState();
+        if (Tabs.SETTINGS.equals(tab)) render();
+        return;
+      }
       startActivity(i);
     } catch (RuntimeException e) {
       String msg = e.getMessage() == null ? e.toString() : e.getMessage();

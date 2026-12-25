@@ -86,6 +86,23 @@ public final class IconChoice {
     return o == null ? null : o.iconName;
   }
 
+  /**
+   * Drawable name of the same icon shown inside the app (top-bar logo and icon thumbnails):
+   * {@code ic_padfont_icon_<id>} in res/drawable-xxhdpi. Unknown ids fall back to amber, so the
+   * in-app logo can never go blank.
+   */
+  public static String inAppDrawableName(String id) {
+    return "ic_padfont_icon_" + normalize(id);
+  }
+
+  /**
+   * True when the in-app drawable ({@link #inAppDrawableName}) differs from the default one, i.e.
+   * the header logo has to be swapped after the user picks another variant.
+   */
+  public static boolean changesInAppIcon(String currentId, String chosenId) {
+    return !normalize(currentId).equals(normalize(chosenId));
+  }
+
   /** Localized display label for {@code id} in the active UI language, or null when unknown. */
   public static String labelFor(String id) {
     Option o = find(id);

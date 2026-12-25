@@ -2,6 +2,19 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.1.1 (2026-12-25) — 인앱 업데이트 수정 · 인앱 아이콘 연동 · 자동 테마 (정식)
+
+- **인앱 업데이트 원인 조사·수정** (`AppUpdater`, `MainActivity`, `InstallCheck`):
+  - **‘나중에’ 영구 차단 버그**: 팝업을 한 번 띄우면 버전을 `update_prompted`에 저장해 같은 버전은 다시 팝업을 띄우지 않았는데, 업데이트 카드에는 [업데이트] 버튼이 없어 ‘나중에’를 누르면 같은 버전을 영영 설치할 수 없었습니다. 수동 ‘지금 업데이트 확인’은 항상 팝업을 다시 열고, 새 버전을 알게 되면 업데이트 카드에 **`vX.Y.Z 업데이트 설치`** 기본 버튼을 상시 표시합니다(`onInstallUpdateClick` · `checkThenInstall` · `reconcileUpdateState`).
+  - **서명키 불일치 무안내**: 새 서명키(`1fe61230…18ae81`)의 `v1.0`(versionCode 23)이 깔린 기기에서 `v1.1`을 받으면 SHA-256 검증까지 통과하지만 안드로이드 설치 프로그램이 서명 불일치로 거부하고 “앱이 설치되지 않음”만 보여줬습니다. 설치 전에 `getPackageArchiveInfo(..., GET_SIGNING_CERTIFICATES)`로 서명 인증서·패키지명·versionCode를 비교해(`InstallCheck`) 서명 불일치·다운그레이드·패키지 불일치를 감지하고, 순정 복구 → 소프트 리부팅 → 삭제 → 새 APK 설치 안내 다이얼로그와 릴리스 페이지 열기 버튼을 띄웁니다.
+  - **GitHub API 403(속도 제한) 폴백**: 비인증 API는 IP당 시간 60회 제한이 있어 공용 IP에서 403이 나면 확인 자체가 실패했습니다. 이제 `https://github.com/WaraGe/PadFont/releases/latest`의 302 `Location`에서 태그를 읽어 `PadFont-<버전>.apk` URL을 구성하는 폴백(`fetchLatestTag` · `tagFromReleaseLocation` · `fallbackRelease`)을 사용하고, 두 오류를 함께 표시합니다.
+  - **흐름 보강**: `.sha256` 자산 해시와 API `digest` 상호 대조, `Intent.setClipData`로 URI 읽기 권한 전달, 설치 화면 처리 앱 없음 안내, `알 수 없는 앱 설치` 설정 왕복 시 APK 이름 저장(`update_pending_apk`) 후 이어서 설치, 확인 실패 시에도 알려진 새 버전 상태 유지. `User-Agent` `PadFont/1.1.1`.
+- **아이콘 변경 시 인앱 아이콘도 함께 변경**: 상단 헤더 로고가 고정 벡터 대신 선택한 아이콘(`ic_padfont_icon_<id>`, 둥근 8dp)으로 바뀝니다. `IconChoice.inAppDrawableName` · `MainActivity.inAppIconRes` 매핑(알 수 없는 ID → 앰버), `selectIcon()` 후 즉시 `render()`, 재실행·테마/언어 변경 후에도 유지.
+- **테마 자동(시스템) 추가**: 자동(시스템) · 다크 · 라이트 3지선다(`ThemeMode`: `auto`/`light`/`dark`, 저장값 없으면 기존처럼 다크). 자동은 `Configuration.uiMode & UI_MODE_NIGHT_MASK`를 따르며 강제 override 없이 시스템 night 리소스를 사용하고, `onConfigurationChanged`에서 밝기 변화를 감지해 `recreate()`로 화면·Liquid Glass·하단 도크·상태바 아이콘 색·다이얼로그 테마를 함께 적용합니다. 6개 언어 라벨·설명(`theme_auto`, `theme_auto_hint`, `theme_summary`, `icon_summary`) 및 새 업데이트 안내 문구 12개 키 추가.
+- **버전**: `versionName="1.1.1"` · `versionCode="25"` · 패키지 `dev.warage.padfont` · minSdk 28 · targetSdk 35 · 권한 `INTERNET` + `REQUEST_INSTALL_PACKAGES` 정확히 2개 유지.
+- **산출물**: `PadFont-1.1.1.apk` 495,668 bytes · SHA-256 `1f44217317f6f0e285615eb1dffbda7983eb420d68a2872ea9e809cacab3e46b` · v3-only 서명(인증서 SHA-256 `408e290bda558fecf8bf5031134cba5d64ac4d55b7aa29ee6cae21c908fd239d`) · 테스트 4,885체크 전체 통과 · 릴리스 노트 [docs/releases/v1.1.1.md](docs/releases/v1.1.1.md)
+- 알려진 미검증: OPD2515 실기기에서 `v1.1` → `v1.1.1` 앱 내 업데이트 실제 설치·서명 불일치 안내 다이얼로그·자동 테마 전환·인앱 로고 변경의 실물 확인(코드 경로와 JVM·정적 테스트만 검증), 에뮬레이터 UI 스모크(`/dev/kvm` 없음)
+
 ## v1.1 (2026-12-25) — v1.0 개선사항 포함 + 원래 서명키 복원 (정식)
 
 - **서명키 복원**: 2026-12-25 01:05 KST에 다른 서명키(`1fe61230…18ae81`)로 올라갔던 `v1.0`을 내리고, `v0.1.0` ~ `v1.0.0`과 같은 원래 서명키(`padfont-release.jks`, 인증서 SHA-256 `408e290bda558fecf8bf5031134cba5d64ac4d55b7aa29ee6cae21c908fd239d`)로 다시 서명한 **`v1.1`** 정식 릴리스. APK Signature Scheme v3-only, `zipalign -c 4` 통과.

@@ -173,10 +173,15 @@ if grep -qF '(ver.isEmpty() ? "" : " " + ver)' "$MAIN"; then
 else
   fail "footer caption does not use the package version label"
 fi
-if awk '/protected void onResume\(\)/{f=1} f&&/if \(firstResume\)/{seen=1} f&&/checkingItem == null\) refreshStatusQuiet\(\);/{ref=1} f&&/^  }/{f=0} END{exit seen&&ref?0:1}' "$MAIN"; then
+if awk '/protected void onResume\(\)/{f=1} f&&/boolean first = firstResume;/{seen=1} f&&/checkingItem == null\) refreshStatusQuiet\(\);/{ref=1} f&&/^  }/{f=0} END{exit seen&&ref?0:1}' "$MAIN"; then
   ok "status is re-read quietly when the app returns to the foreground"
 else
   fail "MainActivity has no onResume quiet status refresh"
+fi
+if awk '/protected void onResume\(\)/{f=1} f&&/pendingInstall != null/{p=1} f&&/beginInstall\(apk\);/{b=1} f&&/reconcileUpdateState\(\);/{r=1} f&&/^  }/{f=0} END{exit p&&b&&r?0:1}' "$MAIN"; then
+  ok "onResume resumes a pending install and reconciles the update state (v1.1.1)"
+else
+  fail "onResume does not resume pendingInstall / reconcileUpdateState"
 fi
 if awk '/private void runSoftReboot\(\)/{f=1} f&&/notice = null;/{n=1} f&&/problem = null;/{p=1} f&&/render\(\);/{f=0} END{exit n&&p?0:1}' "$MAIN"; then
   ok "soft reboot clears stale result/error callouts"
@@ -188,10 +193,10 @@ if grep -qF 'android:configChanges="uiMode|orientation|screenSize|screenLayout|s
 else
   fail "configChanges lacks fontScale|density|locale|layoutDirection: a background config change destroys the activity mid-apply and lets a second apply overlap the running su script"
 fi
-if grep -qF 'android:versionName="1.1"' AndroidManifest.xml && grep -qF 'android:versionCode="24"' AndroidManifest.xml; then
-  ok "manifest version 1.1 / code 24"
+if grep -qF 'android:versionName="1.1.1"' AndroidManifest.xml && grep -qF 'android:versionCode="25"' AndroidManifest.xml; then
+  ok "manifest version 1.1.1 / code 25"
 else
-  fail "manifest version is not 1.1 / code 24"
+  fail "manifest version is not 1.1.1 / code 25"
 fi
 if command -v python3 >/dev/null 2>&1; then
   PERM_OUT=$(python3 - <<'PYEOF'
@@ -755,7 +760,12 @@ for needle in \
   'https://api.github.com/repos/' \
   'REPO = "WaraGe/PadFont"' \
   'RELEASES_LATEST_API' \
-  'USER_AGENT = "PadFont/1.1"' \
+  'USER_AGENT = "PadFont/1.1.1"' \
+  'RELEASES_LATEST_WEB' \
+  'fetchLatestTag(' \
+  'fallbackRelease(' \
+  'tagFromReleaseLocation(' \
+  'checkLatestFromUrls(' \
   'TIMEOUT_MS = 8000' \
   'MAX_NOTES_LINES = 6' \
   'setConnectTimeout' \
@@ -801,7 +811,20 @@ for needle in \
   'Views.page(this, 108)' \
   'frame.addView(GlassDock.wrap(scroll, buildNavBar(), 3), navLayoutParams())' \
   'out.putString("tab", tab);' \
-  'private void chooseTheme(boolean dark)' \
+  'private void chooseTheme(String mode)' \
+  'chooseTheme(ThemeMode.AUTO)' \
+  'Lang.t("theme_auto")' \
+  'ThemeMode.isDark(ThemeMode.AUTO, newConfig.uiMode & ThemeMode.NIGHT_MASK)' \
+  'ThemePreference.followsSystem(this)' \
+  'logo.setImageResource(previewIconRes(iconId));' \
+  'IconChoice.inAppDrawableName(id)' \
+  'private void onInstallUpdateClick()' \
+  'private void checkThenInstall()' \
+  'private void reconcileUpdateState()' \
+  'private String installCompatibility(File apk)' \
+  'private void showInstallBlockedDialog(final String reason)' \
+  'InstallCheck.check(' \
+  'i.setClipData(ClipData.newRawUri("apk", uri));' \
   'private void chooseGlass(String id)' \
   'private void checkForUpdate(final boolean manual)' \
   'private void showUpdateDialog(final AppUpdater.Release rel, String currentVersion)' \

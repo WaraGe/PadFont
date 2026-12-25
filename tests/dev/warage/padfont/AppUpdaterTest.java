@@ -22,10 +22,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Desktop JVM tests for PadFont v1.1's updater core (AppUpdater) and the manifest permission
- * contract: semver comparison, GitHub latest-release JSON parsing (fixture), SHA-256 parsing and
- * verification, 6-line release-note summary, download URL/User-Agent/timeout constants and the
- * "exactly two permissions (INTERNET + REQUEST_INSTALL_PACKAGES)" rule.
+ * Desktop JVM tests for PadFont v1.1.1's updater core (AppUpdater), pre-install compatibility
+ * rules (InstallCheck) and the manifest permission contract: semver comparison, GitHub
+ * latest-release JSON parsing (fixture), the 403 rate-limit fallback to the github.com release
+ * redirect, SHA-256 parsing and verification, 6-line release-note summary, signing-key
+ * mismatch/downgrade detection, and the "exactly two permissions" rule.
  */
 public final class AppUpdaterTest {
   private static int checks = 0;
@@ -37,7 +38,30 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.1".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.1");
+    check("PadFont/1.1.1".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.1.1");
+    check(
+        "https://github.com/WaraGe/PadFont/releases/latest".equals(AppUpdater.RELEASES_LATEST_WEB),
+        "web latest-release fallback URL");
+    check(
+        "https://github.com/WaraGe/PadFont/releases/download/".equals(AppUpdater.RELEASES_DOWNLOAD_BASE),
+        "download base URL");
+    check(
+        "v1.1.1".equals(AppUpdater.tagFromReleaseLocation("https://github.com/WaraGe/PadFont/releases/tag/v1.1.1")),
+        "tag from absolute release location");
+    check(
+        "v1.1.1".equals(AppUpdater.tagFromReleaseLocation("/WaraGe/PadFont/releases/tag/v1.1.1?x=1#top")),
+        "tag from relative location ignores query and fragment");
+    check(
+        "v2.0.0-beta.1".equals(
+            AppUpdater.tagFromReleaseLocation("https://github.com/WaraGe/PadFont/releases/tag/v2.0.0-beta.1/")),
+        "tag allows +/dot/hyphen and trailing slash");
+    check(AppUpdater.tagFromReleaseLocation("https://github.com/WaraGe/PadFont") == null,
+        "non-tag location -> null");
+    check(AppUpdater.tagFromReleaseLocation("https://github.com/WaraGe/PadFont/releases/tag/") == null,
+        "empty tag -> null");
+    check(AppUpdater.tagFromReleaseLocation("https://x/releases/tag/v1%20bad") == null,
+        "invalid characters rejected");
+    check(AppUpdater.tagFromReleaseLocation(null) == null, "null location -> null");
     check(AppUpdater.TIMEOUT_MS == 8000, "check timeout is 8 seconds");
     check(AppUpdater.MAX_NOTES_LINES == 6, "popup shows at most 6 changelog lines");
     check(AppUpdater.RELEASES_LATEST_API.startsWith("https://"), "API URL is https");
@@ -218,6 +242,129 @@ public final class AppUpdaterTest {
       check(updaterSrc.contains(needle), "AppUpdater source has: " + needle);
     }
     check(!updaterSrc.contains("http://"), "AppUpdater has no cleartext http:// URL");
+    for (String needle : new String[] {
+      "RELEASES_LATEST_WEB",
+      "fetchLatestTag(",
+      "fallbackRelease(",
+      "tagFromReleaseLocation(",
+      "checkLatestFromUrls(",
+      "setInstanceFollowRedirects(false)",
+      "getHeaderField(\"Location\")"
+    }) {
+      check(updaterSrc.contains(needle), "AppUpdater fallback source has: " + needle);
+    }
+
+    // ---- 6a. Fallback release built from just a tag (asset naming rule) ----
+    AppUpdater.Release fb = AppUpdater.fallbackRelease("v1.2.0");
+    check("v1.2.0".equals(fb.tagName) && "1.2.0".equals(fb.version), "fallback tag/version");
+    check("PadFont-1.2.0.apk".equals(fb.apkName), "fallback apk asset name");
+    check(
+        "https://github.com/WaraGe/PadFont/releases/download/v1.2.0/PadFont-1.2.0.apk".equals(fb.apkUrl),
+        "fallback apk download URL");
+    check("PadFont-1.2.0.apk.sha256".equals(fb.shaName) && fb.shaUrl != null, "fallback sha asset");
+    check(
+        "https://github.com/WaraGe/PadFont/releases/tag/v1.2.0".equals(fb.htmlUrl),
+        "fallback html_url");
+    check(fb.digestSha256 == null && fb.notes().isEmpty(), "fallback has no digest/notes");
+    boolean fbThrew = false;
+    try {
+      AppUpdater.fallbackRelease("  ");
+    } catch (IOException expected) {
+      fbThrew = true;
+    }
+    check(fbThrew, "fallbackRelease rejects blank tag");
+
+    // ---- 6c. API failure (403 rate limit) -> github.com redirect fallback (local HTTP server) ----
+    try (ServerSocket ss = new ServerSocket(0)) {
+      final int port = ss.getLocalPort();
+      final String base = "http://127.0.0.1:" + port;
+      Thread server = new Thread(() -> {
+        for (int i = 0; i < 8; i++) {
+          try (Socket sock = ss.accept()) {
+            InputStream in = sock.getInputStream();
+            byte[] buf = new byte[1024];
+            int n;
+            StringBuilder req = new StringBuilder();
+            while ((n = in.read(buf)) != -1) {
+              req.append(new String(buf, 0, n, StandardCharsets.ISO_8859_1));
+              if (req.indexOf("\r\n\r\n") >= 0) break;
+            }
+            OutputStream out = sock.getOutputStream();
+            String r = req.toString();
+            if (r.startsWith("GET /api403 ")) {
+              out.write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                  .getBytes(StandardCharsets.ISO_8859_1));
+            } else if (r.startsWith("GET /redirect ")) {
+              out.write(("HTTP/1.1 302 Found\r\nLocation: https://github.com/WaraGe/PadFont/releases/tag/v1.2.0\r\n"
+                  + "Content-Length: 0\r\nConnection: close\r\n\r\n")
+                  .getBytes(StandardCharsets.ISO_8859_1));
+            } else if (r.startsWith("GET /noredirect ")) {
+              out.write("HTTP/1.1 500 Oops\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                  .getBytes(StandardCharsets.ISO_8859_1));
+            } else {
+              out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                  .getBytes(StandardCharsets.ISO_8859_1));
+            }
+            out.flush();
+          } catch (IOException ignored) {
+          }
+        }
+      });
+      server.setDaemon(true);
+      server.start();
+      AppUpdater.Result res =
+          AppUpdater.checkLatestFromUrls("v1.1.1", base + "/api403", base + "/redirect");
+      check(res.ok && res.updateAvailable, "403 on the API falls back to the latest-tag redirect");
+      check("v1.2.0".equals(res.release.tagName), "fallback reports the redirected tag");
+      check("PadFont-1.2.0.apk".equals(res.release.apkName), "fallback builds the asset name");
+      AppUpdater.Result same =
+          AppUpdater.checkLatestFromUrls("1.2.0", base + "/api403", base + "/redirect");
+      check(same.ok && !same.updateAvailable, "fallback also decides up-to-date");
+      AppUpdater.Result bothFail =
+          AppUpdater.checkLatestFromUrls("v1.1.1", base + "/api403", base + "/noredirect");
+      check(!bothFail.ok && bothFail.error.contains("403") && bothFail.error.contains("500"),
+          "failure reports both the API and the fallback error");
+    }
+
+    // ---- 6d. Pre-install compatibility rules (InstallCheck) ----
+    check("1.1.1".equals(AppUpdater.normalizeVersion("v1.1.1")), "1.1.1 version format");
+    check(AppUpdater.isNewer("1.1.1", "v1.2") && !AppUpdater.isNewer("1.1.1", "v1.1.1"),
+        "1.1.1 compares correctly with newer and equal tags");
+    String fpA = abcSha;
+    String fpB = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff";
+    check(InstallCheck.OK.equals(InstallCheck.check("dev.warage.padfont", "dev.warage.padfont", fpA, fpA, 24, 25)),
+        "same key + higher code -> OK");
+    check(InstallCheck.SIGNER_MISMATCH.equals(
+            InstallCheck.check("dev.warage.padfont", "dev.warage.padfont", fpA, fpB, 24, 25)),
+        "different key -> SIGNER_MISMATCH (mis-signed v1.0 case)");
+    check(InstallCheck.DOWNGRADE.equals(
+            InstallCheck.check("dev.warage.padfont", "dev.warage.padfont", fpA, fpA, 25, 24)),
+        "lower versionCode -> DOWNGRADE");
+    check(InstallCheck.PACKAGE_MISMATCH.equals(
+            InstallCheck.check("dev.warage.padfont", "dev.warage.other", fpA, fpA, 24, 25)),
+        "other package -> PACKAGE_MISMATCH");
+    check(InstallCheck.OK.equals(InstallCheck.check("dev.warage.padfont", null, fpA, "", 24, 0)),
+        "unknown archive info never blocks");
+    check(InstallCheck.OK.equals(InstallCheck.check("dev.warage.padfont", "dev.warage.padfont", "", "", 0, 0)),
+        "missing fingerprints never block");
+    check(!InstallCheck.sameSigners(null, fpA) && !InstallCheck.sameSigners("", fpA),
+        "blank fingerprints are not equal");
+    check(InstallCheck.sameSigners(fpA.toUpperCase(), fpA), "fingerprint compare ignores case");
+    String multi = InstallCheck.normalizeFingerprints(new String[] {fpB, " " + fpA + " ", fpA});
+    check((fpA + "," + fpB).equals(multi), "normalizeFingerprints sorts and de-duplicates");
+    check(InstallCheck.sameSigners(multi, fpA + "," + fpB), "signer set order does not matter");
+    check("update_sig_mismatch_text".equals(InstallCheck.messageKey(InstallCheck.SIGNER_MISMATCH))
+            && "update_sig_mismatch_status".equals(InstallCheck.statusKey(InstallCheck.SIGNER_MISMATCH)),
+        "signer mismatch has a dialog + status string");
+    check("update_downgrade_text".equals(InstallCheck.messageKey(InstallCheck.DOWNGRADE))
+            && "update_package_mismatch_text".equals(InstallCheck.messageKey(InstallCheck.PACKAGE_MISMATCH)),
+        "downgrade / package mismatch strings");
+    check("".equals(InstallCheck.messageKey(InstallCheck.OK)), "OK has no blocking message");
+    for (String reason :
+        new String[] {InstallCheck.SIGNER_MISMATCH, InstallCheck.DOWNGRADE, InstallCheck.PACKAGE_MISMATCH}) {
+      check(Lang.hasKey(InstallCheck.messageKey(reason)) && Lang.hasKey(InstallCheck.statusKey(reason)),
+          "Lang has keys for " + reason);
+    }
 
     // ---- 6b. Real HTTP GET + downloadToFile + SHA-256 verification against a local server ----
     File dl = new File(System.getProperty("java.io.tmpdir"), "padfont-dl-test-" + System.nanoTime() + ".apk");
@@ -292,8 +439,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.1\""), "manifest versionName 1.1");
-    check(manifest.contains("android:versionCode=\"24\""), "manifest versionCode 24");
+    check(manifest.contains("android:versionName=\"1.1.1\""), "manifest versionName 1.1.1");
+    check(manifest.contains("android:versionCode=\"25\""), "manifest versionCode 25");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");
