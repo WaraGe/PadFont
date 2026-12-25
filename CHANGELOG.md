@@ -2,6 +2,19 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.1 (2026-12-25) — v1.0 개선사항 포함 + 원래 서명키 복원 (정식)
+
+- **서명키 복원**: 2026-12-25 01:05 KST에 다른 서명키(`1fe61230…18ae81`)로 올라갔던 `v1.0`을 내리고, `v0.1.0` ~ `v1.0.0`과 같은 원래 서명키(`padfont-release.jks`, 인증서 SHA-256 `408e290bda558fecf8bf5031134cba5d64ac4d55b7aa29ee6cae21c908fd239d`)로 다시 서명한 **`v1.1`** 정식 릴리스. APK Signature Scheme v3-only, `zipalign -c 4` 통과.
+  - `v1.0.0` · `v0.2.x` 사용자는 `v1.1`로 덮어쓰기 업데이트 가능.
+  - 새 서명키로 올라갔던 `v1.0`(2026-12-25 01:05 KST) 설치자는 순정 복구 → 소프트 리부팅 → 기존 앱 삭제 후 `v1.1` 설치(설치 후 KernelSU 권한 재허용).
+- **버전**: `versionName="1.1"` (끝 `.0` 생략 규칙) · `versionCode="24"` · 패키지 `dev.warage.padfont` · minSdk 28 · targetSdk 35 · 권한 `INTERNET` + `REQUEST_INSTALL_PACKAGES` 정확히 2개. `AppUpdater` `User-Agent`는 `PadFont/1.1`.
+- **v1.0 개선사항 포함**:
+  - **다크 모드 상태 카드 하얀색 표시 수정** — `LiquidGlassDrawable` RuntimeShader 반환값을 `half4(1.0, 1.0, 1.0, a)` → `half4(a, a, a, a)`(프리멀티플라이드 알파)로 고치고, 상단 sheen·하단 림·하이라이트 그라데이션을 조정했으며, 다크 팔레트를 중성 검정 계열(`#000000` / `#101010` / `#1C1C1C` / `#303030`)로 정리.
+  - **하단 도크 배경 블러 · 스크롤 자동 숨김** — `GlassDock.java`가 도크 뒤 화면 스트립을 `RenderEffect.createBlurEffect`(12dp, API 31+)로 흐려 비추고, 아래 스크롤 14dp 누적 시 170ms 동안 숨김 · 위 스크롤 6dp 누적 시 215ms 동안 표시(맨 위 항상 표시, 터치 탐색 접근성 사용 시 자동 숨김 안 함).
+  - **한국어 설명서 정리** — 긴 한국어 안내를 `GUIDE-v1.0.md`로 분리하고 README 첫 화면을 5분 요약·적용·복구·FAQ 중심으로 간결하게 재작성.
+- **산출물**: `PadFont-1.1.apk` 487,476 bytes · SHA-256 `0df6fbadb2b204e1e6a0f1795d98e603d919b28c7c11ed22eb83694adf3a57e7` · 테스트 4,529체크 전체 통과 · 릴리스 노트 [docs/releases/v1.1.md](docs/releases/v1.1.md)
+- 알려진 미검증: OPD2515 실기기에서 v1.1 설치·덮어쓰기 업데이트·다크 모드 카드·도크 블러/자동 숨김 실물 확인, 앱 내 업데이트 실제 다운로드·설치 흐름
+
 ## v1.0.0 (2026-12-24) — 정식 출시
 
 - **Liquid Glass UI**: 하단 플로팅 캡슐 3탭 네비게이션(홈/적용 · 설정 · 가이드), `LiquidGlassDrawable`(반투명 틴트 · sheen 하이라이트 · 1dp 스페큘러 테두리 · 외곽 그림자 · 200ms 슬라이딩 인디케이터 · API 33+ RuntimeShader 광택 + 안전 폴백), Glass 투명도 3단계.

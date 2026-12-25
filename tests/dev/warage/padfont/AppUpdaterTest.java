@@ -22,7 +22,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Desktop JVM tests for PadFont v1.0.0's updater core (AppUpdater) and the manifest permission
+ * Desktop JVM tests for PadFont v1.1's updater core (AppUpdater) and the manifest permission
  * contract: semver comparison, GitHub latest-release JSON parsing (fixture), SHA-256 parsing and
  * verification, 6-line release-note summary, download URL/User-Agent/timeout constants and the
  * "exactly two permissions (INTERNET + REQUEST_INSTALL_PACKAGES)" rule.
@@ -37,7 +37,7 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.0.0".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.0.0");
+    check("PadFont/1.1".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.1");
     check(AppUpdater.TIMEOUT_MS == 8000, "check timeout is 8 seconds");
     check(AppUpdater.MAX_NOTES_LINES == 6, "popup shows at most 6 changelog lines");
     check(AppUpdater.RELEASES_LATEST_API.startsWith("https://"), "API URL is https");
@@ -55,6 +55,12 @@ public final class AppUpdaterTest {
     check(AppUpdater.compareVersions("v1.0.0", "v0.9.9") > 0, "1.0.0 > 0.9.9");
     check(AppUpdater.compareVersions("v2.0", "v1.9.9") > 0, "2.0 > 1.9.9");
     check(AppUpdater.compareVersions("v1.0.0", "v1.0") == 0, "missing part counts as 0");
+    check(AppUpdater.compareVersions("v1.1", "v1.0") > 0, "1.1 > 1.0");
+    check(AppUpdater.compareVersions("v1.1", "v1.0.0") > 0, "1.1 > 1.0.0");
+    check(AppUpdater.compareVersions("v1.1", "1.1") == 0, "v1.1 == 1.1");
+    check(!AppUpdater.isNewer("1.1", "v1.1"), "v1.1 is not newer than installed 1.1");
+    check(!AppUpdater.isNewer("1.1", "v1.0"), "installed 1.1 does not offer older v1.0");
+    check(AppUpdater.isNewer("1.1", "v1.2"), "v1.2 is newer than installed 1.1");
     check(AppUpdater.compareVersions("v1.0.0-beta.1", "v1.0.0") < 0, "prerelease < release");
     check(AppUpdater.compareVersions("v1.0.0", "v1.0.0-beta.1") > 0, "release > prerelease");
     check(AppUpdater.compareVersions("v1.0.0-beta.2", "v1.0.0-beta.1") > 0, "beta.2 > beta.1");
@@ -205,7 +211,7 @@ public final class AppUpdaterTest {
     // ---- 6. Static source checks: timeouts, User-Agent, no cleartext ----
     String updaterSrc = read("src/dev/warage/padfont/AppUpdater.java");
     for (String needle : new String[] {
-      "https://api.github.com/repos/", "PadFont/1.0.0", "setConnectTimeout(connectTimeoutMs)",
+      "https://api.github.com/repos/", "PadFont/1.1", "setConnectTimeout(connectTimeoutMs)",
       "setReadTimeout(readTimeoutMs)", "MessageDigest.getInstance(\"SHA-256\")",
       "setRequestProperty(\"User-Agent\", USER_AGENT)", "MAX_NOTES_LINES = 6", "TIMEOUT_MS = 8000"
     }) {
@@ -286,8 +292,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.0\""), "manifest versionName 1.0");
-    check(manifest.contains("android:versionCode=\"23\""), "manifest versionCode 23");
+    check(manifest.contains("android:versionName=\"1.1\""), "manifest versionName 1.1");
+    check(manifest.contains("android:versionCode=\"24\""), "manifest versionCode 24");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");

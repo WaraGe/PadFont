@@ -16,7 +16,9 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 - **앱 아이콘 5종** — 앰버(기본) · 코발트 · 세이지 · 티타늄 · 버건디. `ICON · 앱 아이콘` 카드에서 누르면 즉시 바뀝니다.
 - **6개 언어 지원** — 한국어 · English · 中文 · 日本語 · Русский · ไทย (기기 언어 자동 + 직접 선택).
 
-버전: **v1.0.0** (정식 출시 · **OPD2515 · ColorOS 17 실기기에서 폰트 적용 + 소프트 리부팅 검증 완료** · Liquid Glass UI · 앱 내 업데이트 · 권한 2개)
+버전: **v1.1** (정식 출시 · v1.0.0 이후 개선사항 포함 · **OPD2515 · ColorOS 17 실기기에서 폰트 적용 + 소프트 리부팅 검증 완료** · Liquid Glass UI · 앱 내 업데이트 · 권한 2개)
+
+> **서명키 복원 안내 (v1.1)** · `v1.1`은 `v1.0.0`·`v0.2.x`와 같은 원래 서명키(`408e290b…fd239d`)로 다시 서명했습니다. `v1.0.0` 사용자는 `v1.1`로 덮어쓰기 업데이트할 수 있습니다. 단, 새 서명키로 올라갔던 `v1.0`(2026-12-25 01:05 KST)을 설치한 사용자는 순정 복구 → 소프트 리부팅으로 폰트를 되돌린 뒤 기존 PadFont 앱을 삭제하고 `v1.1`을 설치하세요(재설치 후 KernelSU 권한 재허용).
 
 ---
 
@@ -129,6 +131,8 @@ Android 보안 때문에 아래는 **태블릿에서 직접 눌러야 합니다*
 ### 서명 충돌 시
 
 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`이 나오면 서명이 다른(또는 더 높은 버전의) 같은 앱이 이미 설치된 것입니다. 한 번 지우고 다시 실행하세요.
+
+> 새 서명키로 올라갔던 `v1.0`(2026-12-25 01:05 KST)을 설치했다면 그 앱은 원래 서명키의 `v1.1`과 서명이 달라 덮어쓸 수 없습니다. PadFont에서 **순정 복구 → 소프트 리부팅** 후 아래처럼 `dev.warage.padfont`만 지우고 `PadFont-1.1.apk`를 설치하세요(재설치 후 KernelSU 권한 재허용).
 
 ```powershell
 adb uninstall me.weishu.kernelsu         # KernelSU
@@ -279,16 +283,17 @@ adb uninstall dev.warage.padcts          # PadCTS (설치한 경우)
 Android SDK(platforms;android-35, build-tools;35.0.0)와 JDK 17만 있으면 됩니다. Gradle 의존성은 없습니다.
 
 ```bash
-# 1) 테스트 (FontInspector 445 + AppUpdater 116 + UiModel 173 + Lang 2626 + Guide 718 + font.sh 드라이런 23 + CI 도우미 421 + PowerShell 정적 검사 187체크)
+# 1) 테스트 (FontInspector 445 + AppUpdater 122 + UiModel 174 + Lang 2626 + Guide 718 + font.sh 드라이런 23 + CI 도우미 421 + PowerShell 정적 검사 187체크)
 sh tests/run-tests.sh
 
 # 2) APK 빌드 → padfont-unsigned.apk
 export ANDROID_HOME=/path/to/android-sdk
 bash build.sh
 
-# 3) (선택) 서명
+# 3) (선택) 서명 — v3-only, 원래 서명키(padfont-release.jks, 408e290b…fd239d)
 apksigner sign --ks padfont-release.jks --ks-key-alias padfont \
-  --out PadFont-1.0.0.apk padfont-unsigned.apk
+  --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true --v4-signing-enabled false \
+  --out PadFont-1.1.apk padfont-unsigned.apk
 
 # (선택) 아이콘 5종 리소스 재생성 — 마스터 PNG 5장이 있는 폴더를 넘깁니다
 python3 tools/make_icons.py /workspace/downloads
@@ -309,6 +314,12 @@ GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌�
 - **Ember 잔여물과 충돌 없음** — PadFont는 `/data/adb/padfont/`와 `/data/adb/post-fs-data.d/padfont.sh`만 사용합니다.
 
 ---
+
+## 변경점 (v1.1)
+
+- **정식 v1.1 출시** (versionCode 24 · versionName `1.1`) — **원래 서명키 복원**(`408e290b…fd239d`, v0.1.0 ~ v1.0.0과 동일). `v1.0.0`·`v0.2.x`에서 덮어쓰기 업데이트 가능. 새 서명키로 올라갔던 `v1.0`(2026-12-25 01:05 KST) 설치자는 순정 복구 → 소프트 리부팅 → 기존 앱 삭제 후 설치.
+- **v1.0 개선사항 포함**: 다크 모드 상태 카드 하얀색 표시 수정(RuntimeShader `half4(a, a, a, a)` 프리멀티플라이드 알파, sheen·림·하이라이트 조정, 중성 검정 팔레트), 하단 도크 배경 블러(`GlassDock`, `RenderEffect` 12dp, API 31+) · 스크롤 자동 숨김(아래 14dp → 170ms 숨김, 위 6dp → 215ms 표시), 한국어 설명서 정리.
+- 상세 릴리스 노트: [docs/releases/v1.1.md](docs/releases/v1.1.md).
 
 ## 변경점 (v1.0.0)
 
