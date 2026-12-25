@@ -8,6 +8,7 @@
 package dev.warage.padfont;
 
 import java.util.Locale;
+import java.util.Set;
 import java.util.TreeSet;
 
 /** Pure-Java install compatibility rules (no Android imports, JVM-testable). */
@@ -53,6 +54,37 @@ public final class InstallCheck {
     return a.equals(b);
   }
 
+  /**
+   * True when every signer fingerprint of the installed app also appears in the archive's signer
+   * list (v1.1.3). An ordinary re-sign gives two equal sets, which {@link #sameSigners} already
+   * accepts. With Android's APK Signature Scheme v3 key rotation the new APK's signing history
+   * ({@code getSigningCertificateHistory()}) lists its new key first and the previous key that
+   * signed the installed app after it, so the installed set is a strict subset while Android
+   * still accepts the update through the lineage proof. Requiring equality raised a false
+   * "different signing key" block — PadFont would tell the user to uninstall before updating a
+   * perfectly valid rotated release. Parity with PadCTS's AppUpdater.signerSetCoveredBy.
+   */
+  public static boolean signersCoverInstalled(String installedSigners, String archiveSigners) {
+    if (installedSigners == null || archiveSigners == null) return false;
+    String a = installedSigners.trim().toLowerCase(Locale.ROOT);
+    String b = archiveSigners.trim().toLowerCase(Locale.ROOT);
+    if (a.isEmpty() || b.isEmpty()) return false;
+    Set<String> archive = new TreeSet<>();
+    for (String s : b.split(",")) {
+      String t = s.trim();
+      if (!t.isEmpty()) archive.add(t);
+    }
+    if (archive.isEmpty()) return false;
+    int count = 0;
+    for (String s : a.split(",")) {
+      String t = s.trim();
+      if (t.isEmpty()) continue;
+      count++;
+      if (!archive.contains(t)) return false;
+    }
+    return count > 0;
+  }
+
   /** True when the archive would be refused with INSTALL_FAILED_VERSION_DOWNGRADE. */
   public static boolean isDowngrade(long installedVersionCode, long archiveVersionCode) {
     return installedVersionCode > 0
@@ -82,7 +114,8 @@ public final class InstallCheck {
         && !archiveSigners.trim().isEmpty()
         && installedSigners != null
         && !installedSigners.trim().isEmpty()
-        && !sameSigners(installedSigners, archiveSigners)) {
+        && !sameSigners(installedSigners, archiveSigners)
+        && !signersCoverInstalled(installedSigners, archiveSigners)) {
       return SIGNER_MISMATCH;
     }
     if (isDowngrade(installedVersionCode, archiveVersionCode)) return DOWNGRADE;

@@ -2,6 +2,14 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.1.3 (2026-12-25) — 서명 회전(lineage) 부분집합 비교 (정식)
+
+- **키 회전 APK를 서명키 불일치로 막던 문제** (`InstallCheck.signersCoverInstalled`, `InstallCheck.check`): 설치는 설치된 앱과 APK의 서명 지문 집합이 완전히 같을 때만 통과했습니다. Android APK Signature Scheme v3 키 회전 APK의 서명 이력(`getSigningCertificateHistory()`)은 새 키와 함께 이전에 설치 앱에 서명한 키를 담으므로, 설치 앱의 지문이 APK 이력에 포함(부분집합)되면 Android는 lineage로 업데이트를 허용합니다. 이제 `signersCoverInstalled()`가 부분집합을 호환으로 판정하고, `check()`는 동등(`sameSigners`) 또는 부분집합일 때만 통과시킵니다. 서로 무관한 키(재서명된 v1.0 사례)는 계속 `SIGNER_MISMATCH`입니다. PadCTS v1.1.3의 `AppUpdater.signerSetCoveredBy()`와 동일 규칙입니다.
+- **테스트**: `InstallCheck.signersCoverInstalled`(부분집합·대소문자/공백 무시·동일 집합·무관한 키·누락 키·빈 값)와 `check()` 회전/비회전 사례 8체크 추가(AppUpdater 176체크). 전체 4,900체크 통과.
+- **감사 결과 변경 없음**: `font.sh` `FONT_KEEP_HOOK=1` 경로·`install_boot_hook`/`remove_boot_hook`·`is_allowed_target`/`is_allowed_source`·`toybox` 호환(`tr`/`cut`/`cmp`/`chcon`/`mount`)·`post-fs-data.d` 훅 `chmod 755`·SELinux `chcon u:object_r:system_file:s0` 흐름, `ThemeMode`·`IconChoice` 양앱 동등성, 업스트림(`wolfdate25/ember` 1.4.3~1.4.5는 영구 루팅용 cold-boot 가드로 해당 없음; `LiquidFont`·`OPD2515_CST` 신규 커밋 없음).
+- **버전**: `versionName="1.1.3"` · `versionCode="27"` · `User-Agent` `PadFont/1.1.3` · 패키지 `dev.warage.padfont` · minSdk 28 · targetSdk 35 · 권한 `INTERNET` + `REQUEST_INSTALL_PACKAGES` 정확히 2개 유지 · 원래 서명키 `408e290b…fd239d` v3-only.
+- 릴리스 노트: [docs/releases/v1.1.3.md](docs/releases/v1.1.3.md)
+
 ## v1.1.2 (2026-12-25) — EBUSY 복구 구간의 부팅 훅 보존 (정식)
 
 - **커밋 구간에서 부팅 훅이 사라지던 문제** (`assets/padfont/font.sh`, `FontRepository.commitUnmountScript`): v0.2.10의 EBUSY 수정은 `font.sh restore` → `mv` → `font.sh apply` 순서로 바꿨는데, 그 `restore`가 `/data/adb/post-fs-data.d/padfont.sh` 부팅 훅까지 지웠습니다. 그래서 `restore` 뒤 `mv`·마지막 `apply` 사이에 앱 프로세스가 죽거나 마지막 `apply`가 실패하면(`repo_final_apply_failed`) 정식 파일은 남아도 부팅 훅이 없어, 콜드 리부트 뒤 저장된 폰트가 자동으로 다시 적용되지 않았습니다. `font.sh restore`가 `FONT_KEEP_HOOK=1`일 때는 훅을 남기게 하고, 커밋용 `commitUnmountScript()`가 `FONT_KEEP_HOOK=1`로 실행합니다. 일반 [순정 복구]의 `restore`는 기존처럼 훅을 지웁니다.

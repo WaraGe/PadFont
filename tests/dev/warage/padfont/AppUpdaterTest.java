@@ -38,7 +38,7 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.1.2".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.1.2");
+    check("PadFont/1.1.3".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.1.3");
     check(
         "https://github.com/WaraGe/PadFont/releases/latest".equals(AppUpdater.RELEASES_LATEST_WEB),
         "web latest-release fallback URL");
@@ -353,6 +353,28 @@ public final class AppUpdaterTest {
     String multi = InstallCheck.normalizeFingerprints(new String[] {fpB, " " + fpA + " ", fpA});
     check((fpA + "," + fpB).equals(multi), "normalizeFingerprints sorts and de-duplicates");
     check(InstallCheck.sameSigners(multi, fpA + "," + fpB), "signer set order does not matter");
+    // v1.1.3: signing-key rotation — the archive's signing history still names the key that
+    // signed the installed app, so the installed fingerprints are a subset of the archive's.
+    check(InstallCheck.signersCoverInstalled(fpA, fpA + "," + fpB),
+        "rotated archive (new key + previous key in its history) covers the installed signer");
+    check(InstallCheck.signersCoverInstalled(fpA.toUpperCase(), fpA + ", " + fpB),
+        "coverage ignores case and surrounding blanks");
+    check(InstallCheck.signersCoverInstalled(fpA, fpA)
+            && InstallCheck.signersCoverInstalled(fpA + "," + fpB, fpA + "," + fpB),
+        "identical signer sets also count as covered");
+    check(!InstallCheck.signersCoverInstalled(fpB, fpA),
+        "an unrelated key is not covered (mis-signed v1.0 case stays blocked)");
+    check(!InstallCheck.signersCoverInstalled(fpA + "," + fpB, fpA),
+        "installed signers missing from the archive are not covered");
+    check(!InstallCheck.signersCoverInstalled(fpA, "") && !InstallCheck.signersCoverInstalled(null, fpA)
+            && !InstallCheck.signersCoverInstalled(", ,", fpA) && !InstallCheck.signersCoverInstalled(fpA, ","),
+        "blank fingerprints are never covered");
+    check(InstallCheck.OK.equals(
+            InstallCheck.check("dev.warage.padfont", "dev.warage.padfont", fpA, fpA + "," + fpB, 26, 27)),
+        "rotated archive + higher code -> OK instead of a false SIGNER_MISMATCH");
+    check(InstallCheck.SIGNER_MISMATCH.equals(
+            InstallCheck.check("dev.warage.padfont", "dev.warage.padfont", fpA, fpB, 26, 27)),
+        "unrelated key is still SIGNER_MISMATCH after the rotation fix");
     check("update_sig_mismatch_text".equals(InstallCheck.messageKey(InstallCheck.SIGNER_MISMATCH))
             && "update_sig_mismatch_status".equals(InstallCheck.statusKey(InstallCheck.SIGNER_MISMATCH)),
         "signer mismatch has a dialog + status string");
@@ -439,8 +461,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.1.2\""), "manifest versionName 1.1.2");
-    check(manifest.contains("android:versionCode=\"26\""), "manifest versionCode 26");
+    check(manifest.contains("android:versionName=\"1.1.3\""), "manifest versionName 1.1.3");
+    check(manifest.contains("android:versionCode=\"27\""), "manifest versionCode 27");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");

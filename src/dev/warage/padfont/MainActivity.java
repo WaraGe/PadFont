@@ -2288,7 +2288,12 @@ public final class MainActivity extends Activity {
         getPackageName(), archivePkg, mineSigners, archiveSigners, mineCode, archiveCode);
   }
 
-  /** SHA-256 fingerprints of an app's signing certificates, as one canonical string. */
+  /**
+   * SHA-256 fingerprints of an app's signing certificates, as one canonical string.
+   * v1.1.3: a single-signer app uses its signing history (getSigningCertificateHistory), which
+   * includes the previous key after a signing-key rotation; InstallCheck.signersCoverInstalled
+   * then accepts the rotated APK because the installed key is covered by that history.
+   */
   private static String signerFingerprints(android.content.pm.PackageInfo info) {
     android.content.pm.SigningInfo si = info == null ? null : info.signingInfo;
     if (si == null) return "";

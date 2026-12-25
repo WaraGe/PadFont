@@ -2,7 +2,9 @@
 
 한국어 | [English](docs/README.en.md) | [中文](docs/README.zh.md) | [日本語](docs/README.ja.md) | [Русский](docs/README.ru.md) | [ไทย](docs/README.th.md)
 
-**OPPO Pad Mini · OPD2515 · ColorOS 17**　[최신 배포 APK](https://github.com/WaraGe/PadFont/releases/latest) · [상세 설치 가이드(v1.1.2)](GUIDE-v1.0.md) · [변경 이력](CHANGELOG.md)
+**OPPO Pad Mini · OPD2515 · ColorOS 17**　[최신 배포 APK](https://github.com/WaraGe/PadFont/releases/latest) · [상세 설치 가이드(v1.1.3)](GUIDE-v1.0.md) · [변경 이력](CHANGELOG.md)
+
+> **서명 회전(lineage) 비교 수정 (v1.1.3)** · 키가 회전된 업데이트 APK의 서명 이력(`getSigningCertificateHistory`)에 설치된 앱의 서명이 들어 있으면(부분집합) 호환으로 판정합니다. 이전에는 서명 집합이 완전히 같아야만 통과시켜, 정상적인 키 회전 업데이트를 “서명키가 달라 덮어쓸 수 없어요”로 막았습니다. 무관한 키(재서명된 v1.0)는 계속 차단합니다.
 
 > **부팅 훅 보존 수정 (v1.1.2)** · 폰트 적용 커밋 구간(`font.sh restore` → `mv` → `font.sh apply`)에서 `restore`가 부팅 훅을 지워, 그 사이 프로세스가 죽거나 마지막 `apply`가 실패하면 콜드 리부트 뒤 저장된 폰트가 자동 적용되지 않던 문제를 고쳤습니다(`FONT_KEEP_HOOK=1`, 일반 순정 복구는 그대로 훅 삭제). 서명키는 `v0.1.0`~`v1.1.1`과 같은 원래 키(`408e290b…fd239d`)입니다.
 
