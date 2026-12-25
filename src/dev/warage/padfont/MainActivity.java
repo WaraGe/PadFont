@@ -5,6 +5,7 @@ package dev.warage.padfont;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ComponentName;
@@ -800,8 +801,9 @@ public final class MainActivity extends Activity {
       fam.setPadding(0, Views.dp(this, 2), 0, 0);
       pickCard.addView(fam);
 
-      LinearLayout chips1 = new LinearLayout(this);
-      chips1.setOrientation(LinearLayout.HORIZONTAL);
+      // v1.1.6: the chip rows flow onto extra lines in a narrow window (360–480 dp) instead of
+      // being clipped at the right card edge (Russian/Thai chips are wider than the card there).
+      ViewGroup chips1 = Views.chipFlow(this);
       chips1.setPadding(0, Views.dp(this, 8), 0, 0);
       chips1.addView(
           Views.chip(this, pickedInfo.format, R.color.op_text_secondary, R.color.op_surface_high));
@@ -819,8 +821,7 @@ public final class MainActivity extends Activity {
               R.color.op_surface_high));
       pickCard.addView(chips1);
 
-      LinearLayout chips2 = new LinearLayout(this);
-      chips2.setOrientation(LinearLayout.HORIZONTAL);
+      ViewGroup chips2 = Views.chipFlow(this);
       chips2.setPadding(0, Views.dp(this, 2), 0, 0);
       chips2.addView(
           Views.chip(
@@ -1142,10 +1143,12 @@ public final class MainActivity extends Activity {
         Lang.t("guide_warn_title"),
         Lang.t("guide_warn_text"));
 
-    // Prepare-item shortcuts: two buttons per row, each opens its verified URL in the browser.
+    // Prepare-item shortcuts: two buttons per row on wide screens, stacked in a narrow window so
+    // long 6-language labels (e.g. Russian "KernelSU v3.3.1 (строго эта версия) ↗") get the full
+    // card width instead of a half-width cell.
     Views.subheading(guideCard, Lang.t("guide_req_title"));
     for (int i = 0; i < Guide.LINKS.length; i += 2) {
-      LinearLayout row = pairRow(guideCard);
+      LinearLayout row = Views.actions(guideCard);
       for (int j = i; j < Math.min(i + 2, Guide.LINKS.length); j++) {
         final Guide.Link link = Guide.LINKS[j];
         Button b = Views.button(row, Lang.t(link.labelKey) + " ↗", () -> openGuideLink(link));
@@ -1268,17 +1271,30 @@ public final class MainActivity extends Activity {
     LinearLayout iconCard = Views.card(page);
     Views.cardHeader(
         iconCard, Lang.t("icon_overline"), Lang.t("icon_title"), Lang.t("icon_summary"));
-    LinearLayout row = new LinearLayout(this);
-    row.setOrientation(LinearLayout.HORIZONTAL);
-    row.setPadding(0, Views.dp(this, 8), 0, 0);
     boolean locked = working();
-    for (int i = 0; i < IconChoice.OPTIONS.length; i++) {
-      IconChoice.Option opt = IconChoice.OPTIONS[i];
-      boolean selected = opt.id.equals(iconId);
-      row.addView(
-          iconOptionCell(opt, selected, locked), new LinearLayout.LayoutParams(0, -2, 1f));
+    // v1.1.6: 5 icon cells are ~58 dp wide at 360 dp, narrower than the longest 12 sp labels
+    // (Thai "ไทเทเนียม" ≈ 96 dp, Japanese "バーガンディ" ≈ 72 dp), which clipped the single-line
+    // label. Narrow windows use 3 columns per row (3 + 2 with an empty spacer so all cells keep
+    // the same width); full-width screens keep the 5-up row.
+    final int columns =
+        NarrowLayout.iconColumns(getResources().getConfiguration().screenWidthDp);
+    for (int start = 0; start < IconChoice.OPTIONS.length; start += columns) {
+      LinearLayout row = new LinearLayout(this);
+      row.setOrientation(LinearLayout.HORIZONTAL);
+      row.setPadding(0, Views.dp(this, start == 0 ? 8 : 10), 0, 0);
+      int end = Math.min(start + columns, IconChoice.OPTIONS.length);
+      for (int i = start; i < end; i++) {
+        IconChoice.Option opt = IconChoice.OPTIONS[i];
+        boolean selected = opt.id.equals(iconId);
+        row.addView(
+            iconOptionCell(opt, selected, locked), new LinearLayout.LayoutParams(0, -2, 1f));
+      }
+      // Keep the last row's cells the same width as the full rows.
+      for (int i = end - start; i < columns; i++) {
+        row.addView(new View(this), new LinearLayout.LayoutParams(0, -2, 1f));
+      }
+      iconCard.addView(row);
     }
-    iconCard.addView(row);
     if (iconError != null) {
       Views.callout(iconCard, Views.Tone.DANGER, Lang.t("icon_failed_title"), iconError);
     }
@@ -1339,6 +1355,7 @@ public final class MainActivity extends Activity {
     label.setTextColor(ink(selected ? R.color.op_primary : R.color.op_text_secondary));
     label.setGravity(Gravity.CENTER);
     label.setSingleLine(true);
+    label.setEllipsize(TextUtils.TruncateAt.END);
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
     lp.setMargins(0, Views.dp(this, 6), 0, 0);
     cell.addView(label, lp);
@@ -2433,6 +2450,12 @@ public final class MainActivity extends Activity {
 
   /** Hands the verified APK to the system installer through UpdateFileProvider (read grant). */
   private void launchInstaller(File apk) {
+    if (apk == null || !apk.isFile()) {
+      updateMessage = Lang.t("update_cache_missing");
+      saveUpdateState();
+      if (Tabs.SETTINGS.equals(tab)) render();
+      return;
+    }
     try {
       Uri uri = UpdateFileProvider.uriFor(apk.getName());
       Intent i = new Intent(Intent.ACTION_VIEW);
@@ -2440,13 +2463,16 @@ public final class MainActivity extends Activity {
       i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
       // The same URI in ClipData keeps the read grant with OEM installers that copy the clip.
       i.setClipData(ClipData.newRawUri("apk", uri));
-      if (i.resolveActivity(getPackageManager()) == null) {
-        updateMessage = Lang.t("update_no_installer");
-        saveUpdateState();
-        if (Tabs.SETTINGS.equals(tab)) render();
-        return;
-      }
+      // v1.1.6: start the install screen directly and catch ActivityNotFoundException. Since
+      // Android 11 (targetSdk 35 here) Intent.resolveActivity() is filtered by package
+      // visibility, so it can return null for the system installer even though startActivity()
+      // opens it fine (Android's own guidance: invoke the intent and handle the exception). The
+      // old resolveActivity gate could refuse a working install with "no installer".
       startActivity(i);
+    } catch (ActivityNotFoundException e) {
+      updateMessage = Lang.t("update_no_installer");
+      saveUpdateState();
+      if (Tabs.SETTINGS.equals(tab)) render();
     } catch (RuntimeException e) {
       String msg = e.getMessage() == null ? e.toString() : e.getMessage();
       updateMessage = Lang.f("update_install_open_failed", msg);

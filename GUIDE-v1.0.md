@@ -15,9 +15,10 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 - **Windows 원클릭 설치 스크립트 (`tools/setup-windows.ps1`)** — ADB 자동 설치, KernelSU v3.3.1 · Shizuku · Shark-en · PadFont 자동 다운로드·설치, 실패 시 Google Play 열기, 마지막 `PASS / FAIL / SKIP / UNKNOWN` 점검표. 출력은 6개 언어(`ko`/`en`/`zh`/`ja`/`ru`/`th`).
 - **앱 아이콘 5종** — 앰버(기본) · 코발트 · 세이지 · 티타늄 · 버건디. `ICON · 앱 아이콘` 카드에서 누르면 런처 아이콘과 앱 안 상단 헤더 로고가 함께 바뀝니다.
 - **테마 자동(시스템)** — 다크(기본) · 라이트 외에 기기의 다크 모드 설정을 따라가는 자동이 있습니다.
+- **좁은 창 6개 언어 레이아웃 · 설치 화면 직접 실행 (v1.1.6)** — 멀티윈도우/분할화면(360~480 dp)에서 5열 아이콘 라벨(태국어·일본어)·오른쪽 준비 상태 pill·글꼴 정보 칩 줄·가이드 링크 버튼이 잘리던 문제를 고쳤습니다: 560 dp 미만 아이콘 3열, 600 dp 미만 pill 아래 배치, 칩 `Views.chipFlow()` 줄바꿈, 가이드 링크 세로 배치. 설치 화면은 `resolveActivity()` 게이트 없이 `startActivity()`를 바로 실행하고 `ActivityNotFoundException`만 안내합니다.
 - **6개 언어 지원** — 한국어 · English · 中文 · 日本語 · Русский · ไทย (기기 언어 자동 + 직접 선택).
 
-버전: **v1.1.5** (정식 출시 · **OPD2515 · ColorOS 17 실기기에서 폰트 적용 + 소프트 리부팅 검증 완료** · Liquid Glass UI · 앱 내 업데이트(403 폴백·서명 확인·키 회전 lineage·원자적 저장) · 인앱 아이콘 연동 · 자동 테마 · 적용 전 구간 부팅 훅 보존 · 권한 2개)
+버전: **v1.1.6** (정식 출시 · **OPD2515 · ColorOS 17 실기기에서 폰트 적용 + 소프트 리부팅 검증 완료** · Liquid Glass UI · 앱 내 업데이트(403 폴백·서명 확인·키 회전 lineage·원자적 저장) · 인앱 아이콘 연동 · 자동 테마 · 적용 전 구간 부팅 훅 보존 · 권한 2개 · 좁은 창 6개 언어 레이아웃 · 설치 화면 직접 실행)
 
 > **서명키 · 앱 내 업데이트 안내 (v1.1.1)** · `v1.1.1`은 `v0.1.0`~`v1.1`과 같은 원래 서명키(`408e290b…fd239d`)로 서명했습니다. `v1.0.0`·`v0.2.x`·`v1.1` 사용자는 바로 덮어쓰기 업데이트할 수 있습니다. 새 서명키로 올라갔던 `v1.0`(2026-12-25 01:05 KST)을 설치한 사용자는 순정 복구 → 소프트 리부팅으로 폰트를 되돌린 뒤 기존 PadFont 앱을 삭제하고 새 APK를 설치하세요(재설치 후 KernelSU 권한 재허용). 이제 앱 내 업데이트가 설치 전에 서명키 불일치를 감지해 같은 안내를 보여줍니다.
 
@@ -315,6 +316,14 @@ GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌�
 - **Ember 잔여물과 충돌 없음** — PadFont는 `/data/adb/padfont/`와 `/data/adb/post-fs-data.d/padfont.sh`만 사용합니다.
 
 ---
+
+## 변경점 (v1.1.6)
+
+- **좁은 창(360~480 dp) 6개 언어 레이아웃** (`NarrowLayout`) — 아이콘 5열은 360 dp에서 셀 ~58 dp로 태국어 "ไทเทเนียม"(≈ 96 dp)·일본어 "バーガンディ"(≈ 72 dp) 라벨이 잘려 560 dp 미만에서 3열(3+2, 빈 스페이서)로 바꿨습니다. 준비 상태 행은 600 dp 미만에서 pill을 라벨 아래로 내리고(라벨 최대 2줄) 러시아어 긴 pill에 라벨이 눌리지 않게 했으며, 글꼴 정보 칩은 `Views.chipFlow()`(줄바꿈 `FlowLayout`)로, 가이드 링크 버튼은 좁은 창에서 `Views.actions()` 세로 배치로 바꿨습니다.
+- **설치 화면 직접 실행** (`MainActivity.launchInstaller`) — Android 11+ 패키지 가시성에 걸리는 `Intent.resolveActivity()` 게이트를 제거하고 파일을 다시 확인한 뒤 `startActivity()`를 바로 실행, `ActivityNotFoundException`은 `update_no_installer`로 안내합니다.
+- **감사 정합 확인** — `UpdateFileProvider.getType()`은 검증된 파일에서만 APK MIME(없으면 null), `launchInstaller()`가 파일을 재확인해 일관됩니다. `RootRunner`는 stdout/stderr 동시 drain(교착 없음)·8~90초 타임아웃, `FontRepository` 타임아웃 적정. 업스트림 변동 없음.
+- 자산: `PadFont-1.1.6.apk` + `PadFont-1.1.6.apk.sha256` · versionName `1.1.6` · versionCode `30`.
+- 상세 릴리스 노트: [docs/releases/v1.1.6.md](docs/releases/v1.1.6.md).
 
 ## 변경점 (v1.1.5)
 

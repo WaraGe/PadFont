@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package dev.warage.padfont;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -323,7 +326,185 @@ public final class LangTest {
             + Math.round(tabCellDp) + "dp cell) labels fit in all 6 languages"
             + (overBudget > 0 ? " — over: " + worst : ""));
 
+    // ---- 10. v1.1.6: narrow window (360–480 dp, multi-window / split-screen) label budget ----
+    // The full-width 5-up icon row and the side-by-side readiness pill were budgeted for 600 dp.
+    // In a split-screen window the card is only ~290–340 dp wide:
+    //   - a 5-up icon cell is ~58 dp at 360 dp, narrower than the widest 12 sp icon label;
+    //   - a ~190 dp state pill leaves the readiness label ~26 dp;
+    //   - the Russian/Thai fact chips (format · axes · size, Korean · Latin) are wider than the card.
+    // These checks reproduce each overflow on the old layout numbers, then verify the v1.1.6 rules
+    // (3-column icon grid, pill under the label, wrapping chip flow) fit every language.
+    check(NarrowLayout.iconColumns(360) == 3 && NarrowLayout.iconColumns(411) == 3
+            && NarrowLayout.iconColumns(480) == 3 && NarrowLayout.iconColumns(559) == 3
+            && NarrowLayout.iconColumns(560) == 5 && NarrowLayout.iconColumns(600) == 5
+            && NarrowLayout.iconColumns(900) == 5,
+        "icon columns: 3 columns below 560 dp, 5 columns from 560 dp up");
+    double maxIconLabel = 0;
+    String maxIconName = "";
+    double maxTabLabel = 0;
+    for (String code : Lang.CODES) {
+      Lang.setActive(code);
+      for (IconChoice.Option o : IconChoice.OPTIONS) {
+        double w = estWidthDp(IconChoice.labelFor(o.id), 12f);
+        if (w > maxIconLabel) {
+          maxIconLabel = w;
+          maxIconName = code + ":" + IconChoice.labelFor(o.id);
+        }
+      }
+      for (Tabs.Tab t : Tabs.TABS) {
+        maxTabLabel = Math.max(maxTabLabel, estWidthDp(Tabs.labelFor(t.id), 11f));
+      }
+    }
+    Lang.setActive("ko");
+    double fiveUpCell360 = NarrowLayout.iconCellWidthDp(360, 5);
+    check(maxIconLabel > fiveUpCell360,
+        "reproduced: 5-up cell at 360 dp (" + Math.round(fiveUpCell360) + "dp) is narrower than the widest 12sp icon label "
+            + maxIconName + " (" + Math.round(maxIconLabel) + "dp)");
+    int iconOver = 0;
+    int iconChecked = 0;
+    for (int w : new int[] {360, 411, 480}) {
+      int cols = NarrowLayout.iconColumns(w);
+      double cell = NarrowLayout.iconCellWidthDp(w, cols);
+      for (String code : Lang.CODES) {
+        Lang.setActive(code);
+        for (IconChoice.Option o : IconChoice.OPTIONS) {
+          iconChecked++;
+          if (estWidthDp(IconChoice.labelFor(o.id), 12f) > cell) iconOver++;
+        }
+      }
+    }
+    Lang.setActive("ko");
+    check(iconOver == 0,
+        "v1.1.6 icon labels fit their cell at 360/411/480 dp with the 3-column grid (" + iconChecked
+            + " checks, over=" + iconOver + ")");
+    // Tab labels (3-up capsule): the dock is at most 440 dp wide and 360-32=328 dp here.
+    double tabCell360 = (Math.min(440f, 360f - 32f) - 10f) / 3f;
+    check(maxTabLabel <= tabCell360,
+        "tab labels fit the 3-up dock even at 360 dp (" + Math.round(maxTabLabel) + " ≤ "
+            + Math.round(tabCell360) + " dp)");
+
+    // Readiness row: pill beside the label at 600 dp+, under the label below 600 dp.
+    check(NarrowLayout.stackCheckPill(360) && NarrowLayout.stackCheckPill(480)
+            && NarrowLayout.stackCheckPill(599) && !NarrowLayout.stackCheckPill(600),
+        "readiness pill stacks under the label below 600 dp and stays inline from 600 dp");
+    String[] pillKeys = {
+      "pill_checking", "pill_unavailable", "pill_connected", "pill_need_root", "pill_no_nsenter",
+      "pill_not_writable", "pill_storage_ok", "pill_applied", "pill_no_backup",
+      "pill_reapply_needed", "pill_stock"
+    };
+    String[] labelKeys = {
+      "readiness_root_label", "readiness_storage_label", "readiness_font_label",
+      "readiness_selinux_label"
+    };
+    double maxPill = 0;
+    double maxLabel = 0;
+    String maxPillName = "";
+    for (String code : Lang.CODES) {
+      for (String k : pillKeys) {
+        // levelPill: 12sp label + 10/12 dp horizontal padding + 8 dp dot + 6 dp gap.
+        double w = estWidthDp(Lang.t(code, k), 12f) + 22 + 14;
+        if (w > maxPill) {
+          maxPill = w;
+          maxPillName = code + ":" + Lang.t(code, k);
+        }
+      }
+      for (String k : labelKeys) {
+        maxLabel = Math.max(maxLabel, estWidthDp(Lang.t(code, k), 15f));
+      }
+    }
+    // Row inner width = card content - 2×8 row padding; dot (9+2+12), words right margin 10,
+    // refresh hint (16+8) = 57 dp before the words column.
+    double oldWords360 = NarrowLayout.cardContentWidthDp(360) - 16 - 57 - maxPill;
+    check(oldWords360 < maxLabel / 4,
+        "reproduced: with the pill beside the label at 360 dp the widest pill " + maxPillName
+            + " (" + Math.round(maxPill) + "dp) leaves the label " + Math.round(oldWords360)
+            + "dp — under a quarter of the widest label (" + Math.round(maxLabel) + "dp)");
+    int rowOver = 0;
+    for (int w : new int[] {360, 411, 480}) {
+      double words = NarrowLayout.cardContentWidthDp(w) - 16 - 57;
+      if (maxPill > words) rowOver++;
+      // The label may wrap onto at most two lines in the stacked layout.
+      if (maxLabel > 2 * words) rowOver++;
+    }
+    check(rowOver == 0,
+        "v1.1.6 stacked pill fits the words column at 360/411/480 dp (pill " + Math.round(maxPill)
+            + "dp ≤ " + Math.round(NarrowLayout.cardContentWidthDp(360) - 73)
+            + "dp; labels fit in ≤ 2 lines)");
+
+    // Font-fact chips: reproduce the old single-line overflow, then confirm each chip fits alone.
+    double chipsRu = 0;
+    double chipsTh = 0;
+    double maxChipsAny = 0;
+    double maxChip360 = 0;
+    for (String code : Lang.CODES) {
+      double c1 = chipWidth(Lang.t(code, "axes_var_wght_ital"), 12f)
+          + chipWidth("TTF", 12f) + chipWidth(Lang.f(code, "size_mb", 12.4), 12f);
+      double c2 = chipWidth(Lang.t(code, "chip_korean_yes"), 12f)
+          + chipWidth(Lang.t(code, "chip_latin_yes"), 12f);
+      double biggest = 0;
+      for (String k : new String[] {"axes_var_wght_ital", "chip_korean_yes", "chip_latin_yes", "chip_korean_no", "chip_latin_no"}) {
+        biggest = Math.max(biggest, chipWidth(Lang.t(code, k), 12f));
+      }
+      biggest = Math.max(biggest, chipWidth(Lang.f(code, "size_mb", 12.4), 12f));
+      biggest = Math.max(biggest, chipWidth(Lang.f(code, "size_kb", 900), 12f));
+      if ("ru".equals(code)) chipsRu = Math.max(c1, c2);
+      if ("th".equals(code)) chipsTh = Math.max(c1, c2);
+      maxChipsAny = Math.max(maxChipsAny, Math.max(c1, c2));
+      maxChip360 = Math.max(maxChip360, biggest);
+    }
+    check(chipsRu > NarrowLayout.cardContentWidthDp(360)
+            && chipsTh > NarrowLayout.cardContentWidthDp(360)
+            && chipsRu > NarrowLayout.cardContentWidthDp(411)
+            && chipsTh > NarrowLayout.cardContentWidthDp(411),
+        "reproduced: Russian/Thai chip rows (" + Math.round(chipsRu) + "dp / "
+            + Math.round(chipsTh) + "dp) are wider than the 360–411 dp card ("
+            + Math.round(NarrowLayout.cardContentWidthDp(360)) + "–"
+            + Math.round(NarrowLayout.cardContentWidthDp(411)) + "dp) — the old row clipped at the edge");
+    check(maxChipsAny <= NarrowLayout.cardContentWidthDp(480),
+        "at 480 dp the widest chip row fits on one line (" + Math.round(maxChipsAny) + "dp ≤ "
+            + Math.round(NarrowLayout.cardContentWidthDp(480)) + "dp)");
+    check(maxChip360 <= NarrowLayout.cardContentWidthDp(360),
+        "every single chip fits the 360 dp card on its own (widest " + Math.round(maxChip360)
+            + "dp ≤ " + Math.round(NarrowLayout.cardContentWidthDp(360)) + "dp) so the flow layout wraps cleanly");
+
+    // Source contracts: the views actually use these rules.
+    String viewsSrc =
+        new String(Files.readAllBytes(Paths.get("src/dev/warage/padfont/Views.java")), StandardCharsets.UTF_8);
+    String mainUi =
+        new String(Files.readAllBytes(Paths.get("src/dev/warage/padfont/MainActivity.java")), StandardCharsets.UTF_8);
+    check(viewsSrc.contains("NarrowLayout.stackCheckPill(c.getResources().getConfiguration().screenWidthDp)")
+            && viewsSrc.contains("static ViewGroup chipFlow(Context c)")
+            && viewsSrc.contains("private static final class FlowLayout extends ViewGroup")
+            && viewsSrc.contains("measureChildWithMargins(child, widthMeasureSpec, 0, heightMeasureSpec, 0)"),
+        "Views: readiness pill stacks via NarrowLayout.stackCheckPill; chipFlow wraps chips onto new lines");
+    check(mainUi.contains("NarrowLayout.iconColumns(getResources().getConfiguration().screenWidthDp)")
+            && mainUi.contains("for (int start = 0; start < IconChoice.OPTIONS.length; start += columns)")
+            && mainUi.contains("row.addView(new View(this), new LinearLayout.LayoutParams(0, -2, 1f));")
+            && mainUi.contains("label.setEllipsize(TextUtils.TruncateAt.END);")
+            && countOf(mainUi, "Views.chipFlow(this)") == 2
+            && !mainUi.contains("LinearLayout chips1 = new LinearLayout(this)")
+            && !mainUi.contains("LinearLayout chips2 = new LinearLayout(this)"),
+        "MainActivity: adaptive 3/5-column icon grid with spacer cells, ellipsized icon labels, both chip rows use chipFlow");
+    int linksAt = mainUi.indexOf("for (int i = 0; i < Guide.LINKS.length; i += 2)");
+    check(linksAt > 0 && mainUi.substring(linksAt, Math.min(mainUi.length(), linksAt + 260)).contains("Views.actions(guideCard)"),
+        "guide link buttons stack in narrow windows (Views.actions) instead of half-width pair rows");
+
     System.out.println("PASS: Lang JVM tests (" + checks + " checks)");
+  }
+
+  /** Chip width: 12sp label + 10/10 horizontal padding + 6 dp right margin (Views.chip). */
+  private static double chipWidth(String label, float sp) {
+    return estWidthDp(label, sp) + 20 + 6;
+  }
+
+  private static int countOf(String haystack, String needle) {
+    int n = 0;
+    int at = 0;
+    while ((at = haystack.indexOf(needle, at)) >= 0) {
+      n++;
+      at += needle.length();
+    }
+    return n;
   }
 
   /** Highest placeholder index used in a Lang pattern: %1$s style, or plain %s counted in order. */

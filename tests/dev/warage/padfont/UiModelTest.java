@@ -308,7 +308,8 @@ public final class UiModelTest {
       "InstallCheck.OK.equals(reason)",
       "getPackageArchiveInfo(apk.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES)",
       "i.setClipData(ClipData.newRawUri(\"apk\", uri));",
-      "i.resolveActivity(getPackageManager()) == null",
+      "import android.content.ActivityNotFoundException;",
+      "startActivity(i);",
       "Lang.t(\"update_no_installer\")",
       "manual || !res.release.version.equals(promptedVersion)",
       "pendingRelease = res.updateAvailable ? res.release : null;",
@@ -351,6 +352,32 @@ public final class UiModelTest {
     int launch = main.indexOf("launchInstaller(apk);", perm);
     check(compat > 0 && perm > compat && launch > perm,
         "beginInstall order: signing/downgrade check -> permission -> installer");
+
+    // v1.1.6: launchInstaller must not gate on Intent.resolveActivity(). Since Android 11
+    // (targetSdk 35) that call is filtered by package visibility and can return null for the
+    // system installer even though startActivity() opens it fine. It starts the intent directly
+    // and reports ActivityNotFoundException with update_no_installer.
+    String launchBody = methodBody(main, "private void launchInstaller(File apk)");
+    check(!launchBody.contains("i.resolveActivity("),
+        "launchInstaller no longer gates on the package-visibility-filtered resolveActivity");
+    check(launchBody.contains("startActivity(i);")
+            && launchBody.contains("catch (ActivityNotFoundException e)")
+            && launchBody.contains("updateMessage = Lang.t(\"update_no_installer\");")
+            && launchBody.contains("catch (RuntimeException e)")
+            && launchBody.contains("Lang.f(\"update_install_open_failed\", msg)"),
+        "launchInstaller starts ACTION_VIEW directly; ActivityNotFoundException -> update_no_installer, other errors -> update_install_open_failed");
+    int anf = launchBody.indexOf("catch (ActivityNotFoundException e)");
+    int rex = launchBody.indexOf("catch (RuntimeException e)");
+    check(anf > 0 && rex > anf
+            && launchBody.indexOf("startActivity(i);") < anf
+            && launchBody.indexOf("Lang.t(\"update_no_installer\")") > anf
+            && launchBody.indexOf("Lang.t(\"update_no_installer\")") < rex,
+        "ActivityNotFoundException is caught before the generic RuntimeException and names the no-installer message");
+    String provider = read("src/dev/warage/padfont/UpdateFileProvider.java");
+    String typeBody = methodBody(provider, "public String getType(Uri uri)");
+    check(typeBody.contains("resolveApk(getContext(), uri) == null ? null : MIME_APK")
+            && launchBody.contains("if (apk == null || !apk.isFile())"),
+        "getType answers the APK MIME only for a verified existing file, and launchInstaller re-checks the file before starting the intent");
 
     // ---- 6. Updated honest permission/guide strings ----
     check(Lang.t("en", "guide_perm_note").contains("INTERNET")

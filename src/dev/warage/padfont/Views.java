@@ -11,6 +11,7 @@ import android.graphics.drawable.RippleDrawable;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.ImageButton;
 import android.widget.ImageView;
@@ -443,12 +444,21 @@ final class Views {
 
     LinearLayout words = new LinearLayout(c);
     words.setOrientation(LinearLayout.VERTICAL);
+    final boolean stacked =
+        NarrowLayout.stackCheckPill(c.getResources().getConfiguration().screenWidthDp);
     TextView name = new TextView(c);
     name.setText(check.label);
     name.setTextSize(BODY);
     name.setTypeface(medium());
     name.setTextColor(color(c, R.color.op_text));
-    name.setSingleLine(true);
+    if (stacked) {
+      // The pill sits below the label, so the label has the whole row width: wrap a long
+      // 6-language label onto at most two lines instead of cutting it to one.
+      name.setSingleLine(false);
+      name.setMaxLines(2);
+    } else {
+      name.setSingleLine(true);
+    }
     name.setEllipsize(TextUtils.TruncateAt.END);
     words.addView(name);
     TextView detail = new TextView(c);
@@ -462,7 +472,17 @@ final class Views {
     wp.setMargins(0, 0, dp(c, 10), 0);
     row.addView(words, wp);
 
-    row.addView(levelPill(c, check.level, check.pill), new LinearLayout.LayoutParams(-2, -2));
+    TextView pill = levelPill(c, check.level, check.pill);
+    // v1.1.6: in a narrow window (multi-window / split-screen, 360–480 dp) a long pill such as
+    // "Нужно применить снова" would squeeze the single-line label to a few characters, so the
+    // pill moves under the label instead of staying at the right edge.
+    if (stacked) {
+      LinearLayout.LayoutParams inline = new LinearLayout.LayoutParams(-2, -2);
+      inline.setMargins(0, dp(c, 4), 0, 0);
+      words.addView(pill, inline);
+    } else {
+      row.addView(pill, new LinearLayout.LayoutParams(-2, -2));
+    }
 
     if (checking) {
       ProgressBar pb = new ProgressBar(c, null, android.R.attr.progressBarStyleSmall);
@@ -493,6 +513,105 @@ final class Views {
     p.setMargins(0, dp(c, 4), dp(c, 6), 0);
     t.setLayoutParams(p);
     return t;
+  }
+
+  /**
+   * Row of chips that flows onto extra lines when it does not fit the card width (v1.1.6).
+   * On a full-width tablet the chips stay on one line like before; in a 360–480 dp window the
+   * Russian/Thai chip set (format · axes · size, Korean · Latin) wraps instead of being clipped
+   * at the right card edge. Chips keep their own 6 dp right / 4 dp top margins as the gaps.
+   */
+  static ViewGroup chipFlow(Context c) {
+    return new FlowLayout(c);
+  }
+
+  /** Minimal wrap layout for chips (rows of children broken at the available width). */
+  private static final class FlowLayout extends ViewGroup {
+    FlowLayout(Context c) {
+      super(c);
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+      int widthMode = MeasureSpec.getMode(widthMeasureSpec);
+      int widthSize = MeasureSpec.getSize(widthMeasureSpec);
+      int available =
+          widthMode == MeasureSpec.UNSPECIFIED
+              ? Integer.MAX_VALUE
+              : Math.max(0, widthSize - getPaddingLeft() - getPaddingRight());
+      int x = 0;
+      int y = 0;
+      int rowHeight = 0;
+      int maxRow = 0;
+      for (int i = 0; i < getChildCount(); i++) {
+        View child = getChildAt(i);
+        if (child.getVisibility() == GONE) continue;
+        measureChildWithMargins(child, widthMeasureSpec, 0, heightMeasureSpec, 0);
+        ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) child.getLayoutParams();
+        int cw = child.getMeasuredWidth() + lp.leftMargin + lp.rightMargin;
+        int ch = child.getMeasuredHeight() + lp.topMargin + lp.bottomMargin;
+        if (x > 0 && x + cw > available) {
+          maxRow = Math.max(maxRow, x);
+          x = 0;
+          y += rowHeight;
+          rowHeight = 0;
+        }
+        x += cw;
+        rowHeight = Math.max(rowHeight, ch);
+      }
+      maxRow = Math.max(maxRow, x);
+      int height = getPaddingTop() + y + rowHeight + getPaddingBottom();
+      int measuredWidth =
+          widthMode == MeasureSpec.EXACTLY
+              ? widthSize
+              : Math.min(maxRow + getPaddingLeft() + getPaddingRight(), widthSize);
+      setMeasuredDimension(measuredWidth, resolveSize(height, heightMeasureSpec));
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int l, int t, int r, int b) {
+      int available = Math.max(0, getWidth() - getPaddingLeft() - getPaddingRight());
+      int x = 0;
+      int y = 0;
+      int rowHeight = 0;
+      for (int i = 0; i < getChildCount(); i++) {
+        View child = getChildAt(i);
+        if (child.getVisibility() == GONE) continue;
+        ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) child.getLayoutParams();
+        int cw = child.getMeasuredWidth() + lp.leftMargin + lp.rightMargin;
+        int ch = child.getMeasuredHeight() + lp.topMargin + lp.bottomMargin;
+        if (x > 0 && x + cw > available) {
+          x = 0;
+          y += rowHeight;
+          rowHeight = 0;
+        }
+        int left = getPaddingLeft() + x + lp.leftMargin;
+        int top = getPaddingTop() + y + lp.topMargin;
+        child.layout(left, top, left + child.getMeasuredWidth(), top + child.getMeasuredHeight());
+        x += cw;
+        rowHeight = Math.max(rowHeight, ch);
+      }
+    }
+
+    @Override
+    protected LayoutParams generateDefaultLayoutParams() {
+      return new MarginLayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+    }
+
+    @Override
+    public LayoutParams generateLayoutParams(android.util.AttributeSet attrs) {
+      return new MarginLayoutParams(getContext(), attrs);
+    }
+
+    @Override
+    protected LayoutParams generateLayoutParams(LayoutParams p) {
+      return p instanceof MarginLayoutParams ? p : new MarginLayoutParams(p);
+    }
+
+    @Override
+    protected boolean checkLayoutParams(LayoutParams p) {
+      return p instanceof MarginLayoutParams;
+    }
   }
 
   // ---- Explanations ----

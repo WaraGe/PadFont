@@ -2,6 +2,19 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.1.6 (2026-12-25) — 좁은 창(360~480dp) 6개 언어 레이아웃 · 설치 화면 직접 실행 · 설치 인텐트 흐름 정합 (정식)
+
+- **좁은 창(멀티윈도우/분할화면 360~480 dp)에서 6개 언어 라벨이 잘리던 문제** (`NarrowLayout`, `Views`, `MainActivity`):
+  - 아이콘 5열은 360 dp에서 셀 ~58 dp로, 가장 넓은 12 sp 아이콘 라벨(태국어 "ไทเทเนียม" ≈ 96 dp, 일본어 "バーガンディ" ≈ 72 dp)보다 좁아 단일 줄 라벨이 잘렸습니다. `NarrowLayout.iconColumns()`가 560 dp 미만에서 3열(3+2, 빈 스페이서로 같은 셀 폭 유지)을 쓰고, 라벨에는 `ellipsize=END` 안전장치를 더했습니다.
+  - 준비 상태 행은 오른쪽 pill(러시아어 "Нужно применить снова" ≈ 186 dp)이 360 dp에서 라벨 폭을 33 dp로 압박했습니다. 600 dp 미만에서는 pill을 라벨 아래로 내리고 라벨을 최대 2줄로 감쌉니다.
+  - 글꼴 정보 칩 줄(형식·축·크기, 한글·라틴)은 러시아어/태국어에서 360~411 dp 카드보다 넓어 오른쪽 칩이 잘렸습니다. `Views.chipFlow()`(줄바꿈 `FlowLayout`)로 바꿔 폭이 모자라면 다음 줄로 흐르게 했습니다.
+  - 가이드 준비물 링크 버튼은 좁은 창에서 `Views.actions()`로 세로 배치되어 긴 6개 언어 라벨이 전체 카드 폭을 씁니다.
+- **설치 화면을 `resolveActivity()`로 막던 게이트 제거** (`MainActivity.launchInstaller`): Android 11+(targetSdk 35)에서 `Intent.resolveActivity()`는 패키지 가시성 필터를 받아, 시스템 설치 프로그램이 보이지 않으면 `startActivity()`가 실제로 열 수 있어도 `null`을 돌려줄 수 있습니다(Android 공식 문서 권장: 인텐트를 직접 실행하고 `ActivityNotFoundException` 처리). `launchInstaller()`는 파일 존재를 다시 확인한 뒤 `ACTION_VIEW`를 바로 실행하고 `ActivityNotFoundException`은 `update_no_installer`, 그 밖의 RuntimeException은 `update_install_open_failed`로 안내합니다.
+- **감사 결과 정합 확인**: `UpdateFileProvider.getType()`은 검증된 파일이 있을 때만 APK MIME을 돌려주고(파일이 없으면 null), `launchInstaller()`가 시작 전에 파일을 재확인하므로 흐름이 일관됩니다. `RootRunner`는 stdout/stderr를 별도 스레드로 동시에 drain하고(파이프 교착 없음) 모든 su 명령에 8~90초 타임아웃·강제 종료·2초 대기를 둡니다. `FontRepository`의 prep 90초·apply/commit 60초·청크 쓰기 30초도 충분하며 새 결함 없음. 업스트림 `872446136-source/LiquidFont`(`7911c31`)·`wolfdate25/ember`(`55d6e7e` 1.4.5, 영구 루팅 전용이라 해당 없음) 변동 없음.
+- 버전: `v1.1.6` (`versionName="1.1.6"`, `versionCode="30"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.1.6`.
+- 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 460 · Lang 2,742(+13) · Guide 718 · AppUpdater+manifest 196 · UI model 377(+5) · font.sh 23 · CI 도우미 440 — 합계 **4,956체크**.
+- 릴리스 노트: [docs/releases/v1.1.6.md](docs/releases/v1.1.6.md)
+
 ## v1.1.5 (2026-12-25) — 옛 업데이트 APK 정리 · `.part` 안전 정리 · UpdateFileProvider query (정식)
 
 - **`cache/updates` 옛 버전 APK 누적 정리** (`AppUpdater.pruneUpdateDownloads`): 새 APK가 SHA-256 검증을 통과한 직후(다음 `beginInstall` 전)와 업데이트 설치가 확인된 `reconcileUpdateState()`에서 옛 `PadFont-*.apk`와 `*.part`를 지웁니다(설치 중인 검증 APK는 유지, 관련 없는 파일은 보존). PadCTS v1.1.4 `storeVerifiedApk`와 같은 정리 규칙이며, 이전에는 업데이트마다 약 0.5 MB가 계속 쌓였습니다.

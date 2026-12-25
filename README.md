@@ -2,8 +2,9 @@
 
 한국어 | [English](docs/README.en.md) | [中文](docs/README.zh.md) | [日本語](docs/README.ja.md) | [Русский](docs/README.ru.md) | [ไทย](docs/README.th.md)
 
-**OPPO Pad Mini · OPD2515 · ColorOS 17**　[최신 배포 APK](https://github.com/WaraGe/PadFont/releases/latest) · [상세 설치 가이드(v1.1.5)](GUIDE-v1.0.md) · [변경 이력](CHANGELOG.md)
+**OPPO Pad Mini · OPD2515 · ColorOS 17**　[최신 배포 APK](https://github.com/WaraGe/PadFont/releases/latest) · [상세 설치 가이드(v1.1.6)](GUIDE-v1.0.md) · [변경 이력](CHANGELOG.md)
 
+> **좁은 창 6개 언어 레이아웃 · 설치 화면 직접 실행 (v1.1.6)** · 멀티윈도우/분할화면(360~480 dp)에서 5열 아이콘 라벨·오른쪽 준비 상태 pill·글꼴 정보 칩 줄·가이드 링크 버튼이 잘리던 부분을 고쳤습니다: 560 dp 미만에서는 아이콘 3열, 600 dp 미만에서는 pill을 라벨 아래로, 칩은 `Views.chipFlow()`로 줄바꿈(폭이 모자라면 다음 줄), 가이드 링크는 좁은 창에서 세로 배치. 앱 내 업데이트의 설치 화면은 Android 11+ 패키지 가시성에 걸리는 `resolveActivity()` 게이트 없이 `startActivity()`를 바로 실행하고 `ActivityNotFoundException`만 안내합니다. 서명키는 기존과 같은 원래 키(`408e290b…fd239d`)입니다.
 > **옛 업데이트 APK 정리 · 부분 파일 안전 · UpdateFileProvider query (v1.1.5)** · PadFont는 그동안 `cache/updates`를 정리하지 않아 앱 내 업데이트를 할 때마다 이전 APK(약 0.5 MB)가 계속 쌓였습니다. 이제 새 APK가 SHA-256 검증을 통과한 뒤(설치 완료 시 한 번 더) 옛 `PadFont-*.apk`와 남은 `*.part`를 지우고 설치 중인 검증 APK만 남깁니다. `downloadToFile()`은 IOException뿐 아니라 RuntimeException/Error에서도 `.part`를 삭제하고, 기존 APK를 먼저 지우지 않고 rename으로 바로 덮어씁니다. `UpdateFileProvider.query()`는 null 커서 대신 `_display_name`·`_size`를 돌려주는 정리된 `MatrixCursor`를 반환하고 null·빈 열 이름을 걸러냅니다(`_data` 등 알 수 없는 열은 null 값). 서명키는 기존 v1.1.4·v1.1.3·v1.1.2·v1.1.1·v1.1·v1.0.0·v0.2.x와 같은 원래 키(`408e290b…fd239d`)입니다.
 
 > **서명 회전(lineage) 비교 수정 (v1.1.3)** · 키가 회전된 업데이트 APK의 서명 이력(`getSigningCertificateHistory`)에 설치된 앱의 서명이 들어 있으면(부분집합) 호환으로 판정합니다. 이전에는 서명 집합이 완전히 같아야만 통과시켜, 정상적인 키 회전 업데이트를 “서명키가 달라 덮어쓸 수 없어요”로 막았습니다. 무관한 키(재서명된 v1.0)는 계속 차단합니다.

@@ -25,6 +25,7 @@ mkdir -p build/test-classes
   src/dev/warage/padfont/ThemeMode.java \
   src/dev/warage/padfont/InstallCheck.java \
   src/dev/warage/padfont/AppUpdater.java \
+  src/dev/warage/padfont/NarrowLayout.java \
   tests/dev/warage/padfont/FontInspectorTest.java \
   tests/dev/warage/padfont/LangTest.java \
   tests/dev/warage/padfont/GuideTest.java \

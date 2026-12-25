@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// PadFont — narrow-window (multi-window / split-screen) layout rules. Pure Java (no Android
+// imports) so LongLabelTest can verify the label budget at 360–480 dp on the desktop JVM.
+package dev.warage.padfont;
+
+/**
+ * Layout decisions for narrow windows (v1.1.6).
+ *
+ * <p>On a tablet in full screen (≥ 600 dp wide) the 5-up launcher icon row and the single-line
+ * readiness rows (label | pill | refresh hint) have plenty of room. In a multi-window or
+ * split-screen window the same screen can be only 360–480 dp wide:
+ *
+ * <ul>
+ *   <li>5 icon cells get ~58 dp each at 360 dp, less than the widest 12 sp icon label
+ *       (Thai "ไทเทเนียม" ≈ 96 dp, Japanese "バーガンディ" ≈ 72 dp) — the single-line label is
+ *       clipped. Below {@link #ICON_FIVE_MIN_DP} the grid uses {@link #ICON_THREE_COLUMNS}
+ *       columns (3 + 2 with a spacer) so every label fits.
+ *   <li>a right-hand state pill such as Russian "Нужно применить снова" takes ~200 dp, leaving
+ *       the single-line label of a readiness row almost no width at 360 dp. Below the full-width
+ *       tablet threshold ({@link #WIDE_MIN_DP}) the pill moves under the label instead.
+ *   <li>the font-fact chips (format · axes · size, Korean/Latin) are wider than a 360–480 dp card
+ *       in Russian/Thai, so their row flows onto extra lines ({@code Views.chipFlow}).
+ * </ul>
+ */
+public final class NarrowLayout {
+  private NarrowLayout() {}
+
+  /** Full-width tablet layout threshold, the same 600 dp used by {@code Views.wide()}. */
+  public static final int WIDE_MIN_DP = 600;
+
+  /** Narrow (multi-window) range checked by the tests: 360 dp … 480 dp. */
+  public static final int NARROW_MIN_DP = 360;
+  public static final int NARROW_MAX_DP = 480;
+
+  /**
+   * From this screen width up the card content (screen − 2×16 side − 2×18 card padding) divided
+   * by 5 still leaves ≥ 96 dp per icon cell, enough for the widest 12 sp icon label.
+   */
+  public static final int ICON_FIVE_MIN_DP = 560;
+
+  public static final int ICON_FIVE_COLUMNS = 5;
+  public static final int ICON_THREE_COLUMNS = 3;
+
+  /**
+   * Below the full-width tablet threshold the readiness state pill is placed under the label
+   * instead of beside it: side by side, a ~200 dp pill leaves the single-line label only
+   * ~90–140 dp at 360–480 dp, cutting even short labels mid-word.
+   */
+  public static final int STACK_PILL_BELOW_DP = WIDE_MIN_DP;
+
+  /** 5 icon columns on full-width screens, 3 columns in narrow windows. */
+  public static int iconColumns(int screenWidthDp) {
+    return screenWidthDp >= ICON_FIVE_MIN_DP ? ICON_FIVE_COLUMNS : ICON_THREE_COLUMNS;
+  }
+
+  /** True when a readiness row should put its state pill under the label (narrow window). */
+  public static boolean stackCheckPill(int screenWidthDp) {
+    return screenWidthDp < STACK_PILL_BELOW_DP;
+  }
+
+  /** Horizontal padding of the page body for the given screen width (Views.page: 16 / 28 dp). */
+  public static int pageSideDp(int screenWidthDp) {
+    return screenWidthDp >= WIDE_MIN_DP ? 28 : 16;
+  }
+
+  /** Width of a card's inner content area (page side padding + card 18 dp padding on both sides). */
+  public static float cardContentWidthDp(int screenWidthDp) {
+    return screenWidthDp - 2f * pageSideDp(screenWidthDp) - 2f * 18f;
+  }
+
+  /** Width of one icon cell in an N-column icon row at the given screen width. */
+  public static float iconCellWidthDp(int screenWidthDp, int columns) {
+    if (columns <= 0) return 0f;
+    return cardContentWidthDp(screenWidthDp) / columns;
+  }
+}
