@@ -498,8 +498,8 @@ public final class MainActivity extends Activity {
     frame.setBackgroundColor(ink(R.color.op_background));
     frame.removeAllViews();
 
-    // v1.2.1: soft ambient gradient + light orbs behind the transparent cards and dock, so the
-    // glass transparency and specular rims actually show against the backdrop.
+    // v1.2.2: flat neutral backdrop behind the transparent cards and dock (clean off-white in
+    // light mode, deep neutral dark in dark mode). No gradient and no coloured orbs.
     frame.addView(
         new AmbientBackground(this, lastRenderedDark), new FrameLayout.LayoutParams(-1, -1));
 
@@ -511,7 +511,7 @@ public final class MainActivity extends Activity {
     buildPage(page);
 
     scroll = (ScrollView) Views.scroll(page);
-    // Transparent so the ambient backdrop shows through the cards; the dock sits on top of it.
+    // Transparent so the flat backdrop shows through the cards; the dock sits on top of it.
     scroll.setBackgroundColor(0x00000000);
     shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
     frame.addView(shell, new FrameLayout.LayoutParams(-1, -1));

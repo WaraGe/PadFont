@@ -193,10 +193,10 @@ if grep -qF 'android:configChanges="uiMode|orientation|screenSize|screenLayout|s
 else
   fail "configChanges lacks fontScale|density|locale|layoutDirection: a background config change destroys the activity mid-apply and lets a second apply overlap the running su script"
 fi
-if grep -qF 'android:versionName="1.2.1"' AndroidManifest.xml && grep -qF 'android:versionCode="35"' AndroidManifest.xml; then
-  ok "manifest version 1.2.1 / code 35"
+if grep -qF 'android:versionName="1.2.2"' AndroidManifest.xml && grep -qF 'android:versionCode="36"' AndroidManifest.xml; then
+  ok "manifest version 1.2.2 / code 36"
 else
-  fail "manifest version is not 1.2.1 / code 35"
+  fail "manifest version is not 1.2.2 / code 36"
 fi
 if command -v python3 >/dev/null 2>&1; then
   PERM_OUT=$(python3 - <<'PYEOF'
@@ -761,12 +761,21 @@ if grep -qF 'LiquidGlassDrawable.card(c)' src/dev/warage/padfont/Views.java && g
 else
   fail "Views Liquid Glass card / bottom padding wiring is missing"
 fi
+AMBIENT=src/dev/warage/padfont/AmbientBackground.java
+if grep -qF 'LIGHT_BG = 0xFFF5F6F8' "$AMBIENT" && grep -qF 'DARK_BG = 0xFF0E1014' "$AMBIENT" \
+  && ! grep -qE 'Gradient|ORBS' "$AMBIENT" \
+  && grep -qF '<color name="op_background">#FFF5F6F8</color>' res/values/colors.xml \
+  && grep -qF '<color name="op_background">#FF0E1014</color>' res/values-night/colors.xml; then
+  ok "v1.2.2: flat neutral off-white/dark backdrop (no gradient or coloured orbs) matches op_background"
+else
+  fail "v1.2.2: AmbientBackground is not a flat neutral backdrop matching op_background"
+fi
 UPD=src/dev/warage/padfont/AppUpdater.java
 for needle in \
   'https://api.github.com/repos/' \
   'REPO = "WaraGe/PadFont"' \
   'RELEASES_LATEST_API' \
-  'USER_AGENT = "PadFont/1.2.1"' \
+  'USER_AGENT = "PadFont/1.2.2"' \
   'RELEASES_LATEST_WEB' \
   'fetchLatestTag(' \
   'fallbackRelease(' \

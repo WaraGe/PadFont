@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 <!-- Light palette (Ember's op_* semantic palette). Used only when the user switches away from the dark default. -->
 <resources>
-  <color name="op_background">#FFFFFFFF</color>
+  <color name="op_background">#FFF5F6F8</color>
   <color name="op_surface">#FFFFFFFF</color>
   <color name="op_surface_high">#FFF4F4F4</color>
   <color name="op_outline">#FFDAE0E7</color>

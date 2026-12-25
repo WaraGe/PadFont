@@ -2,6 +2,18 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.2.2 (2026-12-25) — 화이트·다크 순정 미니멀 배경 원복 (정식)
+
+- **배경을 순정 미니멀 화이트/다크 단색으로 원복** (`AmbientBackground`, `res/values/colors.xml`, `res/values-night/colors.xml`):
+  - v1.2.1의 화려한 앰비언트 배경(세로 그라데이션 + 광원 오브 4개: 라이트 하늘·라벤더·살구·민트 / 다크 딥 블루·바이올렛·틸)을 전부 제거하고 **단색 뉴트럴 배경만** 그리게 정리했습니다(`onDraw()` 할당 0).
+  - 라이트 모드 `#F5F6F8` 오프화이트 단색, 다크 모드 `#0E1014` 깊은 뉴트럴 다크 단색 — 색깔 오브·그라데이션 없음.
+  - `op_background`를 라이트 `#FFFFFF` → `#F5F6F8`, 다크 `#000000` → `#0E1014`로 맞춰 창·상태 표시줄·내비게이션 바·페이지 배경이 이음매 없이 같은 색으로 이어집니다.
+- **v1.2.1의 개선은 전부 유지**: 하단 바 100% 투명 유리 + 도크 블러 자동 소멸, 카드/도크 2개 분리 슬라이더(`dock_glass_pct` / `card_glass_pct`, 기본 35% / 20%), 업데이트 팝업·다이얼로그 불투명 고정(`DIALOG_FIXED_PERCENT = 0`), 커스텀 `GlassSeekBar`(원형 손잡이·좌우 20dp 여백·상단 우측 `XX%`), 라이트 모드 대비 보강(`op_text_muted` `#566270`, `op_track`).
+- **테스트**: UI 모델/WCAG 대비 검사를 새 단색 화이트/다크 배경 기준으로 갱신 — `AmbientBackground`가 그라데이션·오브 없는 단색 뉴트럴 배경임, `op_background`가 `#F5F6F8`/`#0E1014` 무채색임, 새 배경 위 본문·보조 텍스트 대비 4.5:1(본문 7:1) 이상.
+- 버전: `v1.2.2` (`versionName="1.2.2"`, `versionCode="36"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.2.2` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
+- 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 460 · Lang 2,867 · Guide 718 · AppUpdater+manifest 209 · UI model 1,450 · font.sh 23 · CI 도우미 464 — 합계 **6,191체크**.
+- 릴리스 노트: [docs/releases/v1.2.2.md](docs/releases/v1.2.2.md)
+
 ## v1.2.1 (2026-12-25) — 100% 진짜 맑은 유리 · 하단 바/카드 투명도 슬라이더 분리 · 라이트 모드 대비 긴급 수정 (정식)
 
 - **하단 바/카드 투명도 슬라이더 완전 분리** (`GlassLevel`, `MainActivity`, `LiquidGlassDrawable`):

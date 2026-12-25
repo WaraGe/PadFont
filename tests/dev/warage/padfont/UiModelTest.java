@@ -739,20 +739,24 @@ public final class UiModelTest {
             && buildUpdateV119.contains("installBtn.setEnabled(!running);"),
         "v1.1.9: the update buttons follow updateChecking, which a silent check no longer sets");
 
-    // ---- 9. v1.2.1 version + documentation coherence ----
+    // ---- 9. v1.2.2 version + documentation coherence ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.2.1\"")
-            && manifest.contains("android:versionCode=\"35\""),
-        "manifest is v1.2.1 / versionCode 35");
+    check(manifest.contains("android:versionName=\"1.2.2\"")
+            && manifest.contains("android:versionCode=\"36\""),
+        "manifest is v1.2.2 / versionCode 36");
     String changelog = read("CHANGELOG.md");
-    check(changelog.contains("## v1.2.1") && changelog.contains("## v1.2")
-            && changelog.contains("## v1.1.9"),
-        "CHANGELOG.md records v1.2.1 above v1.2 and v1.1.9");
-    String notes = read("docs/releases/v1.2.1.md");
-    check(notes.contains("PadFont v1.2.1") && notes.contains("PadFont-1.2.1.apk")
-            && notes.contains("versionCode 35") && notes.contains("Liquid Glass")
-            && notes.contains("하단 바") && notes.contains("카드") && notes.contains("100%"),
-        "docs/releases/v1.2.1.md exists and names the split sliders, clear 100% glass and the APK");
+    check(changelog.contains("## v1.2.2") && changelog.contains("## v1.2.1")
+            && changelog.contains("## v1.2") && changelog.contains("## v1.1.9"),
+        "CHANGELOG.md records v1.2.2 above v1.2.1, v1.2 and v1.1.9");
+    String notes = read("docs/releases/v1.2.2.md");
+    check(notes.contains("PadFont v1.2.2") && notes.contains("PadFont-1.2.2.apk")
+            && notes.contains("versionCode 36") && notes.contains("Liquid Glass")
+            && (notes.contains("화이트") || notes.contains("배경")) && notes.contains("다크"),
+        "docs/releases/v1.2.2.md exists and names the clean white/dark backdrop and the APK");
+    String notes121 = read("docs/releases/v1.2.1.md");
+    check(notes121.contains("PadFont v1.2.1") && notes121.contains("versionCode 35")
+            && notes121.contains("Liquid Glass"),
+        "docs/releases/v1.2.1.md history is kept");
     String notes12 = read("docs/releases/v1.2.md");
     check(notes12.contains("PadFont v1.2") && notes12.contains("versionCode 34"),
         "docs/releases/v1.2.md history is kept");
@@ -763,9 +767,10 @@ public final class UiModelTest {
     boolean readmesOk = true;
     for (String path : readmePaths) {
       String r = read(path);
-      if (!r.contains("v1.2.1") || !r.contains("v1.2") || !r.contains("v1.1.9")) readmesOk = false;
+      if (!r.contains("v1.2.2") || !r.contains("v1.2.1") || !r.contains("v1.2") || !r.contains("v1.1.9"))
+        readmesOk = false;
     }
-    check(readmesOk, "all six READMEs carry v1.2.1 and keep the v1.2 / v1.1.9 history");
+    check(readmesOk, "all six READMEs carry v1.2.2 and keep the v1.2.1 / v1.2 / v1.1.9 history");
 
     // ---- 10. v1.2: launch popup ON/OFF + snooze + re-create guard, transparency slider ----
     // The old v1.1 behaviour (daily-only check, silent check showing the dialog however it was
@@ -873,7 +878,7 @@ public final class UiModelTest {
     check(main.contains("Views.page(this, 140)") && main.contains("navLayoutParams()"),
         "v1.2: the page reserves generous bottom padding for the floating dock/footer");
 
-    // ---- 11. v1.2.1: clear 100% glass, blur off at 100%, ambient backdrop, custom slider, contrast ----
+    // ---- 11. v1.2.1: clear 100% glass, blur off at 100%, custom slider, contrast; v1.2.2 flat backdrop ----
     String glassDock = read("src/dev/warage/padfont/GlassDock.java");
     check(glassDock.contains("static void setDockPercent(View root, int percent)")
             && glassDock.contains("if (percent >= GlassLevel.MAX_PERCENT || blurPx <= 0f) return;")
@@ -896,17 +901,18 @@ public final class UiModelTest {
     check(!seekDraw.contains("new "), "GlassSeekBar.onDraw allocates nothing");
     String ambient = read("src/dev/warage/padfont/AmbientBackground.java");
     check(ambient.contains("final class AmbientBackground extends View")
-            && ambient.contains("RadialGradient")
-            && ambient.contains("LinearGradient")
-            && ambient.contains("DARK_ORBS") && ambient.contains("LIGHT_ORBS")
+            && ambient.contains("LIGHT_BG = 0xFFF5F6F8")
+            && ambient.contains("DARK_BG = 0xFF0E1014")
+            && !ambient.contains("Gradient") && !ambient.contains("ORBS")
+            && !ambient.contains("RadialGradient") && !ambient.contains("LinearGradient")
             && ambient.contains("protected void onDraw(Canvas canvas)"),
-        "v1.2.1: AmbientBackground draws a soft gradient + light orbs in the active light/dark palette");
+        "v1.2.2: AmbientBackground draws only a flat neutral light/dark fill (no gradient, no coloured orbs)");
     String ambientDraw = methodBody(ambient, "protected void onDraw(Canvas canvas)");
     check(!ambientDraw.contains("new "), "AmbientBackground.onDraw allocates nothing");
     check(main.contains("scroll.setBackgroundColor(0x00000000);"),
-        "v1.2.1: the page ScrollView is transparent so the ambient backdrop shows through the glass");
+        "v1.2.1: the page ScrollView is transparent so the backdrop shows through the glass");
     check(main.contains("frame.addView(\n        new AmbientBackground(this, lastRenderedDark), new FrameLayout.LayoutParams(-1, -1));"),
-        "v1.2.1: the ambient backdrop is the bottom layer of the frame");
+        "the flat backdrop is the bottom layer of the frame");
     check(views.contains("card.setBackground(LiquidGlassDrawable.card(c));"),
         "views: cards still use the LiquidGlassDrawable card surface");
 
@@ -930,14 +936,26 @@ public final class UiModelTest {
       check(lc >= 4.5, "light contrast " + pair[0] + " on " + pair[1] + " = " + Math.round(lc * 100) / 100.0);
       check(dc >= 4.5, "dark contrast " + pair[0] + " on " + pair[1] + " = " + Math.round(dc * 100) / 100.0);
     }
-    // Light muted text must also stay readable over the light ambient backdrop (#E9EFF8).
-    check(contrast(lightColors.get("op_text_muted"), 0xFFE9EFF8) >= 4.5,
-        "light muted text stays >= 4.5:1 over the tinted ambient background");
-    check(contrast(lightColors.get("op_text"), 0xFFE9EFF8) >= 7.0,
-        "light primary text stays >= 7:1 over the tinted ambient background");
-    check(contrast(darkColors.get("op_text"), 0xFF070B14) >= 7.0
-            && contrast(darkColors.get("op_text_muted"), 0xFF070B14) >= 4.5,
-        "dark text stays readable over the dark ambient background");
+    // v1.2.2: the page backdrop is a flat neutral off-white / dark, kept in sync with op_background.
+    int lightBg = lightColors.get("op_background");
+    int darkBg = darkColors.get("op_background");
+    check(lightBg == 0xFFF5F6F8 && darkBg == 0xFF0E1014,
+        "v1.2.2: op_background is the flat neutral light #F5F6F8 / dark #0E1014 backdrop");
+    check(isNeutral(lightBg) && isNeutral(darkBg),
+        "v1.2.2: both page backgrounds are neutral (no colour tint)");
+    check(relLuminance(lightBg) > 0.85 && relLuminance(darkBg) < 0.02,
+        "v1.2.2: light backdrop is clean bright white and dark backdrop is deep dark");
+    // Text must stay readable directly over the flat light/dark page backdrop.
+    check(contrast(lightColors.get("op_text_muted"), lightBg) >= 4.5,
+        "light muted text stays >= 4.5:1 over the clean light background");
+    check(contrast(lightColors.get("op_text"), lightBg) >= 7.0,
+        "light primary text stays >= 7:1 over the clean light background");
+    check(contrast(darkColors.get("op_text"), darkBg) >= 7.0
+            && contrast(darkColors.get("op_text_muted"), darkBg) >= 4.5,
+        "dark text stays readable over the clean dark background");
+    check(contrast(lightColors.get("op_text_secondary"), lightBg) >= 4.5
+            && contrast(darkColors.get("op_text_secondary"), darkBg) >= 4.5,
+        "secondary text stays >= 4.5:1 over the clean light/dark backgrounds");
 
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
   }
@@ -973,6 +991,11 @@ public final class UiModelTest {
       out.put(m.group(1), (int) v);
     }
     return out;
+  }
+
+  private static boolean isNeutral(int color) {
+    int r = (color >> 16) & 0xFF, g = (color >> 8) & 0xFF, b = color & 0xFF;
+    return Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b)) <= 6;
   }
 
   private static double contrast(int fg, int bg) {
