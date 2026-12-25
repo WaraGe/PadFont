@@ -739,21 +739,27 @@ public final class UiModelTest {
             && buildUpdateV119.contains("installBtn.setEnabled(!running);"),
         "v1.1.9: the update buttons follow updateChecking, which a silent check no longer sets");
 
-    // ---- 9. v1.2.3 version + documentation coherence ----
+    // ---- 9. v1.2.4 version + documentation coherence (v1.2.3 history kept) ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.2.3\"")
-            && manifest.contains("android:versionCode=\"37\""),
-        "manifest is v1.2.3 / versionCode 37");
+    check(manifest.contains("android:versionName=\"1.2.4\"")
+            && manifest.contains("android:versionCode=\"38\""),
+        "manifest is v1.2.4 / versionCode 38");
     String changelog = read("CHANGELOG.md");
-    check(changelog.contains("## v1.2.3") && changelog.contains("## v1.2.2")
+    check(changelog.contains("## v1.2.4") && changelog.contains("## v1.2.3")
+            && changelog.contains("## v1.2.2")
             && changelog.contains("## v1.2.1") && changelog.contains("## v1.2")
             && changelog.contains("## v1.1.9"),
-        "CHANGELOG.md records v1.2.3 above v1.2.2, v1.2.1, v1.2 and v1.1.9");
-    String notes = read("docs/releases/v1.2.3.md");
-    check(notes.contains("PadFont v1.2.3") && notes.contains("PadFont-1.2.3.apk")
-            && notes.contains("versionCode 37") && notes.contains("GlassSliderGesture")
-            && notes.contains("requestDisallowInterceptTouchEvent"),
-        "docs/releases/v1.2.3.md exists and names the slider touch fix and the APK");
+        "CHANGELOG.md records v1.2.4 above v1.2.3, v1.2.2, v1.2.1, v1.2 and v1.1.9");
+    String notes = read("docs/releases/v1.2.4.md");
+    check(notes.contains("PadFont v1.2.4") && notes.contains("PadFont-1.2.4.apk")
+            && notes.contains("versionCode 38") && notes.contains("pendingThemeRecreate")
+            && notes.contains("onConfigurationChanged"),
+        "docs/releases/v1.2.4.md exists and names the deferred auto-theme recreate and the APK");
+    String notes123 = read("docs/releases/v1.2.3.md");
+    check(notes123.contains("PadFont v1.2.3") && notes123.contains("PadFont-1.2.3.apk")
+            && notes123.contains("versionCode 37") && notes123.contains("GlassSliderGesture")
+            && notes123.contains("requestDisallowInterceptTouchEvent"),
+        "docs/releases/v1.2.3.md history is kept (slider touch fix and the APK)");
     String notes122 = read("docs/releases/v1.2.2.md");
     check(notes122.contains("PadFont v1.2.2") && notes122.contains("PadFont-1.2.2.apk")
             && notes122.contains("versionCode 36") && notes122.contains("Liquid Glass")
@@ -773,11 +779,11 @@ public final class UiModelTest {
     boolean readmesOk = true;
     for (String path : readmePaths) {
       String r = read(path);
-      if (!r.contains("v1.2.3") || !r.contains("v1.2.2") || !r.contains("v1.2.1")
+      if (!r.contains("v1.2.4") || !r.contains("v1.2.3") || !r.contains("v1.2.2") || !r.contains("v1.2.1")
           || !r.contains("v1.2") || !r.contains("v1.1.9"))
         readmesOk = false;
     }
-    check(readmesOk, "all six READMEs carry v1.2.3 and keep the v1.2.2 / v1.2.1 / v1.2 / v1.1.9 history");
+    check(readmesOk, "all six READMEs carry v1.2.4 and keep the v1.2.3 / v1.2.2 / v1.2.1 / v1.2 / v1.1.9 history");
 
     // ---- 10. v1.2: launch popup ON/OFF + snooze + re-create guard, transparency slider ----
     // The old v1.1 behaviour (daily-only check, silent check showing the dialog however it was
@@ -964,6 +970,51 @@ public final class UiModelTest {
             && contrast(darkColors.get("op_text_secondary"), darkBg) >= 4.5,
         "secondary text stays >= 4.5:1 over the clean light/dark backgrounds");
 
+    // ---- v1.2.4: deferred auto-theme recreate (never recreate() while a root action runs) ----
+    // The auto-theme system light/dark flip used to call recreate() unconditionally. During a
+    // font apply / restore / reapply / soft reboot (busy, su script still running on the old
+    // instance's worker) or a readiness-row re-check (checkingItem), that destroyed the activity
+    // mid-action: the recreated screen began with busy=false and enabled buttons (a second apply
+    // could overlap the first on stage/ and mounts.list.new) and the finished action's notice /
+    // soft-reboot prompt were posted to the destroyed instance (postUi drops them).
+    String onConfig = methodBody(main, "public void onConfigurationChanged(Configuration newConfig)");
+    int guardAt = onConfig.indexOf("if (busy || checkingItem != null) {");
+    int recAt = onConfig.indexOf("recreate();");
+    check(guardAt >= 0 && onConfig.contains("pendingThemeRecreate = true;"),
+        "v1.2.4: a system light/dark flip while busy / checkingItem sets pendingThemeRecreate instead of recreating");
+    check(guardAt >= 0 && recAt > guardAt,
+        "v1.2.4: recreate() only runs after the busy/checkingItem guard (idle flip keeps the proven recreate)");
+    check(onConfig.contains("pendingThemeRecreate = false;"),
+        "v1.2.4: flipping back before the deferred recreate ran clears the pending flag");
+    check(onConfig.indexOf("applyLanguage();") > onConfig.indexOf("pendingThemeRecreate = false;"),
+        "v1.2.4: a real auto flip still returns before applyLanguage()/render()");
+    String deferred = methodBody(main, "private boolean applyDeferredThemeRecreate()");
+    check(deferred.contains("if (!pendingThemeRecreate || busy || checkingItem != null) return false;")
+            && deferred.contains("pendingThemeRecreate = false;")
+            && deferred.contains("recreate();"),
+        "v1.2.4: applyDeferredThemeRecreate waits for busy/checkingItem to clear, then recreates once");
+    String renderBody = methodBody(main, "private void render()");
+    int firstInRender = renderBody.indexOf("if (applyDeferredThemeRecreate()) return;");
+    check(firstInRender >= 0
+            && firstInRender < renderBody.indexOf("int oldY = currentScrollY();"),
+        "v1.2.4: render() applies a deferred theme recreate before it reads or rebuilds any view");
+    String[] runs = {
+      "private void runApply()", "private void runRestore()", "private void runReapply()"
+    };
+    for (String sig : runs) {
+      String body = methodBody(main, sig);
+      int g = body.indexOf("if (!applyDeferredThemeRecreate()) {");
+      int p = body.indexOf("promptSoftReboot(");
+      check(body.contains("busy = false;") && g >= 0,
+          "v1.2.4 " + sig + ": busy is cleared and the completion path checks the deferred recreate");
+      check(g >= 0 && p > g && countOf(body, "if (!applyDeferredThemeRecreate()) {") == 2,
+          "v1.2.4 " + sig + ": both success and failure branches skip their views / dialog when the screen recreates");
+      check(p > g && body.indexOf("promptSoftReboot(") > body.indexOf("if (!applyDeferredThemeRecreate()) {"),
+          "v1.2.4 " + sig + ": the soft-reboot prompt cannot open on a screen that is about to be destroyed");
+    }
+    check(countOf(main, "applyDeferredThemeRecreate()") == 8,
+        "v1.2.4: the helper is declared once and called from render() + the six apply/restore/reapply branches");
+
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
   }
 
@@ -1021,6 +1072,16 @@ public final class UiModelTest {
 
   private static double lin(double c) {
     return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  }
+
+  private static int countOf(String haystack, String needle) {
+    int n = 0;
+    int at = 0;
+    while ((at = haystack.indexOf(needle, at)) >= 0) {
+      n++;
+      at += needle.length();
+    }
+    return n;
   }
 
   private static String read(String path) throws IOException {

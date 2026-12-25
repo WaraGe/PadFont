@@ -180,6 +180,12 @@ public final class MainActivity extends Activity {
   private File pendingInstall;
   /** Resolved dark/light of the last render (auto theme detects a system night-mode flip). */
   private boolean lastRenderedDark = true;
+  /**
+   * v1.2.4: a system light/dark flip arrived in auto theme while a root action (apply / restore /
+   * reapply / soft reboot) or a readiness-row re-check was running. The recreate is deferred to
+   * the next render() once that work has finished.
+   */
+  private boolean pendingThemeRecreate;
 
   // ---- Picked font ----
   private File pickedFile;
@@ -396,13 +402,37 @@ public final class MainActivity extends Activity {
       boolean darkNow =
           ThemeMode.isDark(ThemeMode.AUTO, newConfig.uiMode & ThemeMode.NIGHT_MASK);
       if (darkNow != lastRenderedDark) {
-        recreate();
+        // v1.2.4: never recreate() mid-action. The recreated screen would start with busy=false
+        // and enabled Apply / Restore buttons while the old instance's su script is still running
+        // (a second apply could overlap the first on the same stage/ files and mounts.list.new),
+        // and the finished action's notice / soft-reboot prompt would be posted to the destroyed
+        // instance and dropped. Defer the recreate to render() once the work is done — the same
+        // guard the theme / language / icon buttons already get from working().
+        if (busy || checkingItem != null) {
+          pendingThemeRecreate = true;
+        } else {
+          recreate();
+        }
         return;
       }
+      // The device flipped back before a deferred recreate ran: nothing left to apply.
+      pendingThemeRecreate = false;
     }
     // In auto mode the UI follows a device locale change; a manual pick stays put.
     applyLanguage();
     render();
+  }
+
+  /**
+   * v1.2.4: runs a deferred auto-theme recreate now that no root action / row re-check is in
+   * flight. Returns true when recreate() was requested (the caller stops touching this instance's
+   * views and skips dialogs; notice / problem / picked font are restored from the saved state).
+   */
+  private boolean applyDeferredThemeRecreate() {
+    if (!pendingThemeRecreate || busy || checkingItem != null) return false;
+    pendingThemeRecreate = false;
+    recreate();
+    return true;
   }
 
   // ---------------------------------------------------------------- language
@@ -491,6 +521,7 @@ public final class MainActivity extends Activity {
   }
 
   private void render() {
+    if (applyDeferredThemeRecreate()) return;
     int oldY = currentScrollY();
     pendingScrollY = oldY;
     lastRenderedDark = ThemePreference.dark(this);
@@ -1999,15 +2030,22 @@ public final class MainActivity extends Activity {
                 if (fr.ok) {
                   notice = fr.message;
                   problem = null;
-                  render();
-                  refreshStatusQuiet();
-                  promptSoftReboot(
-                      Lang.t("dialog_applied_title"), Lang.f("dialog_reboot_now_q", fr.message));
+                  // v1.2.4: when a deferred auto-theme recreate runs here, the recreated screen
+                  // restores notice/problem and shows the top bar's reboot button; a dialog on this
+                  // about-to-be-destroyed instance must not be shown.
+                  if (!applyDeferredThemeRecreate()) {
+                    render();
+                    refreshStatusQuiet();
+                    promptSoftReboot(
+                        Lang.t("dialog_applied_title"), Lang.f("dialog_reboot_now_q", fr.message));
+                  }
                 } else {
                   problem = fr.message;
                   notice = null;
-                  render();
-                  refreshStatusQuiet();
+                  if (!applyDeferredThemeRecreate()) {
+                    render();
+                    refreshStatusQuiet();
+                  }
                 }
               });
         });
@@ -2055,15 +2093,19 @@ public final class MainActivity extends Activity {
                 if (fr.ok) {
                   notice = fr.message;
                   problem = null;
-                  render();
-                  refreshStatusQuiet();
-                  promptSoftReboot(
-                      Lang.t("dialog_restored_title"), Lang.f("dialog_reboot_now_q", fr.message));
+                  if (!applyDeferredThemeRecreate()) {
+                    render();
+                    refreshStatusQuiet();
+                    promptSoftReboot(
+                        Lang.t("dialog_restored_title"), Lang.f("dialog_reboot_now_q", fr.message));
+                  }
                 } else {
                   problem = fr.message;
                   notice = null;
-                  render();
-                  refreshStatusQuiet();
+                  if (!applyDeferredThemeRecreate()) {
+                    render();
+                    refreshStatusQuiet();
+                  }
                 }
               });
         });
@@ -2106,15 +2148,19 @@ public final class MainActivity extends Activity {
                 if (fr.ok) {
                   notice = fr.message;
                   problem = null;
-                  render();
-                  refreshStatusQuiet();
-                  promptSoftReboot(
-                      Lang.t("dialog_reapplied_title"), Lang.f("dialog_reboot_now_q", fr.message));
+                  if (!applyDeferredThemeRecreate()) {
+                    render();
+                    refreshStatusQuiet();
+                    promptSoftReboot(
+                        Lang.t("dialog_reapplied_title"), Lang.f("dialog_reboot_now_q", fr.message));
+                  }
                 } else {
                   problem = fr.message;
                   notice = null;
-                  render();
-                  refreshStatusQuiet();
+                  if (!applyDeferredThemeRecreate()) {
+                    render();
+                    refreshStatusQuiet();
+                  }
                 }
               });
         });

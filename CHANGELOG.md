@@ -2,6 +2,15 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.2.4 (2026-12-26) — 자동 테마 전환 중 폰트 작업 끊김 수정 (정식)
+
+- **자동 테마의 시스템 라이트/다크 전환이 작업 중 `recreate()`를 불러 폰트 작업을 끊던 문제** (`MainActivity.onConfigurationChanged`, `pendingThemeRecreate`):
+  - '자동' 테마에서 기기 라이트/다크가 바뀌면 `onConfigurationChanged`가 무조건 `recreate()`를 불렀습니다. 폰트 적용·순정 복구·재적용·소프트 리부팅(`busy`) 중이거나 준비 항목 재확인(`checkingItem`) 중이면 작업을 소유한 화면이 파괴되어, ① 새 화면이 `busy=false`·버튼 활성 상태로 시작해 두 번째 적용이 같은 `stage/`·`mounts.list.new`에 겹칠 수 있고 ② 끝난 작업의 알림·소프트 리부팅 안내 대화상자가 파괴된 화면으로 가 버려졌습니다.
+  - 이제 작업 중 전환이 오면 `pendingThemeRecreate = true`만 기록하고, 작업이 끝난 뒤 첫 `render()`(또는 적용·복구·재적용 완료 처리)가 `applyDeferredThemeRecreate()`로 한 번만 재생성합니다. 재생성이 걸린 완료 처리에서는 곧 파괴될 화면에 소프트 리부팅 대화상자를 띄우지 않고, 재생성된 화면이 저장된 알림(`notice`)과 상단 소프트 리부팅 버튼을 보여줍니다. 전환이 원래대로 돌아오면 대기 플래그를 지웁니다. 유휴 상태 전환과 업데이트 확인·다운로드 중 재생성(이어받기)은 그대로입니다.
+- 버전: `v1.2.4` (`versionName="1.2.4"`, `versionCode="38"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.2.4` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
+- 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 460 · Lang 2,867 · Guide 718 · AppUpdater+manifest 209 · UI model 1,451 → **1,468**(+17) · SliderTouchTest 49 · font.sh 23 · CI 도우미 464 — 합계 **6,258체크**.
+- 릴리스 노트: [docs/releases/v1.2.4.md](docs/releases/v1.2.4.md)
+
 ## v1.2.3 (2026-12-26) — 슬라이더 스크롤·오터치 수정 (정식)
 
 - **슬라이더를 스칠 때 값이 바뀌고 그 위에서 세로 스크롤이 막히던 문제** (`GlassSeekBar`, 신규 `GlassSliderGesture`):
