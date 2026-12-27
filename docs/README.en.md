@@ -4,7 +4,9 @@
 
 [한국어](../README.md) | **English** | [中文](README.zh.md) | [日本語](README.ja.md) | [Русский](README.ru.md) | [ไทย](README.th.md)
 
-<img src="icon.png" width="108" align="right" alt="PadFont icon" style="border-radius:24px;">
+<p align="center">
+  <img src="icon.png" width="108" alt="PadFont icon" style="border-radius:24px;">
+</p>
 
 Preview a TTF or OTF file and apply it to Korean text, Latin text or both on the OPPO Pad Mini. Temporary root is required. A full reboot restores the original font.
 

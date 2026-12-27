@@ -4,7 +4,9 @@
 
 [한국어](../README.md) | [English](README.en.md) | [中文](README.zh.md) | [日本語](README.ja.md) | [Русский](README.ru.md) | **ไทย**
 
-<img src="icon.png" width="108" align="right" alt="ไอคอน PadFont" style="border-radius:24px;">
+<p align="center">
+  <img src="icon.png" width="108" alt="ไอคอน PadFont" style="border-radius:24px;">
+</p>
 
 ดูตัวอย่างฟอนต์ TTF หรือ OTF บน OPPO Pad Mini แล้วเลือกใช้กับอักษรเกาหลี อักษรละติน หรือทั้งสองแบบ ต้องมีสิทธิ์รูทชั่วคราว เมื่อรีบูตเครื่องเต็มรูปแบบ ฟอนต์จะกลับเป็นค่าเดิม
 

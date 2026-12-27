@@ -4,7 +4,9 @@
 
 [한국어](../README.md) | [English](README.en.md) | [中文](README.zh.md) | [日本語](README.ja.md) | **Русский** | [ไทย](README.th.md)
 
-<img src="icon.png" width="108" align="right" alt="Иконка PadFont" style="border-radius:24px;">
+<p align="center">
+  <img src="icon.png" width="108" alt="Иконка PadFont" style="border-radius:24px;">
+</p>
 
 Выберите файл TTF или OTF и проверьте образец текста на OPPO Pad Mini. Шрифт можно применить к корейским или латинским буквам либо к обоим алфавитам. Нужен временный root. Полная перезагрузка вернёт штатный шрифт.
 

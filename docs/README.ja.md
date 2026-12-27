@@ -4,7 +4,9 @@
 
 [한국어](../README.md) | [English](README.en.md) | [中文](README.zh.md) | **日本語** | [Русский](README.ru.md) | [ไทย](README.th.md)
 
-<img src="icon.png" width="108" align="right" alt="PadFont アイコン" style="border-radius:24px;">
+<p align="center">
+  <img src="icon.png" width="108" alt="PadFont アイコン" style="border-radius:24px;">
+</p>
 
 OPPO Pad Mini で TTF・OTF フォントをプレビューし、ハングルと英字に個別またはまとめて適用できます。一時的な root 権限が必要です。完全に再起動すると標準フォントに戻ります。
 

@@ -4,7 +4,9 @@
 
 [한국어](../README.md) | [English](README.en.md) | **中文** | [日本語](README.ja.md) | [Русский](README.ru.md) | [ไทย](README.th.md)
 
-<img src="icon.png" width="108" align="right" alt="PadFont 图标" style="border-radius:24px;">
+<p align="center">
+  <img src="icon.png" width="108" alt="PadFont 图标" style="border-radius:24px;">
+</p>
 
 在 OPPO Pad Mini 上预览 TTF 或 OTF 字体，单独更换韩文、拉丁文字或同时更换两者。需要临时 root 权限，完全重启后恢复默认字体。
 
