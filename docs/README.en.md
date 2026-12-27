@@ -28,6 +28,8 @@ Preview a TTF or OTF file and apply it to Korean text, Latin text or both on the
 
 The same content is in the app's **Guide (`GUIDE`)** tab in six languages.
 
+<div align="left">
+
 1. **Developer options · USB (or wireless) debugging** — Settings → About device → tap Build number 7 times → Developer options → turn on **USB debugging**. Connect the tablet to the PC with a cable, or turn on wireless debugging on the same Wi-Fi. (Needed for the PC one-click setup.)
 2. **Install Shizuku · KernelSU v3.3.1 · Shark-en v2.6.1** — download from the requirements table above or use the PC one-click setup. If a ColorOS security warning (unknown sources) or a slide verification appears on the tablet screen, pass it on the screen. Use KernelSU **v3.3.1** only, and keep Shark-en pinned to **v2.6.1**.
 3. **Start Shizuku + Shark-en [One-click root]** — start Shizuku via wireless debugging (or PC ADB) until it shows `authorized`. In Shark-en confirm Shizuku (`authorized`), choose **KernelSU** as the Root manager and tap **[One-click root]** → `DONE` in the log means success. If it fails, do not keep tapping in the same boot — reboot and try once more.
@@ -35,9 +37,13 @@ The same content is in the app's **Guide (`GUIDE`)** tab in six languages.
 5. **Pick and apply a font in PadFont** — in the `FONT` card pick a `.ttf`/`.otf`, choose the scope (`Korean + English` / `Korean only` / `English only`) and tap **[Apply font]**.
 6. **Soft reboot** — tap **[Soft reboot]**; the font applies system-wide after 10–20 seconds. **Never a normal reboot!**
 
+</div>
+
 > Original reference: [OPPO Pad Mini · Circle to Search — dcinside andtabcus #26504](https://gall.dcinside.com/mgallery/board/view/?id=andtabcus&no=26504) (OPD2515 · ColorOS 17.0.1.201 CN. That guide is for Ember/CTS and includes Zygisk Next · Vector · Ember — **PadFont does not need them**.)
 
 ## FAQ and cautions
+
+<div align="left">
 
 - **Q. Can I update KernelSU to the newest version?** — No. v3.3.2 or newer can mismatch the kernel LKM and break soft reboot. Stay on **v3.3.1**.
 - **Q. I rebooted fully by mistake.** — Shark-en temporary root → allow PadFont in KernelSU → **[Reapply saved font]** → **[Soft reboot]**. Installed apps and settings stay.
@@ -48,22 +54,34 @@ The same content is in the app's **Guide (`GUIDE`)** tab in six languages.
 - **Q. Does PadFont change Breeno, the default assistant or safecenter settings?** — **No.** PadFont only changes system fonts. It never disables Breeno, changes the default assistant or edits `safecenter_system_optimization` (that is PadCTS's job).
 - **Q. Tapping a prepare button does not download anything inside the app?** — The prepare buttons only open the official page in your browser (or copy the link when no browser can open). `INTERNET` is used only for the **in-app update** in the Settings tab (official GitHub release check + APK download), and the downloaded APK goes to the installer only when its **SHA-256** matches.
 
+</div>
+
 <details>
 <summary>Setup · Windows</summary>
 
 ### Windows PowerShell (recommended)
 
+<div align="left">
+
 ```powershell
 irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex
 ```
 
+</div>
+
 ### Command Prompt (CMD)
+
+<div align="left">
 
 ```cmd
 powershell -NoProfile -Command "irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex"
 ```
 
+</div>
+
 Open PowerShell (or CMD), paste the line and press Enter. The script:
+
+<div align="left">
 
 1. **Resolves releases** — KernelSU **v3.3.1** (pinned), Shizuku (latest), Shark-en **v2.6.1** (pinned tag), PadFont (latest, prereleases included), plus PadCTS with `-InstallPadCTS`.
 2. **Prepares ADB** — if `adb` is missing, downloads Google's official Platform Tools zip into `%LOCALAPPDATA%\PadTools\platform-tools`.
@@ -72,14 +90,20 @@ Open PowerShell (or CMD), paste the line and press Enter. The script:
 5. **Final summary table** — verifies the installed packages and prints a `PASS / FAIL / SKIP / UNKNOWN` table (adb · device · KernelSU v3.3.1 · Shizuku · Shark-en v2.6.1 · PadFont · PadCTS) plus `PASS n / FAIL n / SKIP n / UNKNOWN n` counts.
 6. **Next steps** — the three steps to tap on the tablet itself.
 
+</div>
+
 ### Output language (`-Lang`)
 
 Every message, warning, error, table item and status is printed in **six languages (ko · en · zh · ja · ru · th)**. Without `-Lang` the script follows the PC UI language (`Get-UICulture`); anything else falls back to English.
+
+<div align="left">
 
 ```powershell
 # Force Korean (others: -Lang en | zh | ja | ru | th, default: -Lang auto)
 iex "& { $(irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1) } -Lang ko"
 ```
+
+</div>
 
 ### Options
 
@@ -99,14 +123,20 @@ Example: `iex "& { $(irm https://raw.githubusercontent.com/WaraGe/PadFont/main/t
 
 For Android security the following are always tapped on the tablet itself; the script only automates installing the apps.
 
+<div align="left">
+
 1. USB debugging allow popup → **Allow**
 2. Start **Shizuku** (wireless debugging or PC ADB) until it says `authorized`
 3. In **Shark-en**: `Root manager: KernelSU` → **[One-click root]** → wait for `DONE` (if it fails, do not tap repeatedly; reboot and try once more)
 4. Allow PadFont in KernelSU **[Superuser]** → in PadFont apply a font → **[Soft reboot]**
 
+</div>
+
 ### Signature conflict
 
 `INSTALL_FAILED_UPDATE_INCOMPATIBLE` means the same app is already installed with a different signature (or a newer version). Remove it once and run again:
+
+<div align="left">
 
 ```powershell
 adb uninstall me.weishu.kernelsu         # KernelSU
@@ -115,9 +145,13 @@ adb uninstall dev.warage.padfont         # PadFont
 adb uninstall dev.warage.padcts          # PadCTS (if installed)
 ```
 
+</div>
+
 </details>
 
 ## Notes and cautions
+
+<div align="left">
 
 - **No normal reboot** — a full reboot clears temporary root and returns the stock font. One full reboot always recovers a broken state.
 - **Apps with their own downloadable fonts** — Google Play, Chrome, Gmail etc. use `FontsProvider`, so text inside those apps may stay unchanged.
@@ -126,11 +160,17 @@ adb uninstall dev.warage.padcts          # PadCTS (if installed)
 - **No conflict with Ember** — PadFont only uses `/data/adb/padfont/` and `/data/adb/post-fs-data.d/padfont.sh`.
 - **License** — GPL-3.0-only, following [`wolfdate25/ember`](https://github.com/wolfdate25/ember). See [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
+</div>
+
 ## Verified on a real device
+
+<div align="left">
 
 - **OPD2515 · ColorOS 17 physical device**: applying a font + soft reboot was confirmed successful (v0.2.10 EBUSY fix included) — the basis of the stable v1.0.0 release.
 - **Still unverified**: the in-app update flow on a physical device (download, SHA-256 check, "Install unknown apps" prompt and installer screen), a real Windows PowerShell 5.1 / 7 run of `tools/setup-windows.ps1` (no `pwsh` in the build sandbox), guide buttons opening the browser / copying to the clipboard, text width and wrapping of all six languages on a physical device, and the emulator UI smoke job (no `/dev/kvm` locally).
 - **Changelog**: the full history is in [CHANGELOG.md](../CHANGELOG.md) and the v1.0.0 release notes are in [docs/releases/v1.0.0.md](releases/v1.0.0.md).
+
+</div>
 
 <details>
 <summary>More links</summary>

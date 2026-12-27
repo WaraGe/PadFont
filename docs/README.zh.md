@@ -28,6 +28,8 @@
 
 同样内容也以 6 种语言放在应用内 **指南（`GUIDE`）** 标签页中。
 
+<div align="left">
+
 1. **打开开发者选项 · USB（或无线）调试** — 设置 → 关于设备 → 连续点按 `版本号` 7 次 → 开发者选项 → 开启 **USB 调试**。用数据线连接电脑，或在同一 Wi-Fi 下开启无线调试。（使用电脑一键安装时需要）
 2. **安装 Shizuku · KernelSU v3.3.1 · Shark-en v2.6.1** — 从上面的准备表下载，或使用电脑一键安装。平板屏幕出现 ColorOS 安全警告（未知来源等）或滑动验证时，请在屏幕上直接通过。KernelSU 请务必使用 **v3.3.1**，Shark-en 固定使用 **v2.6.1**。
 3. **启动 Shizuku + Shark-en [One-click root]** — 用无线调试（或电脑 ADB）启动 Shizuku 使其变为 `authorized`。在 Shark-en 中确认 Shizuku 已授权（`authorized`），把 `Root manager` 选为 **KernelSU** 并点按 **[One-click root]** → 日志出现 `DONE` 即成功。失败时不要在同一次开机中反复点击，重启后只再试一次。
@@ -35,9 +37,13 @@
 5. **在 PadFont 中选择并应用字体** — 在 `FONT` 卡片中选择 `.ttf`/`.otf` → 选择应用范围（`韩文 + 英文` / `仅韩文` / `仅英文`）→ **[应用字体]**。
 6. **软重启** — 点按 **[软重启]**，10~20 秒后应用到整个系统。**禁止普通重启！**
 
+</div>
+
 > 参考原文：[OPPO Pad Mini · Circle to Search — dcinside andtabcus #26504](https://gall.dcinside.com/mgallery/board/view/?id=andtabcus&no=26504)（OPD2515 · ColorOS 17.0.1.201 CN。原帖以 Ember/CTS 为准，包含 Zygisk Next · Vector · Ember 安装，但 **PadFont 不需要它们**。）
 
 ## 注意事项 · 常见问题
+
+<div align="left">
 
 - **Q. 可以把 KernelSU 更新到最新版本吗？** — 不行。v3.3.2 以上会与内核 LKM 版本不一致，导致软重启失效。请保持 **v3.3.1**。
 - **Q. 不小心完全重启了。** — Shark-en 临时 root → 在 KernelSU 中允许 PadFont → **[重新应用已保存字体]** → **[软重启]**。已安装的应用和设置都会保留。
@@ -48,22 +54,34 @@
 - **Q. PadFont 会顺便更改 Breeno、默认助手或 safecenter 设置吗？** — **不会。** PadFont 只更换系统字体，绝不停用 Breeno、不更改默认助手、不修改 `safecenter_system_optimization`（那是 PadCTS 的工作）。
 - **Q. 点按准备项按钮后应用内不会下载文件吗？** — 准备项按钮只会用浏览器打开官方页面（无法打开浏览器时复制链接）。`INTERNET` 仅用于**设置标签页的应用内更新**（检查 GitHub 正式版本 + 下载 APK），下载的 APK 只有在 **SHA-256** 校验一致时才会交给安装界面。
 
+</div>
+
 <details>
 <summary>设置 · Windows</summary>
 
 ### Windows PowerShell（推荐）
 
+<div align="left">
+
 ```powershell
 irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex
 ```
 
+</div>
+
 ### 命令提示符（CMD）
+
+<div align="left">
 
 ```cmd
 powershell -NoProfile -Command "irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex"
 ```
 
+</div>
+
 打开 PowerShell（或 CMD），粘贴上面一行后按 Enter。脚本会：
+
+<div align="left">
 
 1. **确认版本** — KernelSU **v3.3.1**（固定）、Shizuku（最新）、Shark-en **v2.6.1**（固定标签）、PadFont（最新 · 含预发布），加 `-InstallPadCTS` 时还会安装 PadCTS。
 2. **准备 ADB** — 没有 `adb` 时，自动下载 **Google 官方 Platform Tools** zip 并解压到 `%LOCALAPPDATA%\PadTools\platform-tools`。
@@ -72,14 +90,20 @@ powershell -NoProfile -Command "irm https://raw.githubusercontent.com/WaraGe/Pad
 5. **最终检查表** — 确认已安装的包，并用 `PASS / FAIL / SKIP / UNKNOWN` 表显示（adb · 设备连接 · KernelSU v3.3.1 · Shizuku · Shark-en v2.6.1 · PadFont · PadCTS）以及 `PASS n / FAIL n / SKIP n / UNKNOWN n` 汇总。
 6. **后续步骤** — 需要在平板上亲自点按的 3 个步骤。
 
+</div>
+
 ### 输出语言（`-Lang`）
 
 脚本的所有提示、警告、错误、检查表项目和状态均以 **6 种语言（ko · en · zh · ja · ru · th）** 输出。省略 `-Lang` 时自动检测电脑界面语言（`Get-UICulture`），6 种之外的语言回退为 English。
+
+<div align="left">
 
 ```powershell
 # 强制中文（其他：-Lang ko | en | ja | ru | th，默认：-Lang auto）
 iex "& { $(irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1) } -Lang zh"
 ```
+
+</div>
 
 ### 选项
 
@@ -99,14 +123,20 @@ iex "& { $(irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup
 
 出于 Android 安全限制，以下操作必须在平板上亲自点按；脚本只自动完成应用安装。
 
+<div align="left">
+
 1. USB 调试允许弹窗 → **允许**
 2. 启动 **Shizuku**（无线调试或电脑 ADB）直到显示 `authorized`
 3. **Shark-en** 中 `Root manager: KernelSU` → **[One-click root]** → 日志出现 `DONE`（失败时不要连点，重启后只再试一次）
 4. 在 KernelSU **[超级用户]** 中允许 PadFont → 在 PadFont 中应用字体 → **[软重启]**
 
+</div>
+
 ### 签名冲突时
 
 出现 `INSTALL_FAILED_UPDATE_INCOMPATIBLE` 说明已安装了签名不同（或版本更高）的同一应用。卸载一次后重新运行：
+
+<div align="left">
 
 ```powershell
 adb uninstall me.weishu.kernelsu         # KernelSU
@@ -115,9 +145,13 @@ adb uninstall dev.warage.padfont         # PadFont
 adb uninstall dev.warage.padcts          # PadCTS（已安装时）
 ```
 
+</div>
+
 </details>
 
 ## 注意事项
+
+<div align="left">
 
 - **请勿普通重启** — 完全重启会清除临时 root 并恢复原厂字体。出错时一次完全重启总能恢复。
 - **自带字体的应用** — Google Play、Chrome、Gmail 等使用 `FontsProvider`，其内部文字可能不变。
@@ -126,11 +160,17 @@ adb uninstall dev.warage.padcts          # PadCTS（已安装时）
 - **不与 Ember 冲突** — PadFont 只使用 `/data/adb/padfont/` 与 `/data/adb/post-fs-data.d/padfont.sh`。
 - **许可证** — GPL-3.0-only，参考 [`wolfdate25/ember`](https://github.com/wolfdate25/ember)。详见 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。
 
+</div>
+
 ## 已在实机验证
+
+<div align="left">
 
 - **OPD2515 · ColorOS 17 实机**：字体应用 + 软重启已确认成功（含 v0.2.10 EBUSY 修复）——这是正式发布 v1.0.0 的依据。
 - **仍未验证**：实机上的应用内更新流程（下载、SHA-256 校验、“安装未知应用”提示、安装界面）、`tools/setup-windows.ps1` 在 Windows PowerShell 5.1 / 7 的实际运行（构建环境没有 `pwsh`）、指南按钮打开浏览器/复制到剪贴板、6 种语言在实机上的文字宽度与换行、模拟器 UI 冒烟任务（本地没有 `/dev/kvm`）。
 - **变更历史**：完整历史见 [CHANGELOG.md](../CHANGELOG.md)，v1.0.0 发布说明见 [docs/releases/v1.0.0.md](releases/v1.0.0.md)。
+
+</div>
 
 <details>
 <summary>更多链接</summary>

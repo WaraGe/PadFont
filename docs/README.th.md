@@ -28,6 +28,8 @@
 
 เนื้อหาเดียวกันอยู่ในแท็บ **คู่มือ (`GUIDE`)** ของแอปเป็น 6 ภาษา
 
+<div align="left">
+
 1. **เปิดตัวเลือกนักพัฒนา · การดีบัก USB (หรือไร้สาย)** — การตั้งค่า → เกี่ยวกับอุปกรณ์ → แตะ `หมายเลขบิลด์` 7 ครั้ง → ตัวเลือกนักพัฒนา → เปิด **การดีบัก USB** เชื่อมต่อสายกับคอมพิวเตอร์ หรือเปิดการดีบักไร้สายบน Wi-Fi เดียวกัน (จำเป็นเมื่อใช้การติดตั้งอัตโนมัติจากคอมพิวเตอร์)
 2. **ติดตั้ง Shizuku · KernelSU v3.3.1 · Shark-en v2.6.1** — ดาวน์โหลดจากลิงก์ในตารางด้านบน หรือใช้การติดตั้งอัตโนมัติจากคอมพิวเตอร์ ถ้าหน้าจอแท็บเล็ตแสดงคำเตือนความปลอดภัยของ ColorOS (แหล่งที่มาไม่รู้จัก ฯลฯ) หรือการยืนยันแบบเลื่อน ให้กดผ่านบนหน้าจอได้เลย ต้องใช้ KernelSU **v3.3.1** เท่านั้น และ Shark-en **v2.6.1** (เวอร์ชันล็อก)
 3. **เปิด Shizuku + Shark-en [One-click root]** — เปิด Shizuku ผ่านการดีบักไร้สาย (หรือ ADB จากคอมพิวเตอร์) ให้ขึ้น `authorized` ใน Shark-en ตรวจสอบว่า Shizuku เชื่อมต่อ (`authorized`) แล้วเลือก `Root manager` เป็น **KernelSU** และแตะ **[One-click root]** → ถ้าล็อกขึ้น `DONE` แปลว่าสำเร็จ ถ้าล้มเหลว อย่ากดซ้ำในการบูตเดิม ให้รีบูตแล้วลองใหม่อีกครั้งเดียว
@@ -35,9 +37,13 @@
 5. **เลือกและใช้งานฟอนต์ใน PadFont** — ในการ์ด `FONT` เลือก `.ttf`/`.otf` → เลือกขอบเขต (`เกาหลี + อังกฤษ` / `เกาหลีเท่านั้น` / `อังกฤษเท่านั้น`) → **[ใช้ฟอนต์]**
 6. **รีบูตแบบซอฟต์** — แตะ **[รีบูตแบบซอฟต์]** แล้วฟอนต์จะถูกใช้ทั่วทั้งระบบใน 10–20 วินาที **ห้ามรีบูตปกติ!**
 
+</div>
+
 > ต้นฉบับอ้างอิง: [OPPO Pad Mini · Circle to Search — dcinside andtabcus #26504](https://gall.dcinside.com/mgallery/board/view/?id=andtabcus&no=26504) (OPD2515 · ColorOS 17.0.1.201 CN ต้นฉบับเป็นของ Ember/CTS ซึ่งมีการติดตั้ง Zygisk Next · Vector · Ember แต่ **PadFont ไม่จำเป็นต้องใช้**)
 
 ## ข้อควรระวัง · คำถามที่พบบ่อย
+
+<div align="left">
 
 - **ถาม: อัปเดต KernelSU เป็นเวอร์ชันล่าสุดได้ไหม** — ไม่ได้ เวอร์ชัน v3.3.2 ขึ้นไปจะไม่ตรงกับ LKM ของเคอร์เนลและรีบูตแบบซอฟต์อาจไม่ทำงาน ให้ใช้ **v3.3.1** ต่อไป
 - **ถาม: เผลอรีบูตเต็มรูปแบบไปแล้ว** — รูทชั่วคราวด้วย Shark-en → อนุญาต PadFont ใน KernelSU → **[ใช้ฟอนต์ที่บันทึกไว้อีกครั้ง]** → **[รีบูตแบบซอฟต์]** แอปและค่าที่ตั้งไว้ยังอยู่ครบ
@@ -48,22 +54,34 @@
 - **ถาม: PadFont เปลี่ยน Breeno ผู้ช่วยเริ่มต้น หรือการตั้งค่า safecenter ด้วยไหม** — **ไม่** PadFont เปลี่ยนเฉพาะฟอนต์ระบบ ไม่ปิด Breeno ไม่เปลี่ยนผู้ช่วยเริ่มต้น และไม่แก้ `safecenter_system_optimization` (นั่นเป็นหน้าที่ของ PadCTS)
 - **ถาม: กดปุ่มเตรียมของแล้วทำไมแอปไม่ดาวน์โหลดไฟล์ให้** — ปุ่มเตรียมของจะเปิดหน้าทางการในเบราว์เซอร์เท่านั้น (ถ้าเปิดไม่ได้จะคัดลอกลิงก์ให้) `INTERNET` ใช้เฉพาะ **อัปเดตในแอป** ที่แท็บตั้งค่า (ตรวจรีลีสทางการบน GitHub + ดาวน์โหลด APK) และ APK ที่ดาวน์โหลดจะส่งไปหน้าติดตั้งเมื่อ **SHA-256** ตรงกันเท่านั้น
 
+</div>
+
 <details>
 <summary>การตั้งค่า · Windows</summary>
 
 ### Windows PowerShell (แนะนำ)
 
+<div align="left">
+
 ```powershell
 irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex
 ```
 
+</div>
+
 ### Command Prompt (CMD)
+
+<div align="left">
 
 ```cmd
 powershell -NoProfile -Command "irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex"
 ```
 
+</div>
+
 เปิด PowerShell (หรือ CMD) วางบรรทัดด้านบนแล้วกด Enter สคริปต์จะ:
+
+<div align="left">
 
 1. **ตรวจสอบรุ่น** — KernelSU **v3.3.1** (ล็อก), Shizuku (ล่าสุด), Shark-en **v2.6.1** (แท็กล็อก), PadFont (ล่าสุด รวม pre-release) และ PadCTS เมื่อใส่ `-InstallPadCTS`
 2. **เตรียม ADB** — ถ้าไม่มี `adb` จะดาวน์โหลด **Platform Tools ทางการของ Google** และแตกไฟล์ไปที่ `%LOCALAPPDATA%\PadTools\platform-tools`
@@ -72,14 +90,20 @@ powershell -NoProfile -Command "irm https://raw.githubusercontent.com/WaraGe/Pad
 5. **ตารางตรวจสอบสุดท้าย** — ตรวจแพ็กเกจที่ติดตั้งแล้ว แสดงตาราง `PASS / FAIL / SKIP / UNKNOWN` (adb · การเชื่อมต่อแท็บเล็ต · KernelSU v3.3.1 · Shizuku · Shark-en v2.6.1 · PadFont · PadCTS) พร้อมสรุป `PASS n / FAIL n / SKIP n / UNKNOWN n`
 6. **ขั้นต่อไป** — 3 ขั้นตอนที่ต้องแตะบนแท็บเล็ตเอง
 
+</div>
+
 ### ภาษาเอาต์พุต (`-Lang`)
 
 ข้อความ แจ้งเตือน ข้อผิดพลาด รายการในตาราง และสถานะทั้งหมดแสดงเป็น **6 ภาษา (ko · en · zh · ja · ru · th)** ถ้าไม่ใส่ `-Lang` จะตรวจภาษาของหน้าจอคอมพิวเตอร์ (`Get-UICulture`) อัตโนมัติ และภาษาอื่นนอก 6 ภาษาจะใช้ English แทน
+
+<div align="left">
 
 ```powershell
 # บังคับภาษาไทย (ภาษาอื่น: -Lang ko | en | zh | ja | ru, ค่าเริ่มต้น: -Lang auto)
 iex "& { $(irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1) } -Lang th"
 ```
+
+</div>
 
 ### ตัวเลือก
 
@@ -98,14 +122,20 @@ iex "& { $(irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup
 
 เพราะความปลอดภัยของ Android สิ่งต่อไปนี้ต้องแตะบนแท็บเล็ตเอง สคริปต์helpsได้เพียงการติดตั้งแอป
 
+<div align="left">
+
 1. ป๊อปอัปอนุญาตการดีบัก USB → **อนุญาต**
 2. เปิด **Shizuku** (การดีบักไร้สายหรือ ADB จากคอมพิวเตอร์) ให้ขึ้น `authorized`
 3. ใน **Shark-en**: `Root manager: KernelSU` → **[One-click root]** → รอล็อกขึ้น `DONE` (ถ้าล้มเหลว อย่ากดซ้ำในการบูตเดิม ให้รีบูตแล้วลองใหม่อีกครั้งเดียว)
 4. อนุญาต PadFont ใน KernelSU **[ซูเปอร์ยูสเซอร์]** → ใช้ฟอนต์ใน PadFont → **[รีบูตแบบซอฟต์]**
 
+</div>
+
 ### เมื่อลายเซ็นชนกัน
 
 ถ้าขึ้น `INSTALL_FAILED_UPDATE_INCOMPATIBLE` แปลว่ามีแอปเดียวกันที่ลายเซ็นต่างกัน (หรือเวอร์ชันใหม่กว่า) ติดตั้งอยู่แล้ว ให้ถอนการติดตั้งหนึ่งครั้งแล้วรันใหม่
+
+<div align="left">
 
 ```powershell
 adb uninstall me.weishu.kernelsu         # KernelSU
@@ -114,9 +144,13 @@ adb uninstall dev.warage.padfont         # PadFont
 adb uninstall dev.warage.padcts          # PadCTS (ถ้าติดตั้ง)
 ```
 
+</div>
+
 </details>
 
 ## หมายเหตุและข้อควรระวัง
+
+<div align="left">
 
 - **ห้ามรีบูตปกติ** — รีบูตเต็มรูปแบบจะยกเลิกรูทชั่วคราวและคืนฟอนต์เป็นแบบเดิม รีบูตเต็มรูปแบบหนึ่งครั้งก็กู้สถานะที่พังได้เสมอ
 - **แอปที่มีฟอนต์ของตัวเอง** — Google Play, Chrome, Gmail ฯลฯ ใช้ `FontsProvider` ข้อความในแอปเหล่านั้นอาจไม่เปลี่ยน
@@ -125,11 +159,17 @@ adb uninstall dev.warage.padcts          # PadCTS (ถ้าติดตั้�
 - **ไม่ขัดกับ Ember** — PadFont ใช้เฉพาะ `/data/adb/padfont/` และ `/data/adb/post-fs-data.d/padfont.sh`
 - **สัญญาอนุญาต** — GPL-3.0-only อ้างอิง [`wolfdate25/ember`](https://github.com/wolfdate25/ember) ดู [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)
 
+</div>
+
 ## ตรวจสอบบนเครื่องจริงแล้ว
+
+<div align="left">
 
 - **OPD2515 · ColorOS 17**: ยืนยันความสำเร็จของการใช้ฟอนต์ + รีบูตแบบซอฟต์แล้ว (รวมถึงการแก้ EBUSY ใน v0.2.10) — เป็นเหตุผลของรุ่นทางการ v1.0.0
 - **ยังไม่ได้ตรวจสอบ**: ขั้นตอนอัปเดตในแอปบนเครื่องจริง (ดาวน์โหลด ตรวจ SHA-256 หน้า "ติดตั้งแอปที่ไม่รู้จัก" และหน้าติดตั้ง), การรัน `tools/setup-windows.ps1` บน Windows PowerShell 5.1 / 7 จริง (ไม่มี `pwsh` ในสภาพแวดล้อมสร้าง), ปุ่มในคู่มือเปิดเบราว์เซอร์/คัดลอกคลิปบอร์ด, ความกว้างข้อความและการตัดบรรทัดของ 6 ภาษาบนเครื่องจริง และ UI smoke บนอีมูเลเตอร์ (ไม่มี `/dev/kvm`)
 - **ประวัติการเปลี่ยนแปลง**: ดูทั้งหมดที่ [CHANGELOG.md](../CHANGELOG.md) และบันทึกรุ่น v1.0.0 ที่ [docs/releases/v1.0.0.md](releases/v1.0.0.md)
+
+</div>
 
 <details>
 <summary>ลิงก์เพิ่มเติม</summary>

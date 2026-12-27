@@ -28,6 +28,8 @@ OPPO Pad Mini で TTF・OTF フォントをプレビューし、ハングルと�
 
 同じ内容はアプリ内 **ガイド（`GUIDE`）** タブにも 6 言語で入っています。
 
+<div align="left">
+
 1. **開発者オプション・USB（またはワイヤレス）デバッグ** — 設定 → デバイス情報 → `ビルド番号` を 7 回タップ → 開発者オプション → **USB デバッグ** をオン。PC とケーブルで接続するか、同じ Wi-Fi でワイヤレスデバッグをオンにします。（PC のワンクリックインストールを使う場合は必須）
 2. **Shizuku・KernelSU v3.3.1・Shark-en v2.6.1 をインストール** — 上の準備表のリンクまたは PC のワンクリックインストールを使います。タブレット画面に ColorOS のセキュリティ警告（提供元不明のアプリなど）やスライド認証が出たら、画面でそのまま通してください。KernelSU は必ず **v3.3.1**、Shark-en は **v2.6.1** 固定です。
 3. **Shizuku 起動 + Shark-en [One-click root]** — ワイヤレスデバッグ（または PC ADB）で Shizuku を起動し `authorized` にします。Shark-en で Shizuku（`authorized`）を確認し、`Root manager` を **KernelSU** にして **[One-click root]** → ログに `DONE` と出れば成功。失敗したら同じ起動中に連打せず、再起動後に一度だけ再試行してください。
@@ -35,9 +37,13 @@ OPPO Pad Mini で TTF・OTF フォントをプレビューし、ハングルと�
 5. **PadFont でフォントを選んで適用** — `FONT` カードで `.ttf`/`.otf` を選び、適用範囲（`韓国語 + 英語` / `韓国語のみ` / `英語のみ`）を選んで **[フォントを適用]**。
 6. **ソフトリブート** — **[ソフトリブート]** を押すと 10〜20 秒後にシステム全体へ反映。**通常の再起動は禁止！**
 
+</div>
+
 > 参考原文: [OPPO Pad Mini · Circle to Search — dcinside andtabcus #26504](https://gall.dcinside.com/mgallery/board/view/?id=andtabcus&no=26504)（OPD2515 · ColorOS 17.0.1.201 CN。原文は Ember/CTS 向けで Zygisk Next・Vector・Ember のインストールを含みますが、**PadFont には不要**です。）
 
 ## 注意事項・よくある質問
+
+<div align="left">
 
 - **Q. KernelSU を最新版に更新してもいいですか？** — だめです。v3.3.2 以上はカーネル LKM とバージョンが合わず、ソフトリブートが効かなくなることがあります。**v3.3.1 のまま**にしてください。
 - **Q. うっかり完全再起動しました。** — Shark-en で一時 root → KernelSU で PadFont を許可 → **[保存済みフォントを再適用]** → **[ソフトリブート]**。アプリと設定はそのまま残ります。
@@ -48,22 +54,34 @@ OPPO Pad Mini で TTF・OTF フォントをプレビューし、ハングルと�
 - **Q. PadFont は Breeno やデフォルト アシスタント、safecenter の設定も変えますか？** — **いいえ。** PadFont はシステムフォントだけを変更します。Breeno の無効化、デフォルト アシスタントの変更、`safecenter_system_optimization` の修正は一切行いません（それは PadCTS の役割です）。
 - **Q. 準備ボタンを押してもアプリ内でダウンロードされないのですか？** — 準備ボタンはブラウザで公式ページを開くだけです（開けない場合はリンクをコピー）。`INTERNET` は**設定タブのアプリ内アップデート**（GitHub 公式リリースの確認＋APK ダウンロード）にだけ使い、ダウンロードした APK は **SHA-256** が一致したときだけインストール画面へ渡します。
 
+</div>
+
 <details>
 <summary>設定 · Windows</summary>
 
 ### Windows PowerShell（推奨）
 
+<div align="left">
+
 ```powershell
 irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex
 ```
 
+</div>
+
 ### コマンド プロンプト（CMD）
+
+<div align="left">
 
 ```cmd
 powershell -NoProfile -Command "irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex"
 ```
 
+</div>
+
 PowerShell（または CMD）を開いて上の 1 行を貼り付け、Enter を押します。スクリプトの流れ:
+
+<div align="left">
 
 1. **リリース確認** — KernelSU **v3.3.1**（固定）、Shizuku（最新）、Shark-en **v2.6.1**（タグ固定）、PadFont（最新・プレリリース含む）、`-InstallPadCTS` で PadCTS も。
 2. **ADB 準備** — `adb` がなければ **Google 公式 Platform Tools** zip を `%LOCALAPPDATA%\PadTools\platform-tools` に自動ダウンロード・展開。
@@ -72,14 +90,20 @@ PowerShell（または CMD）を開いて上の 1 行を貼り付け、Enter を
 5. **最終チェック表** — インストール済みパッケージを確認し、`PASS / FAIL / SKIP / UNKNOWN` 表（adb・端末接続・KernelSU v3.3.1・Shizuku・Shark-en v2.6.1・PadFont・PadCTS）と `PASS n / FAIL n / SKIP n / UNKNOWN n` の集計を表示。
 6. **次のステップ** — タブレットで直接押す 3 ステップを案内。
 
+</div>
+
 ### 出力言語（`-Lang`）
 
 案内・警告・エラー・チェック表の項目と状態はすべて **6 言語（ko · en · zh · ja · ru · th）** で出力されます。`-Lang` を省略すると PC の UI 言語（`Get-UICulture`）を自動検出し、6 言語以外は English にフォールバックします。
+
+<div align="left">
 
 ```powershell
 # 日本語で固定（ほか: -Lang ko | en | zh | ru | th、既定: -Lang auto）
 iex "& { $(irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1) } -Lang ja"
 ```
+
+</div>
 
 ### オプション
 
@@ -99,14 +123,20 @@ iex "& { $(irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup
 
 Android のセキュリティ上、以下はタブレットで直接押す必要があります。スクリプトはアプリのインストールまでを自動化します。
 
+<div align="left">
+
 1. USB デバッグ許可ポップアップ → **許可**
 2. **Shizuku** を起動（ワイヤレスデバッグまたは PC ADB）して `authorized` にする
 3. **Shark-en** の `Root manager: KernelSU` → **[One-click root]** → ログに `DONE`（失敗したら連打せず、再起動後に一度だけ再試行）
 4. KernelSU **[スーパーユーザー]** で PadFont を許可 → PadFont でフォント適用 → **[ソフトリブート]**
 
+</div>
+
 ### 署名の競合
 
 `INSTALL_FAILED_UPDATE_INCOMPATIBLE` は、署名の異なる（または新しいバージョンの）同じアプリが既に入っている場合に出ます。一度削除してから再実行してください。
+
+<div align="left">
 
 ```powershell
 adb uninstall me.weishu.kernelsu         # KernelSU
@@ -115,9 +145,13 @@ adb uninstall dev.warage.padfont         # PadFont
 adb uninstall dev.warage.padcts          # PadCTS（入れた場合）
 ```
 
+</div>
+
 </details>
 
 ## 注意事項
+
+<div align="left">
 
 - **通常の再起動は禁止** — 完全再起動で一時 root が解除され、純正フォントに戻ります。壊れても完全再起動 1 回で必ず復帰します。
 - **独自フォントを使うアプリ** — Google Play、Chrome、Gmail などは `FontsProvider` を使うため、アプリ内の文字は変わらないことがあります。
@@ -126,11 +160,17 @@ adb uninstall dev.warage.padcts          # PadCTS（入れた場合）
 - **Ember と競合しません** — PadFont は `/data/adb/padfont/` と `/data/adb/post-fs-data.d/padfont.sh` のみを使います。
 - **ライセンス** — GPL-3.0-only。[`wolfdate25/ember`](https://github.com/wolfdate25/ember) を参考にしています。[THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) を参照。
 
+</div>
+
 ## 実機で検証済み
+
+<div align="left">
 
 - **OPD2515 · ColorOS 17 実機**: フォント適用＋ソフトリブートの成功を確認しました（v0.2.10 の EBUSY 修正を含む）— 正式版 v1.0.0 の根拠です。
 - **未検証のまま**: 実機でのアプリ内アップデート（ダウンロード・SHA-256 検証・「提供元不明のアプリ」案内・インストール画面）、Windows PowerShell 5.1 / 7 での `tools/setup-windows.ps1` 実実行（ビルド環境に `pwsh` なし）、ガイドボタンのブラウザ起動・クリップボードコピー、実機での 6 言語の文字幅と折り返し、エミュレーター UI スモーク（ローカルに `/dev/kvm` なし）。
 - **変更履歴**: 全履歴は [CHANGELOG.md](../CHANGELOG.md)、v1.0.0 のリリースノートは [docs/releases/v1.0.0.md](releases/v1.0.0.md)。
+
+</div>
 
 <details>
 <summary>関連リンク</summary>
