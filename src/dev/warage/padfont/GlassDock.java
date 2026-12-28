@@ -6,6 +6,8 @@ import android.graphics.*;
 import android.os.Build;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.accessibility.AccessibilityManager;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ScrollView;
 
@@ -14,35 +16,49 @@ import android.widget.ScrollView;
  * blur strength follows the dock transparency slider (the card slider never touches it); at 100%
  * clear transparency the backdrop layer draws nothing at all, so the page behind the dock shows
  * crisp and unblurred. Never captures the dock itself.
+ *
+ * <p>v1.2.6: the backdrop mask follows the floating capsule geometry (inset = the bar's
+ * concentric padding, corner radius = the bar's outer radius) so the blur matches the capsule's
+ * 28 dp corners exactly. The accessibility manager and interpolator are created once instead of
+ * on every scroll event, and the backdrop is kept in a field instead of being looked up as
+ * child 0 (which was the bar itself on API 28–30 where no backdrop view exists).
  */
 final class GlassDock {
   static View wrap(ScrollView page, View bar, int insetDp) {
     FrameLayout dock = new FrameLayout(page.getContext());
     float d = page.getResources().getDisplayMetrics().density;
+    Backdrop backdrop = null;
     if (Build.VERSION.SDK_INT >= 31) {
-      dock.addView(new Backdrop(page, d * insetDp), -1, -1);
+      backdrop = new Backdrop(page, d * insetDp, d * UiSpec.BAR_OUTER_RADIUS);
+      dock.addView(backdrop, -1, -1);
     }
     dock.addView(bar, -1, -1);
+    final Backdrop bd = backdrop;
+    final AccessibilityManager am =
+        page.getContext().getSystemService(AccessibilityManager.class);
+    final DecelerateInterpolator decelerate = new DecelerateInterpolator();
+    final Runnable invalidateBackdrop = () -> {
+      if (bd != null) bd.invalidate();
+    };
     page.setOnScrollChangeListener(new View.OnScrollChangeListener() {
       int travel;
       boolean hidden;
       public void onScrollChange(View v, int x, int y, int oldX, int oldY) {
-        if (!hidden) dock.getChildAt(0).invalidate();
+        if (!hidden) invalidateBackdrop.run();
         int delta = y - oldY;
         if (Integer.signum(delta) != Integer.signum(travel)) travel = 0;
         travel += delta;
-        boolean accessible = v.getContext().getSystemService(
-            android.view.accessibility.AccessibilityManager.class).isTouchExplorationEnabled();
-        boolean hide = !accessible && y > 24*d && v.canScrollVertically(1)
-            && (hidden ? travel > -6*d : travel > 14*d);
+        boolean accessible = am != null && am.isTouchExplorationEnabled();
+        boolean hide = !accessible && y > 24 * d && v.canScrollVertically(1)
+            && (hidden ? travel > -6 * d : travel > 14 * d);
         if (hide == hidden || dock.getHeight() == 0) return;
         hidden = hide;
         travel = 0;
-        dock.getChildAt(0).invalidate();
-        dock.animate().translationY(hide ? dock.getHeight()+32*d : 0)
+        invalidateBackdrop.run();
+        dock.animate().translationY(hide ? dock.getHeight() + 32 * d : 0)
             .setDuration(hide ? 170 : 215)
-            .setInterpolator(new android.view.animation.DecelerateInterpolator())
-            .setUpdateListener(a -> dock.getChildAt(0).invalidate()).start();
+            .setInterpolator(decelerate)
+            .setUpdateListener(a -> invalidateBackdrop.run()).start();
       }
     });
     return dock;
@@ -63,6 +79,7 @@ final class GlassDock {
   private static final class Backdrop extends View {
     final ScrollView page;
     final float inset;
+    final float cornerRadius;
     final float baseBlur;
     final int[] src = new int[2], dst = new int[2];
     final Path mask = new Path();
@@ -70,10 +87,11 @@ final class GlassDock {
     int percent;
     float blurPx;
 
-    Backdrop(ScrollView page, float inset) {
+    Backdrop(ScrollView page, float inset, float cornerRadius) {
       super(page.getContext());
       this.page = page;
       this.inset = inset;
+      this.cornerRadius = cornerRadius;
       this.baseBlur = 11 * getResources().getDisplayMetrics().density;
       this.percent = readDockPercent(getContext());
       applyPercent();
@@ -114,8 +132,9 @@ final class GlassDock {
 
     protected void onSizeChanged(int w, int h, int oldW, int oldH) {
       mask.reset();
-      mask.addRoundRect(inset, inset, w-inset, h-inset, h/2f, h/2f, Path.Direction.CW);
-      node.setPosition(0,0,w,h);
+      float r = Math.min(cornerRadius, Math.max(0f, Math.min(w - 2 * inset, h - 2 * inset) * 0.5f));
+      mask.addRoundRect(inset, inset, w - inset, h - inset, r, r, Path.Direction.CW);
+      node.setPosition(0, 0, w, h);
     }
 
     protected void onDraw(Canvas c) {
@@ -126,7 +145,7 @@ final class GlassDock {
       getLocationInWindow(dst);
       Canvas layer = node.beginRecording();
       try {
-        layer.translate(src[0]-dst[0], src[1]-dst[1]-page.getScrollY());
+        layer.translate(src[0] - dst[0], src[1] - dst[1] - page.getScrollY());
         page.draw(layer);
       } finally {
         node.endRecording();

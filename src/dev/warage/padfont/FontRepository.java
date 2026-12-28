@@ -106,6 +106,16 @@ public final class FontRepository {
     public String lastStatus = "";
     /** v1.2.5: post-fs-data boot hook (/data/adb/post-fs-data.d/padfont.sh) is present. */
     public boolean bootHook;
+    /** v1.2.6: the boot hook starts with the PadFont header line (# PadFont: system font). */
+    public boolean hookHeaderOk;
+    /** v1.2.6: the boot hook carries the execute permission (chmod 755 in font.sh). */
+    public boolean hookExec;
+    /** v1.2.6: mtime of /data/adb/padfont/status in epoch ms (last apply / restore record); 0 unknown. */
+    public long lastStatusTimeMs;
+    /** v1.2.6: Latin font targets that exist on the device (Roboto, SysSans-En, OPSans-En…). */
+    public List<String> latinPresent = Collections.emptyList();
+    /** v1.2.6: font config XMLs that exist on the device (font_fallback.xml, fonts.xml…). */
+    public List<String> xmlPresent = Collections.emptyList();
 
     public boolean mounted() {
       return mountedCount > 0;
@@ -134,6 +144,11 @@ public final class FontRepository {
       c.savedSummary = savedSummary;
       c.lastStatus = lastStatus;
       c.bootHook = bootHook;
+      c.hookHeaderOk = hookHeaderOk;
+      c.hookExec = hookExec;
+      c.lastStatusTimeMs = lastStatusTimeMs;
+      c.latinPresent = new ArrayList<>(latinPresent == null ? Collections.emptyList() : latinPresent);
+      c.xmlPresent = new ArrayList<>(xmlPresent == null ? Collections.emptyList() : xmlPresent);
       return c;
     }
   }
@@ -200,9 +215,41 @@ public final class FontRepository {
     return "echo @@status\n[ -f " + STATUS_FILE + " ] && cat " + STATUS_FILE + " || true\n";
   }
 
-  /** v1.2.5: whether the post-fs-data boot hook that re-applies the saved font exists. */
+  /** v1.2.6: header line font.sh writes as line 2 of the boot hook. */
+  static final String HOOK_HEADER = "# PadFont: system font";
+
+  /**
+   * v1.2.5: whether the post-fs-data boot hook that re-applies the saved font exists.
+   * v1.2.6: also verifies the PadFont header line and the execute permission of the hook.
+   */
   static String hookBlock() {
-    return "echo @@hook\n[ -f " + HOOK_FILE + " ] && echo yes || echo no\n";
+    return "echo @@hook\n[ -f " + HOOK_FILE + " ] && echo yes || echo no\n"
+        + "echo @@hookheader\n[ -f " + HOOK_FILE
+        + " ] && head -n 3 " + HOOK_FILE + " 2>/dev/null | grep -qF '" + HOOK_HEADER
+        + "' && echo yes || echo no\n"
+        + "echo @@hookexec\n[ -x " + HOOK_FILE + " ] && echo yes || echo no\n";
+  }
+
+  /** v1.2.6: mtime (epoch seconds) of the last font.sh status record — the apply/restore time. */
+  static String statusTimeBlock() {
+    return "echo @@statustime\n[ -f " + STATUS_FILE + " ] && stat -c %Y " + STATUS_FILE
+        + " 2>/dev/null || echo none\n";
+  }
+
+  /** v1.2.6: which English/Latin font targets actually exist on this device (OPSans-En etc.). */
+  static String latinBlock() {
+    StringBuilder b = new StringBuilder("echo @@latin\nfor t in");
+    for (String t : LATIN_TARGETS) b.append(' ').append(t);
+    b.append("; do [ -f \"$t\" ] && echo \"$t\" || true; done\n");
+    return b.toString();
+  }
+
+  /** v1.2.6: which font config XMLs exist on this device (font_fallback.xml, fonts.xml…). */
+  static String xmlBlock() {
+    StringBuilder b = new StringBuilder("echo @@xml\nfor t in");
+    for (String t : XML_TARGETS) b.append(' ').append(t);
+    b.append("; do [ -f \"$t\" ] && echo \"$t\" || true; done\n");
+    return b.toString();
   }
 
   /** Full status read script: su uid, nsenter, folder write, SELinux, mounts, saved font, meta. */
@@ -216,6 +263,9 @@ public final class FontRepository {
         + metaBlock()
         + statusBlock()
         + hookBlock()
+        + statusTimeBlock()
+        + latinBlock()
+        + xmlBlock()
         + "echo @@end\n";
   }
 
@@ -238,6 +288,9 @@ public final class FontRepository {
           + metaBlock()
           + statusBlock()
           + hookBlock()
+          + statusTimeBlock()
+          + latinBlock()
+          + xmlBlock()
           + "echo @@end\n";
     }
     return null;
@@ -309,10 +362,54 @@ public final class FontRepository {
       s.mountedCount = mounts.size();
       s.hasSavedFont = "yes".equals(first(sec, "saved", "no"));
       applyMeta(s, sec.getOrDefault("meta", Collections.emptyList()));
-      s.lastStatus = first(sec, "status", "");
-      s.bootHook = "yes".equals(first(sec, "hook", "no"));
+      applyStatusBlocks(s, sec);
     }
     return s;
+  }
+
+  /**
+   * v1.2.6: shared parser for the font/hook status blocks so the full read and the focused font
+   * probe can never disagree. Missing sections keep their safe defaults (no hook, 0 time, empty
+   * target lists).
+   */
+  static void applyStatusBlocks(Status s, Map<String, List<String>> sec) {
+    s.lastStatus = first(sec, "status", "");
+    s.bootHook = "yes".equals(first(sec, "hook", "no"));
+    s.hookHeaderOk = "yes".equals(first(sec, "hookheader", "no"));
+    s.hookExec = "yes".equals(first(sec, "hookexec", "no"));
+    s.lastStatusTimeMs = parseEpochSecondsMs(first(sec, "statustime", ""));
+    s.latinPresent = knownTargets(sec.get("latin"), LATIN_TARGETS);
+    s.xmlPresent = knownTargets(sec.get("xml"), XML_TARGETS);
+  }
+
+  /** Parses a `stat -c %Y` epoch-seconds value into epoch ms; "none"/garbage/out of range → 0. */
+  static long parseEpochSecondsMs(String raw) {
+    if (raw == null) return 0L;
+    String t = raw.trim();
+    if (t.isEmpty() || "none".equals(t)) return 0L;
+    try {
+      long sec = Long.parseLong(t);
+      if (sec <= 0L || sec > 4102444800L) return 0L; // after 2100-01-01 is not a device clock
+      return sec * 1000L;
+    } catch (NumberFormatException e) {
+      return 0L;
+    }
+  }
+
+  /** Keeps only lines that are one of the allowed target paths (ignore echoed noise / duplicates). */
+  static List<String> knownTargets(List<String> lines, String[] allowed) {
+    if (lines == null || lines.isEmpty() || allowed == null) return Collections.emptyList();
+    List<String> out = new ArrayList<>();
+    for (String line : lines) {
+      String t = line == null ? "" : line.trim();
+      for (String a : allowed) {
+        if (a.equals(t) && !out.contains(a)) {
+          out.add(a);
+          break;
+        }
+      }
+    }
+    return out;
   }
 
   private static void applyMeta(Status s, List<String> metaLines) {
@@ -374,8 +471,7 @@ public final class FontRepository {
     s.mountedCount = mounts.size();
     s.hasSavedFont = "yes".equals(first(sec, "saved", "no"));
     applyMeta(s, sec.getOrDefault("meta", Collections.emptyList()));
-    s.lastStatus = first(sec, "status", "");
-    s.bootHook = "yes".equals(first(sec, "hook", "no"));
+    applyStatusBlocks(s, sec);
     return s;
   }
 

@@ -934,12 +934,17 @@ public final class FontInspectorTest {
     check(Readiness.validRecovery(Readiness.RECOVERY_BACKUP)
             && Readiness.validRecovery(Readiness.RECOVERY_RESTORE)
             && Readiness.validRecovery(Readiness.RECOVERY_HOOK)
+            && Readiness.validRecovery(Readiness.RECOVERY_LAST)
             && !Readiness.validRecovery("bogus")
             && !Readiness.validRecovery(null),
-        "validRecovery");
+        "validRecovery (v1.2.6 adds the last apply/restore time row)");
+    check(Readiness.RECOVERY_ITEMS.length == 4
+            && Readiness.RECOVERY_LAST.equals(Readiness.RECOVERY_ITEMS[3]),
+        "v1.2.6: fourth recovery row is the last apply/restore time");
     check("적용 전 백업".equals(Readiness.recoveryLabel(Readiness.RECOVERY_BACKUP))
             && "적용 후 복구 확인".equals(Readiness.recoveryLabel(Readiness.RECOVERY_RESTORE))
-            && "재부팅 후 재적용".equals(Readiness.recoveryLabel(Readiness.RECOVERY_HOOK)),
+            && "재부팅 후 재적용".equals(Readiness.recoveryLabel(Readiness.RECOVERY_HOOK))
+            && "마지막 적용·복구 시각".equals(Readiness.recoveryLabel(Readiness.RECOVERY_LAST)),
         "recovery labels");
     Readiness.Check recNull = Readiness.recovery(Readiness.RECOVERY_BACKUP, null);
     check(recNull.level == Readiness.Level.UNKNOWN && "확인 중…".equals(recNull.pill),
@@ -982,19 +987,74 @@ public final class FontInspectorTest {
         "off record -> stock restored");
     FontRepository.Status hookOk = applied.copy();
     hookOk.bootHook = true;
+    hookOk.hookHeaderOk = true;
+    hookOk.hookExec = true;
     Readiness.Check hookOn = Readiness.recovery(Readiness.RECOVERY_HOOK, hookOk);
-    check(hookOn.level == Readiness.Level.OK && "훅 있음".equals(hookOn.pill), "hook + saved -> OK");
+    check(hookOn.level == Readiness.Level.OK && "훅 있음".equals(hookOn.pill)
+            && hookOn.detail.contains("헤더"),
+        "hook + saved + header + exec -> OK");
+    // v1.2.6: a hook that exists but lost its PadFont header or its execute permission is
+    // flagged for repair instead of being reported as a healthy hook.
+    FontRepository.Status hookNoHeader = hookOk.copy();
+    hookNoHeader.hookHeaderOk = false;
+    Readiness.Check hookNoHeaderCheck = Readiness.recovery(Readiness.RECOVERY_HOOK, hookNoHeader);
+    check(hookNoHeaderCheck.level == Readiness.Level.WARN
+            && "훅 점검 필요".equals(hookNoHeaderCheck.pill)
+            && hookNoHeaderCheck.detail.contains("헤더"),
+        "hook without PadFont header -> WARN");
+    FontRepository.Status hookNoExec = hookOk.copy();
+    hookNoExec.hookExec = false;
+    Readiness.Check hookNoExecCheck = Readiness.recovery(Readiness.RECOVERY_HOOK, hookNoExec);
+    check(hookNoExecCheck.level == Readiness.Level.WARN
+            && "훅 점검 필요".equals(hookNoExecCheck.pill)
+            && hookNoExecCheck.detail.contains("chmod 755"),
+        "hook without execute permission -> WARN");
     Readiness.Check hookMissing = Readiness.recovery(Readiness.RECOVERY_HOOK, applied);
     check(hookMissing.level == Readiness.Level.WARN && "훅 없음".equals(hookMissing.pill),
         "saved without hook warns");
     FontRepository.Status hookOrphanBase = readyBase();
     hookOrphanBase.bootHook = true;
+    hookOrphanBase.hookHeaderOk = true;
+    hookOrphanBase.hookExec = true;
     Readiness.Check hookOrphan = Readiness.recovery(Readiness.RECOVERY_HOOK, hookOrphanBase);
     check(hookOrphan.level == Readiness.Level.WARN && "정리 필요".equals(hookOrphan.pill),
         "hook without saved warns orphan");
     Readiness.Check hookNone = Readiness.recovery(Readiness.RECOVERY_HOOK, readyBase());
     check(hookNone.level == Readiness.Level.NEUTRAL && hookNone.detail.contains("순정"),
         "stock without hook");
+    // v1.2.6: last apply/restore time row from the status file mtime.
+    Readiness.Check lastNone = Readiness.recovery(Readiness.RECOVERY_LAST, readyBase());
+    check(lastNone.level == Readiness.Level.NEUTRAL && "기록 없음".equals(lastNone.pill),
+        "last action: no record");
+    FontRepository.Status lastApplied = applied.copy();
+    lastApplied.lastStatus = "active 3";
+    lastApplied.lastStatusTimeMs = 1_800_000_000_000L; // 2027-01-15 16:00 UTC
+    Readiness.Check lastApplyCheck = Readiness.recovery(Readiness.RECOVERY_LAST, lastApplied);
+    check(lastApplyCheck.level == Readiness.Level.OK && "적용 기록 있음".equals(lastApplyCheck.pill)
+            && lastApplyCheck.detail.contains("3")
+            && lastApplyCheck.detail.matches(".*\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}.*"),
+        "last action: apply time + mount count");
+    FontRepository.Status lastOff = readyBase();
+    lastOff.lastStatus = "off";
+    lastOff.lastStatusTimeMs = 1_800_000_000_000L;
+    Readiness.Check lastRestoreCheck = Readiness.recovery(Readiness.RECOVERY_LAST, lastOff);
+    check(lastRestoreCheck.level == Readiness.Level.NEUTRAL
+            && "순정 복구 기록".equals(lastRestoreCheck.pill),
+        "last action: restore time");
+    FontRepository.Status lastErr = readyBase();
+    lastErr.lastStatus = "error: bind mount failed";
+    lastErr.lastStatusTimeMs = 1_800_000_000_000L;
+    Readiness.Check lastErrCheck = Readiness.recovery(Readiness.RECOVERY_LAST, lastErr);
+    check(lastErrCheck.level == Readiness.Level.FAIL && "오류 기록".equals(lastErrCheck.pill)
+            && lastErrCheck.detail.contains("bind mount failed"),
+        "last action: error record");
+    FontRepository.Status lastNoTime = readyBase();
+    lastNoTime.lastStatus = "active 1";
+    Readiness.Check lastNoTimeCheck = Readiness.recovery(Readiness.RECOVERY_LAST, lastNoTime);
+    check(lastNoTimeCheck.level == Readiness.Level.UNKNOWN && lastNoTimeCheck.detail.contains("시각"),
+        "last action: record without readable time");
+    check(Readiness.formatTime(0L).isEmpty() && Readiness.formatTime(-5L).isEmpty(),
+        "formatTime ignores non-positive timestamps");
     Readiness.Check recBogus = Readiness.recovery("bogus", readyBase());
     check(recBogus.level == Readiness.Level.UNKNOWN && "확인 불가".equals(recBogus.pill),
         "unknown recovery item");
@@ -1005,10 +1065,14 @@ public final class FontInspectorTest {
     check("Disabled".equals(FontRepository.parseSelinux("Disabled")), "parseSelinux Disabled");
     check(FontRepository.parseSelinux("unknown").isEmpty() && FontRepository.parseSelinux(null).isEmpty(), "parseSelinux unknown");
     String sScript = FontRepository.statusScript();
-    for (String marker : new String[] {"@@uid", "@@nsenter", "@@storage", "@@selinux", "@@mounts", "@@saved", "@@meta", "@@status", "@@hook", "@@end"}) {
+    for (String marker : new String[] {"@@uid", "@@nsenter", "@@storage", "@@selinux", "@@mounts", "@@saved", "@@meta", "@@status", "@@hook", "@@hookheader", "@@hookexec", "@@statustime", "@@latin", "@@xml", "@@end"}) {
       check(sScript.contains(marker), "statusScript has " + marker);
     }
     check(sScript.contains("getenforce") && sScript.contains(".padfont_probe") && sScript.contains("/data/adb/padfont"), "statusScript probes selinux + folder write");
+    check(sScript.contains("# PadFont: system font") && sScript.contains("head -n 3 ") && sScript.contains("[ -x " + FontRepository.HOOK_FILE + " ]"),
+        "v1.2.6: hook probe verifies the PadFont header and execute permission");
+    check(sScript.contains("stat -c %Y " + FontRepository.STATUS_FILE),
+        "v1.2.6: status mtime is read as the last apply/restore time");
     String rootScript = FontRepository.probeScript(Readiness.ITEM_ROOT);
     check(rootScript != null && rootScript.contains("@@uid") && !rootScript.contains("@@mounts"), "root probe only checks uid");
     String storageScript = FontRepository.probeScript(Readiness.ITEM_STORAGE);
@@ -1065,6 +1129,38 @@ public final class FontInspectorTest {
         FontRepository.applyProbe(Readiness.ITEM_FONT, fontHookRes, afterStorage);
     check(hookProbe.bootHook && hookProbe.hasSavedFont && "active 1".equals(hookProbe.lastStatus),
         "font probe reads @@hook yes and the active status record");
+    check(!hookProbe.hookHeaderOk && !hookProbe.hookExec && hookProbe.lastStatusTimeMs == 0L
+            && hookProbe.latinPresent.isEmpty() && hookProbe.xmlPresent.isEmpty(),
+        "v1.2.6: missing hook header/exec/time/latin/xml sections default safely");
+    RootRunner.Result fontV126Res =
+        new RootRunner.Result(
+            true, null, 0, false,
+            "@@uid\n0\n@@mounts\n/system/fonts/OPSans-En-Regular.ttf\n@@saved\nyes\n@@meta\nname=A.ttf\n@@status\nactive 1\n@@hook\nyes\n@@hookheader\nyes\n@@hookexec\nyes\n@@statustime\n1800000000\n@@latin\n/system/fonts/Roboto-Regular.ttf\n/system/fonts/OPSans-En-Regular.ttf\n/system/fonts/Evil.sh\n@@xml\n/system/etc/font_fallback.xml\n/system/etc/fonts.xml\n@@end\n",
+            "");
+    FontRepository.Status v126Probe =
+        FontRepository.applyProbe(Readiness.ITEM_FONT, fontV126Res, afterStorage);
+    check(v126Probe.bootHook && v126Probe.hookHeaderOk && v126Probe.hookExec,
+        "v1.2.6: font probe reads hook header + exec flags");
+    check(v126Probe.lastStatusTimeMs == 1_800_000_000_000L,
+        "v1.2.6: statustime epoch seconds become epoch ms");
+    check(v126Probe.latinPresent.size() == 2
+            && v126Probe.latinPresent.contains("/system/fonts/OPSans-En-Regular.ttf")
+            && !v126Probe.latinPresent.contains("/system/fonts/Evil.sh"),
+        "v1.2.6: latin target list keeps only known font paths (ignores echoed noise)");
+    check(v126Probe.xmlPresent.size() == 2
+            && "/system/etc/font_fallback.xml".equals(v126Probe.xmlPresent.get(0)),
+        "v1.2.6: xml target list lists font_fallback.xml first");
+    check(FontRepository.parseEpochSecondsMs("none") == 0L
+            && FontRepository.parseEpochSecondsMs("abc") == 0L
+            && FontRepository.parseEpochSecondsMs("-5") == 0L
+            && FontRepository.parseEpochSecondsMs("99999999999") == 0L
+            && FontRepository.parseEpochSecondsMs(" 1800000000 ") == 1_800_000_000_000L,
+        "v1.2.6: parseEpochSecondsMs accepts only plausible epoch seconds");
+    check(v126Probe.copy().hookHeaderOk && v126Probe.copy().hookExec
+            && v126Probe.copy().lastStatusTimeMs == 1_800_000_000_000L
+            && v126Probe.copy().latinPresent.size() == 2
+            && v126Probe.copy().xmlPresent.size() == 2,
+        "v1.2.6: Status.copy keeps the new hook/time/target fields");
     check(afterStorage.mountedCount == 0, "font probe does not mutate the previous status snapshot");
     RootRunner.Result fontEmpty = new RootRunner.Result(true, null, 0, false, "@@uid\n0\n@@mounts\n@@saved\nno\n@@meta\n@@status\n@@end\n", "");
     FontRepository.Status cleared = FontRepository.applyProbe(Readiness.ITEM_FONT, fontEmpty, afterFont);

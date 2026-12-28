@@ -27,9 +27,13 @@ public final class Readiness {
   public static final String RECOVERY_RESTORE = "recovery_restore";
   /** post-fs-data boot hook that re-applies the saved font after a rooted reboot. */
   public static final String RECOVERY_HOOK = "recovery_hook";
+  /** v1.2.6: time of the last apply / restore recorded in /data/adb/padfont/status. */
+  public static final String RECOVERY_LAST = "recovery_last";
 
   /** Display order of the read-only recovery rows shown under the checklist. */
-  public static final String[] RECOVERY_ITEMS = {RECOVERY_BACKUP, RECOVERY_RESTORE, RECOVERY_HOOK};
+  public static final String[] RECOVERY_ITEMS = {
+    RECOVERY_BACKUP, RECOVERY_RESTORE, RECOVERY_HOOK, RECOVERY_LAST
+  };
 
   public enum Level {
     /** Passed; green pill. */
@@ -117,6 +121,7 @@ public final class Readiness {
     if (RECOVERY_BACKUP.equals(item)) return Lang.t("recovery_backup_label");
     if (RECOVERY_RESTORE.equals(item)) return Lang.t("recovery_restore_label");
     if (RECOVERY_HOOK.equals(item)) return Lang.t("recovery_hook_label");
+    if (RECOVERY_LAST.equals(item)) return Lang.t("recovery_last_label");
     return item == null ? "" : item;
   }
 
@@ -146,6 +151,7 @@ public final class Readiness {
     }
     if (RECOVERY_BACKUP.equals(item)) return backupCheck(s, label);
     if (RECOVERY_RESTORE.equals(item)) return restoreCheck(s, label);
+    if (RECOVERY_LAST.equals(item)) return lastActionCheck(s, label);
     return hookCheck(s, label);
   }
 
@@ -210,14 +216,26 @@ public final class Readiness {
         Lang.t("detail_restore_unknown"));
   }
 
+  /**
+   * v1.2.6: deep hook verification — a hook is only OK when it also carries the PadFont header
+   * line and the execute permission (chmod 755 written by font.sh). A hook missing either is
+   * flagged for repair even when a saved font exists.
+   */
   private static Check hookCheck(FontRepository.Status s, String label) {
+    if (s.bootHook && (!s.hookHeaderOk || !s.hookExec)) {
+      String detail =
+          !s.hookHeaderOk
+              ? Lang.t("detail_hook_bad_header")
+              : Lang.t("detail_hook_not_exec");
+      return new Check(RECOVERY_HOOK, label, Level.WARN, Lang.t("pill_hook_check"), detail);
+    }
     if (s.bootHook && s.hasSavedFont) {
       return new Check(
           RECOVERY_HOOK,
           label,
           Level.OK,
           Lang.t("pill_hook_on"),
-          Lang.t("detail_hook_present"));
+          Lang.t("detail_hook_ok"));
     }
     if (s.bootHook) {
       return new Check(
@@ -241,6 +259,82 @@ public final class Readiness {
         Level.NEUTRAL,
         Lang.t("pill_hook_none"),
         Lang.t("detail_hook_none"));
+  }
+
+  /** Formats an epoch-millis timestamp as yyyy-MM-dd HH:mm in the device time zone. */
+  public static String formatTime(long ms) {
+    if (ms <= 0L) return "";
+    try {
+      java.text.SimpleDateFormat f =
+          new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.ROOT);
+      return f.format(new java.util.Date(ms));
+    } catch (RuntimeException e) {
+      return String.valueOf(ms);
+    }
+  }
+
+  /**
+   * v1.2.6: the last apply / restore time (mtime of /data/adb/padfont/status) plus what the
+   * status record says: "active N" (applied N mounts), "off" (restored to stock) or an error.
+   */
+  private static Check lastActionCheck(FontRepository.Status s, String label) {
+    long ms = s.lastStatusTimeMs;
+    if (ms <= 0L) {
+      if (s.lastStatus != null && !s.lastStatus.trim().isEmpty()) {
+        return new Check(
+            RECOVERY_LAST,
+            label,
+            Level.UNKNOWN,
+            Lang.t("pill_last_none"),
+            Lang.t("detail_last_unknown_time"));
+      }
+      return new Check(
+          RECOVERY_LAST, label, Level.NEUTRAL, Lang.t("pill_last_none"), Lang.t("detail_last_none"));
+    }
+    String time = formatTime(ms);
+    String status = s.lastStatus == null ? "" : s.lastStatus.trim();
+    if (status.startsWith("error:")) {
+      String detail = status.substring("error:".length()).trim();
+      return new Check(
+          RECOVERY_LAST,
+          label,
+          Level.FAIL,
+          Lang.t("pill_last_error"),
+          Lang.f("detail_last_error", time, detail.isEmpty() ? "unknown" : detail));
+    }
+    if (status.startsWith("active ")) {
+      int n = parsePositiveInt(status.substring("active ".length()).trim());
+      return new Check(
+          RECOVERY_LAST,
+          label,
+          Level.OK,
+          Lang.t("pill_last_apply"),
+          n > 0 ? Lang.f("detail_last_apply", time, n) : Lang.f("detail_last_other", time, status));
+    }
+    if ("off".equals(status)) {
+      return new Check(
+          RECOVERY_LAST,
+          label,
+          Level.NEUTRAL,
+          Lang.t("pill_last_restore"),
+          Lang.f("detail_last_restore", time));
+    }
+    return new Check(
+        RECOVERY_LAST,
+        label,
+        Level.UNKNOWN,
+        Lang.t("pill_restore_unverified"),
+        Lang.f("detail_last_other", time, status.isEmpty() ? "—" : status));
+  }
+
+  private static int parsePositiveInt(String raw) {
+    if (raw == null) return -1;
+    try {
+      int n = Integer.parseInt(raw.trim());
+      return n > 0 ? n : -1;
+    } catch (NumberFormatException e) {
+      return -1;
+    }
   }
 
   public static String label(String item) {

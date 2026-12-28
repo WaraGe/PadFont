@@ -193,10 +193,10 @@ if grep -qF 'android:configChanges="uiMode|orientation|screenSize|screenLayout|s
 else
   fail "configChanges lacks fontScale|density|locale|layoutDirection: a background config change destroys the activity mid-apply and lets a second apply overlap the running su script"
 fi
-if grep -qF 'android:versionName="1.2.5"' AndroidManifest.xml && grep -qF 'android:versionCode="39"' AndroidManifest.xml; then
-  ok "manifest version 1.2.5 / code 39"
+if grep -qF 'android:versionName="1.2.6"' AndroidManifest.xml && grep -qF 'android:versionCode="40"' AndroidManifest.xml; then
+  ok "manifest version 1.2.6 / code 40"
 else
-  fail "manifest version is not 1.2.5 / code 39"
+  fail "manifest version is not 1.2.6 / code 40"
 fi
 if command -v python3 >/dev/null 2>&1; then
   PERM_OUT=$(python3 - <<'PYEOF'
@@ -736,21 +736,35 @@ for needle in \
   'public static LiquidGlassDrawable indicator(' \
   'public static LiquidGlassDrawable dialog(' \
   'public static LiquidGlassDrawable card(' \
-  'LinearGradient' \
-  'RuntimeShader' \
-  'Build.VERSION.SDK_INT < 33' \
-  '// 1) Soft outer shadow' \
-  'highlightPaint.setShader' \
-  '// 5) Sub-1dp gradient specular inner rim + edge contour' \
-  'bouncePaint.setShader' \
-  'for (int i = 5; i >= 1; i--)' \
+  'fillPaint.setColor(withAlpha(tintColor, tintAlpha));' \
+  'canvas.drawRoundRect(rect, r, r, fillPaint);' \
   'canvas.clipOutPath(outerPath)' \
+  'UiSpec.BAR_OUTER_RADIUS' \
+  'UiSpec.BAR_INNER_RADIUS' \
+  'UiSpec.CARD_RADIUS' \
+  'UiSpec.DIALOG_RADIUS' \
+  'UiSpec.ELEVATION_FLOATING' \
+  'UiSpec.ELEVATION_CARD' \
+  'if (elevation > 0) {' \
+  'public int glassTier()' \
+  'LiquidGlassTabBarModel.tierFor(' \
+  'rimPaint.setColor(rimColor);' \
   'setTransparencyPercent' \
   'GlassLevel.alphaFor' \
   'GlassLevel.DOCK_KEY' \
   'GlassLevel.CARD_KEY'; do
   if grep -qF -- "$needle" "$GLASS"; then ok "LiquidGlassDrawable has: $needle"; else fail "LiquidGlassDrawable missing: $needle"; fi
 done
+if grep -qE 'LinearGradient|RadialGradient|RuntimeShader|setShader\(' "$GLASS"; then
+  fail "v1.2.6: LiquidGlassDrawable uses a gradient/shader (no-gradient rule)"
+else
+  ok "v1.2.6: LiquidGlassDrawable is a flat solid tint + one solid rim + two elevation tiers (no gradient/shader)"
+fi
+if grep -qF 'for (int i = 5; i >= 1; i--)' "$GLASS"; then
+  fail "v1.2.6: old five-layer shadow loop is back"
+else
+  ok "v1.2.6: shadow has at most two elevation layers"
+fi
 if awk '/public void draw\(Canvas canvas\)/{f=1} f{print} f&&/^  }/{f=0}' "$GLASS" | grep -qE '(^|[^A-Za-z_])new[[:space:]]'; then
   fail "LiquidGlassDrawable.draw() allocates (new inside draw body)"
 else
@@ -775,7 +789,7 @@ for needle in \
   'https://api.github.com/repos/' \
   'REPO = "WaraGe/PadFont"' \
   'RELEASES_LATEST_API' \
-  'USER_AGENT = "PadFont/1.2.5"' \
+  'USER_AGENT = "PadFont/1.2.6"' \
   'RELEASES_LATEST_WEB' \
   'fetchLatestTag(' \
   'fallbackRelease(' \
@@ -812,19 +826,22 @@ for needle in \
   if grep -qF -- "$needle" "$PROV"; then ok "UpdateFileProvider has: $needle"; else fail "UpdateFileProvider missing: $needle"; fi
 done
 for needle in \
-  'Tabs.TABS' \
   'private View buildNavBar()' \
+  'LiquidGlassTabBar bar = new LiquidGlassTabBar(this);' \
+  'bar.setListener(this::selectTab);' \
+  'Views.selectedButton(scopeRow' \
+  'Views.page(this, UiSpec.PAGE_BOTTOM_PADDING)' \
+  'frame.addView(GlassDock.wrap(scroll, buildNavBar(), UiSpec.BAR_PADDING), navLayoutParams())' \
+  'GlyphClass.group(missing)' \
+  'apply_confirm_breakdown_button' \
+  'addColorOs17Guide(guideCard);' \
+  'guide_store_title' \
   'private void selectTab(String id)' \
   'private void renderPageContent()' \
-  'LiquidGlassDrawable.capsule(this)' \
-  'LiquidGlassDrawable.indicator(this)' \
-  'setDuration(200)' \
   'private void buildHomePage(LinearLayout page)' \
   'private void buildSettingsPage(LinearLayout page)' \
   'private void buildGuidePage(LinearLayout page)' \
   'buildUpdateCard(page);' \
-  'Views.page(this, 140)' \
-  'frame.addView(GlassDock.wrap(scroll, buildNavBar(), 3), navLayoutParams())' \
   'out.putString("tab", tab);' \
   'private void chooseTheme(String mode)' \
   'chooseTheme(ThemeMode.AUTO)' \
@@ -892,10 +909,10 @@ else
 fi
 for code in en zh ja ru th; do
   f="docs/README.$code.md"
-  if [ -f "$f" ] && grep -qF 'v1.2.5' "$f" && grep -qF 'CHANGELOG.md' "$f" && grep -qF 'releases/v1.2.5.md' "$f" && grep -qF 'INTERNET' "$f" && grep -qF 'OPD2515' "$f"; then
-    ok "docs/README.$code.md presents v1.2.5, the INTERNET update note, OPD2515 and the CHANGELOG / v1.2.5 notes links"
+  if [ -f "$f" ] && grep -qF 'v1.2.6' "$f" && grep -qF 'CHANGELOG.md' "$f" && grep -qF 'releases/v1.2.6.md' "$f" && grep -qF 'INTERNET' "$f" && grep -qF 'OPD2515' "$f"; then
+    ok "docs/README.$code.md presents v1.2.6, the INTERNET update note, OPD2515 and the CHANGELOG / v1.2.6 notes links"
   else
-    fail "docs/README.$code.md is missing v1.2.5 presentation pieces"
+    fail "docs/README.$code.md is missing v1.2.6 presentation pieces"
   fi
 done
 if grep -qF 'v1.0.0' docs/releases/v1.0.0.md && grep -qF 'SHA-256' docs/releases/v1.0.0.md && grep -qF 'OPD2515' docs/releases/v1.0.0.md && grep -qF 'Liquid Glass' docs/releases/v1.0.0.md && grep -qF 'REQUEST_INSTALL_PACKAGES' docs/releases/v1.0.0.md; then

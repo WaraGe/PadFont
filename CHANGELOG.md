@@ -2,6 +2,40 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.2.6 (2026-12-28) — 네이티브 리퀴드 글래스 탭 바 · leem0gi 공식 9가지 · 문장 비교→적용 확인 · ColorOS 17 (정식)
+
+- **① 네이티브 리퀴드 글래스 플로팅 탭 바** (신규 `LiquidGlassTabBar.java`, 순수 Android Java · 외부 의존성 0, 모델 `LiquidGlassTabBarModel.java`):
+  - `Kashifstar151/rn-liquid-glass-bottom-tabs` 원리 적용: 플로팅 캡슐 **바깥 28dp − 패딩 4dp = 내부 선택 알약 24dp**(동심원 공식), 높이 72dp → 알약 64dp.
+  - **드래그해서 탭 이동**: 누르면 잡고(`GRAB_SCALE 1.05`, 1.04~1.06 창) 손가락을 따라 알약이 움직이며 지나가는 탭 아이콘이 살짝 확대(`emphasisScale`), 손을 떼면 가장 가까운 탭으로 **탄성 스냅**(스프링 stiffness 220 · damping 16 · mass 0.8, 2ms semi-implicit Euler). 탭(짧게 누르기)은 해당 탭 선택.
+  - **3단계 폴백(그라데이션 0%)**: API 31+ `RenderEffect` 블러(도크 배경, `GlassDock` 마스크가 28dp 모서리·4dp 안쪽을 그대로 따름) → 반투명 단색 틴트(API 28–30) → 100% 맑은 테두리. `LiquidGlassDrawable`에서 LinearGradient·sheen·bounce·RuntimeShader 광택을 모두 제거해 **순수 단색 틴트 + 1dp 단색 테두리 + 2단계 그림자**만 남겼습니다.
+  - 스크롤 하단 패딩 120dp(5×24)로 막대가 마지막 카드를 가리지 않습니다. 접근성: 막대·탭 `contentDescription`, 셀 클릭/포커스 유지.
+- **② `@leem0gi` 릴스 1탄 4대 공식** (`UiSpec`):
+  - **동심원 모서리**: `inner = outer − padding` — 카드 24dp/패딩 16dp → 안쪽 8dp, 대화상자 24/16 → 8, 탭 바 28/4 → 24.
+  - **그림자/엘리베이션 1~2단계**: `ELEVATION_CARD 1`(접촉 그림자 1겹), `ELEVATION_FLOATING 2`(접촉+확산 2겹), 인디케이터 0(그림자 없음). 기존 5겹 루프 제거.
+  - **강조색은 핵심 CTA 한 곳만**: 홈의 [폰트 적용], 설정의 [업데이트 설치](새 버전이 있을 때), 대화상자의 긍정 버튼만 `primaryButton`(채운 강조색)이고, 범위·테마·언어의 선택 상태는 `Views.selectedButton`(표면_high + 2dp 강조 테두리 + 강조 글자 + ✓)으로 바꿨습니다.
+  - **아이콘 1세트 선 굵기 통일**: `op_ic_*` 24dp Material 채움 벡터 세트 하나만 사용하고(모든 아이콘 24dp viewport·단일 path·흰색 fill·stroke 없음), 역할별 크기를 토큰으로 고정(`ICON_TAB 24` · `ICON_INLINE 20` · `ICON_HINT 16` · `ICON_BUTTON 24`).
+- **③ `@leem0gi` 릴스 2탄 여백 5대 공식** (`UiSpec` + `Views` 전면 적용):
+  - **여백은 8·16·24dp만** (`UiSpec.ONE/TWO/THREE`, `isSpacing`, `snapSpacing`) — `Views`에서 2/3/4/5/6/10/12/14/18/22dp 리터럴 제거.
+  - **같은 묶음 8dp · 묶음 사이 24dp** (`GROUP_GAP 8`, `SECTION_GAP 24`) — 카드 간 24dp, 항목 간 8dp.
+  - **왼쪽 시작선 하나로 통일** — 헤더 로고 좌우 패딩을 페이지 좌우 패딩(16/24dp)과 같게, 상태 행 좌측 패딩 0.
+  - **버튼 터치 영역 최소 48×48dp** — 버튼 48dp, 아이콘 버튼 48dp, 액션 칩 48dp, 아코디언 행 48dp, 입력 필드 48dp.
+  - **인접 버튼 사이 최소 8dp 간격** (`BUTTON_GAP 8`, 가로 오른쪽 마진·세로 아래 마진 8dp).
+- **문장 비교 → 적용 확인 연결** (`confirmApply`, `GlyphClass`):
+  - 폰트 적용 확인 대화상자에 **내 문장**(선택 폰트로 미리 그린 문장), **cmap 커버리지 요약**(모두 포함 / 누락 N종류 + 글자 목록 / 문자표를 못 읽음), **「누락 문자 분류 보기」** 버튼과 분류 목록(한글 음절 · 한글 자모 · 영문/라틴 · 숫자 · 통화·단위 기호 · 화살표 · 문장부호 · CJK · 이모지 · 기타)을 표시합니다.
+  - `GlyphClass`(순수 Java): 코드 포인트 분류·그룹핑(표시 순서 고정, 중복 제거, 통화/단위·화살표를 일반 문장부호보다 먼저 분류).
+- **복구 상태 검증 심화** (`FontRepository`, `Readiness`):
+  - 부팅 훅(`/data/adb/post-fs-data.d/padfont.sh`)의 **PadFont 헤더(`# PadFont: system font`)** 와 **실행 권한(`-x`, chmod 755)** 을 추가 검사 — 헤더가 없거나 실행 권한이 없으면 OK가 아니라 **「훅 점검 필요」** 경고와 복구 안내를 보여 줍니다.
+  - `/data/adb/padfont/status` 파일 mtime(`stat -c %Y`)으로 **마지막 적용·복구 시각**을 읽어 4번째 복구 행으로 표시(적용 N개 마운트 / 순정 복구 / 오류 / 기록 없음 / 시각을 못 읽음).
+  - 전체 상태 읽기와 글꼴 재확인 프로브가 `applyStatusBlocks()` 파서를 공유하고, `@@statustime`·`@@latin`·`@@xml` 블록을 추가했습니다(알려진 대상 경로만 채택해 에코된 잡음을 무시).
+- **ColorOS 17 발굴(`LiquidFont` · `FontMM` 참고)**:
+  - **`OPSans-En` 영문 경로**: 기기에 존재하는 라틴 글꼴 경로(Roboto · SysSans-En · OPSans-En · SysFont)를 감지해 가이드 「ColorOS 17 폰트 경로 점검」에 표시합니다.
+  - **`/system/etc/font_fallback.xml`**: ColorOS 17은 `fonts.xml`을 DEPRECATED로 표시하고 `font_fallback.xml`을 먼저 읽습니다 — PadFont는 이미 기기에 있는 4개 XML(`font_fallback.xml` 포함)을 모두 패치하며, 감지된 XML 목록을 가이드에 보여 줍니다.
+  - **Play 스토어·Chrome·Gmail 다운로드 가능 폰트 우회 주의**: Google Play 서비스의 `FontsProvider`가 `system/fonts`를 우회하므로 이 앱들 안 영문·숫자는 바뀌지 않을 수 있고, PadFont는 GMS 끄기·FontsProvider 비활성화를 하지 않는다는 경고를 가이드에 추가했습니다. 출처는 `docs/releases/v1.2.6.md`.
+- **품질·감사**: `GlassDock`의 스크롤 리스너가 매 스크롤마다 `AccessibilityManager`를 조회하고 `DecelerateInterpolator`를 새로 만들던 것을 1회 생성으로 바꿨고, API 28–30(배경 뷰 없음)에서 `getChildAt(0)`이 막대 자체를 가리키던 문제를 백드롭 필드 참조로 정리했습니다. 배경은 순수 `#FFFFFF`/`#000000` 단색 유지, 설정 아코디언 유지.
+- 버전: `v1.2.6` (`versionName="1.2.6"`, `versionCode="40"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.2.6` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
+- 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 522 · Lang 3,518 · Guide 718 · AppUpdater+manifest 221 · UI model 1,554 · SliderTouchTest 49 · CompareSample 368 · font.sh 23 · CI 도우미 473 — 합계 7,446체크(v1.2.5 7,034 → +412).
+- 릴리스 노트: [docs/releases/v1.2.6.md](docs/releases/v1.2.6.md)
+
 ## v1.2.5 (2026-12-28) — 이슈 #1 내 문장 비교 · 복구 상태 · 엄격 파서 감사 (정식)
 
 - **이슈 #1 「폰트 적용 전 내 문장 비교 및 적용 후 복구 확인」 반영** (`CompareSample`, `FontInspector.Coverage`, `MainActivity.buildCompareBlock`):

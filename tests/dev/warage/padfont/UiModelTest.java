@@ -272,64 +272,68 @@ public final class UiModelTest {
             && !IconChoice.changesInAppIcon("amber", "amber"),
         "changesInAppIcon follows normalize");
 
-    // ---- 3. Liquid Glass drawable source checks (v1.2.1 clear-glass pass) ----
+    // ---- 3. Liquid Glass drawable source checks (v1.2.6 flat-glass pass) ----
     String glass = read("src/dev/warage/padfont/LiquidGlassDrawable.java");
     check(glass.contains("extends Drawable"), "LiquidGlassDrawable extends Drawable");
     check(glass.contains("public static LiquidGlassDrawable capsule("), "capsule factory");
     check(glass.contains("public static LiquidGlassDrawable indicator("), "indicator factory");
     check(glass.contains("public static LiquidGlassDrawable dialog("), "dialog factory");
     check(glass.contains("public static LiquidGlassDrawable card("), "card factory");
-    check(glass.contains("LinearGradient"), "sheen / specular gradients");
-    check(glass.contains("RuntimeShader"), "API 33+ RuntimeShader gloss");
-    check(glass.contains("Build.VERSION.SDK_INT < 33"), "RuntimeShader guarded by API level");
-    check(glass.contains("catch (Throwable"), "RuntimeShader safe fallback");
-    check(glass.contains("canvas.drawRoundRect"), "rounded rect drawing");
-    check(glass.contains("// 1) Soft outer shadow"), "soft outer shadow layer");
-    check(glass.contains("for (int i = 5; i >= 1; i--)"),
-        "v1.2: deeper five-layer outer shadow");
-    check(glass.contains("highlightPaint.setShader"), "top-to-bottom sheen highlight");
-    check(glass.contains("bouncePaint.setShader"), "subtle bottom bounce highlight");
-    check(glass.contains("canvas.drawRoundRect(rect, r, r, bouncePaint);"),
-        "bottom bounce is drawn as its own layer");
-    check(glass.contains("half4(a, a, a, a)") && !glass.contains("canvas.clipRect"),
-        "premultiplied gloss without a hard seam");
-    check(glass.contains("// 5) Sub-1dp gradient specular inner rim + edge contour"),
-        "v1.2.1: refined gradient inner rim + edge contour");
+    check(!glass.contains("LinearGradient") && !glass.contains("RadialGradient")
+            && !glass.contains("RuntimeShader") && !glass.contains("setShader("),
+        "v1.2.6: no gradient / shader anywhere in the Liquid Glass drawable (flat solid tint only)");
+    check(glass.contains("fillPaint.setColor(withAlpha(tintColor, tintAlpha));"),
+        "v1.2.6: fill is one flat solid tint colour");
+    check(glass.contains("canvas.drawRoundRect(rect, r, r, fillPaint);"), "rounded rect drawing");
+    check(glass.contains("rimPaint.setColor(rimColor);")
+            && glass.contains("canvas.drawRoundRect(\n        rimRect, Math.max(0f, r - rimHalf), Math.max(0f, r - rimHalf), rimPaint);"),
+        "v1.2.6: one solid sub-1dp rim, kept at 100% clear glass");
+    check(!glass.contains("sheenPaint") && !glass.contains("bouncePaint") && !glass.contains("highlightPaint"),
+        "v1.2.6: sheen / bounce / gloss layers removed with the gradient rule");
     check(glass.contains("Math.max(1f, density * 0.75f)"),
         "inner rim stroke is sub-1dp (0.75dp, floor 1px)");
-    check(glass.contains("innerRect.inset(half, half)"), "inner rim is inset inside the glass edge");
-    check(glass.contains("onBoundsChange(Rect bounds)"), "shaders built in onBoundsChange");
-    // v1.2.1 regressions:
+    check(glass.contains("rimRect.inset(rimHalf, rimHalf);"), "rim is inset inside the glass edge");
+    check(glass.contains("onBoundsChange(Rect bounds)"), "geometry built in onBoundsChange");
     //  (a) the outer shadow is clipped OUT of the glass path so it can never tint the interior;
     check(glass.contains("canvas.clipOutPath(outerPath)"),
-        "v1.2.1: outer shadow is clipped outside the glass path (never paints under the glass)");
+        "v1.2.6: outer shadow is clipped outside the glass path (never paints under the glass)");
     check(glass.contains("outerPath.reset();") && glass.contains("outerPath.addRoundRect(")
             && glass.contains("private final Path outerPath = new Path();"),
-        "v1.2.1: the clip-out path is preallocated (built in onBoundsChange)");
-    //  (b) at 100% the tint alpha is 0 and fill/sheen/bounce/gloss are skipped entirely;
+        "the clip-out path is preallocated (built in onBoundsChange)");
+    //  (b) at 100% the tint alpha is 0 and the fill is skipped entirely;
     check(glass.contains("if (tintAlpha > 0) {")
             && glass.indexOf("canvas.drawRoundRect(rect, r, r, fillPaint);")
                 > glass.indexOf("if (tintAlpha > 0) {"),
-        "v1.2.1: fill / sheen / bounce / gloss only draw when tintAlpha > 0 (100% = clear)");
-    check(glass.contains("sheenAlpha = Math.round((light ? 0x5C : 0x16) * op);")
-            && glass.contains("bounceAlpha = Math.round((light ? 0x2E : 0x1C) * op);")
-            && glass.contains("float op = tintAlpha / 255f;"),
-        "v1.2.1: sheen and bounce fade to 0 with the tint opacity");
-    check(glass.contains("setFloatUniform(\"strength\", op)"),
-        "v1.2.1: RuntimeShader gloss strength follows the opacity (0 at 100%)");
+        "v1.2.6: the tint only draws when tintAlpha > 0 (100% = clear rim only)");
     check(glass.contains("GlassLevel.alphaFor(kind, p)"),
-        "v1.2.1: per-kind alpha curve from GlassLevel (0 at 100% for every kind)");
+        "per-kind alpha curve from GlassLevel (0 at 100% for every kind)");
     check(glass.contains("GlassLevel.DOCK_KEY") && glass.contains("GlassLevel.CARD_KEY")
             && glass.contains("GlassLevel.isDockKind(kind)"),
-        "v1.2.1: dock kinds read the dock key, card/dialog kinds read the card key");
+        "dock kinds read the dock key, card/dialog kinds read the card key");
     check(glass.contains("public boolean isDockSurface()"),
-        "v1.2.1: live slider traversal can tell dock surfaces from card surfaces");
+        "live slider traversal can tell dock surfaces from card surfaces");
     check(glass.contains("public void setTransparencyPercent(int percent)"),
-        "v1.2.1: live slider updates a drawable's transparency percent");
+        "live slider updates a drawable's transparency percent");
+    // v1.2.6: elevation has only two shadow tiers (card 1, floating 2; indicator 0), and the
+    // corner radii come from the concentric UiSpec tokens.
+    check(glass.contains("UiSpec.ELEVATION_FLOATING") && glass.contains("UiSpec.ELEVATION_CARD")
+            && glass.contains("UiSpec.ELEVATION_FLAT"),
+        "v1.2.6: elevation comes from the two-tier UiSpec tokens");
+    check(!glass.contains("for (int i = 5; i >= 1; i--)"),
+        "v1.2.6: the five-layer shadow loop is gone (at most two elevation layers)");
+    check(glass.contains("if (elevation > 0) {")
+            && glass.contains("if (elevation >= UiSpec.ELEVATION_FLOATING) {"),
+        "v1.2.6: shadow draws only for elevation > 0, with an extra soft layer for floating surfaces");
+    check(glass.contains("UiSpec.BAR_OUTER_RADIUS") && glass.contains("UiSpec.BAR_INNER_RADIUS")
+            && glass.contains("UiSpec.CARD_RADIUS") && glass.contains("UiSpec.DIALOG_RADIUS"),
+        "v1.2.6: capsule 28 dp, indicator 24 dp (28 − 4), card / dialog 24 dp radii");
+    check(glass.contains("public int glassTier()") && glass.contains("LiquidGlassTabBarModel.tierFor("),
+        "v1.2.6: 3-tier glass fallback exposed (blur / tint / clear)");
+    check(glass.contains("public int elevation()"), "v1.2.6: elevation tier exposed for diagnostics");
     String drawBody = methodBody(glass, "public void draw(Canvas canvas)");
     check(drawBody.length() > 200, "draw(Canvas) found");
     check(!drawBody.contains("new "), "draw() allocates nothing (no 'new' in draw body)");
-    check(glass.contains("innerRect.set(rect);"), "inner rim rect is preallocated");
+    check(glass.contains("rimRect.set(rect);"), "rim rect is preallocated");
     check(!glass.contains("http://"), "LiquidGlassDrawable has no cleartext URL");
 
     // ---- 4. Views / MainActivity Liquid Glass tab wiring ----
@@ -339,23 +343,30 @@ public final class UiModelTest {
         "Views.page has extra bottom padding overload");
     String main = read("src/dev/warage/padfont/MainActivity.java");
     for (String needle : new String[] {
-      "Tabs.TABS",
       "private View buildNavBar()",
-      "private void positionNavIndicator(boolean animate)",
-      "private void tintNavItems()",
+      "LiquidGlassTabBar bar = new LiquidGlassTabBar(this);",
+      "bar.setListener(this::selectTab);",
+      "bar.setSelectedTab(tab, false);",
+      "navBar.setSelectedTab(next, true);",
+      "Views.selectedButton(scopeRow",
+      "Views.page(this, UiSpec.PAGE_BOTTOM_PADDING)",
+      "frame.addView(GlassDock.wrap(scroll, buildNavBar(), UiSpec.BAR_PADDING), navLayoutParams())",
+      "Views.dp(this, UiSpec.BAR_HEIGHT)",
+      "private void addColorOs17Guide(LinearLayout guideCard)",
+      "private void addDialogNote(LinearLayout parent, Views.Tone tone, String text)",
+      "GlyphClass.group(missing)",
+      "apply_confirm_breakdown_button",
+      "apply_confirm_coverage_missing",
+      "Views.selectedButton(",
+      "private View buildNavBar()",
       "private void selectTab(String id)",
       "private void renderPageContent()",
-      "LiquidGlassDrawable.capsule(this)",
-      "LiquidGlassDrawable.indicator(this)",
-      "setDuration(200)",
       "private void buildHomePage(LinearLayout page)",
       "private void buildSettingsPage(LinearLayout page)",
       "private void buildGuidePage(LinearLayout page)",
       "buildLanguageCard(page);",
       "buildIconCard(page);",
       "buildUpdateCard(page);",
-      "Views.page(this, 140)",
-      "frame.addView(GlassDock.wrap(scroll, buildNavBar(), 3), navLayoutParams())",
       "out.putString(\"tab\", tab);",
       "tab = Tabs.normalize(state.getString(\"tab\"));",
       "private void chooseTheme(String mode)",
@@ -392,10 +403,6 @@ public final class UiModelTest {
       "new AmbientBackground(this, lastRenderedDark)",
       "seek.setColors(",
       "Lang.t(dock ? \"glass_dock_hint\" : \"glass_card_hint\")",
-      "private static int tabIconRes(String id)",
-      "R.drawable.op_ic_tab_home",
-      "R.drawable.op_ic_tab_settings",
-      "R.drawable.op_ic_tab_guide",
       "Lang.t(\"guide_verified_title\")",
       "Lang.t(\"guide_verified_text\")",
     }) {
@@ -739,17 +746,24 @@ public final class UiModelTest {
             && buildUpdateV119.contains("installBtn.setEnabled(!running);"),
         "v1.1.9: the update buttons follow updateChecking, which a silent check no longer sets");
 
-    // ---- 9. v1.2.5 version + documentation coherence (v1.2.4 history kept) ----
+    // ---- 9. v1.2.6 version + documentation coherence (v1.2.5 history kept) ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.2.5\"")
-            && manifest.contains("android:versionCode=\"39\""),
-        "manifest is v1.2.5 / versionCode 39");
+    check(manifest.contains("android:versionName=\"1.2.6\"")
+            && manifest.contains("android:versionCode=\"40\""),
+        "manifest is v1.2.6 / versionCode 40");
     String changelog = read("CHANGELOG.md");
-    check(changelog.contains("## v1.2.5") && changelog.contains("## v1.2.4")
+    check(changelog.contains("## v1.2.6") && changelog.contains("## v1.2.5") && changelog.contains("## v1.2.4")
             && changelog.contains("## v1.2.3") && changelog.contains("## v1.2.2")
             && changelog.contains("## v1.2.1") && changelog.contains("## v1.2")
             && changelog.contains("## v1.1.9"),
-        "CHANGELOG.md records v1.2.5 above v1.2.4, v1.2.3, v1.2.2, v1.2.1, v1.2 and v1.1.9");
+        "CHANGELOG.md records v1.2.6 above v1.2.5, v1.2.4, v1.2.3, v1.2.2, v1.2.1, v1.2 and v1.1.9");
+    String notes126 = read("docs/releases/v1.2.6.md");
+    check(notes126.contains("PadFont v1.2.6") && notes126.contains("PadFont-1.2.6.apk")
+            && notes126.contains("versionCode 40") && notes126.contains("LiquidGlassTabBar")
+            && notes126.contains("28") && notes126.contains("OPSans-En")
+            && notes126.contains("font_fallback.xml") && notes126.contains("FontMM")
+            && notes126.contains("LiquidFont") && notes126.contains("FontsProvider"),
+        "docs/releases/v1.2.6.md exists and records the tab bar, the ColorOS 17 findings and the APK");
     String notes125 = read("docs/releases/v1.2.5.md");
     check(notes125.contains("PadFont v1.2.5") && notes125.contains("PadFont-1.2.5.apk")
             && notes125.contains("versionCode 39") && notes125.contains("compare")
@@ -783,20 +797,20 @@ public final class UiModelTest {
       "docs/README.ru.md", "docs/README.th.md"
     };
     // The stream-ed README rewrite moved the full version history into CHANGELOG.md; every
-    // README now carries the current v1.2.5 summary and the CHANGELOG / v1.2.5 notes links.
+    // README carries the current v1.2.6 summary and the CHANGELOG / v1.2.6 notes links.
     boolean readmesOk = true;
     for (String path : readmePaths) {
       String r = read(path);
-      if (!r.contains("v1.2.5") || !r.contains("CHANGELOG.md")
-          || !r.contains("releases/v1.2.5.md") || !r.contains("OPD2515"))
+      if (!r.contains("v1.2.6") || !r.contains("CHANGELOG.md")
+          || !r.contains("releases/v1.2.6.md") || !r.contains("OPD2515"))
         readmesOk = false;
     }
-    check(readmesOk, "all six READMEs + GUIDE carry the v1.2.5 summary, the CHANGELOG link and the v1.2.5 release notes link");
+    check(readmesOk, "all six READMEs + GUIDE carry the v1.2.6 summary, the CHANGELOG link and the v1.2.6 release notes link");
     String readmeKo = read("README.md");
     check(readmeKo.contains("한국어") && readmeKo.contains("English") && readmeKo.contains("简体中文")
             && readmeKo.contains("繁體中文") && readmeKo.contains("日本語") && readmeKo.contains("ไทย")
-            && readmeKo.contains("v1.2.5"),
-        "README.md keeps the 6-language switch links and carries v1.2.5");
+            && readmeKo.contains("v1.2.6"),
+        "README.md keeps the 6-language switch links and carries v1.2.6");
 
     // ---- 10. v1.2: launch popup ON/OFF + snooze + re-create guard, transparency slider ----
     // The old v1.1 behaviour (daily-only check, silent check showing the dialog however it was
@@ -901,8 +915,8 @@ public final class UiModelTest {
             && glass.contains("return kind != GlassLevel.KIND_DIALOG;")
             && glass.contains("if (kind == GlassLevel.KIND_DIALOG) return; // dialogs/popups are fixed opaque"),
         "v1.2.1: dialogs/popups use a fixed opaque glass and ignore both transparency sliders");
-    check(main.contains("Views.page(this, 140)") && main.contains("navLayoutParams()"),
-        "v1.2: the page reserves generous bottom padding for the floating dock/footer");
+    check(main.contains("Views.page(this, UiSpec.PAGE_BOTTOM_PADDING)") && main.contains("navLayoutParams()"),
+        "v1.2.6: the page reserves 120 dp bottom padding (5 × 24) for the floating capsule bar");
 
     // ---- 11. v1.2.1: clear 100% glass, blur off at 100%, custom slider, contrast; v1.2.2 flat backdrop ----
     String glassDock = read("src/dev/warage/padfont/GlassDock.java");
@@ -1083,11 +1097,12 @@ public final class UiModelTest {
         "v1.2.5 web discovery: warning when an English-only scope font also carries Hangul glyphs");
 
     // Recovery rows (issue #1 follow-up): backup / post-apply verify / boot hook from the same Status.
-    check(Readiness.RECOVERY_ITEMS.length == 3
+    check(Readiness.RECOVERY_ITEMS.length == 4
             && Readiness.RECOVERY_BACKUP.equals(Readiness.RECOVERY_ITEMS[0])
             && Readiness.RECOVERY_RESTORE.equals(Readiness.RECOVERY_ITEMS[1])
-            && Readiness.RECOVERY_HOOK.equals(Readiness.RECOVERY_ITEMS[2]),
-        "v1.2.5: three recovery rows in display order (backup, restore verify, boot hook)");
+            && Readiness.RECOVERY_HOOK.equals(Readiness.RECOVERY_ITEMS[2])
+            && Readiness.RECOVERY_LAST.equals(Readiness.RECOVERY_ITEMS[3]),
+        "v1.2.6: four recovery rows in display order (backup, restore verify, boot hook, last apply time)");
     String homeBody = methodBody(main, "private void buildHomePage(LinearLayout page)");
     check(homeBody.contains("Views.subheading(stCard, Lang.t(\"recovery_title\"));")
             && homeBody.contains("Readiness.recovery(Readiness.RECOVERY_ITEMS[i], status)")
@@ -1136,6 +1151,273 @@ public final class UiModelTest {
             && methodBody(main, "private void buildUpdateCard(LinearLayout page)").contains("\"update\"")
             && methodBody(main, "private void buildGlassSliderCard(LinearLayout page, final boolean dock)").contains("dock ? \"glass_dock\" : \"glass_card\""),
         "v1.2.5: each accordion group has its own stable key");
+
+    // ---- v1.2.6: UI/UX redesign (LiquidGlassTabBar · leem0gi formulas · compare→apply · C17) ----
+    // ① Native liquid glass tab bar (pure Android Java, no dependencies).
+    String tabBar = read("src/dev/warage/padfont/LiquidGlassTabBar.java");
+    check(tabBar.contains("final class LiquidGlassTabBar extends FrameLayout")
+            && tabBar.contains("Tabs.TABS")
+            && tabBar.contains("R.drawable.op_ic_tab_home") && tabBar.contains("R.drawable.op_ic_tab_settings")
+            && tabBar.contains("R.drawable.op_ic_tab_guide") && tabBar.contains("private static int tabIconRes(String id)"),
+        "v1.2.6: LiquidGlassTabBar is a native FrameLayout view (no external dependency)");
+    check(tabBar.contains("LiquidGlassDrawable.capsule(c)") && tabBar.contains("LiquidGlassDrawable.indicator(c)"),
+        "v1.2.6: bar uses the capsule + indicator Liquid Glass drawables");
+    check(tabBar.contains("onInterceptTouchEvent(MotionEvent ev)") && tabBar.contains("onTouchEvent(MotionEvent ev)"),
+        "v1.2.6: drag-to-select touch handling in the bar itself");
+    check(tabBar.contains("animateGrabScale(true)") && tabBar.contains("LiquidGlassTabBarModel.grabScale(grabbed)"),
+        "v1.2.6: 1.05 magnify on grab");
+    check(tabBar.contains("LiquidGlassTabBarModel.stepSpring(spring, springTarget, dt)")
+            && tabBar.contains("LiquidGlassTabBarModel.settled(spring[0], spring[1], springTarget)"),
+        "v1.2.6: spring snap animated frame by frame from the pure-Java model");
+    check(tabBar.contains("LiquidGlassTabBarModel.emphasisScale(pos - i)"),
+        "v1.2.6: tabs flex/scale as the pill passes over them (ripple emphasis)");
+    check(tabBar.contains("UiSpec.BAR_PADDING") && tabBar.contains("UiSpec.ICON_TAB")
+            && tabBar.contains("UiSpec.PILL_RADIUS"),
+        "v1.2.6: bar geometry and icon size come from UiSpec tokens");
+    check(tabBar.contains("setContentDescription(Lang.t(\"tab_bar_desc\"))")
+            && tabBar.contains("cell.setContentDescription(label)") && tabBar.contains("cell.setFocusable(true)"),
+        "v1.2.6: bar + tabs expose accessibility labels and focus");
+    check(!tabBar.contains("Gradient") && !tabBar.contains("http://"),
+        "v1.2.6: tab bar has no gradient and no cleartext URL");
+    String dock = read("src/dev/warage/padfont/GlassDock.java");
+    check(dock.contains("UiSpec.BAR_OUTER_RADIUS") && dock.contains("float r = Math.min(cornerRadius"),
+        "v1.2.6: dock backdrop mask follows the 28 dp capsule corners");
+    check(dock.contains("final AccessibilityManager am =") && dock.contains("final DecelerateInterpolator decelerate ="),
+        "v1.2.6: dock scroll listener reuses the accessibility manager and interpolator (no per-scroll allocation)");
+    check(dock.contains("final Backdrop bd = backdrop;"),
+        "v1.2.6: dock keeps the backdrop reference instead of getChildAt(0) (API 28–30 had no backdrop view)");
+    check(dock.contains("if (percent >= GlassLevel.MAX_PERCENT || blurPx <= 0f) return;")
+            && dock.contains("node.setRenderEffect("),
+        "v1.2.6: API 31+ RenderEffect blur stays, off at 100%");
+
+    // Pure-Java tab bar model: concentric geometry, drag snap, spring, 3-tier fallback.
+    check(LiquidGlassTabBarModel.innerRadiusDp(28, 4) == 24
+            && UiSpec.BAR_OUTER_RADIUS == 28 && UiSpec.BAR_PADDING == 4 && UiSpec.BAR_INNER_RADIUS == 24,
+        "v1.2.6: concentric bar geometry 28 outer − 4 padding = 24 pill");
+    check(LiquidGlassTabBarModel.cellWidth(328, 4, 3) == (328 - 8) / 3f
+            && LiquidGlassTabBarModel.indicatorWidth(328, 4, 3) == LiquidGlassTabBarModel.cellWidth(328, 4, 3),
+        "v1.2.6: the pill is one tab cell wide inside the padded capsule");
+    check(LiquidGlassTabBarModel.indicatorX(328, 4, 3, 0f) == 4f
+            && LiquidGlassTabBarModel.indicatorX(328, 4, 3, 2f) == 4f + 2f * ((328 - 8) / 3f),
+        "v1.2.6: indicator X = padding + position × cell width");
+    check(LiquidGlassTabBarModel.indicatorY(72, 4, 3) == 4f
+            && LiquidGlassTabBarModel.indicatorHeight(72, 4, 3) == 64f,
+        "v1.2.6: indicator sits 4 dp inside the 72 dp bar (64 dp tall)");
+    check(LiquidGlassTabBarModel.clampPosition(-1f, 3) == 0f
+            && LiquidGlassTabBarModel.clampPosition(5f, 3) == 2f
+            && LiquidGlassTabBarModel.clampPosition(1.4f, 3) == 1.4f,
+        "v1.2.6: drag position clamps to the first/last tab");
+    check(LiquidGlassTabBarModel.nearestIndex(0.49f, 3) == 0 && LiquidGlassTabBarModel.nearestIndex(0.5f, 3) == 1
+            && LiquidGlassTabBarModel.nearestIndex(2.6f, 3) == 2,
+        "v1.2.6: release snaps to the nearest tab (0.5 threshold)");
+    check(LiquidGlassTabBarModel.indexAtX(1f, 328, 4, 3) == -1
+            && LiquidGlassTabBarModel.indexAtX(5f, 328, 4, 3) == 0
+            && LiquidGlassTabBarModel.indexAtX(4f + 150f, 328, 4, 3) == 1
+            && LiquidGlassTabBarModel.indexAtX(4f + 107f, 328, 4, 3) == 1,
+        "v1.2.6: a tap maps to its tab cell (padding outside any cell is ignored)");
+    check(LiquidGlassTabBarModel.snapIndex(0.4f, 0f, 3) == 0
+            && LiquidGlassTabBarModel.snapIndex(0.7f, 0f, 3) == 1
+            && LiquidGlassTabBarModel.snapIndex(1.3f, 0f, 3) == 1,
+        "v1.2.6: drag snap picks the crossed tab / nearest tab");
+    check(LiquidGlassTabBarModel.GRAB_SCALE >= 1.04f && LiquidGlassTabBarModel.GRAB_SCALE <= 1.06f
+            && LiquidGlassTabBarModel.grabScale(true) == LiquidGlassTabBarModel.GRAB_SCALE
+            && LiquidGlassTabBarModel.grabScale(false) == 1f,
+        "v1.2.6: grab scale is 1.05 (inside 1.04–1.06), 1.0 when released");
+    check(LiquidGlassTabBarModel.emphasisScale(0f) > 1f
+            && LiquidGlassTabBarModel.emphasisScale(0f) <= 1.06f
+            && LiquidGlassTabBarModel.emphasisScale(1f) == 1f
+            && LiquidGlassTabBarModel.emphasisScale(2f) == 1f,
+        "v1.2.6: ripple emphasis scales the tabs under the pill only");
+    // Spring: converges monotonically enough and settles quickly; small overshoot (spring feel).
+    float[] st = {0f, 0f};
+    float maxPos = 0f;
+    int frames = 0;
+    while (frames < 120 && !LiquidGlassTabBarModel.settled(st[0], st[1], 2f)) {
+      LiquidGlassTabBarModel.stepSpring(st, 2f, 1f / 60f);
+      if (st[0] > maxPos) maxPos = st[0];
+      frames++;
+    }
+    check(LiquidGlassTabBarModel.settled(st[0], st[1], 2f) && frames < 60,
+        "v1.2.6: spring reaches the target tab within one second (" + frames + " frames)");
+    check(Math.abs(st[0] - 2f) <= 0.01f && maxPos <= 2.2f,
+        "v1.2.6: spring settles on the target with only a tiny overshoot (max " + maxPos + ")");
+    float[] big = {0f, 0f};
+    for (int i = 0; i < 10; i++) LiquidGlassTabBarModel.stepSpring(big, 5f, 0.5f); // long frame clamped to 50ms
+    check(big[0] > 0f && big[0] < 5f,
+        "v1.2.6: a long frame gap is clamped (no fling past the target)");
+    int dur = LiquidGlassTabBarModel.settleDurationMs(1f);
+    check(dur >= 100 && dur < 900, "v1.2.6: one-tab spring snap takes about " + dur + " ms (feels snappy, not instant)");
+    // 3-tier glass fallback: API 31+ blur → flat tint → clear rim, never a gradient.
+    check(LiquidGlassTabBarModel.tierFor(31, 35) == LiquidGlassTabBarModel.TIER_BLUR
+            && LiquidGlassTabBarModel.tierFor(34, 35) == LiquidGlassTabBarModel.TIER_BLUR
+            && LiquidGlassTabBarModel.tierFor(30, 35) == LiquidGlassTabBarModel.TIER_TINT
+            && LiquidGlassTabBarModel.tierFor(28, 35) == LiquidGlassTabBarModel.TIER_TINT
+            && LiquidGlassTabBarModel.tierFor(31, 100) == LiquidGlassTabBarModel.TIER_CLEAR
+            && LiquidGlassTabBarModel.tierFor(28, 100) == LiquidGlassTabBarModel.TIER_CLEAR,
+        "v1.2.6: 3-tier fallback — API 31+ blur, API 28–30 flat tint, 100% clear rim");
+    check("blur".equals(LiquidGlassTabBarModel.tierName(LiquidGlassTabBarModel.TIER_BLUR))
+            && "tint".equals(LiquidGlassTabBarModel.tierName(LiquidGlassTabBarModel.TIER_TINT))
+            && "clear".equals(LiquidGlassTabBarModel.tierName(LiquidGlassTabBarModel.TIER_CLEAR)),
+        "v1.2.6: tier names");
+
+    // ②③ leem0gi reel 1 (4 formulas) + reel 2 (5 formulas) tokens and wiring.
+    check(UiSpec.ONE == 8 && UiSpec.TWO == 16 && UiSpec.THREE == 24
+            && UiSpec.SPACING_SCALE.length == 3
+            && UiSpec.isSpacing(8) && UiSpec.isSpacing(16) && UiSpec.isSpacing(24)
+            && !UiSpec.isSpacing(12) && !UiSpec.isSpacing(18) && !UiSpec.isSpacing(4),
+        "v1.2.6: spacing scale is exactly 8 · 16 · 24 dp");
+    check(UiSpec.GROUP_GAP == 8 && UiSpec.SECTION_GAP == 24,
+        "v1.2.6: same group 8 dp, between groups 24 dp");
+    check(UiSpec.snapSpacing(4) == 8 && UiSpec.snapSpacing(10) == 8 && UiSpec.snapSpacing(16) == 16
+            && UiSpec.snapSpacing(20) == 24 && UiSpec.snapSpacing(30) == 24,
+        "v1.2.6: snapSpacing rounds to the three steps");
+    check(UiSpec.onGrid(0) && UiSpec.onGrid(8) && UiSpec.onGrid(120) && !UiSpec.onGrid(18),
+        "v1.2.6: onGrid is the 8 dp grid");
+    check(UiSpec.CARD_RADIUS == 24 && UiSpec.CARD_PADDING == 16 && UiSpec.INNER_RADIUS == 8
+            && UiSpec.concentric(UiSpec.CARD_RADIUS, UiSpec.CARD_PADDING) == UiSpec.INNER_RADIUS
+            && UiSpec.concentric(28, 4) == 24
+            && UiSpec.DIALOG_RADIUS == 24 && UiSpec.DIALOG_PADDING == 16 && UiSpec.DIALOG_INNER_RADIUS == 8,
+        "v1.2.6: concentric corners — card 24/16→8, bar 28/4→24, dialog 24/16→8");
+    check(UiSpec.elevationFor("card") == 1 && UiSpec.elevationFor("floating") == 2
+            && UiSpec.elevationFor("flat") == 0 && UiSpec.ELEVATION_CARD == 1
+            && UiSpec.ELEVATION_FLOATING == 2,
+        "v1.2.6: elevation has only two shadow levels (card 1, floating 2)");
+    check(UiSpec.TOUCH_MIN == 48 && UiSpec.BUTTON_HEIGHT == 48 && UiSpec.BUTTON_GAP == 8,
+        "v1.2.6: 48 dp touch targets and 8 dp gaps between adjacent buttons");
+    check(UiSpec.PAGE_BOTTOM_PADDING == 120 && UiSpec.onGrid(UiSpec.PAGE_BOTTOM_PADDING),
+        "v1.2.6: bottom padding 120 dp = 5 × 24 (on the 8 dp grid)");
+
+    // Views wiring of the formulas.
+    check(views.contains("UiSpec.CARD_PADDING") && views.contains("UiSpec.PAGE_SIDE_NARROW")
+            && views.contains("UiSpec.INNER_RADIUS") && views.contains("UiSpec.SECTION_GAP")
+            && views.contains("UiSpec.GROUP_GAP") && views.contains("UiSpec.TOUCH_MIN")
+            && views.contains("UiSpec.BUTTON_HEIGHT") && views.contains("UiSpec.BUTTON_GAP"),
+        "v1.2.6: Views uses the UiSpec spacing / radius / touch tokens");
+    check(views.contains("card.setBackground(LiquidGlassDrawable.card(c));")
+            && views.contains("static LinearLayout page(Context c, int bottomDp)"),
+        "v1.2.6: cards still use LiquidGlassDrawable.card and page() keeps the bottom padding overload");
+    check(views.contains("static Button selectedButton(LinearLayout l, String title, Runnable action)")
+            && views.contains("static GradientDrawable roundedStroke("),
+        "v1.2.6: selected options use the outlined selectedButton style");
+    String styledBtn = methodBody(views, "private static Button styledButton(");
+    check(styledBtn.contains("b.setMinHeight(dp(c, UiSpec.BUTTON_HEIGHT));")
+            && styledBtn.contains("b.setMinimumHeight(dp(c, UiSpec.BUTTON_HEIGHT));")
+            && styledBtn.contains("p.setMargins(0, 0, dp(c, UiSpec.BUTTON_GAP), 0);")
+            && styledBtn.contains("p.setMargins(0, 0, 0, dp(c, UiSpec.BUTTON_GAP));")
+            && styledBtn.contains("UiSpec.INNER_RADIUS"),
+        "v1.2.6: buttons are 48 dp tall, 8 dp apart, 8 dp concentric radius");
+    check(views.contains("t.setMinHeight(dp(c, UiSpec.TOUCH_MIN));"),
+        "v1.2.6: tappable action chips keep a 48 dp touch height");
+    check(!views.contains("dp(c, 22)") && !views.contains("dp(c, 18)") && !views.contains("dp(c, 14)")
+            && !views.contains("dp(c, 12)") && !views.contains("dp(c, 10)") && !views.contains("dp(c, 6)")
+            && !views.contains("dp(c, 5)") && !views.contains("dp(c, 4)") && !views.contains("dp(c, 3)")
+            && !views.contains("dp(c, 2)") && views.contains("Math.max(1, dp(c, 1))"),
+        "v1.2.6: Views only uses 8/16/24 dp spacing literals (plus the 1 dp hairline divider)");
+    // Reel 1: the accent colour (filled primaryButton) is the core CTA only — the selected
+    // option buttons (scope / theme / language) use selectedButton instead.
+    int primaryCallsMain = countOf(main, "Views.primaryButton(");
+    int selectedCallsMain = countOf(main, "Views.selectedButton(");
+    check(primaryCallsMain == 4, "v1.2.6: MainActivity keeps primaryButton for the core CTAs only (apply, update install, dialog positives): " + primaryCallsMain);
+    check(selectedCallsMain >= 4 && main.contains("Views.selectedButton(scopeRow")
+            && countOf(main, "Views.selectedButton(") >= 4,
+        "v1.2.6: scope / theme / language selected options use Views.selectedButton");
+    check(!methodBody(main, "private void buildHomePage(LinearLayout page)").contains("Views.primaryButton(scopeRow"),
+        "v1.2.6: the scope row no longer fills the accent colour (Home CTA stays [Apply font])");
+    // Reel 1: one icon set (24 dp Material filled vectors, single path, leaf white fill) and one
+    // rendered size per role.
+    java.io.File[] iconFiles = new java.io.File("res/drawable").listFiles((d, n) -> n.startsWith("op_ic_") && n.endsWith(".xml"));
+    check(iconFiles != null && iconFiles.length >= 10, "v1.2.6: the op_ic_* icon set is present (" + (iconFiles == null ? 0 : iconFiles.length) + ")");
+    int badIcons = 0;
+    if (iconFiles != null) {
+      for (java.io.File f : iconFiles) {
+        String xml = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+        if (!xml.contains("android:width=\"24dp\"") || !xml.contains("android:height=\"24dp\"")
+            || !xml.contains("android:viewportWidth=\"24\"") || !xml.contains("android:viewportHeight=\"24\"")
+            || !xml.contains("android:fillColor=\"#FFFFFFFF\"") || !xml.contains("pathData=")
+            || xml.contains("strokeWidth")) badIcons++;
+      }
+    }
+    check(badIcons == 0, "v1.2.6: every icon in the set is a 24 dp viewport filled vector (one consistent set)");
+    check(UiSpec.ICON_TAB == 24 && UiSpec.ICON_INLINE == 20 && UiSpec.ICON_HINT == 16 && UiSpec.ICON_BUTTON == 24,
+        "v1.2.6: icon sizes per role are unified tokens");
+
+    // 2. Compare sentence → apply confirmation link.
+    String confirmBody = methodBody(main, "private void confirmApply()");
+    check(confirmBody.contains("CompareSample.normalize(compareSentence)")
+            && confirmBody.contains("pickedCoverage.missing(sentence)"),
+        "v1.2.6: the apply confirmation re-reads the compare sentence and its cmap missing list");
+    check(confirmBody.contains("Lang.t(\"apply_confirm_compare_title\")")
+            && confirmBody.contains("Lang.f(\"apply_confirm_sentence_label\", sentence)")
+            && confirmBody.contains("Lang.t(\"apply_confirm_coverage_ok\")")
+            && confirmBody.contains("Lang.f(\n              \"apply_confirm_coverage_missing\",\n              missing.length,\n              CompareSample.glyphList(missing, CompareSample.MAX_GLYPHS_LISTED))")
+            && confirmBody.contains("Lang.t(\"apply_confirm_coverage_unknown\")"),
+        "v1.2.6: the dialog shows the sentence, the all-supported / missing / unknown coverage summary");
+    check(confirmBody.contains("GlyphClass.group(missing)")
+            && confirmBody.contains("Lang.f(\n                  \"apply_confirm_group_row\",\n                  Lang.t(g.key),\n                  g.codePoints.length,")
+            && confirmBody.contains("apply_confirm_breakdown_button")
+            && confirmBody.contains("apply_confirm_breakdown_hide")
+            && confirmBody.contains("apply_confirm_breakdown_title"),
+        "v1.2.6: the missing-character classification breakdown is built from GlyphClass groups");
+    check(confirmBody.contains(".setView(box)") && confirmBody.contains(".setPositiveButton(Lang.t(\"btn_apply\"), (d, w) -> runApply())")
+            && confirmBody.contains(".setNegativeButton(Lang.t(\"btn_cancel\"), null)"),
+        "v1.2.6: the apply dialog keeps Cancel / Apply with the comparison content as its view");
+    // GlyphClass (pure Java): categories + grouping.
+    check(GlyphClass.HANGUL.equals(GlyphClass.categoryKey('뷁')) && GlyphClass.HANGUL.equals(GlyphClass.categoryKey('닭'))
+            && GlyphClass.JAMO.equals(GlyphClass.categoryKey(0x1100)) && GlyphClass.JAMO.equals(GlyphClass.categoryKey(0x3131))
+            && GlyphClass.LATIN.equals(GlyphClass.categoryKey('A')) && GlyphClass.LATIN.equals(GlyphClass.categoryKey('é'))
+            && GlyphClass.DIGIT.equals(GlyphClass.categoryKey('7')) && GlyphClass.DIGIT.equals(GlyphClass.categoryKey('٣')),
+        "v1.2.6: GlyphClass classifies Hangul syllables / jamo / Latin / digits");
+    check(GlyphClass.UNIT.equals(GlyphClass.categoryKey('₩')) && GlyphClass.UNIT.equals(GlyphClass.categoryKey('℃'))
+            && GlyphClass.UNIT.equals(GlyphClass.categoryKey('₽')) && GlyphClass.UNIT.equals(GlyphClass.categoryKey('%'))
+            && GlyphClass.ARROW.equals(GlyphClass.categoryKey('←')) && GlyphClass.ARROW.equals(GlyphClass.categoryKey('⇒'))
+            && GlyphClass.PUNCT.equals(GlyphClass.categoryKey('·')) && GlyphClass.PUNCT.equals(GlyphClass.categoryKey('№')),
+        "v1.2.6: GlyphClass classifies currency/unit symbols and arrows before generic punctuation");
+    check(GlyphClass.CJK.equals(GlyphClass.categoryKey('漢')) && GlyphClass.CJK.equals(GlyphClass.categoryKey('あ'))
+            && GlyphClass.EMOJI.equals(GlyphClass.categoryKey(0x1F600)) && GlyphClass.OTHER.equals(GlyphClass.categoryKey(0x0905)),
+        "v1.2.6: GlyphClass classifies CJK / emoji / other scripts");
+    GlyphClass.Group[] gs = GlyphClass.group(new int[] {'₩', '닭', 'A', '←', '℃', '닭', '1'});
+    check(gs.length == 5 && GlyphClass.HANGUL.equals(gs[0].key) && gs[0].codePoints.length == 1
+            && GlyphClass.LATIN.equals(gs[1].key) && GlyphClass.DIGIT.equals(gs[2].key)
+            && GlyphClass.UNIT.equals(gs[3].key) && gs[3].codePoints.length == 2
+            && GlyphClass.ARROW.equals(gs[4].key) && GlyphClass.count(gs) == 6,
+        "v1.2.6: GlyphClass.group uses the display order and drops duplicate code points");
+    check(GlyphClass.group(null).length == 0 && GlyphClass.group(new int[0]).length == 0
+            && GlyphClass.count(null) == 0,
+        "v1.2.6: GlyphClass.group tolerates empty input");
+    // Every glyph category key resolves in all 6 languages and is not left as the raw key.
+    int glyphLangBad = 0;
+    for (String key : GlyphClass.ORDER) {
+      for (String code : Lang.CODES) {
+        String v = Lang.t(code, key);
+        if (v == null || v.equals(key) || v.trim().isEmpty()) glyphLangBad++;
+      }
+    }
+    check(glyphLangBad == 0, "v1.2.6: all 10 glyph category labels resolve in the 6 languages");
+
+    // 3. Deeper recovery verification wiring: header/exec + last time from status.
+    String guideBody = methodBody(main, "private void buildGuideCard(LinearLayout page)");
+    check(guideBody.contains("addColorOs17Guide(guideCard);")
+            && guideBody.contains("Lang.t(\"guide_store_title\")")
+            && guideBody.contains("Lang.t(\"guide_store_text\")"),
+        "v1.2.6: GUIDE shows the ColorOS 17 path check and the Play/Chrome/Gmail downloadable-font warning");
+    String c17 = methodBody(main, "private void addColorOs17Guide(LinearLayout guideCard)");
+    check(c17.contains("status.latinPresent") && c17.contains("status.xmlPresent")
+            && c17.contains("guide_c17_latin_found") && c17.contains("guide_c17_xml_found")
+            && c17.contains("guide_c17_need_root"),
+        "v1.2.6: the ColorOS 17 guide callout lists detected OPSans-En/Roboto paths and font XMLs");
+    String repo2 = read("src/dev/warage/padfont/FontRepository.java");
+    check(repo2.contains("static String statusTimeBlock()") && repo2.contains("stat -c %Y ")
+            && repo2.contains("static String latinBlock()") && repo2.contains("static String xmlBlock()")
+            && repo2.contains("static String hookBlock()") && repo2.contains("# PadFont: system font")
+            && repo2.contains("[ -x "),
+        "v1.2.6: FontRepository probes hook header/exec, the status mtime and the device font paths");
+    check(repo2.contains("static void applyStatusBlocks(Status s, Map<String, List<String>> sec)")
+            && repo2.contains("applyStatusBlocks(s, sec);"),
+        "v1.2.6: read() and the focused font probe share one status-block parser");
+    String homeBody126 = methodBody(main, "private void buildHomePage(LinearLayout page)");
+    check(homeBody126.contains("Readiness.RECOVERY_ITEMS.length")
+            && main.contains("Readiness.recovery(Readiness.RECOVERY_ITEMS[i], status)"),
+        "v1.2.6: the STATUS card renders all recovery rows including the last apply/restore time");
 
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
   }

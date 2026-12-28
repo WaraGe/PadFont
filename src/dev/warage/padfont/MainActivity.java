@@ -54,7 +54,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.text.SimpleDateFormat;
-import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -162,12 +161,9 @@ public final class MainActivity extends Activity {
   /** Last icon-switch failure shown inside the ICON card (null when none). */
   private String iconError;
 
-  // ---- Bottom navigation (Liquid Glass capsule) ----
+  // ---- Bottom navigation (v1.2.6 native liquid glass capsule bar) ----
   private String tab = Tabs.DEFAULT_ID;
-  private FrameLayout navBar;
-  private View navIndicator;
-  private final List<ImageView> navIcons = new ArrayList<>();
-  private final List<TextView> navLabels = new ArrayList<>();
+  private LiquidGlassTabBar navBar;
 
   // ---- In-app update ----
   private boolean autoUpdate = true;
@@ -555,7 +551,7 @@ public final class MainActivity extends Activity {
     shell.setOrientation(LinearLayout.VERTICAL);
     shell.addView(topBar());
 
-    LinearLayout page = Views.page(this, 140);
+    LinearLayout page = Views.page(this, UiSpec.PAGE_BOTTOM_PADDING);
     buildPage(page);
 
     scroll = (ScrollView) Views.scroll(page);
@@ -564,8 +560,9 @@ public final class MainActivity extends Activity {
     shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
     frame.addView(shell, new FrameLayout.LayoutParams(-1, -1));
 
-    // Floating Liquid Glass capsule navigation bar over the bottom of the page.
-    frame.addView(GlassDock.wrap(scroll, buildNavBar(), 3), navLayoutParams());
+    // Floating Liquid Glass capsule navigation bar over the bottom of the page (v1.2.6:
+    // native drag-to-select bar, backdrop blur inset = the bar's 4 dp concentric padding).
+    frame.addView(GlassDock.wrap(scroll, buildNavBar(), UiSpec.BAR_PADDING), navLayoutParams());
     final ScrollView target = scroll;
     if (oldY > 0) {
       // ScrollView.scrollTo() clamps to the laid-out height of the view and its child. When this
@@ -606,7 +603,7 @@ public final class MainActivity extends Activity {
       render();
       return;
     }
-    LinearLayout page = Views.page(this, 140);
+    LinearLayout page = Views.page(this, UiSpec.PAGE_BOTTOM_PADDING);
     buildPage(page);
     scroll.removeAllViews();
     scroll.addView(page, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_HORIZONTAL));
@@ -614,154 +611,57 @@ public final class MainActivity extends Activity {
   }
 
   private FrameLayout.LayoutParams navLayoutParams() {
-    int width = getResources().getDisplayMetrics().widthPixels - Views.dp(this, 32);
-    width = Math.min(width, Views.dp(this, 440));
+    int width =
+        getResources().getDisplayMetrics().widthPixels - Views.dp(this, UiSpec.PAGE_SIDE_NARROW * 2);
+    width = Math.min(width, Views.dp(this, UiSpec.BAR_MAX_WIDTH));
     FrameLayout.LayoutParams lp =
         new FrameLayout.LayoutParams(
-            Math.max(width, Views.dp(this, 240)),
-            Views.dp(this, 74),
+            Math.max(width, Views.dp(this, UiSpec.BAR_MIN_WIDTH)),
+            Views.dp(this, UiSpec.BAR_HEIGHT),
             Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-    lp.setMargins(0, 0, 0, Views.dp(this, 16));
+    lp.setMargins(0, 0, 0, Views.dp(this, UiSpec.BAR_BOTTOM_MARGIN));
     return lp;
   }
 
-  /** Floating Liquid Glass capsule bar with the three tabs and a sliding selection indicator. */
+  /**
+   * v1.2.6: floating Liquid Glass capsule bar (LiquidGlassTabBar) — 28 dp outer radius, 4 dp
+   * padding, 24 dp selection pill (concentric), drag-to-select with 1.05 grab scale and a spring
+   * snap. The bar reports user selections through {@link #selectTab(String)}.
+   */
   private View buildNavBar() {
-    navIcons.clear();
-    navLabels.clear();
-    FrameLayout bar = new FrameLayout(this);
-    bar.setBackground(LiquidGlassDrawable.capsule(this));
-
-    navIndicator = new View(this);
-    navIndicator.setBackground(LiquidGlassDrawable.indicator(this));
-    bar.addView(
-        navIndicator, new FrameLayout.LayoutParams(0, 0));
-
-    LinearLayout row = new LinearLayout(this);
-    row.setOrientation(LinearLayout.HORIZONTAL);
-    int pad = Views.dp(this, 5);
-    row.setPadding(pad, pad, pad, pad);
-    for (int i = 0; i < Tabs.TABS.length; i++) {
-      final Tabs.Tab t = Tabs.TABS[i];
-      final String label = Lang.t(t.labelKey);
-      LinearLayout cell = new LinearLayout(this);
-      cell.setOrientation(LinearLayout.VERTICAL);
-      cell.setGravity(Gravity.CENTER);
-      cell.setClickable(true);
-      cell.setFocusable(true);
-      cell.setContentDescription(label);
-      cell.setBackground(
-          new RippleDrawable(
-              ColorStateList.valueOf(0x33FFFFFF), null, Views.rounded(this, 0xFFFFFFFF, 999)));
-      cell.setOnClickListener(v -> selectTab(t.id));
-      ImageView icon = new ImageView(this);
-      icon.setImageResource(tabIconRes(t.id));
-      icon.setLayoutParams(new LinearLayout.LayoutParams(Views.dp(this, 22), Views.dp(this, 22)));
-      cell.addView(icon);
-      TextView text = new TextView(this);
-      text.setText(label);
-      text.setTextSize(11);
-      text.setGravity(Gravity.CENTER);
-      text.setSingleLine(true);
-      text.setPadding(0, Views.dp(this, 3), 0, 0);
-      cell.addView(text);
-      row.addView(cell, new LinearLayout.LayoutParams(0, -1, 1f));
-      navIcons.add(icon);
-      navLabels.add(text);
-    }
-    bar.addView(row, new FrameLayout.LayoutParams(-1, -1));
-    bar.addOnLayoutChangeListener(
-        new View.OnLayoutChangeListener() {
-          @Override
-          public void onLayoutChange(
-              View v,
-              int left,
-              int top,
-              int right,
-              int bottom,
-              int oldLeft,
-              int oldTop,
-              int oldRight,
-              int oldBottom) {
-            if (oldRight - oldLeft != right - left || oldBottom - oldTop != bottom - top) {
-              positionNavIndicator(false);
-            }
-          }
-        });
+    LiquidGlassTabBar bar = new LiquidGlassTabBar(this);
+    bar.setListener(this::selectTab);
+    bar.setSelectedTab(tab, false);
     navBar = bar;
-    tintNavItems();
     return bar;
-  }
-
-  private void positionNavIndicator(boolean animate) {
-    if (navBar == null || navIndicator == null) return;
-    int pad = Views.dp(this, 5);
-    int w = navBar.getWidth() - pad * 2;
-    int h = navBar.getHeight() - pad * 2;
-    if (w <= 0 || h <= 0) return;
-    int cellWidth = w / Tabs.TABS.length;
-    FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) navIndicator.getLayoutParams();
-    lp.width = cellWidth;
-    lp.height = h;
-    lp.leftMargin = pad;
-    lp.topMargin = pad;
-    navIndicator.setLayoutParams(lp);
-    float targetX = Tabs.indexOf(tab) * (float) cellWidth;
-    if (animate) {
-      navIndicator.animate().translationX(targetX).setDuration(200).start();
-    } else {
-      navIndicator.animate().cancel();
-      navIndicator.setTranslationX(targetX);
-    }
-  }
-
-  private void tintNavItems() {
-    int selectedIndex = Tabs.indexOf(tab);
-    for (int i = 0; i < navIcons.size() && i < navLabels.size(); i++) {
-      boolean selected = i == selectedIndex;
-      int color = ink(selected ? R.color.op_on_primary_container : R.color.op_text_secondary);
-      navIcons.get(i).setImageTintList(ColorStateList.valueOf(color));
-      TextView label = navLabels.get(i);
-      label.setTextColor(color);
-      label.setTypeface(selected ? Views.medium() : Typeface.create("sans-serif", Typeface.NORMAL));
-    }
   }
 
   private void selectTab(String id) {
     String next = Tabs.normalize(id);
     if (next.equals(tab)) return;
     tab = next;
-    positionNavIndicator(true);
-    tintNavItems();
+    if (navBar != null) navBar.setSelectedTab(next, true);
     renderPageContent();
-  }
-
-  private static int tabIconRes(String id) {
-    switch (Tabs.normalize(id)) {
-      case Tabs.SETTINGS:
-        return R.drawable.op_ic_tab_settings;
-      case Tabs.GUIDE:
-        return R.drawable.op_ic_tab_guide;
-      default:
-        return R.drawable.op_ic_tab_home;
-    }
   }
 
   private View topBar() {
     LinearLayout bar = new LinearLayout(this);
     bar.setGravity(Gravity.CENTER_VERTICAL);
-    bar.setPadding(Views.dp(this, 18), Views.dp(this, 8), Views.dp(this, 6), Views.dp(this, 2));
+    // One left start line: the header logo uses the same page side padding as the cards below.
+    int side = Views.wide(this) ? UiSpec.PAGE_SIDE_WIDE : UiSpec.PAGE_SIDE_NARROW;
+    bar.setPadding(
+        Views.dp(this, side), Views.dp(this, UiSpec.GROUP_GAP), Views.dp(this, UiSpec.GROUP_GAP), 0);
     // In-app logo follows the icon picked in Settings (same five designs as the launcher icon):
     // amber is the default, so the header shows the amber mark until another one is chosen.
     ImageView logo = new ImageView(this);
     logo.setImageResource(previewIconRes(iconId));
     logo.setScaleType(ImageView.ScaleType.CENTER_CROP);
-    logo.setBackground(Views.rounded(this, 0x00000000, 8));
+    logo.setBackground(Views.rounded(this, 0x00000000, UiSpec.INNER_RADIUS));
     logo.setClipToOutline(true);
     logo.setContentDescription("PadFont");
     LinearLayout.LayoutParams lp =
-        new LinearLayout.LayoutParams(Views.dp(this, 30), Views.dp(this, 30));
-    lp.setMargins(0, 0, Views.dp(this, 12), 0);
+        new LinearLayout.LayoutParams(Views.dp(this, 32), Views.dp(this, 32));
+    lp.setMargins(0, 0, Views.dp(this, UiSpec.GROUP_GAP), 0);
     bar.addView(logo, lp);
     TextView brand = new TextView(this);
     brand.setText("PadFont");
@@ -833,7 +733,7 @@ public final class MainActivity extends Activity {
     LinearLayout sumRow = new LinearLayout(this);
     sumRow.setOrientation(LinearLayout.HORIZONTAL);
     sumRow.setGravity(Gravity.CENTER_VERTICAL);
-    sumRow.setPadding(0, Views.dp(this, 2), 0, Views.dp(this, 4));
+    sumRow.setPadding(0, 0, 0, Views.dp(this, UiSpec.GROUP_GAP));
     sumRow.addView(Views.levelPill(this, summary.level, summary.badge));
     TextView sumDetail = new TextView(this);
     sumDetail.setText(summary.detail);
@@ -841,7 +741,7 @@ public final class MainActivity extends Activity {
     sumDetail.setTextColor(ink(R.color.op_text_secondary));
     sumDetail.setLineSpacing(0, 1.15f);
     LinearLayout.LayoutParams sdp = new LinearLayout.LayoutParams(0, -2, 1);
-    sdp.setMargins(Views.dp(this, 10), 0, 0, 0);
+    sdp.setMargins(Views.dp(this, UiSpec.GROUP_GAP), 0, 0, 0);
     sumRow.addView(sumDetail, sdp);
     stCard.addView(sumRow);
     Views.divider(stCard);
@@ -901,7 +801,7 @@ public final class MainActivity extends Activity {
       fn.setTextColor(ink(R.color.op_text));
       fn.setSingleLine(true);
       fn.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-      fn.setPadding(0, Views.dp(this, 10), 0, 0);
+      fn.setPadding(0, Views.dp(this, UiSpec.TWO), 0, 0);
       pickCard.addView(fn);
 
       TextView fam = new TextView(this);
@@ -912,13 +812,13 @@ public final class MainActivity extends Activity {
       fam.setTextColor(ink(R.color.op_text_secondary));
       fam.setSingleLine(true);
       fam.setEllipsize(TextUtils.TruncateAt.END);
-      fam.setPadding(0, Views.dp(this, 2), 0, 0);
+      fam.setPadding(0, 0, 0, 0);
       pickCard.addView(fam);
 
       // v1.1.6: the chip rows flow onto extra lines in a narrow window (360–480 dp) instead of
       // being clipped at the right card edge (Russian/Thai chips are wider than the card there).
       ViewGroup chips1 = Views.chipFlow(this);
-      chips1.setPadding(0, Views.dp(this, 8), 0, 0);
+      chips1.setPadding(0, Views.dp(this, UiSpec.GROUP_GAP), 0, 0);
       chips1.addView(
           Views.chip(this, pickedInfo.format, R.color.op_text_secondary, R.color.op_surface_high));
       chips1.addView(
@@ -936,7 +836,7 @@ public final class MainActivity extends Activity {
       pickCard.addView(chips1);
 
       ViewGroup chips2 = Views.chipFlow(this);
-      chips2.setPadding(0, Views.dp(this, 2), 0, 0);
+      chips2.setPadding(0, 0, 0, 0);
       chips2.addView(
           Views.chip(
               this,
@@ -1006,7 +906,9 @@ public final class MainActivity extends Activity {
             problem = null;
             render();
           };
-      if (sid.equals(scope)) Views.primaryButton(scopeRow, "✓ " + sc[1], pick);
+      // v1.2.6: the selected option uses the outlined selected style — the single filled
+      // accent CTA of the Home tab stays the [Apply font] button.
+      if (sid.equals(scope)) Views.selectedButton(scopeRow, "✓ " + sc[1], pick);
       else Views.button(scopeRow, sc[1], pick);
     }
     if (compatErr != null) {
@@ -1030,17 +932,17 @@ public final class MainActivity extends Activity {
     if (busy) {
       LinearLayout busyRow = new LinearLayout(this);
       busyRow.setGravity(Gravity.CENTER_VERTICAL);
-      busyRow.setPadding(0, Views.dp(this, 4), 0, Views.dp(this, 4));
+      busyRow.setPadding(0, Views.dp(this, UiSpec.GROUP_GAP), 0, Views.dp(this, UiSpec.GROUP_GAP));
       ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleSmall);
       pb.setIndeterminateTintList(ColorStateList.valueOf(ink(R.color.op_primary)));
-      busyRow.addView(pb, new LinearLayout.LayoutParams(Views.dp(this, 24), Views.dp(this, 24)));
+      busyRow.addView(pb, new LinearLayout.LayoutParams(Views.dp(this, UiSpec.THREE), Views.dp(this, UiSpec.THREE)));
       TextView bt = new TextView(this);
       bt.setText(busyText);
       bt.setTextSize(Views.BODY);
       bt.setTypeface(Views.medium());
       bt.setTextColor(ink(R.color.op_primary));
       LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
-      bp.setMargins(Views.dp(this, 10), 0, 0, 0);
+      bp.setMargins(Views.dp(this, UiSpec.GROUP_GAP), 0, 0, 0);
       busyRow.addView(bt, bp);
       runCard.addView(busyRow);
     }
@@ -1147,18 +1049,18 @@ public final class MainActivity extends Activity {
     LinearLayout themeAutoRow = pairRow(body);
     Button autoBtn =
         ThemeMode.AUTO.equals(themeMode)
-            ? Views.primaryButton(
+            ? Views.selectedButton(
                 themeAutoRow, "✓ " + Lang.t("theme_auto"), () -> chooseTheme(ThemeMode.AUTO))
             : Views.button(themeAutoRow, Lang.t("theme_auto"), () -> chooseTheme(ThemeMode.AUTO));
     LinearLayout themeRow = pairRow(body);
     Button darkBtn =
         ThemeMode.DARK.equals(themeMode)
-            ? Views.primaryButton(
+            ? Views.selectedButton(
                 themeRow, "✓ " + Lang.t("theme_dark"), () -> chooseTheme(ThemeMode.DARK))
             : Views.button(themeRow, Lang.t("theme_dark"), () -> chooseTheme(ThemeMode.DARK));
     Button lightBtn =
         ThemeMode.LIGHT.equals(themeMode)
-            ? Views.primaryButton(
+            ? Views.selectedButton(
                 themeRow, "✓ " + Lang.t("theme_light"), () -> chooseTheme(ThemeMode.LIGHT))
             : Views.button(themeRow, Lang.t("theme_light"), () -> chooseTheme(ThemeMode.LIGHT));
     autoBtn.setEnabled(!locked);
@@ -1200,7 +1102,7 @@ public final class MainActivity extends Activity {
     scope.setTextColor(ink(R.color.op_text_secondary));
     scope.setMaxLines(2);
     LinearLayout.LayoutParams scopeLp = new LinearLayout.LayoutParams(0, -2, 1f);
-    scopeLp.setMargins(0, 0, Views.dp(this, 10), 0);
+    scopeLp.setMargins(0, 0, Views.dp(this, UiSpec.GROUP_GAP), 0);
     valueRow.addView(scope, scopeLp);
     final TextView value = new TextView(this);
     value.setText(Lang.f("glass_value", startPercent));
@@ -1230,7 +1132,7 @@ public final class MainActivity extends Activity {
     seek.setEnabled(!locked);
     seek.setAlpha(locked ? 0.5f : 1f);
     LinearLayout.LayoutParams seekLp = new LinearLayout.LayoutParams(-1, -2);
-    seekLp.setMargins(0, Views.dp(this, 2), 0, 0);
+    seekLp.setMargins(0, Views.dp(this, UiSpec.GROUP_GAP), 0, 0);
     body.addView(seek, seekLp);
 
     LinearLayout ends = new LinearLayout(this);
@@ -1342,7 +1244,7 @@ public final class MainActivity extends Activity {
     popupSwitch.setTextSize(Views.BODY);
     popupSwitch.setTextColor(ink(R.color.op_text));
     popupSwitch.setChecked(launchPopup);
-    popupSwitch.setPadding(0, Views.dp(this, 10), 0, Views.dp(this, 4));
+    popupSwitch.setPadding(0, Views.dp(this, UiSpec.GROUP_GAP), 0, 0);
     popupSwitch.setOnCheckedChangeListener(
         (btn, checked) -> {
           launchPopup = checked;
@@ -1359,7 +1261,7 @@ public final class MainActivity extends Activity {
     autoSwitch.setTextSize(Views.BODY);
     autoSwitch.setTextColor(ink(R.color.op_text));
     autoSwitch.setChecked(autoUpdate);
-    autoSwitch.setPadding(0, Views.dp(this, 10), 0, Views.dp(this, 8));
+    autoSwitch.setPadding(0, Views.dp(this, UiSpec.GROUP_GAP), 0, Views.dp(this, UiSpec.GROUP_GAP));
     autoSwitch.setOnCheckedChangeListener(
         (btn, checked) -> {
           autoUpdate = checked;
@@ -1393,7 +1295,7 @@ public final class MainActivity extends Activity {
     stateView.setTextSize(Views.CAPTION + 1);
     stateView.setTextColor(ink(R.color.op_text_secondary));
     stateView.setLineSpacing(0, 1.15f);
-    stateView.setPadding(0, Views.dp(this, 10), 0, 0);
+    stateView.setPadding(0, Views.dp(this, UiSpec.GROUP_GAP), 0, 0);
     body.addView(stateView);
   }
 
@@ -1423,6 +1325,15 @@ public final class MainActivity extends Activity {
         Lang.t("guide_verified_text"));
 
     Views.callout(guideCard, Views.Tone.INFO, Lang.t("guide_diff_title"), Lang.t("guide_diff_text"));
+    // v1.2.6 (ColorOS 17 / LiquidFont · FontMM findings): which English font paths (OPSans-En…)
+    // and font XMLs (font_fallback.xml replaces the DEPRECATED fonts.xml) exist on this device,
+    // plus the Play Store / Chrome / Gmail downloadable-font bypass warning.
+    addColorOs17Guide(guideCard);
+    Views.callout(
+        guideCard,
+        Views.Tone.WARNING,
+        Lang.t("guide_store_title"),
+        Lang.t("guide_store_text"));
     Views.body(guideCard, Lang.t("guide_step1"));
     Views.body(guideCard, Lang.t("guide_step2"));
     Views.body(guideCard, Lang.t("guide_step3"));
@@ -1473,6 +1384,46 @@ public final class MainActivity extends Activity {
     for (String key : Guide.NOTES) Views.caption(more, Lang.t(key));
   }
 
+  /**
+   * v1.2.6: ColorOS 17 font path check callout — lists the detected Latin font targets
+   * (Roboto, SysSans-En, OPSans-En…) and font config XMLs (font_fallback.xml first, because
+   * fonts.xml is marked DEPRECATED on ColorOS 17). Without root the lists cannot be read, so it
+   * shows the "connect temporary root" hint instead of guessing.
+   */
+  private void addColorOs17Guide(LinearLayout guideCard) {
+    String text;
+    if (status == null || !status.rootOk) {
+      text = Lang.t("guide_c17_need_root");
+    } else {
+      String latin = joinBaseNames(status.latinPresent);
+      String xml = joinBaseNames(status.xmlPresent);
+      text =
+          (latin.isEmpty()
+                  ? Lang.t("guide_c17_latin_none")
+                  : Lang.f("guide_c17_latin_found", latin))
+              + "\n"
+              + (xml.isEmpty()
+                  ? Lang.t("guide_c17_xml_none")
+                  : Lang.f("guide_c17_xml_found", xml));
+    }
+    Views.callout(guideCard, Views.Tone.INFO, Lang.t("guide_c17_title"), text);
+  }
+
+  /** Comma-separated file names of detected target paths (empty for a null/empty list). */
+  private static String joinBaseNames(java.util.List<String> paths) {
+    if (paths == null || paths.isEmpty()) return "";
+    StringBuilder sb = new StringBuilder();
+    for (String p : paths) {
+      if (p == null || p.trim().isEmpty()) continue;
+      String name = p.trim();
+      int slash = name.lastIndexOf('/');
+      if (slash >= 0) name = name.substring(slash + 1);
+      if (sb.length() > 0) sb.append(", ");
+      sb.append(name);
+    }
+    return sb.toString();
+  }
+
   /** Opens a guide link in the browser; with no browser available, copies the URL instead. */
   private void openGuideLink(Guide.Link link) {
     Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(link.url));
@@ -1521,7 +1472,7 @@ public final class MainActivity extends Activity {
     LinearLayout autoRow = pairRow(body);
     Button autoBtn =
         Lang.AUTO.equals(stored)
-            ? Views.primaryButton(
+            ? Views.selectedButton(
                 autoRow, "✓ " + Lang.t("lang_auto"), () -> chooseLanguage(Lang.AUTO))
             : Views.button(autoRow, Lang.t("lang_auto"), () -> chooseLanguage(Lang.AUTO));
     autoBtn.setEnabled(!locked);
@@ -1535,7 +1486,7 @@ public final class MainActivity extends Activity {
         boolean selected = code.equals(stored);
         Button b =
             selected
-                ? Views.primaryButton(row, "✓ " + name, () -> chooseLanguage(code))
+                ? Views.selectedButton(row, "✓ " + name, () -> chooseLanguage(code))
                 : Views.button(row, name, () -> chooseLanguage(code));
         b.setEnabled(!locked);
         b.setAlpha(locked ? 0.5f : 1f);
@@ -1550,7 +1501,7 @@ public final class MainActivity extends Activity {
     LinearLayout row = new LinearLayout(this);
     row.setOrientation(LinearLayout.HORIZONTAL);
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-    lp.setMargins(0, Views.dp(this, 4), 0, 0);
+    lp.setMargins(0, Views.dp(this, UiSpec.GROUP_GAP), 0, 0);
     parent.addView(row, lp);
     return row;
   }
@@ -1572,7 +1523,7 @@ public final class MainActivity extends Activity {
     for (int start = 0; start < IconChoice.OPTIONS.length; start += columns) {
       LinearLayout row = new LinearLayout(this);
       row.setOrientation(LinearLayout.HORIZONTAL);
-      row.setPadding(0, Views.dp(this, start == 0 ? 8 : 10), 0, 0);
+      row.setPadding(0, Views.dp(this, UiSpec.GROUP_GAP), 0, 0);
       int end = Math.min(start + columns, IconChoice.OPTIONS.length);
       for (int i = start; i < end; i++) {
         IconChoice.Option opt = IconChoice.OPTIONS[i];
@@ -1597,7 +1548,7 @@ public final class MainActivity extends Activity {
     LinearLayout cell = new LinearLayout(this);
     cell.setOrientation(LinearLayout.VERTICAL);
     cell.setGravity(Gravity.CENTER_HORIZONTAL);
-    cell.setPadding(0, Views.dp(this, 4), 0, Views.dp(this, 4));
+    cell.setPadding(0, Views.dp(this, UiSpec.GROUP_GAP), 0, Views.dp(this, UiSpec.GROUP_GAP));
     cell.setClickable(true);
     cell.setFocusable(true);
     cell.setEnabled(!locked);
@@ -1609,12 +1560,12 @@ public final class MainActivity extends Activity {
         new RippleDrawable(
             ColorStateList.valueOf(ink(R.color.op_outline)),
             null,
-            Views.rounded(this, 0xffffffff, 14)));
+            Views.rounded(this, 0xffffffff, UiSpec.INNER_RADIUS)));
     cell.setOnClickListener(v -> selectIcon(opt.id));
 
     int thumbSize = Views.dp(this, 48);
     FrameLayout wrap = new FrameLayout(this);
-    GradientDrawable thumbBg = Views.rounded(this, 0x00000000, 14);
+    GradientDrawable thumbBg = Views.rounded(this, 0x00000000, UiSpec.INNER_RADIUS);
     thumbBg.setStroke(
         Views.dp(this, selected ? 2 : 1),
         ink(selected ? R.color.op_primary : R.color.op_outline));
@@ -1629,10 +1580,10 @@ public final class MainActivity extends Activity {
       ImageView badge = new ImageView(this);
       badge.setImageResource(R.drawable.op_ic_check_circle);
       badge.setImageTintList(ColorStateList.valueOf(ink(R.color.op_primary)));
-      badge.setBackground(Views.rounded(this, ink(R.color.op_surface), 999));
+      badge.setBackground(Views.rounded(this, ink(R.color.op_surface), UiSpec.PILL_RADIUS));
       badge.setContentDescription(Lang.t("icon_selected_desc"));
       FrameLayout.LayoutParams bp =
-          new FrameLayout.LayoutParams(Views.dp(this, 18), Views.dp(this, 18));
+          new FrameLayout.LayoutParams(Views.dp(this, UiSpec.ICON_HINT), Views.dp(this, UiSpec.ICON_HINT));
       bp.gravity = Gravity.TOP | Gravity.END;
       wrap.addView(badge, bp);
     }
@@ -1648,7 +1599,7 @@ public final class MainActivity extends Activity {
     label.setSingleLine(true);
     label.setEllipsize(TextUtils.TruncateAt.END);
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-    lp.setMargins(0, Views.dp(this, 6), 0, 0);
+    lp.setMargins(0, Views.dp(this, UiSpec.GROUP_GAP), 0, 0);
     cell.addView(label, lp);
     return cell;
   }
@@ -1793,9 +1744,13 @@ public final class MainActivity extends Activity {
     input.setTextSize(Views.BODY);
     input.setTextColor(ink(R.color.op_text));
     input.setHintTextColor(ink(R.color.op_text_muted));
-    input.setBackground(Views.rounded(this, ink(R.color.op_surface_high), 14));
+    input.setBackground(Views.rounded(this, ink(R.color.op_surface_high), UiSpec.INNER_RADIUS));
     input.setPadding(
-        Views.dp(this, 14), Views.dp(this, 12), Views.dp(this, 14), Views.dp(this, 12));
+        Views.dp(this, UiSpec.TWO),
+        Views.dp(this, UiSpec.GROUP_GAP),
+        Views.dp(this, UiSpec.TWO),
+        Views.dp(this, UiSpec.GROUP_GAP));
+    input.setMinimumHeight(Views.dp(this, UiSpec.TOUCH_MIN));
     input.setContentDescription(Lang.t("compare_input_desc"));
     input.setText(compareSentence);
     try {
@@ -1803,7 +1758,7 @@ public final class MainActivity extends Activity {
     } catch (RuntimeException ignored) {
     }
     LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(-1, -2);
-    ilp.setMargins(0, Views.dp(this, 10), 0, 0);
+    ilp.setMargins(0, Views.dp(this, UiSpec.GROUP_GAP), 0, 0);
     pickCard.addView(input, ilp);
 
     final boolean sideBySide = Views.wide(this);
@@ -1825,7 +1780,7 @@ public final class MainActivity extends Activity {
     note.setTextSize(Views.CAPTION);
     note.setTextColor(ink(R.color.op_text_muted));
     note.setLineSpacing(0, 1.15f);
-    note.setPadding(0, Views.dp(this, 2), 0, 0);
+    note.setPadding(0, Views.dp(this, UiSpec.GROUP_GAP), 0, 0);
     pickCard.addView(note);
 
     final FontInspector.Coverage coverage = pickedCoverage;
@@ -1847,7 +1802,7 @@ public final class MainActivity extends Activity {
         });
 
     ViewGroup chips = Views.chipFlow(this);
-    chips.setPadding(0, Views.dp(this, 4), 0, 0);
+    chips.setPadding(0, Views.dp(this, UiSpec.GROUP_GAP), 0, 0);
     for (int i = 0; i < CompareSample.CHIP_SENTENCES.length && i < CompareSample.CHIP_KEYS.length; i++) {
       final String sentence = CompareSample.CHIP_SENTENCES[i];
       chips.addView(
@@ -1881,9 +1836,12 @@ public final class MainActivity extends Activity {
       LinearLayout row, String label, boolean sideBySide, int index, Typeface tf) {
     LinearLayout panel = new LinearLayout(this);
     panel.setOrientation(LinearLayout.VERTICAL);
-    panel.setBackground(Views.rounded(this, ink(R.color.op_surface_high), 14));
+    panel.setBackground(Views.rounded(this, ink(R.color.op_surface_high), UiSpec.INNER_RADIUS));
     panel.setPadding(
-        Views.dp(this, 12), Views.dp(this, 10), Views.dp(this, 12), Views.dp(this, 12));
+        Views.dp(this, UiSpec.TWO),
+        Views.dp(this, UiSpec.TWO),
+        Views.dp(this, UiSpec.TWO),
+        Views.dp(this, UiSpec.TWO));
     TextView cap = new TextView(this);
     cap.setText(label);
     cap.setTextSize(Views.CAPTION);
@@ -1897,15 +1855,15 @@ public final class MainActivity extends Activity {
     text.setLineSpacing(0, 1.15f);
     text.setTextColor(ink(R.color.op_text));
     text.setTypeface(tf == null ? Typeface.DEFAULT : tf);
-    text.setPadding(0, Views.dp(this, 6), 0, 0);
+    text.setPadding(0, Views.dp(this, UiSpec.GROUP_GAP), 0, 0);
     panel.addView(text);
     LinearLayout.LayoutParams lp;
     if (sideBySide) {
       lp = new LinearLayout.LayoutParams(0, -2, 1f);
-      lp.setMargins(index == 0 ? 0 : Views.dp(this, 6), Views.dp(this, 8), index == 0 ? Views.dp(this, 6) : 0, 0);
+      lp.setMargins(index == 0 ? 0 : Views.dp(this, UiSpec.GROUP_GAP), Views.dp(this, UiSpec.GROUP_GAP), index == 0 ? Views.dp(this, UiSpec.GROUP_GAP) : 0, 0);
     } else {
       lp = new LinearLayout.LayoutParams(-1, -2);
-      lp.setMargins(0, Views.dp(this, 8), 0, 0);
+      lp.setMargins(0, Views.dp(this, UiSpec.GROUP_GAP), 0, 0);
     }
     row.addView(panel, lp);
     return text;
@@ -2248,12 +2206,150 @@ public final class MainActivity extends Activity {
       return;
     }
     final String fname = pickedName == null ? Lang.t("picked_font_fallback") : pickedName;
+    // v1.2.6: link the compare sentence into the apply confirmation — the sentence, the cmap
+    // coverage summary (missing glyphs fall back to the system font) and a grouped breakdown of
+    // the missing characters are shown before the user commits.
+    final String sentence = CompareSample.normalize(compareSentence);
+    final int[] missing = pickedCoverage == null ? null : pickedCoverage.missing(sentence);
+
+    LinearLayout box = new LinearLayout(this);
+    box.setOrientation(LinearLayout.VERTICAL);
+    int boxPad = Views.dp(this, UiSpec.DIALOG_PADDING);
+    box.setPadding(boxPad, Views.dp(this, UiSpec.GROUP_GAP), boxPad, 0);
+
+    TextView message = new TextView(this);
+    message.setText(Lang.f("dialog_apply_message", fname, FontInspector.scopeLabel(scope)));
+    message.setTextSize(Views.BODY);
+    message.setTextColor(ink(R.color.op_text_secondary));
+    message.setLineSpacing(0, 1.2f);
+    box.addView(message);
+
+    Views.overline(box, Lang.t("apply_confirm_compare_title"));
+    TextView sentenceView = new TextView(this);
+    sentenceView.setText(Lang.f("apply_confirm_sentence_label", sentence));
+    sentenceView.setTextSize(CompareSample.COMPARE_SP);
+    sentenceView.setTextColor(ink(R.color.op_text));
+    sentenceView.setLineSpacing(0, 1.15f);
+    Typeface preview = null;
+    if (pickedFile != null) {
+      try {
+        preview = Typeface.createFromFile(pickedFile);
+      } catch (Throwable ignored) {
+      }
+    }
+    if (preview != null) sentenceView.setTypeface(preview);
+    sentenceView.setBackground(Views.rounded(this, ink(R.color.op_surface_high), UiSpec.INNER_RADIUS));
+    sentenceView.setPadding(
+        Views.dp(this, UiSpec.TWO),
+        Views.dp(this, UiSpec.GROUP_GAP),
+        Views.dp(this, UiSpec.TWO),
+        Views.dp(this, UiSpec.GROUP_GAP));
+    LinearLayout.LayoutParams svLp = new LinearLayout.LayoutParams(-1, -2);
+    svLp.setMargins(0, 0, 0, Views.dp(this, UiSpec.GROUP_GAP));
+    box.addView(sentenceView, svLp);
+
+    final LinearLayout breakdown = new LinearLayout(this);
+    breakdown.setOrientation(LinearLayout.VERTICAL);
+    breakdown.setVisibility(View.GONE);
+
+    if (preview == null) {
+      addDialogNote(box, Views.Tone.WARNING, Lang.t("apply_confirm_coverage_read_failed"));
+    } else if (pickedCoverage == null) {
+      addDialogNote(box, Views.Tone.WARNING, Lang.t("apply_confirm_coverage_unknown"));
+    } else if (missing == null || missing.length == 0) {
+      addDialogNote(box, Views.Tone.SUCCESS, Lang.t("apply_confirm_coverage_ok"));
+    } else {
+      addDialogNote(
+          box,
+          Views.Tone.WARNING,
+          Lang.f(
+              "apply_confirm_coverage_missing",
+              missing.length,
+              CompareSample.glyphList(missing, CompareSample.MAX_GLYPHS_LISTED)));
+      final GlyphClass.Group[] groups = GlyphClass.group(missing);
+      if (groups.length > 0) {
+        TextView title = new TextView(this);
+        title.setText(Lang.t("apply_confirm_breakdown_title"));
+        title.setTextSize(Views.CAPTION);
+        title.setTypeface(Views.medium());
+        title.setTextColor(ink(R.color.op_text_secondary));
+        title.setPadding(0, Views.dp(this, UiSpec.GROUP_GAP), 0, 0);
+        breakdown.addView(title);
+        for (GlyphClass.Group g : groups) {
+          TextView row = new TextView(this);
+          row.setText(
+              Lang.f(
+                  "apply_confirm_group_row",
+                  Lang.t(g.key),
+                  g.codePoints.length,
+                  CompareSample.glyphList(g.codePoints, CompareSample.MAX_GLYPHS_LISTED)));
+          row.setTextSize(Views.CAPTION + 1);
+          row.setTextColor(ink(R.color.op_text));
+          row.setLineSpacing(0, 1.15f);
+          row.setPadding(0, Views.dp(this, UiSpec.GROUP_GAP), 0, 0);
+          breakdown.addView(row);
+        }
+      } else {
+        TextView empty = new TextView(this);
+        empty.setText(Lang.t("apply_confirm_breakdown_empty"));
+        empty.setTextSize(Views.CAPTION + 1);
+        empty.setTextColor(ink(R.color.op_text_secondary));
+        breakdown.addView(empty);
+      }
+      box.addView(breakdown, new LinearLayout.LayoutParams(-1, -2));
+      LinearLayout toggleRow = Views.actions(box);
+      final Button toggle =
+          Views.button(toggleRow, Lang.t("apply_confirm_breakdown_button"), () -> {});
+      toggle.setOnClickListener(
+          v -> {
+            boolean show = breakdown.getVisibility() != View.VISIBLE;
+            breakdown.setVisibility(show ? View.VISIBLE : View.GONE);
+            String nextLabel =
+                Lang.t(show ? "apply_confirm_breakdown_hide" : "apply_confirm_breakdown_button");
+            toggle.setText(nextLabel);
+            toggle.setContentDescription(nextLabel);
+          });
+      toggle.setContentDescription(Lang.t("apply_confirm_breakdown_button"));
+    }
+
     new AlertDialog.Builder(this)
         .setTitle(Lang.t("dialog_apply_title"))
-        .setMessage(Lang.f("dialog_apply_message", fname, FontInspector.scopeLabel(scope)))
+        .setView(box)
         .setNegativeButton(Lang.t("btn_cancel"), null)
         .setPositiveButton(Lang.t("btn_apply"), (d, w) -> runApply())
         .show();
+  }
+
+  /** Small tone-colored note inside the apply confirmation dialog (tree node, not a card). */
+  private void addDialogNote(LinearLayout parent, Views.Tone tone, String text) {
+    int fgRes =
+        tone == Views.Tone.SUCCESS
+            ? R.color.op_success
+            : tone == Views.Tone.DANGER ? R.color.op_danger : R.color.op_warning;
+    int bgRes =
+        tone == Views.Tone.SUCCESS
+            ? R.color.op_success_container
+            : tone == Views.Tone.DANGER
+                ? R.color.op_danger_container
+                : R.color.op_warning_container;
+    TextView note = new TextView(this);
+    note.setText(text);
+    note.setTextSize(Views.CAPTION + 1);
+    note.setTextColor(ink(R.color.op_text));
+    note.setLineSpacing(0, 1.18f);
+    note.setBackground(Views.rounded(this, ink(bgRes), UiSpec.INNER_RADIUS));
+    note.setPadding(
+        Views.dp(this, UiSpec.TWO),
+        Views.dp(this, UiSpec.GROUP_GAP),
+        Views.dp(this, UiSpec.TWO),
+        Views.dp(this, UiSpec.GROUP_GAP));
+    note.setContentDescription(text);
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+    lp.setMargins(0, 0, 0, Views.dp(this, UiSpec.GROUP_GAP));
+    parent.addView(note, lp);
+    // fgRes is kept meaningful for future tones; tint the note text on danger/warning.
+    if (tone != Views.Tone.SUCCESS) note.setTextColor(ink(fgRes));
+    else note.setTextColor(ink(R.color.op_text));
   }
 
   private void runApply() {
@@ -2723,8 +2819,8 @@ public final class MainActivity extends Activity {
     LinearLayout box = new LinearLayout(this);
     box.setOrientation(LinearLayout.VERTICAL);
     box.setBackground(LiquidGlassDrawable.dialog(this));
-    int pad = Views.dp(this, 22);
-    box.setPadding(pad, pad, pad, Views.dp(this, 16));
+    int pad = Views.dp(this, UiSpec.DIALOG_PADDING);
+    box.setPadding(pad, pad, pad, Views.dp(this, UiSpec.TWO));
     Views.overline(box, Lang.t("update_overline"));
     Views.title(box, Lang.f("update_dialog_title", rel.version));
     TextView versions = new TextView(this);
@@ -2732,7 +2828,7 @@ public final class MainActivity extends Activity {
         Lang.f("update_dialog_versions", AppUpdater.normalizeVersion(currentVersion), rel.version));
     versions.setTextSize(Views.BODY);
     versions.setTextColor(ink(R.color.op_text_secondary));
-    versions.setPadding(0, Views.dp(this, 2), 0, Views.dp(this, 6));
+    versions.setPadding(0, 0, 0, Views.dp(this, UiSpec.GROUP_GAP));
     box.addView(versions);
     Views.subheading(box, Lang.t("update_dialog_notes_title"));
     String notes = rel.notes();
@@ -3012,8 +3108,8 @@ public final class MainActivity extends Activity {
     LinearLayout box = new LinearLayout(this);
     box.setOrientation(LinearLayout.VERTICAL);
     box.setBackground(LiquidGlassDrawable.dialog(this));
-    int pad = Views.dp(this, 22);
-    box.setPadding(pad, pad, pad, Views.dp(this, 16));
+    int pad = Views.dp(this, UiSpec.DIALOG_PADDING);
+    box.setPadding(pad, pad, pad, Views.dp(this, UiSpec.TWO));
     Views.overline(box, Lang.t("update_overline"));
     Views.title(box, Lang.t("update_blocked_title"));
     TextView body = new TextView(this);
@@ -3021,7 +3117,7 @@ public final class MainActivity extends Activity {
     body.setTextSize(Views.CAPTION + 1);
     body.setTextColor(ink(R.color.op_text_secondary));
     body.setLineSpacing(0, 1.18f);
-    body.setPadding(0, Views.dp(this, 6), 0, Views.dp(this, 6));
+    body.setPadding(0, Views.dp(this, UiSpec.GROUP_GAP), 0, Views.dp(this, UiSpec.GROUP_GAP));
     box.addView(body);
     final AlertDialog[] holder = new AlertDialog[1];
     LinearLayout buttons = Views.buttonColumn(box);

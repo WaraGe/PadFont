@@ -29,6 +29,9 @@ mkdir -p build/test-classes
   src/dev/warage/padfont/NarrowLayout.java \
   src/dev/warage/padfont/SingleFlight.java \
   src/dev/warage/padfont/CompareSample.java \
+  src/dev/warage/padfont/UiSpec.java \
+  src/dev/warage/padfont/LiquidGlassTabBarModel.java \
+  src/dev/warage/padfont/GlyphClass.java \
   tests/dev/warage/padfont/FontInspectorTest.java \
   tests/dev/warage/padfont/LangTest.java \
   tests/dev/warage/padfont/GuideTest.java \
