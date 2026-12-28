@@ -14,6 +14,8 @@ rm -rf build/test-classes
 mkdir -p build/test-classes
 "$JAVAC" -encoding UTF-8 --release 8 -d build/test-classes \
   src/dev/warage/padfont/Lang.java \
+  src/dev/warage/padfont/Diagnostics.java \
+  src/dev/warage/padfont/UiTokens.java \
   src/dev/warage/padfont/Guide.java \
   src/dev/warage/padfont/FontInspector.java \
   src/dev/warage/padfont/RootRunner.java \

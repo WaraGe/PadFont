@@ -373,7 +373,8 @@ public final class FontRepository {
    * target lists).
    */
   static void applyStatusBlocks(Status s, Map<String, List<String>> sec) {
-    s.lastStatus = first(sec, "status", "");
+    // v1.2.7 audit: the status record is device-side text shown in callouts/rows — sanitize it.
+    s.lastStatus = Diagnostics.clip(first(sec, "status", ""), 300);
     s.bootHook = "yes".equals(first(sec, "hook", "no"));
     s.hookHeaderOk = "yes".equals(first(sec, "hookheader", "no"));
     s.hookExec = "yes".equals(first(sec, "hookexec", "no"));
@@ -421,9 +422,9 @@ public final class FontRepository {
       if (eq <= 0) continue;
       String k = line.substring(0, eq).trim();
       String v = line.substring(eq + 1).trim();
-      if ("name".equals(k)) s.savedName = v;
+      if ("name".equals(k)) s.savedName = Diagnostics.clip(v, 80);
       else if ("scope".equals(k) && FontInspector.validScope(v)) s.savedScope = v;
-      else if ("summary".equals(k)) s.savedSummary = v;
+      else if ("summary".equals(k)) s.savedSummary = Diagnostics.clip(v, 160);
     }
   }
 
@@ -918,8 +919,8 @@ public final class FontRepository {
    * the message when stderr is empty.
    */
   static String restoreFailureMessage(String restoreRc, String stderr) {
-    String err = stderr == null ? "" : stderr.trim();
-    if (err.length() > 300) err = err.substring(err.length() - 300);
+    // v1.2.7 audit: font.sh stderr is untrusted device output; clean ANSI/bidi/controls first.
+    String err = Diagnostics.tail(stderr == null ? "" : stderr, 300);
     return Lang.f("repo_restore_step_failed", restoreRc) + (err.isEmpty() ? "" : ": " + err);
   }
 

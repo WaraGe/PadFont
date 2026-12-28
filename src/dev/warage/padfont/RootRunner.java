@@ -41,16 +41,22 @@ public class RootRunner {
       return launched && !timedOut && exitCode == 0;
     }
 
-    /** Short, user-presentable reason the command failed. */
+    /**
+     * Short, user-presentable reason the command failed. v1.2.7 audit: su / shell stderr is
+     * untrusted device output and goes through the shared {@link Diagnostics} sanitizer before it
+     * reaches a callout, a toast or a stored log line (same root cause as the PadCTS v1.2.6
+     * RootRunner fix — this shared helper was the remaining unsanitized entry point).
+     */
     public String failureDetail() {
       if (!launched) {
-        return launchError == null ? Lang.t("cmd_launch_failed") : launchError;
+        return launchError == null
+            ? Lang.t("cmd_launch_failed")
+            : Diagnostics.clip(launchError, 300);
       }
       if (timedOut) return Lang.t("cmd_timeout");
       String e = stderr == null ? "" : stderr.trim();
       String o = stdout == null ? "" : stdout.trim();
-      String detail = !e.isEmpty() ? e : o;
-      if (detail.length() > 300) detail = detail.substring(detail.length() - 300);
+      String detail = Diagnostics.tail(!e.isEmpty() ? e : o, 300);
       return detail.isEmpty() ? ("exit code " + exitCode) : detail;
     }
   }

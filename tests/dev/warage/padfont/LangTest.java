@@ -378,14 +378,16 @@ public final class LangTest {
         Lang.setActive(code);
         for (IconChoice.Option o : IconChoice.OPTIONS) {
           iconChecked++;
-          if (estWidthDp(IconChoice.labelFor(o.id), 12f) > cell) iconOver++;
+          if (estWidthDp(IconChoice.labelFor(o.id), NarrowLayout.iconLabelSp(w)) > cell) iconOver++;
         }
       }
     }
     Lang.setActive("ko");
     check(iconOver == 0,
-        "v1.1.6 icon labels fit their cell at 360/411/480 dp with the 3-column grid (" + iconChecked
+        "v1.2.7 icon labels fit their cell at 360/411/480 dp with the 3-column grid and 11 sp labels (" + iconChecked
             + " checks, over=" + iconOver + ")");
+    check(NarrowLayout.iconLabelSp(360) == 11f && NarrowLayout.iconLabelSp(560) == 12f,
+        "v1.2.7 icon label size: 11 sp narrow (< 560 dp), 12 sp wide");
     // Tab labels (3-up capsule): the dock is at most 440 dp wide and 360-32=328 dp here.
     double tabCell360 = (Math.min(440f, 360f - 32f) - 10f) / 3f;
     check(maxTabLabel <= tabCell360,
@@ -495,7 +497,7 @@ public final class LangTest {
             && !mainUi.contains("LinearLayout chips2 = new LinearLayout(this)"),
         "MainActivity: adaptive 3/5-column icon grid with spacer cells, ellipsized icon labels, both fact chip rows + the v1.2.5 compare chips use chipFlow");
     int linksAt = mainUi.indexOf("for (int i = 0; i < Guide.LINKS.length; i += 2)");
-    check(linksAt > 0 && mainUi.substring(linksAt, Math.min(mainUi.length(), linksAt + 260)).contains("Views.actions(guideCard)"),
+    check(linksAt > 0 && mainUi.substring(linksAt, Math.min(mainUi.length(), linksAt + 260)).contains("Views.actions(linksPanel)"),
         "guide link buttons stack in narrow windows (Views.actions) instead of half-width pair rows");
 
     // ---- 11. v1.2: 0-100% transparency slider + narrow-window button rows ----
@@ -583,12 +585,12 @@ public final class LangTest {
             && mainUi.contains("final GlassSeekBar seek = new GlassSeekBar(this);")
             && mainUi.contains("seek.setMax(GlassLevel.MAX_PERCENT);")
             && mainUi.contains("seek.setProgress(startPercent);")
-            && mainUi.contains("buildGlassSliderCard(page, true);")
-            && mainUi.contains("buildGlassSliderCard(page, false);")
+            && mainUi.contains("\"settings.glass_dock\"")
+            && mainUi.contains("\"settings.glass_card\"")
             && !mainUi.contains("for (String gid : GlassLevel.IDS)")
             && !mainUi.contains("LinearLayout glassRow = Views.actions(glassCard);")
             && mainUi.contains("LinearLayout buttons = Views.buttonColumn(box);"),
-        "MainActivity: the 3 presets are replaced by the 0-100% SeekBar slider and the blocked dialog uses Views.buttonColumn");
+        "MainActivity: the two glass transparency accordions (dock/card) replace the presets and the blocked dialog uses Views.buttonColumn");
 
     System.out.println("PASS: Lang JVM tests (" + checks + " checks)");
   }

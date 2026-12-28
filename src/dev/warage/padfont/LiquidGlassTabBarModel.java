@@ -22,8 +22,13 @@ package dev.warage.padfont;
 public final class LiquidGlassTabBarModel {
   private LiquidGlassTabBarModel() {}
 
-  /** Magnify on grab: 1.05 (the reference grows the pill 1.04–1.06 the moment dragging starts). */
-  public static final float GRAB_SCALE = 1.05f;
+  /** Magnify on grab: 1.07 (v1.2.7 lens magnify range 1.06–1.08, same as PadCTS v1.2.6). */
+  public static final float GRAB_SCALE = 1.07f;
+  /** Lower / upper bounds of the magnify-on-grab lens range. */
+  public static final float GRAB_SCALE_MIN = 1.06f;
+  public static final float GRAB_SCALE_MAX = 1.08f;
+  /** Rest scale of the selection pill. */
+  public static final float REST_SCALE = 1.0f;
 
   /** Fraction of a tab cell the pill must cross before the release snaps to it. */
   public static final float SNAP_THRESHOLD = 0.5f;
@@ -43,13 +48,13 @@ public final class LiquidGlassTabBarModel {
   /** Extra scale a tab icon gains while the pill passes over its centre (ripple deformation). */
   public static final float EMPHASIS_SCALE = 0.06f;
 
-  // ---- 3-tier glass fallback (no gradients) ----
-  /** Tier 0: clear glass — no tint, no blur; only the thin rim is drawn. */
-  public static final int TIER_CLEAR = 0;
-  /** Tier 1: flat translucent solid tint (API 28–30, or any API at 100%). */
-  public static final int TIER_TINT = 1;
-  /** Tier 2: API 31+ RenderEffect backdrop blur behind the translucent tint. */
-  public static final int TIER_BLUR = 2;
+  // ---- v1.2.7 crystal glass tiers (blur 0 %) ----
+  /** Tier 0: gradient-free fallback (software canvas) — flat tint + hairline only. */
+  public static final int TIER_FALLBACK = 0;
+  /** Tier 1: 100 % clear card — no tint at all (alpha 0). */
+  public static final int TIER_CLEAR = 1;
+  /** Tier 2: hardware accelerated crystal glass — translucent tint + specular rim + lens. */
+  public static final int TIER_CRYSTAL = 2;
 
   /** Concentric inner radius of the selection pill: outer − padding (28 − 4 = 24). */
   public static int innerRadiusDp(int outerDp, int paddingDp) {
@@ -134,9 +139,9 @@ public final class LiquidGlassTabBarModel {
     return nearest;
   }
 
-  /** Magnified pill scale while grabbed (1.05), 1.0 otherwise. */
+  /** Magnified pill scale while grabbed (1.07), 1.0 otherwise. */
   public static float grabScale(boolean grabbed) {
-    return grabbed ? GRAB_SCALE : 1f;
+    return grabbed ? GRAB_SCALE : REST_SCALE;
   }
 
   /** Ripple emphasis scale for a tab icon {@code dist} cells from the held/settling pill centre. */
@@ -147,21 +152,19 @@ public final class LiquidGlassTabBarModel {
   }
 
   /**
-   * 3-tier glass fallback for the bar surface: API 31+ gets the RenderEffect backdrop blur while
-   * the transparency slider is below 100%; older APIs get a flat translucent solid tint; 100%
-   * is clear glass (rim only).
+   * v1.2.7 glass tier: hardware accelerated canvases get clear crystal glass (translucent tint +
+   * specular rim + top lens); a software canvas falls back to the flat tint + hairline only. No
+   * backdrop blur exists anywhere.
    */
-  public static int tierFor(int apiLevel, int percent) {
-    if (percent >= GlassLevel.MAX_PERCENT) return TIER_CLEAR;
-    if (apiLevel >= 31) return TIER_BLUR;
-    return TIER_TINT;
+  public static int tierFor(boolean hardwareAccelerated) {
+    return hardwareAccelerated ? TIER_CRYSTAL : TIER_FALLBACK;
   }
 
   /** Name of a tier for diagnostics and tests. */
   public static String tierName(int tier) {
-    if (tier == TIER_BLUR) return "blur";
-    if (tier == TIER_TINT) return "tint";
-    return "clear";
+    if (tier == TIER_FALLBACK) return "fallback";
+    if (tier == TIER_CLEAR) return "clear";
+    return "crystal";
   }
 
   /**

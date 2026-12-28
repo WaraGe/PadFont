@@ -8,6 +8,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.RippleDrawable;
 import android.os.SystemClock;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
@@ -27,13 +28,15 @@ import android.widget.TextView;
  *       pill ({@link UiSpec#BAR_INNER_RADIUS} = 28 − 4). Height 72 dp → pill 64 dp.
  *   <li><b>Drag to select</b>: press and drag — the pill follows the finger; tabs near it flex
  *       slightly ({@link LiquidGlassTabBarModel#emphasisScale}).
- *   <li><b>Magnify on grab</b>: the pill scales to 1.05 the moment it is grabbed and shrinks back
- *       when released.
+ *   <li><b>Magnify on grab</b>: the pill scales to 1.07 (1.06–1.08 lens range) the moment it is
+ *       grabbed with a haptic tick and shrinks back when released.
  *   <li><b>Spring snap</b>: on release the pill springs to the nearest tab (stiffness 220,
  *       damping 16, mass 0.8, semi-implicit Euler in 2 ms sub-steps — all in
  *       {@link LiquidGlassTabBarModel}, desktop-tested).
- *   <li><b>3-tier glass fallback</b>: API 31+ RenderEffect blur (GlassDock backdrop) → flat
- *       translucent solid tint → clear rim only. No gradients.
+ *   <li><b>v1.2.7 clear crystal glass (blur 0 %)</b>: outer capsule white glass light 0.22–0.35 /
+ *       dark 0.08–0.14 and selection pill ink 0.09–0.14 / white 0.18–0.26 ({@link UiTokens}),
+ *       each with a specular rim + top lens highlight; selected ink light {@code #111111} / dark
+ *       {@code #FFFFFF}; software canvases fall back to the flat tint + hairline only.
  * </ul>
  *
  * <p>Accessibility: the bar exposes each tab as a clickable, focusable cell (TalkBack can still
@@ -189,9 +192,12 @@ final class LiquidGlassTabBar extends FrameLayout {
 
   private void applyTints() {
     int sel = selectedIndex();
+    int selectedInk =
+        LiquidGlassDrawable.selectedTabTextColor(ThemePreference.dark(getContext()));
+    int mutedInk = getContext().getColor(R.color.op_text_muted);
     for (int i = 0; i < count; i++) {
       boolean on = i == sel;
-      int color = getContext().getColor(on ? R.color.op_on_primary_container : R.color.op_text_secondary);
+      int color = on ? selectedInk : mutedInk;
       icons[i].setImageTintList(ColorStateList.valueOf(color));
       labels[i].setTextColor(color);
       labels[i].setTypeface(
@@ -289,6 +295,7 @@ final class LiquidGlassTabBar extends FrameLayout {
     boolean changed = !id.equals(selected);
     selected = id;
     applyTints();
+    if (changed) performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
     snapTo(index);
     if (changed && listener != null) listener.onTabSelected(id);
   }
@@ -312,6 +319,8 @@ final class LiquidGlassTabBar extends FrameLayout {
         grabStartPos = pos;
         spring[0] = pos;
         spring[1] = 0f;
+        // v1.2.7: haptic tick the moment the pill is grabbed (lens magnify 1.07×).
+        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
         animateGrabScale(true);
         return true;
       case MotionEvent.ACTION_MOVE:
@@ -342,6 +351,7 @@ final class LiquidGlassTabBar extends FrameLayout {
           boolean changed = !id.equals(selected);
           selected = id;
           applyTints();
+          if (changed) performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
           snapTo(target);
           if (changed && listener != null) listener.onTabSelected(id);
         } else {

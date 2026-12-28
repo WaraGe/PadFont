@@ -90,13 +90,13 @@ case "$DEVICE_LOCALE" in
 esac
 log "device locale: '${DEVICE_LOCALE:-unknown}' -> expecting $UI_LANG UI strings"
 if [ "$UI_LANG" = "ko" ]; then
-  T_STATUS="지금 상태"
-  T_FONT="폰트 선택"
+  T_STATUS="상태 자세히 보기"
+  T_FONT="내 문장 비교"
   T_SCOPE="적용 범위"
-  T_APPLY="실행"
-  T_NEED_ROOT="임시 루팅이 필요해요"
-  T_REFRESH="다시 확인"
-  T_ACTION="조치 필요"
+  T_APPLY="복구 · 다시 적용"
+  T_NEED_ROOT="임시 루팅(su)이 필요해요"
+  T_REFRESH="전체 상태 다시 확인"
+  T_ACTION="폰트 고르기"
   T_ROOT_ITEM="임시 루팅 (su)"
   T_STORAGE_ITEM="마운트 · 폴더 쓰기"
   T_FONT_ITEM="적용 폰트 · 백업"
@@ -107,13 +107,13 @@ if [ "$UI_LANG" = "ko" ]; then
   T_TAB_HOME="홈"
   T_TAB_SETTINGS="설정"
 else
-  T_STATUS="Current status"
-  T_FONT="Choose a font"
+  T_STATUS="Status details"
+  T_FONT="Compare my sentence"
   T_SCOPE="Apply scope"
-  T_APPLY="Actions"
-  T_NEED_ROOT="Temporary root is needed"
-  T_REFRESH="Check again"
-  T_ACTION="action needed"
+  T_APPLY="Recovery & re-apply"
+  T_NEED_ROOT="Temporary root needed"
+  T_REFRESH="Re-check all status"
+  T_ACTION="Choose font"
   T_ROOT_ITEM="Temporary root (su)"
   T_STORAGE_ITEM="Mount · folder write"
   T_FONT_ITEM="Applied font · backup"
@@ -137,23 +137,22 @@ PID=$(adb shell pidof "$PKG" | tr -d '\r' || true)
 [ -n "$PID" ] || { log "app process is not alive after launch"; exit 1; }
 screenshot "$OUT/ui-home-dark.png"
 dump_ui "$OUT/ui-home-dark.xml"
-# UI renders the readiness checklist + cards and the no-root state (emulator has no `su`).
+# v1.2.7: the Home tab shows the hero (no-root state), the single CTA and four divider-row
+# accordions (status details / compare / scope / recovery) — the checklist lives inside the
+# "상태 자세히 보기" accordion.
 $CHECK require "$OUT/ui-home-dark.xml" "PadFont" "$T_STATUS" "$T_FONT" "$T_SCOPE" "$T_APPLY" "$T_NEED_ROOT"
-$CHECK require "$OUT/ui-home-dark.xml" "$T_REFRESH" "$T_ACTION" "$T_ROOT_ITEM" "$T_STORAGE_ITEM" "$T_FONT_ITEM" "SELinux"
+$CHECK require "$OUT/ui-home-dark.xml" "$T_REFRESH" "$T_ACTION" "$T_TAB_HOME" "$T_TAB_SETTINGS"
 # Default theme is dark, so the header button offers switching to light.
 $CHECK require "$OUT/ui-home-dark.xml" "$T_THEME_TO_LIGHT"
-# v1.0.0: the Liquid Glass bottom capsule bar shows the three tabs (Home / Settings / Guide).
-$CHECK require "$OUT/ui-home-dark.xml" "$T_TAB_HOME" "$T_TAB_SETTINGS"
-
-log "open Settings tab -> LANGUAGE + UPDATE cards"
+log "open Settings tab -> divider-row accordions"
 POS=$($CHECK center-desc "$OUT/ui-home-dark.xml" "$T_TAB_SETTINGS")
 read -r TAPX TAPY <<< "$POS"
 adb shell input tap "$TAPX" "$TAPY"
 sleep 4
 screenshot "$OUT/ui-settings-dark.png"
 dump_ui "$OUT/ui-settings-dark.xml"
-# v1.0.0 language card + in-app update card live in the Settings tab.
-$CHECK require "$OUT/ui-settings-dark.xml" "$T_LANG_TITLE" "$T_LANG_AUTO" "$T_TAB_HOME" "$T_TAB_SETTINGS"
+# Language and update accordions live in the Settings tab (collapsed by default).
+$CHECK require "$OUT/ui-settings-dark.xml" "$T_LANG_TITLE" "$T_TAB_HOME" "$T_TAB_SETTINGS"
 
 log "back to Home tab"
 POS=$($CHECK center-desc "$OUT/ui-settings-dark.xml" "$T_TAB_HOME")
@@ -164,8 +163,14 @@ screenshot "$OUT/ui-home-return.png"
 dump_ui "$OUT/ui-home-return.xml"
 $CHECK require "$OUT/ui-home-return.xml" "$T_STATUS" "$T_FONT"
 
-log "tap readiness row -> per-item re-check"
-POS=$($CHECK center-text "$OUT/ui-home-dark.xml" "$T_ROOT_ITEM")
+log "expand status accordion -> readiness rows -> per-item re-check"
+POS=$($CHECK center-text "$OUT/ui-home-return.xml" "$T_STATUS")
+read -r TAPX TAPY <<< "$POS"
+adb shell input tap "$TAPX" "$TAPY"
+sleep 3
+dump_ui "$OUT/ui-status-panel.xml"
+$CHECK require "$OUT/ui-status-panel.xml" "$T_ROOT_ITEM" "$T_STORAGE_ITEM" "$T_FONT_ITEM" "SELinux"
+POS=$($CHECK center-text "$OUT/ui-status-panel.xml" "$T_ROOT_ITEM")
 read -r TAPX TAPY <<< "$POS"
 adb shell input tap "$TAPX" "$TAPY"
 sleep 4

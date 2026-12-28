@@ -2,6 +2,30 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.2.7 (2026-12-29) — 전체 반투명 크리스탈 유리 탭바 · Nothing OS/애플 설정 전면 리디자인 · Diagnostics 감사 (정식)
+
+- **① 전체 다 선명한 반투명 크리스탈 유리 탭바** (`UiTokens.java` 신규 · `LiquidGlassDrawable` · `LiquidGlassTabBar` · `GlassDock`):
+  - **서리 블러 0%**: `GlassDock`의 API 31+ `RenderEffect` 12 dp 블러와 `RenderNode` 스냅샷을 완전히 제거했습니다(스크롤 자동 숨김만 유지). 도크 뒤 페이지가 선명하게 그대로 보입니다.
+  - **불투명 반전 알약 0%** — 바깥 캡슐과 선택 알약을 PayCal v0.4.2 · PadCTS v1.2.6과 같은 공식으로 반투명 크리스탈 유리로 통일했습니다: 바깥 캡슐 라이트 흰빛 `0.22~0.35`(alpha 56~89) / 다크 흰빛 `0.08~0.14`(20~36) + 1 dp 헤어라인 + `1.5 dp` 스펙큘러 림 + 상단 렌즈; 선택 알약 라이트 `rgba(0,0,0,0.09~0.14)` / 다크 `rgba(255,255,255,0.18~0.26)` + `1.25 dp` 림 + 렌즈. 투명도 슬라이더 0~100%에서 `UiTokens.crystalCapsuleAlpha`·`crystalPillAlpha` 범위 안에서 단조 감소합니다.
+  - **선택 아이콘·글자** 라이트 `#111111` / 다크 `#FFFFFF`(비선택 muted), `1.07×` 확대(1.06~1.08 렌즈 범위) + 감쇠 스프링 스냅(220/16/0.8) + 햅틱(`CLOCK_TICK`·`CONTEXT_CLICK`) + 드래그 droplet pill + 통과 탭 물결 flex. 하드웨어 가속이 없으면 `UiTokens.crystalTier`가 그라데이션 없는 폴백으로 내려갑니다.
+  - **카드/패널·다이얼로그**: `#F5F6F8`(라이트)/`#141414`(다크) 단색 + `#E8EAED`/`#262626` 1 dp 헤어라인. 다이얼로그는 항상 불투명. `LinearGradient`는 `buildCapsuleHighlights()` 2개 생성 + 2개 `setShader(null)`뿐(테스트로 기계 검증).
+- **② Nothing OS · 애플 설정 스타일 전면 리디자인** (`MainActivity` · `Views` · `Readiness`):
+  - **걷어 낸 것**: 중첩 카드 박스(`Views.card`·`overline`·`cardHeader`·`disclosure`·`tonalTextButton` 삭제), 영문 오버라인(`STATUS`·`FONT`·`SCOPE`·`APPLY`·`GUIDE`·`THEME`·`LANGUAGE`·`ICON`·`UPDATE` 등 0개), 장황한 설명문.
+  - **HOME**: 순수 `#FFFFFF`/`#000000` 배경 위 **34 sp 볼드 히어로**(선택 폰트 이름 / 폰트 적용 중 / 백업 없음 / 다시 적용 필요 / 순정 폰트 / 임시 루팅 필요 / 확인 중, `-0.02em`, 2줄, `LIVE_REGION_POLITE`) + 1~2줄 요약 + **22 sp 큰 샘플 문장 미리보기**(선택 폰트로 실제 렌더, 내 문장 비교 입력을 따라감) + **핵심 캡슐 CTA 1개**(`폰트 고르기` / `폰트 적용`, 56 dp · radius 28).
+  - **접이식 수납**: HOME 4개(상태 자세히 보기 · 내 문장 비교 · 적용 범위 · 복구 · 다시 적용), SETTINGS 6개(테마 · 하단 바 투명도 · 카드 투명도 · 언어 · 앱 아이콘 · 업데이트), GUIDE 6개(한눈에 보기 · 준비물 바로가기 · 단계별 따라 하기 · PC 한 번에 설치 · FAQ · 알아두면 좋은 점)를 1 dp 구분선 행 + 아코디언 + `?` 도움말(48×48 dp, `?`↔`×`, `a11y_help_show/hide` + tooltip)로 정리했습니다. 기능 100% 보존.
+  - **좁은 창 아이콘 라벨**: 패널 안쪽 여백 24 dp로 360 dp 3열 칸이 93 dp가 되며 넘치던 태국어 라벨을 `NarrowLayout.iconLabelSp`(3열 11 sp / 5열 12 sp)로 수정했습니다.
+- **③ 참고 스킬 5종 점검·적용** (`reference-skills/README.md`):
+  - **security-audit-skill**: PadCTS v1.2.6에서 고친 `RootRunner.failureDetail()` 진단 문자열 정제 누락이 PadFont의 같은 공용 헬퍼에도 남아 있던 것을 새 순수 Java `Diagnostics`(`clean`·`clip`·`tail`, CSI/OSC/two-char escape 고정점 제거, C0/C1·bidi·zero-width 제거, 서로게이트 페어 보존)로 수정했습니다. 적용 범위: `RootRunner.failureDetail`(launchError·su stderr), `FontRepository.restoreFailureMessage`(font.sh stderr), 상태 파일의 `lastStatus`·`savedName`·`savedSummary`, `Readiness` 오류 상세, MainActivity 상태 오류·예외 메시지.
+  - **ponytail**: 삭제 헬퍼 호출처 정리, 공용 헬퍼(`Views.hero`·`heroSample`·`ctaButton`·`rowDivider`·`sectionAccordion`) 통합, 비자명 로직 회귀 테스트 고정.
+  - **impeccable**: 장식 구분선 `IMPORTANT_FOR_ACCESSIBILITY_NO`, 히어로 `LIVE_REGION_POLITE`, `?` 48 dp·설명·툴팁, 22 sp 샘플 3줄 제한, 6개 언어 폭 예산 테스트.
+  - **taste-skill**: 첫 화면이 상태·폰트·샘플·CTA 중심, 설명문은 `?` 도움말로 이동.
+  - **ECC**: 기준선 7,446체크 확인 → 구현 → v1.2.7 회귀 테스트 → 전체 스위트 재실행 → 문서·v1.2.8 후보 기록.
+  - 용량 표기는 `KB`/`MB`/`GB`만 사용(이진 단위 접두 표기 0건).
+- **④ 6개 언어·문서**: 신규 15키 + 크리스탈 공식에 맞춘 하단 바 문구 3개를 6개 언어로 갱신, README 6개 언어·`GUIDE-v1.0.md`·`docs/releases/v1.2.7.md` 갱신.
+- 버전: `v1.2.7` (`versionName="1.2.7"`, `versionCode="41"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.2.7` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
+- 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 522 · Lang 3,624 · Guide 718 · AppUpdater+manifest 221 · UI model 1,591 · SliderTouchTest 49 · CompareSample 368 · font.sh 23 · CI 도우미 490 — 합계 7,606체크(v1.2.6 7,446 → +160).
+- 릴리스 노트: [docs/releases/v1.2.7.md](docs/releases/v1.2.7.md)
+
 ## v1.2.6 (2026-12-28) — 네이티브 리퀴드 글래스 탭 바 · leem0gi 공식 9가지 · 문장 비교→적용 확인 · ColorOS 17 (정식)
 
 - **① 네이티브 리퀴드 글래스 플로팅 탭 바** (신규 `LiquidGlassTabBar.java`, 순수 Android Java · 외부 의존성 0, 모델 `LiquidGlassTabBarModel.java`):

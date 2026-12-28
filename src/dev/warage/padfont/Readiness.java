@@ -174,7 +174,10 @@ public final class Readiness {
 
   private static Check restoreCheck(FontRepository.Status s, String label) {
     if (s.lastStatusError()) {
-      String detail = s.lastStatus == null ? "" : s.lastStatus.substring("error:".length()).trim();
+      String detail =
+          s.lastStatus == null
+              ? ""
+              : Diagnostics.clip(s.lastStatus.substring("error:".length()).trim(), 200);
       return new Check(
           RECOVERY_RESTORE,
           label,
@@ -348,7 +351,7 @@ public final class Readiness {
   /** Display name of the saved (backup) font: "name · 범위", or a generic label when unnamed. */
   public static String savedLabel(FontRepository.Status s) {
     if (s == null) return Lang.t("saved_font_fallback");
-    String name = s.savedName == null ? "" : s.savedName.trim();
+    String name = s.savedName == null ? "" : Diagnostics.clip(s.savedName.trim(), 80);
     if (name.isEmpty()) name = Lang.t("saved_font_fallback");
     return Lang.f("saved_label_format", name, FontInspector.scopeLabel(s.savedScope));
   }
@@ -650,5 +653,37 @@ public final class Readiness {
   private static String nonEmpty(String value, String fallback) {
     if (value != null && !value.trim().isEmpty()) return value;
     return fallback;
+  }
+
+  // ---------------------------------------------------------------- v1.2.7 hero
+
+  /**
+   * v1.2.7 hero headline on the pure #FFFFFF/#000000 canvas: the picked font name while a font
+   * is selected for preview, otherwise the current font state (applied / re-apply needed / stock
+   * / root needed / checking). Pure Java so the desktop JVM tests cover every branch.
+   */
+  public static String heroTitle(FontRepository.Status s, String pickedName, boolean loading) {
+    if (pickedName != null && !pickedName.trim().isEmpty()) return pickedName.trim();
+    if (s == null) return Lang.t(loading ? "status_loading" : "hero_checking");
+    if (!s.rootOk) return Lang.t("hero_need_root");
+    if (s.mounted() && s.hasSavedFont) return Lang.t("hero_applied");
+    if (s.mounted()) return Lang.t("hero_applied_nobackup");
+    if (s.hasSavedFont) return Lang.t("hero_reapply");
+    return Lang.t("hero_stock");
+  }
+
+  /**
+   * v1.2.7 hero summary line: the picked font's family name (or the preview caption) while a font
+   * is selected, otherwise the readiness summary detail from {@link #overall}.
+   */
+  public static String heroSummary(
+      FontRepository.Status s, String pickedName, String pickedFamily, boolean loading) {
+    if (pickedName != null && !pickedName.trim().isEmpty()) {
+      String family = pickedFamily == null ? "" : pickedFamily.trim();
+      return family.isEmpty()
+          ? Lang.t("hero_picked_summary")
+          : Lang.f("hero_picked_family", family);
+    }
+    return overall(s, loading).detail;
   }
 }

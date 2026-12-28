@@ -714,21 +714,121 @@ public final class MainActivity extends Activity {
 
   // ---------------------------------------------------------------- HOME tab
 
+  /**
+   * HOME tab (v1.2.7 Nothing OS · Apple Settings redesign): a pure-background hero — the current
+   * font state (or the picked font name) at 34 sp bold, a one-line summary and a large sample
+   * sentence preview in the picked typeface — followed by ONE core one-tap action (Choose font /
+   * Apply font). Status details, the compare-my-sentence preview with its cmap warning, the apply
+   * scope and the recovery actions sit inside 1 dp divider rows + collapsed accordions
+   * ("자세히 보기") with "?" help — every feature is kept.
+   */
   private void buildHomePage(LinearLayout page) {
-    View refresh =
-        Views.tonalTextButton(
-            this,
-            Lang.t("refresh"),
-            R.drawable.op_ic_refresh,
-            Lang.t("refresh_desc"),
+    final String pickedLabel =
+        pickedFile == null
+            ? null
+            : (pickedName == null ? Lang.t("picked_font_fallback") : pickedName);
+    final String family = pickedInfo == null ? null : pickedInfo.familyName;
+    Typeface tf = null;
+    if (pickedFile != null) {
+      try {
+        tf = Typeface.createFromFile(pickedFile);
+      } catch (Throwable ignored) {
+      }
+    }
+    TextView headline =
+        Views.hero(
+            page,
+            Readiness.heroTitle(status, pickedLabel, statusLoading),
+            Readiness.heroSummary(status, pickedLabel, family, statusLoading),
             this::onRefreshClick);
-    refresh.setEnabled(!working() && !statusLoading);
-    refresh.setAlpha((working() || statusLoading) ? 0.5f : 1f);
-    Views.header(page, Lang.t("header_title"), Lang.t("app_tagline"), refresh);
+    if (tf != null) headline.setTypeface(tf);
+    // v1.2.7: the hero's large sample sentence (22 sp) in the picked font (or the system font
+    // while nothing is picked). It follows the compare sentence the user typed.
+    Views.heroSample(page, CompareSample.normalize(compareSentence), tf);
 
-    // ---- Card 1: Status + readiness checklist (tap a row to re-check it) ----
-    LinearLayout stCard = Views.card(page);
-    Views.cardHeader(stCard, Lang.t("status_overline"), Lang.t("status_title"), null);
+    final String compatErr =
+        pickedInfo == null ? null : FontInspector.compatibilityError(pickedInfo, scope);
+    boolean rooted = status != null && status.rootOk && status.nsenterOk;
+
+    // ---- Single core one-tap CTA: Choose font (nothing picked) / Apply font (picked) ----
+    LinearLayout ctaBlock = new LinearLayout(this);
+    ctaBlock.setOrientation(LinearLayout.VERTICAL);
+    page.addView(ctaBlock, new LinearLayout.LayoutParams(-1, -2));
+    if (pickedFile == null) {
+      Button pickCta = Views.ctaButton(ctaBlock, Lang.t("cta_pick_font"), this::pickFont);
+      boolean enabled = !working();
+      pickCta.setEnabled(enabled);
+      pickCta.setAlpha(enabled ? 1f : 0.45f);
+    } else {
+      boolean canApply =
+          !working() && rooted && pickedInfo != null && compatErr == null;
+      Button applyCta = Views.ctaButton(ctaBlock, Lang.t("apply_font"), this::confirmApply);
+      applyCta.setEnabled(canApply);
+      applyCta.setAlpha(canApply ? 1f : 0.45f);
+      if (!canApply && !busy) {
+        String reason = applyBlockedReason(rooted, compatErr);
+        if (reason != null) Views.caption(ctaBlock, reason);
+      }
+    }
+    if (busy) {
+      LinearLayout busyRow = new LinearLayout(this);
+      busyRow.setGravity(Gravity.CENTER_VERTICAL);
+      busyRow.setPadding(0, Views.dp(this, UiSpec.GROUP_GAP), 0, Views.dp(this, UiSpec.GROUP_GAP));
+      ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleSmall);
+      pb.setIndeterminateTintList(ColorStateList.valueOf(ink(R.color.op_primary)));
+      busyRow.addView(pb, new LinearLayout.LayoutParams(Views.dp(this, UiSpec.THREE), Views.dp(this, UiSpec.THREE)));
+      TextView bt = new TextView(this);
+      bt.setText(busyText);
+      bt.setTextSize(Views.BODY);
+      bt.setTypeface(Views.medium());
+      bt.setTextColor(ink(R.color.op_primary));
+      LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
+      bp.setMargins(Views.dp(this, UiSpec.GROUP_GAP), 0, 0, 0);
+      busyRow.addView(bt, bp);
+      ctaBlock.addView(busyRow);
+    }
+    if (notice != null) Views.callout(ctaBlock, Views.Tone.SUCCESS, Lang.t("done_title"), notice);
+    if (problem != null) {
+      Views.callout(ctaBlock, Views.Tone.DANGER, Lang.t("problem_title"), problem);
+    }
+
+    Views.divider(page);
+
+    // ---- 1. Status details (readiness checklist + recovery rows + callouts) ----
+    LinearLayout statusPanel =
+        Views.sectionAccordion(
+            page, "home.status", Lang.t("status_details_row"), Lang.t("status_help"), false);
+    buildStatusPanel(statusPanel);
+    Views.rowDivider(page);
+
+    // ---- 2. Font preview / compare my sentence / cmap fallback warning ----
+    LinearLayout fontPanel =
+        Views.sectionAccordion(
+            page, "home.font", Lang.t("compare_title"), Lang.t("compare_desc"), false);
+    buildFontPanel(fontPanel, tf);
+    Views.rowDivider(page);
+
+    // ---- 3. Apply scope ----
+    LinearLayout scopePanel =
+        Views.sectionAccordion(
+            page, "home.scope", Lang.t("scope_title"), scopeDescription(scope), false);
+    buildScopePanel(scopePanel, compatErr);
+    Views.rowDivider(page);
+
+    // ---- 4. Recovery & re-apply actions ----
+    LinearLayout recoveryPanel =
+        Views.sectionAccordion(
+            page,
+            "home.recovery",
+            Lang.t("recovery_actions_row"),
+            Lang.t("recovery_actions_help"),
+            false);
+    buildRecoveryPanel(recoveryPanel);
+    footer(page);
+  }
+
+  /** STATUS panel inside the "상태 자세히 보기" accordion: summary pill, checklist, recovery. */
+  private void buildStatusPanel(LinearLayout stCard) {
     Readiness.Summary summary = Readiness.overall(status, statusLoading);
     LinearLayout sumRow = new LinearLayout(this);
     sumRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -744,23 +844,22 @@ public final class MainActivity extends Activity {
     sdp.setMargins(Views.dp(this, UiSpec.GROUP_GAP), 0, 0, 0);
     sumRow.addView(sumDetail, sdp);
     stCard.addView(sumRow);
-    Views.divider(stCard);
+    Views.rowDivider(stCard);
     for (int i = 0; i < Readiness.ITEMS.length; i++) {
       final String item = Readiness.ITEMS[i];
       boolean checking = item.equals(checkingItem);
       Readiness.Check chk = Readiness.evaluate(item, status, checking);
       Views.checkRow(stCard, item, chk, checking, () -> onItemCheckClick(item));
-      if (i < Readiness.ITEMS.length - 1) Views.divider(stCard);
+      if (i < Readiness.ITEMS.length - 1) Views.rowDivider(stCard);
     }
-    // v1.2.5 (issue #1 follow-up): pre-apply backup, post-apply verify state (live mounts vs the
-    // last font.sh record) and the boot hook, built from the same Status snapshot as the rows
-    // above so they can never disagree with the checklist.
-    Views.divider(stCard);
+    // Pre-apply backup, post-apply verify state (live mounts vs the last font.sh record) and the
+    // boot hook, built from the same Status snapshot as the rows above so they can never disagree.
+    Views.rowDivider(stCard);
     Views.subheading(stCard, Lang.t("recovery_title"));
     Views.caption(stCard, Lang.t("recovery_summary"));
     for (int i = 0; i < Readiness.RECOVERY_ITEMS.length; i++) {
       Views.statusRow(stCard, Readiness.recovery(Readiness.RECOVERY_ITEMS[i], status));
-      if (i < Readiness.RECOVERY_ITEMS.length - 1) Views.divider(stCard);
+      if (i < Readiness.RECOVERY_ITEMS.length - 1) Views.rowDivider(stCard);
     }
     if (statusLoading && status != null) Views.caption(stCard, Lang.t("status_loading"));
 
@@ -779,20 +878,17 @@ public final class MainActivity extends Activity {
       addCheckCallout(stCard, Readiness.callout(Readiness.ITEM_STORAGE, status));
     }
     if (status != null && status.lastStatusError()) {
-      String detail = status.lastStatus.substring("error:".length()).trim();
+      String detail =
+          Diagnostics.clip(status.lastStatus.substring("error:".length()).trim(), 200);
       Views.callout(stCard, Views.Tone.WARNING, Lang.t("last_error_title"), detail);
     }
     if (statusReadError != null) {
       Views.callout(stCard, Views.Tone.DANGER, Lang.t("status_read_failed"), statusReadError);
     }
+  }
 
-    // ---- Card 2: Font picker + live preview ----
-    LinearLayout pickCard = Views.card(page);
-    Views.cardHeader(
-        pickCard,
-        Lang.t("font_overline"),
-        Lang.t("font_title"),
-        Lang.t("font_summary"));
+  /** FONT panel inside the "내 문장 비교" accordion: picked font facts + compare + cmap warning. */
+  private void buildFontPanel(LinearLayout pickCard, Typeface tf) {
     if (pickedFile != null && pickedInfo != null) {
       TextView fn = new TextView(this);
       fn.setText(pickedName == null ? Lang.t("picked_font_fallback") : pickedName);
@@ -801,7 +897,7 @@ public final class MainActivity extends Activity {
       fn.setTextColor(ink(R.color.op_text));
       fn.setSingleLine(true);
       fn.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-      fn.setPadding(0, Views.dp(this, UiSpec.TWO), 0, 0);
+      fn.setPadding(0, 0, 0, Views.dp(this, UiSpec.GROUP_GAP));
       pickCard.addView(fn);
 
       TextView fam = new TextView(this);
@@ -815,8 +911,8 @@ public final class MainActivity extends Activity {
       fam.setPadding(0, 0, 0, 0);
       pickCard.addView(fam);
 
-      // v1.1.6: the chip rows flow onto extra lines in a narrow window (360–480 dp) instead of
-      // being clipped at the right card edge (Russian/Thai chips are wider than the card there).
+      // The chip rows flow onto extra lines in a narrow window (360–480 dp) instead of being
+      // clipped at the right panel edge (Russian/Thai chips are wider than the panel there).
       ViewGroup chips1 = Views.chipFlow(this);
       chips1.setPadding(0, Views.dp(this, UiSpec.GROUP_GAP), 0, 0);
       chips1.addView(
@@ -851,14 +947,8 @@ public final class MainActivity extends Activity {
               pickedInfo.hasLatin ? R.color.op_success_container : R.color.op_danger_container));
       pickCard.addView(chips2);
 
-      // v1.2.5 (issue #1): "compare my sentence" — the user's one line is drawn with the stock
-      // system typeface and with the candidate typeface at the same size, with honest fallback
-      // information from the font's cmap.
-      Typeface tf = null;
-      try {
-        tf = Typeface.createFromFile(pickedFile);
-      } catch (Throwable ignored) {
-      }
+      // "Compare my sentence" — the user's one line is drawn with the stock system typeface and
+      // with the candidate typeface at the same size, with honest cmap fallback information.
       buildCompareBlock(pickCard, tf);
       if (tf == null) {
         Views.callout(
@@ -867,29 +957,28 @@ public final class MainActivity extends Activity {
             Lang.t("preview_failed_title"),
             Lang.t("preview_failed_text"));
       }
+      LinearLayout pickActions = Views.actions(pickCard);
+      Button pickBtn = Views.button(pickActions, Lang.t("pick_other_font"), this::pickFont);
+      if (working()) {
+        pickBtn.setEnabled(false);
+        pickBtn.setAlpha(0.5f);
+      }
     } else if (pickedError == null) {
       Views.body(pickCard, Lang.t("no_font_picked"));
+      LinearLayout pickActions = Views.actions(pickCard);
+      Button pickBtn = Views.button(pickActions, Lang.t("pick_font"), this::pickFont);
+      if (working()) {
+        pickBtn.setEnabled(false);
+        pickBtn.setAlpha(0.5f);
+      }
     }
     if (pickedError != null) {
       Views.callout(pickCard, Views.Tone.DANGER, Lang.t("file_unusable_title"), pickedError);
     }
-    LinearLayout pickActions = Views.actions(pickCard);
-    Button pickBtn =
-        Views.button(
-            pickActions,
-            pickedFile == null ? Lang.t("pick_font") : Lang.t("pick_other_font"),
-            this::pickFont);
-    if (working()) {
-      pickBtn.setEnabled(false);
-      pickBtn.setAlpha(0.5f);
-    }
+  }
 
-    // ---- Card 3: Scope ----
-    final String compatErr =
-        pickedInfo == null ? null : FontInspector.compatibilityError(pickedInfo, scope);
-    LinearLayout scopeCard = Views.card(page);
-    Views.cardHeader(
-        scopeCard, Lang.t("scope_overline"), Lang.t("scope_title"), scopeDescription(scope));
+  /** SCOPE panel inside the "적용 범위" accordion: three scope options + compatibility warnings. */
+  private void buildScopePanel(LinearLayout scopeCard, String compatErr) {
     LinearLayout scopeRow = Views.actions(scopeCard);
     String[][] scopes = {
       {FontInspector.SCOPE_ALL, Lang.t("scope_all")},
@@ -906,8 +995,8 @@ public final class MainActivity extends Activity {
             problem = null;
             render();
           };
-      // v1.2.6: the selected option uses the outlined selected style — the single filled
-      // accent CTA of the Home tab stays the [Apply font] button.
+      // Selected option uses the outlined selected style — the single filled accent CTA of the
+      // Home tab stays the hero capsule button (Choose font / Apply font).
       if (sid.equals(scope)) Views.selectedButton(scopeRow, "✓ " + sc[1], pick);
       else Views.button(scopeRow, sc[1], pick);
     }
@@ -916,53 +1005,20 @@ public final class MainActivity extends Activity {
     } else if (FontInspector.SCOPE_LATIN.equals(scope)
         && pickedInfo != null
         && pickedInfo.hasKorean) {
-      // v1.2.5 (web discovery): ColorOS 17 lists the sans-serif family before the Korean family,
-      // so a Western font that also carries Hangul glyphs draws Korean too even in "English only"
-      // scope (see LiquidFont README). Tell the user instead of promising stock Korean text.
+      // ColorOS 17 lists the sans-serif family before the Korean family, so a Western font that
+      // also carries Hangul glyphs draws Korean too even in "English only" scope (LiquidFont
+      // README). Tell the user instead of promising stock Korean text.
       Views.callout(
           scopeCard,
           Views.Tone.WARNING,
           Lang.t("scope_latin_bleed_title"),
           Lang.t("scope_latin_bleed_text"));
     }
+  }
 
-    // ---- Card 4: Actions ----
-    LinearLayout runCard = Views.card(page);
-    Views.cardHeader(runCard, Lang.t("apply_overline"), Lang.t("apply_title"), null);
-    if (busy) {
-      LinearLayout busyRow = new LinearLayout(this);
-      busyRow.setGravity(Gravity.CENTER_VERTICAL);
-      busyRow.setPadding(0, Views.dp(this, UiSpec.GROUP_GAP), 0, Views.dp(this, UiSpec.GROUP_GAP));
-      ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleSmall);
-      pb.setIndeterminateTintList(ColorStateList.valueOf(ink(R.color.op_primary)));
-      busyRow.addView(pb, new LinearLayout.LayoutParams(Views.dp(this, UiSpec.THREE), Views.dp(this, UiSpec.THREE)));
-      TextView bt = new TextView(this);
-      bt.setText(busyText);
-      bt.setTextSize(Views.BODY);
-      bt.setTypeface(Views.medium());
-      bt.setTextColor(ink(R.color.op_primary));
-      LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
-      bp.setMargins(Views.dp(this, UiSpec.GROUP_GAP), 0, 0, 0);
-      busyRow.addView(bt, bp);
-      runCard.addView(busyRow);
-    }
-    if (notice != null) Views.callout(runCard, Views.Tone.SUCCESS, Lang.t("done_title"), notice);
-    if (problem != null) {
-      Views.callout(runCard, Views.Tone.DANGER, Lang.t("problem_title"), problem);
-    }
-
-    boolean rooted = status != null && status.rootOk && status.nsenterOk;
-    boolean canApply =
-        !working() && rooted && pickedFile != null && pickedInfo != null && compatErr == null;
-    LinearLayout applyRow = Views.actions(runCard);
-    Button applyBtn = Views.primaryButton(applyRow, Lang.t("apply_font"), this::confirmApply);
-    applyBtn.setEnabled(canApply);
-    applyBtn.setAlpha(canApply ? 1f : 0.45f);
-    if (!canApply && !busy) {
-      String reason = applyBlockedReason(rooted, compatErr);
-      if (reason != null) Views.caption(runCard, reason);
-    }
-
+  /** RECOVERY panel inside the "복구 · 다시 적용" accordion: restore, soft reboot, re-apply. */
+  private void buildRecoveryPanel(LinearLayout runCard) {
+    boolean rooted = status != null && status.rootOk;
     boolean canRestore =
         !working()
             && rooted
@@ -983,66 +1039,55 @@ public final class MainActivity extends Activity {
       reBtn.setAlpha(working() ? 0.5f : 1f);
       Views.caption(runCard, Lang.t("reapply_caption"));
     }
-
-    footer(page);
   }
 
   // ---------------------------------------------------------------- SETTINGS tab
 
+  /**
+   * SETTINGS tab (v1.2.7): plain list rows separated by 1 dp dividers (no English overlines, no
+   * nested card boxes). Each section is a collapsed accordion with a "?" help toggle whose state
+   * is remembered under "open.settings.<key>".
+   */
   private void buildSettingsPage(LinearLayout page) {
-    Views.header(page, Lang.t("settings_title"), Lang.t("settings_summary"), null);
-
-    // v1.2.5: every Settings group is a collapsible Liquid Glass card (accordion). All groups
-    // start collapsed so the whole Settings tab fits on one screen (360 dp included); the open /
-    // closed state is remembered per group by Views.disclosure ("open.settings.<key>").
-    buildThemeCard(page);
-
-    // ---- Liquid Glass transparency cards (v1.2.1: dock and card sliders are independent) ----
-    buildGlassSliderCard(page, true);
-    buildGlassSliderCard(page, false);
-
-    // ---- Language card ----
-    buildLanguageCard(page);
-
-    // ---- App icon card ----
-    buildIconCard(page);
-
-    // ---- Update card ----
-    buildUpdateCard(page);
-
+    Views.header(page, Lang.t("settings_title"), null, null);
+    buildThemeCard(
+        Views.sectionAccordion(
+            page, "settings.theme", Lang.t("theme_title"), Lang.t("theme_summary"), false));
+    Views.rowDivider(page);
+    buildGlassSliderCard(
+        Views.sectionAccordion(
+            page,
+            "settings.glass_dock",
+            Lang.t("glass_dock_title"),
+            Lang.t("glass_dock_summary"),
+            false),
+        true);
+    Views.rowDivider(page);
+    buildGlassSliderCard(
+        Views.sectionAccordion(
+            page,
+            "settings.glass_card",
+            Lang.t("glass_card_title"),
+            Lang.t("glass_card_summary"),
+            false),
+        false);
+    Views.rowDivider(page);
+    buildLanguageCard(
+        Views.sectionAccordion(
+            page, "settings.lang", Lang.t("lang_title"), Lang.t("lang_summary"), false));
+    Views.rowDivider(page);
+    buildIconCard(
+        Views.sectionAccordion(
+            page, "settings.icon", Lang.t("icon_title"), Lang.t("icon_summary"), false));
+    Views.rowDivider(page);
+    buildUpdateCard(
+        Views.sectionAccordion(
+            page, "settings.update", Lang.t("update_title"), Lang.t("update_summary"), false));
     footer(page);
   }
 
-  /**
-   * v1.2.5: accordion header for one Settings card — overline, a tappable disclosure title
-   * (chevron, state persisted under "open.settings.<key>") and the returned body container for
-   * the group's controls. The summary line sits inside the body so a collapsed card stays a
-   * single compact row.
-   */
-  private LinearLayout settingsSection(
-      LinearLayout card,
-      String key,
-      String overline,
-      String title,
-      String summary,
-      boolean openByDefault) {
-    Views.overline(card, overline);
-    LinearLayout body = Views.disclosure(card, title, "settings." + key, openByDefault);
-    if (summary != null && !summary.isEmpty()) Views.caption(body, summary);
-    return body;
-  }
-
-  /** Theme group (Auto / Dark / Light) inside its own accordion card. */
-  private void buildThemeCard(LinearLayout page) {
-    LinearLayout themeCard = Views.card(page);
-    LinearLayout body =
-        settingsSection(
-            themeCard,
-            "theme",
-            Lang.t("settings_overline"),
-            Lang.t("theme_title"),
-            Lang.t("theme_summary"),
-            false);
+  /** Theme group (Auto / Dark / Light) inside its accordion panel. */
+  private void buildThemeCard(LinearLayout body) {
     final String themeMode = ThemePreference.mode(this);
     boolean locked = working();
     // Auto (system): follows the device's dark-mode setting (Configuration UI_MODE_NIGHT_MASK).
@@ -1073,25 +1118,16 @@ public final class MainActivity extends Activity {
   }
 
   /**
-   * v1.2.1: one Liquid Glass transparency card. {@code dock == true} builds the bottom-bar
-   * slider ({@link GlassLevel#DOCK_KEY}); false builds the card slider ({@link
-   * GlassLevel#CARD_KEY}). Each slider shows a left scope label, the live "XX%" value at the top
-   * right, the custom {@link GlassSeekBar} (rounded track + circular thumb inside the bounds),
-   * 0%/100% end labels and a hint, and updates only its own scope live while dragging.
+   * One Liquid Glass transparency section: {@code dock == true} builds the bottom-bar slider
+   * ({@link GlassLevel#DOCK_KEY}); false builds the card slider ({@link GlassLevel#CARD_KEY}).
+   * Each slider shows a left scope label, the live "XX%" value at the top right, the custom
+   * {@link GlassSeekBar}, 0%/100% end labels and a hint, and updates only its own scope live
+   * while dragging.
    */
-  private void buildGlassSliderCard(LinearLayout page, final boolean dock) {
+  private void buildGlassSliderCard(LinearLayout body, final boolean dock) {
     final Lang.Store store = langStore();
     final int startPercent =
         dock ? GlassLevel.dockFromStore(store) : GlassLevel.cardFromStore(store);
-    LinearLayout card = Views.card(page);
-    LinearLayout body =
-        settingsSection(
-            card,
-            dock ? "glass_dock" : "glass_card",
-            Lang.t("settings_overline"),
-            Lang.t(dock ? "glass_dock_title" : "glass_card_title"),
-            Lang.t(dock ? "glass_dock_summary" : "glass_card_summary"),
-            false);
 
     LinearLayout valueRow = new LinearLayout(this);
     valueRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -1195,12 +1231,11 @@ public final class MainActivity extends Activity {
   }
 
   /**
-   * v1.2.1: dock slider live update — only the capsule bar and its selection indicator change
-   * (cards are never touched), and the dock backdrop blur follows the same value.
+   * v1.2.7: dock slider live update — only the capsule bar and its selection pill change (cards
+   * are never touched). There is no backdrop blur layer any more (blur 0 %).
    */
   private void applyDockPercentLive(int percent) {
     applyGlassPercent(frame, percent, true);
-    GlassDock.setDockPercent(frame, percent);
   }
 
   /** v1.2.1: card slider live update — only card surfaces (and the popup) change. */
@@ -1225,16 +1260,7 @@ public final class MainActivity extends Activity {
     }
   }
 
-  private void buildUpdateCard(LinearLayout page) {
-    LinearLayout upCard = Views.card(page);
-    LinearLayout body =
-        settingsSection(
-            upCard,
-            "update",
-            Lang.t("update_overline"),
-            Lang.t("update_title"),
-            Lang.t("update_summary"),
-            false);
+  private void buildUpdateCard(LinearLayout body) {
     Views.caption(body, Lang.f("update_current", versionLabel()));
 
     // v1.2: launch popup toggle (default ON) — on every app launch, check quietly and pop up
@@ -1301,87 +1327,97 @@ public final class MainActivity extends Activity {
 
   // ---------------------------------------------------------------- GUIDE tab
 
-  private void buildGuidePage(LinearLayout page) {
-    buildGuideCard(page);
-    footer(page);
-  }
-
   /**
-   * GUIDE card: a detailed, beginner-friendly manual for the whole temporary-root flow. The
-   * prepare buttons hand the verified URL to the browser with {@link Intent#ACTION_VIEW}
-   * (falling back to copying the link to the clipboard when no browser can open it). The Windows
-   * one-liner is copied with {@link ClipboardManager}.
+   * GUIDE tab (v1.2.7): the same detailed guide, reorganised into 1 dp divider rows + collapsed
+   * accordions with "?" help — no English overline, no nested card boxes. Every link, tip, step,
+   * FAQ, PC command and honest limit is preserved.
    */
-  private void buildGuideCard(LinearLayout page) {
-    LinearLayout guideCard = Views.card(page);
-    Views.cardHeader(
-        guideCard, Lang.t("guide_overline"), Lang.t("guide_title"), Lang.t("guide_summary"));
+  private void buildGuidePage(LinearLayout page) {
+    Views.header(page, Lang.t("guide_title"), null, null);
+    Views.divider(page);
 
+    LinearLayout overview =
+        Views.sectionAccordion(
+            page, "guide.overview", Lang.t("guide_diff_title"), Lang.t("guide_summary"), false);
     // Real-device verification badge (v1.0.0): OPD2515 · ColorOS 17 apply + soft reboot passed.
     Views.callout(
-        guideCard,
+        overview,
         Views.Tone.SUCCESS,
         Lang.t("guide_verified_title"),
         Lang.t("guide_verified_text"));
-
-    Views.callout(guideCard, Views.Tone.INFO, Lang.t("guide_diff_title"), Lang.t("guide_diff_text"));
+    Views.callout(overview, Views.Tone.INFO, Lang.t("guide_diff_title"), Lang.t("guide_diff_text"));
     // v1.2.6 (ColorOS 17 / LiquidFont · FontMM findings): which English font paths (OPSans-En…)
     // and font XMLs (font_fallback.xml replaces the DEPRECATED fonts.xml) exist on this device,
     // plus the Play Store / Chrome / Gmail downloadable-font bypass warning.
-    addColorOs17Guide(guideCard);
+    addColorOs17Guide(overview);
     Views.callout(
-        guideCard,
+        overview,
         Views.Tone.WARNING,
         Lang.t("guide_store_title"),
         Lang.t("guide_store_text"));
-    Views.body(guideCard, Lang.t("guide_step1"));
-    Views.body(guideCard, Lang.t("guide_step2"));
-    Views.body(guideCard, Lang.t("guide_step3"));
+    Views.body(overview, Lang.t("guide_step1"));
+    Views.body(overview, Lang.t("guide_step2"));
+    Views.body(overview, Lang.t("guide_step3"));
     Views.callout(
-        guideCard,
+        overview,
         Views.Tone.WARNING,
         Lang.t("guide_warn_title"),
         Lang.t("guide_warn_text"));
+    Views.rowDivider(page);
 
     // Prepare-item shortcuts: two buttons per row on wide screens, stacked in a narrow window so
     // long 6-language labels (e.g. Russian "KernelSU v3.3.1 (строго эта версия) ↗") get the full
-    // card width instead of a half-width cell.
-    Views.subheading(guideCard, Lang.t("guide_req_title"));
+    // panel width instead of a half-width cell.
+    LinearLayout linksPanel =
+        Views.sectionAccordion(
+            page, "guide.links", Lang.t("guide_req_title"), null, false);
     for (int i = 0; i < Guide.LINKS.length; i += 2) {
-      LinearLayout row = Views.actions(guideCard);
+      LinearLayout row = Views.actions(linksPanel);
       for (int j = i; j < Math.min(i + 2, Guide.LINKS.length); j++) {
         final Guide.Link link = Guide.LINKS[j];
         Button b = Views.button(row, Lang.t(link.labelKey) + " ↗", () -> openGuideLink(link));
         b.setContentDescription(Lang.t(link.labelKey));
       }
     }
-    Views.caption(guideCard, Lang.t("guide_perm_note"));
+    Views.caption(linksPanel, Lang.t("guide_perm_note"));
+    Views.rowDivider(page);
 
     // Detailed steps for first-time users.
-    Views.subheading(guideCard, Lang.t("guide_steps_title"));
+    LinearLayout stepsPanel =
+        Views.sectionAccordion(
+            page, "guide.steps", Lang.t("guide_steps_title"), null, false);
     for (String[] step : Guide.STEPS) {
-      Views.subheading(guideCard, Lang.t(step[0]));
-      Views.body(guideCard, Lang.t(step[1]));
+      Views.subheading(stepsPanel, Lang.t(step[0]));
+      Views.body(stepsPanel, Lang.t(step[1]));
     }
+    Views.rowDivider(page);
 
     // Windows PC one-click setup: PowerShell one-liner + CMD one-liner, each with a copy button.
-    Views.subheading(guideCard, Lang.t("guide_pc_title"));
-    Views.body(guideCard, Lang.t("guide_pc_desc"));
-    Views.output(guideCard, Guide.SETUP_COMMAND);
-    LinearLayout psRow = Views.actions(guideCard);
+    LinearLayout pcPanel =
+        Views.sectionAccordion(
+            page, "guide.pc", Lang.t("guide_pc_title"), Lang.t("guide_pc_desc"), false);
+    Views.output(pcPanel, Guide.SETUP_COMMAND);
+    LinearLayout psRow = Views.actions(pcPanel);
     Views.button(psRow, Lang.t("guide_pc_copy"), this::copySetupCommand);
-    Views.caption(guideCard, Lang.t("guide_pc_cmd_desc"));
-    Views.output(guideCard, Guide.SETUP_COMMAND_CMD);
-    LinearLayout cmdRow = Views.actions(guideCard);
+    Views.caption(pcPanel, Lang.t("guide_pc_cmd_desc"));
+    Views.output(pcPanel, Guide.SETUP_COMMAND_CMD);
+    LinearLayout cmdRow = Views.actions(pcPanel);
     Views.button(cmdRow, Lang.t("guide_pc_copy_cmd"), this::copyCmdCommand);
-    Views.caption(guideCard, Lang.f("guide_pc_lang_note", Guide.setupCommandWithLang(Lang.current())));
-    Views.caption(guideCard, Lang.t("guide_pc_manual"));
+    Views.caption(pcPanel, Lang.f("guide_pc_lang_note", Guide.setupCommandWithLang(Lang.current())));
+    Views.caption(pcPanel, Lang.t("guide_pc_manual"));
+    Views.rowDivider(page);
 
     // FAQ + cautions, then the original "good to know" notes.
-    LinearLayout faq = Views.disclosure(guideCard, Lang.t("guide_faq_title"), "guide.faq", false);
-    for (String key : Guide.FAQ) Views.caption(faq, Lang.t(key));
-    LinearLayout more = Views.disclosure(guideCard, Lang.t("guide_more"), "guide.notes", false);
-    for (String key : Guide.NOTES) Views.caption(more, Lang.t(key));
+    LinearLayout faqPanel =
+        Views.sectionAccordion(
+            page, "guide.faq", Lang.t("guide_faq_title"), null, false);
+    for (String key : Guide.FAQ) Views.caption(faqPanel, Lang.t(key));
+    Views.rowDivider(page);
+
+    LinearLayout morePanel =
+        Views.sectionAccordion(page, "guide.more", Lang.t("guide_more"), null, false);
+    for (String key : Guide.NOTES) Views.caption(morePanel, Lang.t(key));
+    footer(page);
   }
 
   /**
@@ -1458,15 +1494,11 @@ public final class MainActivity extends Activity {
   }
 
   /**
-   * LANGUAGE card (Settings tab): "auto" (device locale) plus the six supported languages, each
+   * LANGUAGE panel (Settings tab): "auto" (device locale) plus the six supported languages, each
    * shown in its own language. Tapping stores the picker value in SharedPreferences("ui").lang and
    * recreates so the whole screen switches immediately. Locked while an action or check is running.
    */
-  private void buildLanguageCard(LinearLayout page) {
-    LinearLayout langCard = Views.card(page);
-    LinearLayout body =
-        settingsSection(
-            langCard, "lang", Lang.t("lang_overline"), Lang.t("lang_title"), Lang.t("lang_summary"), false);
+  private void buildLanguageCard(LinearLayout body) {
     final String stored = Lang.selectedValue(langStore());
     final boolean locked = working();
     LinearLayout autoRow = pairRow(body);
@@ -1508,11 +1540,7 @@ public final class MainActivity extends Activity {
 
   // ---------------------------------------------------------------- launcher icon
 
-  private void buildIconCard(LinearLayout page) {
-    LinearLayout iconCard = Views.card(page);
-    LinearLayout body =
-        settingsSection(
-            iconCard, "icon", Lang.t("icon_overline"), Lang.t("icon_title"), Lang.t("icon_summary"), false);
+  private void buildIconCard(LinearLayout body) {
     boolean locked = working();
     // v1.1.6: 5 icon cells are ~58 dp wide at 360 dp, narrower than the longest 12 sp labels
     // (Thai "ไทเทเนียม" ≈ 96 dp, Japanese "バーガンディ" ≈ 72 dp), which clipped the single-line
@@ -1591,7 +1619,8 @@ public final class MainActivity extends Activity {
 
     TextView label = new TextView(this);
     label.setText(optLabel);
-    label.setTextSize(Views.LABEL);
+    label.setTextSize(
+        NarrowLayout.iconLabelSp(getResources().getConfiguration().screenWidthDp));
     label.setTypeface(
         selected ? Views.medium() : Typeface.create("sans-serif", Typeface.NORMAL));
     label.setTextColor(ink(selected ? R.color.op_primary : R.color.op_text_secondary));
@@ -1732,9 +1761,6 @@ public final class MainActivity extends Activity {
    * supports them. Example chips fill the field with batchim / ₩ ℃ / arrow / digit / mixed lines.
    */
   private void buildCompareBlock(LinearLayout pickCard, final Typeface tf) {
-    Views.subheading(pickCard, Lang.t("compare_title"));
-    Views.caption(pickCard, Lang.t("compare_desc"));
-
     final EditText input = new EditText(this);
     input.setSingleLine(true);
     input.setMaxLines(1);
@@ -1971,7 +1997,7 @@ public final class MainActivity extends Activity {
             postUi(
                 () -> {
                   checkingItem = null;
-                  statusReadError = msg;
+                  statusReadError = Diagnostics.clip(msg, 200);
                   render();
                 });
             return;
@@ -2014,7 +2040,7 @@ public final class MainActivity extends Activity {
             postUi(
                 () -> {
                   statusLoading = false;
-                  statusReadError = msg;
+                  statusReadError = Diagnostics.clip(msg, 200);
                   render();
                 });
             return;
@@ -2224,7 +2250,7 @@ public final class MainActivity extends Activity {
     message.setLineSpacing(0, 1.2f);
     box.addView(message);
 
-    Views.overline(box, Lang.t("apply_confirm_compare_title"));
+    Views.heading(box, Lang.t("apply_confirm_compare_title"));
     TextView sentenceView = new TextView(this);
     sentenceView.setText(Lang.f("apply_confirm_sentence_label", sentence));
     sentenceView.setTextSize(CompareSample.COMPARE_SP);
@@ -2821,7 +2847,6 @@ public final class MainActivity extends Activity {
     box.setBackground(LiquidGlassDrawable.dialog(this));
     int pad = Views.dp(this, UiSpec.DIALOG_PADDING);
     box.setPadding(pad, pad, pad, Views.dp(this, UiSpec.TWO));
-    Views.overline(box, Lang.t("update_overline"));
     Views.title(box, Lang.f("update_dialog_title", rel.version));
     TextView versions = new TextView(this);
     versions.setText(
@@ -3110,7 +3135,6 @@ public final class MainActivity extends Activity {
     box.setBackground(LiquidGlassDrawable.dialog(this));
     int pad = Views.dp(this, UiSpec.DIALOG_PADDING);
     box.setPadding(pad, pad, pad, Views.dp(this, UiSpec.TWO));
-    Views.overline(box, Lang.t("update_overline"));
     Views.title(box, Lang.t("update_blocked_title"));
     TextView body = new TextView(this);
     body.setText(Lang.t(InstallCheck.messageKey(reason)));

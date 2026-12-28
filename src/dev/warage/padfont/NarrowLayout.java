@@ -53,19 +53,27 @@ public final class NarrowLayout {
     return screenWidthDp >= ICON_FIVE_MIN_DP ? ICON_FIVE_COLUMNS : ICON_THREE_COLUMNS;
   }
 
+  /**
+   * v1.2.7: icon label size — 12 sp in the 5-up grid, 11 sp in the narrow 3-up grid (the panel's
+   * 24 dp padding leaves a 93 dp cell at 360 dp, which the 12 sp Thai label overflows).
+   */
+  public static float iconLabelSp(int screenWidthDp) {
+    return iconColumns(screenWidthDp) == ICON_THREE_COLUMNS ? 11f : 12f;
+  }
+
   /** True when a readiness row should put its state pill under the label (narrow window). */
   public static boolean stackCheckPill(int screenWidthDp) {
     return screenWidthDp < STACK_PILL_BELOW_DP;
   }
 
-  /** Horizontal padding of the page body for the given screen width (Views.page: 16 / 28 dp). */
+  /** Horizontal padding of the page body for the given screen width (Views.page: 16 / 24 dp). */
   public static int pageSideDp(int screenWidthDp) {
-    return screenWidthDp >= WIDE_MIN_DP ? 28 : 16;
+    return screenWidthDp >= WIDE_MIN_DP ? UiTokens.WIDE_PAGE_SIDE_DP : UiTokens.PAGE_SIDE_DP;
   }
 
-  /** Width of a card's inner content area (page side padding + card 18 dp padding on both sides). */
+  /** Width of an expanded panel's inner content area (page side + 24 dp panel padding both sides). */
   public static float cardContentWidthDp(int screenWidthDp) {
-    return screenWidthDp - 2f * pageSideDp(screenWidthDp) - 2f * 18f;
+    return screenWidthDp - 2f * pageSideDp(screenWidthDp) - 2f * UiTokens.PANEL_PAD_H_DP;
   }
 
   /** Width of one icon cell in an N-column icon row at the given screen width. */

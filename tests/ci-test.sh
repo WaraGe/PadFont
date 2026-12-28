@@ -116,8 +116,8 @@ if grep -qF 'grep -qF "Process: $PKG" "$OUT/logcat-final.txt"' "$SMOKE"; then
 else
   fail "logcat FATAL check does not use Process: dev.warage.padfont"
 fi
-if grep -qF 'center-text "$OUT/ui-home-dark.xml" "$T_ROOT_ITEM"' "$SMOKE"; then
-  ok "smoke test taps a readiness row for a per-item re-check (locale-aware)"
+if grep -qF 'center-text "$OUT/ui-status-panel.xml" "$T_ROOT_ITEM"' "$SMOKE"; then
+  ok "smoke test expands the status accordion and taps a readiness row for a per-item re-check (locale-aware)"
 else
   fail "smoke test does not tap a readiness checklist row"
 fi
@@ -127,7 +127,7 @@ else
   fail "smoke test does not visit the Settings tab"
 fi
 echo "[4c] smoke expects Korean or English strings depending on the device locale"
-for needle in 'DEVICE_LOCALE=' 'UI_LANG=ko' 'UI_LANG=en' 'T_STATUS="지금 상태"' 'T_STATUS="Current status"' 'T_NEED_ROOT="임시 루팅이 필요해요"' 'T_NEED_ROOT="Temporary root is needed"' 'T_LANG_TITLE="Language"' '"$T_LANG_AUTO"' '"$T_NEED_ROOT"' '"$T_THEME_TO_LIGHT"' '"$T_THEME_TO_DARK"'; do
+for needle in 'DEVICE_LOCALE=' 'UI_LANG=ko' 'UI_LANG=en' 'T_STATUS="상태 자세히 보기"' 'T_STATUS="Status details"' 'T_NEED_ROOT="임시 루팅(su)이 필요해요"' 'T_NEED_ROOT="Temporary root needed"' 'T_LANG_TITLE="Language"' '"$T_ACTION"' '"$T_NEED_ROOT"' '"$T_THEME_TO_LIGHT"' '"$T_THEME_TO_DARK"'; do
   if grep -qF "$needle" "$SMOKE"; then ok "emulator-smoke.sh locale-aware: $needle"; else fail "emulator-smoke.sh missing locale-aware piece: $needle"; fi
 done
 if grep -qF '"다시 확인" "조치 필요" "임시 루팅 (su)"' "$SMOKE" || grep -qF 'require "$OUT/ui-home-dark.xml" "지금 상태"' "$SMOKE"; then
@@ -193,10 +193,10 @@ if grep -qF 'android:configChanges="uiMode|orientation|screenSize|screenLayout|s
 else
   fail "configChanges lacks fontScale|density|locale|layoutDirection: a background config change destroys the activity mid-apply and lets a second apply overlap the running su script"
 fi
-if grep -qF 'android:versionName="1.2.6"' AndroidManifest.xml && grep -qF 'android:versionCode="40"' AndroidManifest.xml; then
-  ok "manifest version 1.2.6 / code 40"
+if grep -qF 'android:versionName="1.2.7"' AndroidManifest.xml && grep -qF 'android:versionCode="41"' AndroidManifest.xml; then
+  ok "manifest version 1.2.7 / code 41"
 else
-  fail "manifest version is not 1.2.6 / code 40"
+  fail "manifest version is not 1.2.7 / code 41"
 fi
 if command -v python3 >/dev/null 2>&1; then
   PERM_OUT=$(python3 - <<'PYEOF'
@@ -270,8 +270,8 @@ if grep -qF 'private boolean working() {' "$MAIN" && grep -qF 'return busy || ch
 else
   fail "working() guard is missing from root actions"
 fi
-if grep -qF 'tonalTextButton(' "$VIEWS" && grep -qF 'Lang.t("refresh")' "$MAIN" && grep -qF 'Lang.t("refresh_desc")' "$MAIN" && grep -qF '"refresh", "다시 확인", "Check again"' "$LANG"; then
-  ok "top-level 다시 확인 action is kept (localized)"
+if grep -qF 'static ImageButton iconButton(' "$VIEWS" && grep -qF 'Views.hero(' "$MAIN" && grep -qF 'Lang.t("refresh_desc")' "$VIEWS" && grep -qF '"refresh_desc"' "$LANG"; then
+  ok "top-level 다시 확인 icon action is kept inside the v1.2.7 hero (localized)"
 else
   fail "top-level 다시 확인 action is missing"
 fi
@@ -411,7 +411,7 @@ done
 for needle in '"icon_amber", "앰버", "Amber"' '"icon_cobalt", "코발트", "Cobalt"' '"icon_sage", "세이지", "Sage"' '"icon_titanium", "티타늄", "Titanium"' '"icon_burgundy", "버건디", "Burgundy"'; do
   if grep -qF "$needle" "$LANG"; then ok "Lang icon label: $needle"; else fail "Lang icon label missing: $needle"; fi
 done
-for needle in 'Lang.t("icon_overline"), Lang.t("icon_title"), Lang.t("icon_summary")' 'Lang.t("icon_launcher_delay")' 'setComponentEnabledSetting' 'COMPONENT_ENABLED_STATE_ENABLED' 'COMPONENT_ENABLED_STATE_DISABLED' 'PackageManager.DONT_KILL_APP' 'IconChoice.componentsToEnable(target)' 'IconChoice.componentsToDisable(target)' 'putString(IconChoice.KEY, target)' 'enabledIconFromPackage()' 'previewIconRes(opt.id)' 'out.putString("iconError", iconError);' 'iconError = state.getString("iconError");'; do
+for needle in '"settings.icon", Lang.t("icon_title"), Lang.t("icon_summary")' 'Lang.t("icon_launcher_delay")' 'setComponentEnabledSetting' 'COMPONENT_ENABLED_STATE_ENABLED' 'COMPONENT_ENABLED_STATE_DISABLED' 'PackageManager.DONT_KILL_APP' 'IconChoice.componentsToEnable(target)' 'IconChoice.componentsToDisable(target)' 'putString(IconChoice.KEY, target)' 'enabledIconFromPackage()' 'previewIconRes(opt.id)' 'out.putString("iconError", iconError);' 'iconError = state.getString("iconError");'; do
   if grep -qF "$needle" "$MAIN"; then ok "MainActivity icon wiring: $needle"; else fail "MainActivity icon wiring missing: $needle"; fi
 done
 if awk '/private void selectIcon\(/{f=1} f&&/if \(working\(\)\) return;/{g=1} f&&/setComponentEnabledSetting/{s=1} f&&/^  }/{f=0} END{exit g&&s?0:1}' "$MAIN"; then
@@ -448,7 +448,7 @@ done
 for needle in 'public static final String PREFS = "ui";' 'public static final String KEY = "lang";'; do
   if grep -qF "$needle" "$LANG"; then ok "Lang constants: $needle"; else fail "Lang constants missing: $needle"; fi
 done
-for needle in 'applyLanguage();' 'Lang.resolveFrom(langStore(), deviceLocaleTag())' 'Lang.setActive(' 'buildLanguageCard(page);' 'private void buildLanguageCard(LinearLayout page)' 'Lang.t("lang_overline"), Lang.t("lang_title"), Lang.t("lang_summary")' 'Lang.AUTO.equals(stored)' 'Lang.CODES[idx]' 'Lang.NATIVE_NAMES[idx]' 'Lang.saveSelection(store, value)' 'private void chooseLanguage(String value)' 'recreate();' 'Lang.selectedValue(langStore())' 'getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE)' 'prefs.getString(key, fallback)' 'putString(key, value)' 'getResources().getConfiguration().getLocales().get(0)' 'toLanguageTag()'; do
+for needle in 'applyLanguage();' 'Lang.resolveFrom(langStore(), deviceLocaleTag())' 'Lang.setActive(' 'buildLanguageCard(' 'private void buildLanguageCard(LinearLayout body)' '"settings.lang", Lang.t("lang_title"), Lang.t("lang_summary")' 'Lang.AUTO.equals(stored)' 'Lang.CODES[idx]' 'Lang.NATIVE_NAMES[idx]' 'Lang.saveSelection(store, value)' 'private void chooseLanguage(String value)' 'recreate();' 'Lang.selectedValue(langStore())' 'getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE)' 'prefs.getString(key, fallback)' 'putString(key, value)' 'getResources().getConfiguration().getLocales().get(0)' 'toLanguageTag()'; do
   if grep -qF "$needle" "$MAIN"; then ok "MainActivity language wiring: $needle"; else fail "MainActivity language wiring missing: $needle"; fi
 done
 if awk '/private void chooseLanguage\(/{f=1} f&&/if \(working\(\)\) return;/{g=1} f&&/recreate\(\);/{r=1} f&&/^  }/{f=0} END{exit g&&r?0:1}' "$MAIN"; then
@@ -580,8 +580,13 @@ else
   ok "Guide.java and MainActivity.java use https only"
 fi
 for needle in \
-  'buildGuideCard(page);' \
-  'private void buildGuideCard(LinearLayout page) {' \
+  'private void buildGuidePage(LinearLayout page) {' \
+  '"guide.overview"' \
+  '"guide.links"' \
+  '"guide.steps"' \
+  '"guide.pc"' \
+  '"guide.faq"' \
+  '"guide.more"' \
   'Guide.LINKS' \
   'Guide.STEPS' \
   'Guide.FAQ' \
@@ -590,10 +595,10 @@ for needle in \
   'Guide.SETUP_COMMAND_CMD' \
   'Guide.setupCommandWithLang(Lang.current())' \
   'Lang.f("guide_pc_lang_note"' \
-  'Views.subheading(guideCard' \
-  'Views.output(guideCard, Guide.SETUP_COMMAND);' \
-  'Views.output(guideCard, Guide.SETUP_COMMAND_CMD);' \
-  'Views.actions(guideCard)' \
+  'Views.subheading(stepsPanel' \
+  'Views.output(pcPanel, Guide.SETUP_COMMAND);' \
+  'Views.output(pcPanel, Guide.SETUP_COMMAND_CMD);' \
+  'Views.actions(linksPanel)' \
   'Intent.ACTION_VIEW' \
   'Uri.parse(link.url)' \
   'Intent.CATEGORY_BROWSABLE' \
@@ -736,7 +741,9 @@ for needle in \
   'public static LiquidGlassDrawable indicator(' \
   'public static LiquidGlassDrawable dialog(' \
   'public static LiquidGlassDrawable card(' \
-  'fillPaint.setColor(withAlpha(tintColor, tintAlpha));' \
+  'fillPaint.setColor(' \
+  'UiTokens.crystalCapsuleAlpha(dark, percent)' \
+  'UiTokens.crystalPillAlpha(dark, percent)' \
   'canvas.drawRoundRect(rect, r, r, fillPaint);' \
   'canvas.clipOutPath(outerPath)' \
   'UiSpec.BAR_OUTER_RADIUS' \
@@ -748,17 +755,23 @@ for needle in \
   'if (elevation > 0) {' \
   'public int glassTier()' \
   'LiquidGlassTabBarModel.tierFor(' \
-  'rimPaint.setColor(rimColor);' \
+  'borderPaint.setColor(' \
+  'UiTokens.surface(dark) & 0x00FFFFFF' \
   'setTransparencyPercent' \
   'GlassLevel.alphaFor' \
   'GlassLevel.DOCK_KEY' \
   'GlassLevel.CARD_KEY'; do
   if grep -qF -- "$needle" "$GLASS"; then ok "LiquidGlassDrawable has: $needle"; else fail "LiquidGlassDrawable missing: $needle"; fi
 done
-if grep -qE 'LinearGradient|RadialGradient|RuntimeShader|setShader\(' "$GLASS"; then
-  fail "v1.2.6: LiquidGlassDrawable uses a gradient/shader (no-gradient rule)"
+if grep -qE 'RadialGradient|RuntimeShader' "$GLASS" || [ "$(grep -c 'new LinearGradient(' "$GLASS")" != "2" ] || [ "$(grep -c 'setShader(null)' "$GLASS")" != "2" ]; then
+  fail "v1.2.7: LiquidGlassDrawable gradient rule broken (only 2 LinearGradient + 2 setShader(null) in buildCapsuleHighlights)"
 else
-  ok "v1.2.6: LiquidGlassDrawable is a flat solid tint + one solid rim + two elevation tiers (no gradient/shader)"
+  ok "v1.2.7: LiquidGlassDrawable gradients confined to the capsule/pill specular rim + top lens (2 + 2 resets)"
+fi
+if grep -qE '0xF2E7EBF0|0xE614202C' "$GLASS"; then
+  fail "v1.2.7: opaque inverted pill constants are back"
+else
+  ok "v1.2.7: no opaque inverted pill constants (crystal translucent pill only)"
 fi
 if grep -qF 'for (int i = 5; i >= 1; i--)' "$GLASS"; then
   fail "v1.2.6: old five-layer shadow loop is back"
@@ -789,7 +802,7 @@ for needle in \
   'https://api.github.com/repos/' \
   'REPO = "WaraGe/PadFont"' \
   'RELEASES_LATEST_API' \
-  'USER_AGENT = "PadFont/1.2.6"' \
+  'USER_AGENT = "PadFont/1.2.7"' \
   'RELEASES_LATEST_WEB' \
   'fetchLatestTag(' \
   'fallbackRelease(' \
@@ -809,6 +822,11 @@ for needle in \
   'MessageDigest.getInstance("SHA-256")'; do
   if grep -qF -- "$needle" "$UPD"; then ok "AppUpdater has: $needle"; else fail "AppUpdater missing: $needle"; fi
 done
+if grep -qF 'GlassDock.setDockPercent' "$MAIN" || grep -qF 'setDockPercent' src/dev/warage/padfont/GlassDock.java; then
+  fail "v1.2.7: old blur-live-update GlassDock.setDockPercent hook is back"
+else
+  ok "v1.2.7: GlassDock blur live-update hook removed (blur 0 %)"
+fi
 if grep -q 'http://' "$UPD" src/dev/warage/padfont/LiquidGlassDrawable.java src/dev/warage/padfont/UpdateFileProvider.java; then
   fail "cleartext http:// URL in updater/glass/provider sources"
 else
@@ -834,14 +852,14 @@ for needle in \
   'frame.addView(GlassDock.wrap(scroll, buildNavBar(), UiSpec.BAR_PADDING), navLayoutParams())' \
   'GlyphClass.group(missing)' \
   'apply_confirm_breakdown_button' \
-  'addColorOs17Guide(guideCard);' \
+  'addColorOs17Guide(overview);' \
   'guide_store_title' \
   'private void selectTab(String id)' \
   'private void renderPageContent()' \
   'private void buildHomePage(LinearLayout page)' \
   'private void buildSettingsPage(LinearLayout page)' \
   'private void buildGuidePage(LinearLayout page)' \
-  'buildUpdateCard(page);' \
+  '"settings.update", Lang.t("update_title"), Lang.t("update_summary")' \
   'out.putString("tab", tab);' \
   'private void chooseTheme(String mode)' \
   'chooseTheme(ThemeMode.AUTO)' \
@@ -859,7 +877,7 @@ for needle in \
   'i.setClipData(ClipData.newRawUri("apk", uri));' \
   'private void applyDockPercentLive(int percent)' \
   'private void applyCardPercentLive(int percent)' \
-  'private void buildGlassSliderCard(LinearLayout page, final boolean dock)' \
+  'private void buildGlassSliderCard(LinearLayout body, final boolean dock)' \
   'final GlassSeekBar seek = new GlassSeekBar(this);' \
   'seek.setMax(GlassLevel.MAX_PERCENT);' \
   'new GlassSeekBar.OnChangeListener()' \
@@ -867,7 +885,14 @@ for needle in \
   'GlassLevel.saveCard(store, p)' \
   'applyDockPercentLive(p)' \
   'applyCardPercentLive(p)' \
-  'GlassDock.setDockPercent(frame, percent)' \
+  'private void buildStatusPanel(LinearLayout stCard)' \
+  'private void buildFontPanel(LinearLayout pickCard, Typeface tf)' \
+  'private void buildScopePanel(LinearLayout scopeCard, String compatErr)' \
+  'private void buildRecoveryPanel(LinearLayout runCard)' \
+  'Views.hero(' \
+  'Views.heroSample(' \
+  'Views.ctaButton(' \
+  'Views.sectionAccordion(' \
   'new AmbientBackground(this, lastRenderedDark)' \
   'Switch popupSwitch = new Switch(this);' \
   'Lang.t("update_launch_popup")' \
@@ -909,10 +934,10 @@ else
 fi
 for code in en zh ja ru th; do
   f="docs/README.$code.md"
-  if [ -f "$f" ] && grep -qF 'v1.2.6' "$f" && grep -qF 'CHANGELOG.md' "$f" && grep -qF 'releases/v1.2.6.md' "$f" && grep -qF 'INTERNET' "$f" && grep -qF 'OPD2515' "$f"; then
-    ok "docs/README.$code.md presents v1.2.6, the INTERNET update note, OPD2515 and the CHANGELOG / v1.2.6 notes links"
+  if [ -f "$f" ] && grep -qF 'v1.2.7' "$f" && grep -qF 'CHANGELOG.md' "$f" && grep -qF 'releases/v1.2.7.md' "$f" && grep -qF 'INTERNET' "$f" && grep -qF 'OPD2515' "$f"; then
+    ok "docs/README.$code.md presents v1.2.7, the INTERNET update note, OPD2515 and the CHANGELOG / v1.2.7 notes links"
   else
-    fail "docs/README.$code.md is missing v1.2.6 presentation pieces"
+    fail "docs/README.$code.md is missing v1.2.7 presentation pieces"
   fi
 done
 if grep -qF 'v1.0.0' docs/releases/v1.0.0.md && grep -qF 'SHA-256' docs/releases/v1.0.0.md && grep -qF 'OPD2515' docs/releases/v1.0.0.md && grep -qF 'Liquid Glass' docs/releases/v1.0.0.md && grep -qF 'REQUEST_INSTALL_PACKAGES' docs/releases/v1.0.0.md; then
