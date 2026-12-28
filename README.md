@@ -2,11 +2,13 @@
 
 # PadFont
 
-한국어 | [English](docs/README.en.md) | [中文](docs/README.zh.md) | [日本語](docs/README.ja.md) | [Русский](docs/README.ru.md) | [ไทย](docs/README.th.md)
+**한국어** | [English](docs/README.en.md) | [简体中文](docs/README.zh.md) | [繁體中文](docs/README.zh.md) | [日本語](docs/README.ja.md) | [Русский](docs/README.ru.md) | [ไทย](docs/README.th.md)
 
 **OPPO Pad Mini · OPD2515 · ColorOS 17**　[최신 배포 APK](https://github.com/WaraGe/PadFont/releases/latest) · [상세 설치 가이드(v1.2.2)](GUIDE-v1.0.md) · [변경 이력](CHANGELOG.md)
 
 TTF·OTF 파일로 OPPO Pad Mini의 시스템 글꼴을 바꿉니다. 한글과 영문을 따로 선택하고 예문으로 미리 볼 수 있습니다. **임시 루팅 권한이 필요합니다.**
+
+> **v1.2.5** — 폰트를 고르기 전에 한 줄 문장을 기본 글꼴과 선택한 폰트로 같은 크기(18sp)로 비교합니다(`받침`·`₩ ℃`·`화살표`·`숫자`·`혼합` 예시 칩, 폰트 cmap에 없는 글자는 대체 글꼴 경고, 입력 문장 미저장). 홈 STATUS 카드에 **적용 전 백업 · 적용 후 복구 확인 · 재부팅 후 재적용(부팅 훅)** 행을 추가했고, 설정은 접이식(아코디언), 배경은 순수 `#FFFFFF`/`#000000` 단색입니다. 자세한 변경점: [CHANGELOG.md](CHANGELOG.md) · [v1.2.5 릴리스 노트](docs/releases/v1.2.5.md)
 
 ## 어떻게 적용되나요?
 

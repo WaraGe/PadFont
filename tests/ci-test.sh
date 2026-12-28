@@ -193,10 +193,10 @@ if grep -qF 'android:configChanges="uiMode|orientation|screenSize|screenLayout|s
 else
   fail "configChanges lacks fontScale|density|locale|layoutDirection: a background config change destroys the activity mid-apply and lets a second apply overlap the running su script"
 fi
-if grep -qF 'android:versionName="1.2.4"' AndroidManifest.xml && grep -qF 'android:versionCode="38"' AndroidManifest.xml; then
-  ok "manifest version 1.2.4 / code 38"
+if grep -qF 'android:versionName="1.2.5"' AndroidManifest.xml && grep -qF 'android:versionCode="39"' AndroidManifest.xml; then
+  ok "manifest version 1.2.5 / code 39"
 else
-  fail "manifest version is not 1.2.4 / code 38"
+  fail "manifest version is not 1.2.5 / code 39"
 fi
 if command -v python3 >/dev/null 2>&1; then
   PERM_OUT=$(python3 - <<'PYEOF'
@@ -484,8 +484,8 @@ fi
 for needle in 'unsupported device locale' 'manual ko wins' 'manual en wins' 'no missing keys in any of the 6 languages' 'no empty strings in any of the 6 languages' 'zh-CN' 'zh-TW' 'fr-FR' 'vi-VN'; do
   if grep -qF "$needle" tests/dev/warage/padfont/LangTest.java; then ok "LangTest covers: $needle"; else fail "LangTest missing coverage: $needle"; fi
 done
-if grep -qF '한국어 | [English](docs/README.en.md)' README.md && grep -qF '[中文](docs/README.zh.md)' README.md && grep -qF '[日本語](docs/README.ja.md)' README.md && grep -qF '[Русский](docs/README.ru.md)' README.md && grep -qF '[ไทย](docs/README.th.md)' README.md; then
-  ok "README language bar links all six languages"
+if grep -qF '**한국어** | [English](docs/README.en.md)' README.md && grep -qF '[简体中文](docs/README.zh.md)' README.md && grep -qF '[繁體中文](docs/README.zh.md)' README.md && grep -qF '[日本語](docs/README.ja.md)' README.md && grep -qF '[Русский](docs/README.ru.md)' README.md && grep -qF '[ไทย](docs/README.th.md)' README.md; then
+  ok "README language bar links all six languages (한국어 | English | 简体中文 | 繁體中文 | 日本語 | Русский | ไทย)"
 else
   fail "README language bar is missing or incomplete"
 fi
@@ -762,20 +762,20 @@ else
   fail "Views Liquid Glass card / bottom padding wiring is missing"
 fi
 AMBIENT=src/dev/warage/padfont/AmbientBackground.java
-if grep -qF 'LIGHT_BG = 0xFFF5F6F8' "$AMBIENT" && grep -qF 'DARK_BG = 0xFF0E1014' "$AMBIENT" \
+if grep -qF 'LIGHT_BG = 0xFFFFFFFF' "$AMBIENT" && grep -qF 'DARK_BG = 0xFF000000' "$AMBIENT" \
   && ! grep -qE 'Gradient|ORBS' "$AMBIENT" \
-  && grep -qF '<color name="op_background">#FFF5F6F8</color>' res/values/colors.xml \
-  && grep -qF '<color name="op_background">#FF0E1014</color>' res/values-night/colors.xml; then
-  ok "v1.2.2: flat neutral off-white/dark backdrop (no gradient or coloured orbs) matches op_background"
+  && grep -qF '<color name="op_background">#FFFFFFFF</color>' res/values/colors.xml \
+  && grep -qF '<color name="op_background">#FF000000</color>' res/values-night/colors.xml; then
+  ok "v1.2.5: pure #FFFFFF / #000000 solid backdrop (no gradient or coloured orbs) matches op_background"
 else
-  fail "v1.2.2: AmbientBackground is not a flat neutral backdrop matching op_background"
+  fail "v1.2.5: AmbientBackground is not a pure white/black backdrop matching op_background"
 fi
 UPD=src/dev/warage/padfont/AppUpdater.java
 for needle in \
   'https://api.github.com/repos/' \
   'REPO = "WaraGe/PadFont"' \
   'RELEASES_LATEST_API' \
-  'USER_AGENT = "PadFont/1.2.4"' \
+  'USER_AGENT = "PadFont/1.2.5"' \
   'RELEASES_LATEST_WEB' \
   'fetchLatestTag(' \
   'fallbackRelease(' \
@@ -892,10 +892,10 @@ else
 fi
 for code in en zh ja ru th; do
   f="docs/README.$code.md"
-  if [ -f "$f" ] && grep -qF 'v1.0.0' "$f" && grep -qF 'CHANGELOG.md' "$f" && grep -qF 'REQUEST_INSTALL_PACKAGES' "$f" && grep -qF 'OPD2515' "$f" && grep -qF 'Liquid Glass' "$f"; then
-    ok "docs/README.$code.md presents v1.0.0, Liquid Glass, two permissions, device verification and CHANGELOG link"
+  if [ -f "$f" ] && grep -qF 'v1.2.5' "$f" && grep -qF 'CHANGELOG.md' "$f" && grep -qF 'releases/v1.2.5.md' "$f" && grep -qF 'INTERNET' "$f" && grep -qF 'OPD2515' "$f"; then
+    ok "docs/README.$code.md presents v1.2.5, the INTERNET update note, OPD2515 and the CHANGELOG / v1.2.5 notes links"
   else
-    fail "docs/README.$code.md is missing v1.0.0 presentation pieces"
+    fail "docs/README.$code.md is missing v1.2.5 presentation pieces"
   fi
 done
 if grep -qF 'v1.0.0' docs/releases/v1.0.0.md && grep -qF 'SHA-256' docs/releases/v1.0.0.md && grep -qF 'OPD2515' docs/releases/v1.0.0.md && grep -qF 'Liquid Glass' docs/releases/v1.0.0.md && grep -qF 'REQUEST_INSTALL_PACKAGES' docs/releases/v1.0.0.md; then

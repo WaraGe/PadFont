@@ -2,13 +2,15 @@
 
 # PadFont
 
-[한국어](../README.md) | [English](README.en.md) | [中文](README.zh.md) | **日本語** | [Русский](README.ru.md) | [ไทย](README.th.md)
+[한국어](../README.md) | [English](README.en.md) | [简体中文](README.zh.md) | [繁體中文](README.zh.md) | **日本語** | [Русский](README.ru.md) | [ไทย](README.th.md)
 
 <p align="center">
   <img src="icon.png" width="108" alt="PadFont アイコン" style="border-radius:24px;">
 </p>
 
 OPPO Pad Mini で TTF・OTF フォントをプレビューし、ハングルと英字に個別またはまとめて適用できます。一時的な root 権限が必要です。完全に再起動すると標準フォントに戻ります。
+
+> **v1.2.5** — 入力した 1 行を既定（現在のシステム）フォントと選択したフォントで同じサイズ（18sp）比較できます（パッチム / ₩ ℃ / 矢印 / 数字 / 混在チップ、cmap にない文字はシステム代替フォントとして警告、入力した文章は保存しません）。ホームに適用前バックアップ・適用後の復元確認・ブートフックを表示し、設定は折りたたみ式アコーディオン、背景は純粋な `#FFFFFF`/`#000000` です。詳細: [CHANGELOG.md](../CHANGELOG.md) · [v1.2.5 リリースノート](releases/v1.2.5.md)。
 
 > 旧版と署名が一致しない場合は、標準フォントに戻してソフト再起動してからアンインストールしてください。アプリのデータは消去されます。再インストール後に KernelSU の権限を再度許可してください。
 

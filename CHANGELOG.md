@@ -2,6 +2,24 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.2.5 (2026-12-28) — 이슈 #1 내 문장 비교 · 복구 상태 · 엄격 파서 감사 (정식)
+
+- **이슈 #1 「폰트 적용 전 내 문장 비교 및 적용 후 복구 확인」 반영** (`CompareSample`, `FontInspector.Coverage`, `MainActivity.buildCompareBlock`):
+  - **내 문장 비교(우선)**: 폰트를 고르면 FONT 카드가 「내 문장 비교」로 바뀝니다. 한 줄(최대 80 코드 포인트)을 입력하면 **기본 글꼴(현재 시스템)**과 **선택한 폰트**를 같은 크기(18sp) 두 패널에 같은 문장으로 그립니다(넓은 화면 좌우 나란히, 360dp는 세로 스택). 예시 칩은 `받침`·`기호 ₩ ℃`·`화살표 ← →`·`숫자 0-9`·`혼합 문자`·`기본 예시`이고, 비어 있으면 기본 문장 `밝은 한글 ₩9,800 23℃ ← → Aa`(받침·₩·℃·화살표·숫자·혼합)를 씁니다.
+  - **대체 글꼴 정직 안내**: 선택한 폰트의 Unicode `cmap`(format 4/12)을 코드 포인트별로 읽어, 문장 중 폰트에 없는 글자를 **경고 콜아웃으로 나열**하고 “시스템 대체 글꼴로 그려지므로 이 모양을 선택한 폰트의 글자로 단정하지 마세요”라고 안내합니다. 문자표를 못 읽거나 파일을 못 읽으면 그 사실을 그대로 표시합니다.
+  - **저장 안 함**: 입력 문장은 `compareSentence`(화면 메모리)에만 두고 SharedPreferences·파일·`onSaveInstanceState`에 쓰지 않습니다.
+  - **복구 상태(후속)**: 홈 STATUS 카드 아래에 **적용 전 백업**·**적용 후 복구 확인**·**재부팅 후 재적용(부팅 훅)** 읽기 전용 행 3개를 추가했습니다. 같은 `Status` 스냅샷에서 파생되고, 실제 활성 마운트 수와 마지막 `font.sh` 기록(`active N` / `off` / `error:` )을 대조하며, `@@hook`(`/data/adb/post-fs-data.d/padfont.sh`) 유무를 새로 검사합니다. 루팅이 없으면 “확인 불가”로 둡니다.
+- **심층 감사 수정**:
+  - **롤백 중 부팅 훅 소실** (`FontRepository.failAndRollback`): 저장 설정이 있을 때 롤백 시작의 `font.sh restore`가 `FONT_KEEP_HOOK` 없이 훅을 먼저 지워, 되돌림 적용까지 실패하면 저장 폰트가 언마운트된 채 훅도 사라졌습니다. 이제 `FONT_KEEP_HOOK=1`로 롤백합니다(샌드박스 회귀 테스트).
+  - **`AppUpdater` 엄격 파서**: 문자열 안 이스케이프 안 된 제어 문자, 선행 0·`1.`·`1e`·`+1`·범위 초과 숫자, 잘못된 필드 타입을 거부합니다. 숫자 버전 형식이 아닌 태그를 API 경로와 403 폴백 모두에서 거부하고, `parseSha256File`은 홀로 있는 64자 hex 토큰만 받습니다(65자 이상 실행의 앞 64자를 받던 문제). 업데이트 자산 이름은 `safeApkName`(`PadFont-*.apk`, 영숫자·`.`·`_`·`-`, `..` 금지)만 받아 API 자산 이름이 `cache/updates` 밖 경로가 되는 것을 막습니다.
+  - **영문만 범위 경고**: `scope == latin`이고 고른 폰트에 한글 글리프가 있으면, ColorOS 17이 `sans-serif` 계열을 먼저 읽어 한글도 바뀔 수 있음을 경고합니다(자체 발굴: `LiquidFont` README 근거).
+  - **접이식(아코디언) 설정**: 테마·유리(도크/카드)·언어·아이콘·업데이트 6개 설정 카드를 `Views.disclosure`(기본 접힘, `open.settings.<key>` 저장)로 바꿔 360dp에서도 설정이 한 화면에 들어옵니다.
+  - **순수 `#FFFFFF`/`#000000` 단색 배경**: `op_background`·`AmbientBackground`를 라이트 `#FFFFFFFF` / 다크 `#FF000000`으로 맞췄습니다(그라데이션·오브 없음).
+  - 감사 결과 변경 없음: 그 밖의 백업/복원 경계, 임시 루팅/비루팅 분기, 360dp 줄바꿈 규칙, 6개 언어 누락 0건(새 키 48개×6개 언어), 진단 로그 비밀값 마스킹은 해당 기능·비밀 값 경로가 없음.
+- 버전: `v1.2.5` (`versionName="1.2.5"`, `versionCode="39"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.2.5` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
+- 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 499 · Lang 3,203 · Guide 718 · AppUpdater+manifest 221 · UI model 1,489 · SliderTouchTest 49 · CompareSample 368 · font.sh 23 · CI 도우미 464 — 합계 7,034체크.
+- 릴리스 노트: [docs/releases/v1.2.5.md](docs/releases/v1.2.5.md)
+
 ## v1.2.4 (2026-12-26) — 자동 테마 전환 중 폰트 작업 끊김 수정 (정식)
 
 - **자동 테마의 시스템 라이트/다크 전환이 작업 중 `recreate()`를 불러 폰트 작업을 끊던 문제** (`MainActivity.onConfigurationChanged`, `pendingThemeRecreate`):

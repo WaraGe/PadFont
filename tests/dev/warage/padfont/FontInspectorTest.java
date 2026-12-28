@@ -137,6 +137,65 @@ public final class FontInspectorTest {
     FontInspector.Info zero = FontInspector.inspect(otfGlyphZero);
     check(!zero.hasKorean, "format 12 glyph 0 is not coverage");
 
+    // ---- 3b. v1.2.5: per-code-point cmap coverage for the compare preview (issue #1) ----
+    FontInspector.Coverage latCov = FontInspector.coverage(latinOnly);
+    check(!latCov.isEmpty() && latCov.supports('A') && latCov.supports('~') && !latCov.supports('₩'),
+        "format 4 coverage: ASCII range supported, won sign missing");
+    int[] missingLat = latCov.missing("A₩가 A₩");
+    check(Arrays.equals(missingLat, new int[] {0x20A9, 0xAC00}),
+        "missing() returns unique missing code points in first-appearance order: " + Arrays.toString(missingLat));
+    check(latCov.missing("  A\tB\n").length == 0, "missing() ignores whitespace and control characters");
+    check(latCov.missing(null).length == 0 && latCov.missing("").length == 0, "missing() handles null/empty");
+    check(latCov.missing("A\u200DB\uFE0F").length == 0, "missing() ignores ZWJ and variation selectors");
+
+    FontInspector.Coverage koCov = FontInspector.coverage(bothStatic);
+    check(koCov.supports(0xAC00) && koCov.supports(0xD7A3) && koCov.supports('0')
+            && !koCov.supports(0x20A9) && !koCov.supports(0x2103),
+        "format 4 Hangul range coverage: 가..힣 supported, ₩/℃ missing");
+    check(CompareSample.hasBatchim(CompareSample.DEFAULT_SENTENCE),
+        "the default sentence contains a Hangul syllable with batchim");
+    check(CompareSample.normalize(compareDefaultRaw()).equals(CompareSample.DEFAULT_SENTENCE),
+        "CompareSample.normalize blank -> DEFAULT_SENTENCE");
+    check(koCov.missing(CompareSample.DEFAULT_SENTENCE).length > 0,
+        "the default sentence exercises at least one missing glyph on a ko+ASCII-only font");
+
+    FontInspector.Coverage otfCov = FontInspector.coverage(otf);
+    check(otfCov.supports(0x1F600) && otfCov.supports(0x1F64F) && otfCov.supports(0xAC00)
+            && otfCov.supports('z') && !otfCov.supports(' '),
+        "format 12 supplementary range coverage (emoji) works");
+    check(Arrays.equals(otfCov.missing("😀😁₩←"), new int[] {0x20A9, 0x2190}),
+        "missing() finds ₩ and arrow on the emoji+ko font");
+
+    FontInspector.Coverage zeroCov = FontInspector.coverage(otfGlyphZero);
+    check(zeroCov.supports(0xAC00) && !zeroCov.supports(0xD55C),
+        "format 12 startGlyph 0 entry is not covered");
+
+    // format 4 with an idRangeOffset glyph array that has a 0 hole at B.
+    File hole = new File(tmp, "hole.ttf");
+    writeSfnt(
+        hole,
+        0x00010000,
+        tables("cmap", cmapFormat4GlyphArray(0x0041, new int[] {1, 0, 1}, 1)));
+    FontInspector.Coverage holeCov = FontInspector.coverage(hole);
+    check(holeCov.supports('A') && !holeCov.supports('B') && holeCov.supports('C') && !holeCov.supports('D'),
+        "format 4 idRangeOffset glyph array: glyph 0 hole is missing");
+    check(Arrays.equals(FontInspector.missingCodePoints(hole, "ABCD"), new int[] {'B', 'D'}),
+        "missingCodePoints helper");
+    boolean covThrew = false;
+    try {
+      FontInspector.coverage(garbage);
+    } catch (IOException expected) {
+      covThrew = true;
+    }
+    check(covThrew, "coverage rejects garbage like inspect");
+    boolean covTtc = false;
+    try {
+      FontInspector.coverage(ttc);
+    } catch (IOException expected) {
+      covTtc = expected.getMessage().contains(".ttc");
+    }
+    check(covTtc, "coverage rejects .ttc");
+
     // Truncated SFNT payloads are reported as IOException, never as a runtime crash.
     File truncated = new File(tmp, "truncated.ttf");
     writeSfnt(
@@ -871,13 +930,82 @@ public final class FontInspectorTest {
         "item labels");
     check(Readiness.callout("bogus", readyBase()) == null, "unknown item callout null");
 
+    // ---- 11b. v1.2.5: recovery rows (pre-apply backup / post-apply verify / boot hook) ----
+    check(Readiness.validRecovery(Readiness.RECOVERY_BACKUP)
+            && Readiness.validRecovery(Readiness.RECOVERY_RESTORE)
+            && Readiness.validRecovery(Readiness.RECOVERY_HOOK)
+            && !Readiness.validRecovery("bogus")
+            && !Readiness.validRecovery(null),
+        "validRecovery");
+    check("적용 전 백업".equals(Readiness.recoveryLabel(Readiness.RECOVERY_BACKUP))
+            && "적용 후 복구 확인".equals(Readiness.recoveryLabel(Readiness.RECOVERY_RESTORE))
+            && "재부팅 후 재적용".equals(Readiness.recoveryLabel(Readiness.RECOVERY_HOOK)),
+        "recovery labels");
+    Readiness.Check recNull = Readiness.recovery(Readiness.RECOVERY_BACKUP, null);
+    check(recNull.level == Readiness.Level.UNKNOWN && "확인 중…".equals(recNull.pill),
+        "recovery null -> checking");
+    Readiness.Check recNoRoot = Readiness.recovery(Readiness.RECOVERY_RESTORE, noRoot);
+    check(recNoRoot.level == Readiness.Level.UNKNOWN && "확인 불가".equals(recNoRoot.pill),
+        "recovery without root stays unverified");
+    Readiness.Check backupNone = Readiness.recovery(Readiness.RECOVERY_BACKUP, readyBase());
+    check(backupNone.level == Readiness.Level.NEUTRAL && "없음".equals(backupNone.pill)
+            && backupNone.detail.contains("순정 파일"),
+        "stock backup none");
+    Readiness.Check backupSaved = Readiness.recovery(Readiness.RECOVERY_BACKUP, applied);
+    check(backupSaved.level == Readiness.Level.OK && "저장됨".equals(backupSaved.pill)
+            && backupSaved.detail.contains("Pretendard.ttf"),
+        "saved backup present");
+    Readiness.Check restoreUnknown = Readiness.recovery(Readiness.RECOVERY_RESTORE, readyBase());
+    check(restoreUnknown.level == Readiness.Level.UNKNOWN && "확인 필요".equals(restoreUnknown.pill),
+        "no record -> unverified");
+    FontRepository.Status activeOk = applied.copy();
+    activeOk.lastStatus = "active 3";
+    Readiness.Check restoreOk = Readiness.recovery(Readiness.RECOVERY_RESTORE, activeOk);
+    check(restoreOk.level == Readiness.Level.OK && "적용 확인".equals(restoreOk.pill)
+            && restoreOk.detail.contains("3"),
+        "active record matches live mounts");
+    FontRepository.Status activeMismatch = applied.copy();
+    activeMismatch.lastStatus = "active 9";
+    Readiness.Check restoreMismatch = Readiness.recovery(Readiness.RECOVERY_RESTORE, activeMismatch);
+    check(restoreMismatch.level == Readiness.Level.WARN && "확인 필요".equals(restoreMismatch.pill),
+        "record count mismatch warns");
+    FontRepository.Status restoreErr = applied.copy();
+    restoreErr.lastStatus = "error: bind mount failed for /system/etc/fonts.xml";
+    Readiness.Check restoreErrCheck = Readiness.recovery(Readiness.RECOVERY_RESTORE, restoreErr);
+    check(restoreErrCheck.level == Readiness.Level.FAIL && "복구 오류".equals(restoreErrCheck.pill)
+            && restoreErrCheck.detail.contains("bind mount failed"),
+        "error record -> fail");
+    FontRepository.Status offStatus = readyBase();
+    offStatus.lastStatus = "off";
+    Readiness.Check restoreOff = Readiness.recovery(Readiness.RECOVERY_RESTORE, offStatus);
+    check(restoreOff.level == Readiness.Level.NEUTRAL && "순정 복구됨".equals(restoreOff.pill),
+        "off record -> stock restored");
+    FontRepository.Status hookOk = applied.copy();
+    hookOk.bootHook = true;
+    Readiness.Check hookOn = Readiness.recovery(Readiness.RECOVERY_HOOK, hookOk);
+    check(hookOn.level == Readiness.Level.OK && "훅 있음".equals(hookOn.pill), "hook + saved -> OK");
+    Readiness.Check hookMissing = Readiness.recovery(Readiness.RECOVERY_HOOK, applied);
+    check(hookMissing.level == Readiness.Level.WARN && "훅 없음".equals(hookMissing.pill),
+        "saved without hook warns");
+    FontRepository.Status hookOrphanBase = readyBase();
+    hookOrphanBase.bootHook = true;
+    Readiness.Check hookOrphan = Readiness.recovery(Readiness.RECOVERY_HOOK, hookOrphanBase);
+    check(hookOrphan.level == Readiness.Level.WARN && "정리 필요".equals(hookOrphan.pill),
+        "hook without saved warns orphan");
+    Readiness.Check hookNone = Readiness.recovery(Readiness.RECOVERY_HOOK, readyBase());
+    check(hookNone.level == Readiness.Level.NEUTRAL && hookNone.detail.contains("순정"),
+        "stock without hook");
+    Readiness.Check recBogus = Readiness.recovery("bogus", readyBase());
+    check(recBogus.level == Readiness.Level.UNKNOWN && "확인 불가".equals(recBogus.pill),
+        "unknown recovery item");
+
     // ---- 12. Per-item probe scripts + parsing ----
     check("Enforcing".equals(FontRepository.parseSelinux("Enforcing\n")), "parseSelinux Enforcing");
     check("Permissive".equals(FontRepository.parseSelinux(" permissive \r\n")), "parseSelinux Permissive");
     check("Disabled".equals(FontRepository.parseSelinux("Disabled")), "parseSelinux Disabled");
     check(FontRepository.parseSelinux("unknown").isEmpty() && FontRepository.parseSelinux(null).isEmpty(), "parseSelinux unknown");
     String sScript = FontRepository.statusScript();
-    for (String marker : new String[] {"@@uid", "@@nsenter", "@@storage", "@@selinux", "@@mounts", "@@saved", "@@meta", "@@status", "@@end"}) {
+    for (String marker : new String[] {"@@uid", "@@nsenter", "@@storage", "@@selinux", "@@mounts", "@@saved", "@@meta", "@@status", "@@hook", "@@end"}) {
       check(sScript.contains(marker), "statusScript has " + marker);
     }
     check(sScript.contains("getenforce") && sScript.contains(".padfont_probe") && sScript.contains("/data/adb/padfont"), "statusScript probes selinux + folder write");
@@ -886,7 +1014,7 @@ public final class FontInspectorTest {
     String storageScript = FontRepository.probeScript(Readiness.ITEM_STORAGE);
     check(storageScript != null && storageScript.contains("@@nsenter") && storageScript.contains("@@storage") && !storageScript.contains("@@mounts"), "storage probe checks nsenter + write");
     String fontScript = FontRepository.probeScript(Readiness.ITEM_FONT);
-    check(fontScript != null && fontScript.contains("@@mounts") && fontScript.contains("@@saved") && fontScript.contains("@@meta") && fontScript.contains("@@status") && !fontScript.contains("@@storage"), "font probe checks mounts + saved");
+    check(fontScript != null && fontScript.contains("@@mounts") && fontScript.contains("@@saved") && fontScript.contains("@@meta") && fontScript.contains("@@status") && fontScript.contains("@@hook") && !fontScript.contains("@@storage"), "font probe checks mounts + saved + status + hook");
     check(FontRepository.probeScript(Readiness.ITEM_SELINUX) == null, "selinux uses plain sh, no su probe script");
     check(FontRepository.probeScript("bogus") == null, "unknown probe script null");
     for (String sc : new String[] {sScript, rootScript, storageScript, fontScript}) {
@@ -927,6 +1055,16 @@ public final class FontInspectorTest {
     check(afterFont.mountedCount == 2 && afterFont.mountedTargets.size() == 2, "font probe reads mounts");
     check(afterFont.hasSavedFont && "Pretendard.ttf".equals(afterFont.savedName) && FontInspector.SCOPE_KOREAN.equals(afterFont.savedScope), "font probe reads saved meta");
     check("TTF · 정적".equals(afterFont.savedSummary) && afterFont.lastStatusError(), "font probe reads summary/status");
+    check(!afterFont.bootHook, "font probe without @@hook section defaults bootHook=false");
+    RootRunner.Result fontHookRes =
+        new RootRunner.Result(
+            true, null, 0, false,
+            "@@uid\n0\n@@mounts\n/system/fonts/Roboto-Regular.ttf\n@@saved\nyes\n@@meta\nname=A.ttf\n@@status\nactive 1\n@@hook\nyes\n@@end\n",
+            "");
+    FontRepository.Status hookProbe =
+        FontRepository.applyProbe(Readiness.ITEM_FONT, fontHookRes, afterStorage);
+    check(hookProbe.bootHook && hookProbe.hasSavedFont && "active 1".equals(hookProbe.lastStatus),
+        "font probe reads @@hook yes and the active status record");
     check(afterStorage.mountedCount == 0, "font probe does not mutate the previous status snapshot");
     RootRunner.Result fontEmpty = new RootRunner.Result(true, null, 0, false, "@@uid\n0\n@@mounts\n@@saved\nno\n@@meta\n@@status\n@@end\n", "");
     FontRepository.Status cleared = FontRepository.applyProbe(Readiness.ITEM_FONT, fontEmpty, afterFont);
@@ -941,6 +1079,8 @@ public final class FontInspectorTest {
     check(copySource.mountedTargets.size() == 2 && copySource.rootOk, "Status.copy is deep and independent");
     check("Enforcing".equals(copySource.copy().selinux) && copySource.copy().storageKnown && copySource.copy().storageWritable, "Status.copy keeps new fields");
     check(copySource.copy().mountedTargets != copySource.mountedTargets, "Status.copy allocates a new target list");
+    copySource.bootHook = true;
+    check(copySource.copy().bootHook, "Status.copy keeps bootHook");
 
     // ---- 12. Launcher icon choice model (IconChoice) ----
     check(IconChoice.OPTIONS.length == 5, "five icon variants");
@@ -1277,6 +1417,46 @@ public final class FontInspectorTest {
         fake3.mountedSources.size() == 2 && !new File(pf3, "stage").exists(),
         "rollback re-mounts the old canonical files and removes stage/: " + fake3.mountedSources);
 
+    // v1.2.5: failAndRollback used to run a plain font.sh restore, which deleted the boot hook
+    // before the rollback apply. If that apply then failed, the saved font stayed unmounted with
+    // no hook (a rooted cold reboot would no longer re-apply it). With FONT_KEEP_HOOK=1 the hook
+    // survives even when the rollback apply fails.
+    File sandbox6 = new File("build/jvm-tests/apply-sandbox-rollback-hook");
+    deleteRec(sandbox6);
+    sandboxStock(sandbox6, stockXml);
+    File pf6 = new File(sandbox6, "data/adb/padfont");
+    File oldXmlDir6 = new File(pf6, "xml");
+    oldXmlDir6.mkdirs();
+    write(new File(pf6, "custom.ttf"), "OLD-FONT".getBytes(StandardCharsets.UTF_8));
+    write(new File(oldXmlDir6, "fonts.xml"), "<familyset>old</familyset>\n".getBytes(StandardCharsets.UTF_8));
+    write(
+        new File(pf6, "mounts.list"),
+        (new File(pf6, "custom.ttf").getAbsolutePath()
+                + "|/system/fonts/Roboto-Regular.ttf\n"
+                + new File(oldXmlDir6, "fonts.xml").getAbsolutePath()
+                + "|/system/etc/fonts.xml\n")
+            .getBytes(StandardCharsets.UTF_8));
+    write(new File(pf6, "meta"), "name=Old.ttf\n".getBytes(StandardCharsets.UTF_8));
+    File bootDir6 = new File(sandbox6, "data/adb/post-fs-data.d");
+    bootDir6.mkdirs();
+    File hook6 = new File(bootDir6, "padfont.sh");
+    write(
+        hook6,
+        "#!/system/bin/sh\n# PadFont: system font\nsh /data/adb/padfont/font.sh apply >/dev/null 2>&1 || true\n"
+            .getBytes(StandardCharsets.UTF_8));
+    SandboxRootRunner fake6 = new SandboxRootRunner(sandbox6);
+    fake6.failRestoreWhileStageMounted = true;
+    fake6.failRollbackApply = true;
+    FontRepository.ApplyResult rollbackFailed =
+        new FontRepository(fake6)
+            .apply(bothStatic, "Pretendard.ttf", both, FontInspector.SCOPE_ALL, fontSh);
+    check(!rollbackFailed.ok && rollbackFailed.message.contains("되돌리지 못했"),
+        "rollback apply failure reports repo_rollback_failed: " + rollbackFailed.message);
+    check(hook6.isFile() && read(hook6).contains("font.sh apply"),
+        "rollback keeps the boot hook (FONT_KEEP_HOOK=1) even when the rollback apply itself fails");
+    check("OLD-FONT".equals(read(new File(pf6, "custom.ttf"))),
+        "failed rollback apply still keeps the previously saved custom.ttf");
+
     // Re-apply over the previously saved font: the canonical files are replaced cleanly.
     fake3.failRestoreWhileStageMounted = false;
     FontRepository.ApplyResult reapplied =
@@ -1502,6 +1682,8 @@ public final class FontInspectorTest {
     boolean failRestoreWhileStageMounted = false;
     /** v1.1.2: simulates the final canonical apply failing after the staged files were moved. */
     boolean failFinalApply = false;
+    /** v1.2.5: simulates the apply inside failAndRollback failing too. */
+    boolean failRollbackApply = false;
     /** v1.1.4: simulates the app process dying right after the apply prep step ran. */
     boolean dieAfterPrep = false;
     boolean prepDied = false;
@@ -1589,6 +1771,12 @@ public final class FontInspectorTest {
       if (failFinalApply && script.equals(FontRepository.canonicalApplyScript())) {
         return new RootRunner.Result(
             true, null, 1, false, "", "Bind mount failed: /system/etc/fonts.xml");
+      }
+      if (failRollbackApply
+          && rewritten.contains("FONT_KEEP_HOOK=1 sh " + padfontAbs + "/font.sh restore")
+          && rewritten.contains("\nsh " + padfontAbs + "/font.sh apply\n")) {
+        // Keep the FONT_KEEP_HOOK=1 restore but force the rollback apply to fail.
+        rewritten = rewritten.replace("\nsh " + padfontAbs + "/font.sh apply\n", "\nfalse\n");
       }
       RootRunner.Result r = run(rewritten, timeoutSec);
       if (r.ok()) {
@@ -1748,6 +1936,45 @@ public final class FontInspectorTest {
   }
 
   /** cmap with one Windows Unicode BMP (3,1) format 4 subtable. ranges: {start,end,delta}. */
+  private static String compareDefaultRaw() {
+    return "  \n\t ";
+  }
+
+  private static byte[] cmapFormat4GlyphArray(int start, int[] glyphs, int delta)
+      throws IOException {
+    int segCount = 2; // real segment + sentinel
+    int subLen = 16 + segCount * 8 + glyphs.length * 2;
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    DataOutputStream d = new DataOutputStream(out);
+    d.writeShort(0); // version
+    d.writeShort(1); // numTables
+    d.writeShort(3); // platform Windows
+    d.writeShort(1); // encoding Unicode BMP
+    d.writeInt(12); // subtable offset
+
+    d.writeShort(4); // format
+    d.writeShort(subLen);
+    d.writeShort(0); // language
+    d.writeShort(segCount * 2);
+    d.writeShort(4);
+    d.writeShort(1);
+    d.writeShort(0);
+    int end = start + glyphs.length - 1;
+    d.writeShort(end);
+    d.writeShort(0xFFFF); // sentinel end
+    d.writeShort(0); // reservedPad
+    d.writeShort(start);
+    d.writeShort(0xFFFF); // sentinel start
+    d.writeShort(delta); // real idDelta
+    d.writeShort(1); // sentinel delta
+    // idRangeOffset[0] points past the two-entry idRangeOffset array to glyphIdArray.
+    d.writeShort(segCount * 2);
+    d.writeShort(0); // sentinel
+    for (int g : glyphs) d.writeShort(g);
+    d.flush();
+    return out.toByteArray();
+  }
+
   private static byte[] cmapFormat4(int[][] ranges) throws IOException {
     int segCount = ranges.length + 1; // + sentinel
     int subLen = 16 + segCount * 8;

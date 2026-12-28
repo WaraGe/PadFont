@@ -10,6 +10,8 @@
 
 Preview a TTF or OTF file and apply it to Korean text, Latin text or both on the OPPO Pad Mini. Temporary root is required. A full reboot restores the original font.
 
+> **v1.2.5** — compare one typed line with the default (current system) typeface and the picked font at the same size (18 sp): batchim / ₩ ℃ / arrow / digit / mixed example chips, cmap-missing characters flagged as system fallback glyphs, and the sentence is never saved. Home now shows pre-apply backup, post-apply verify and the boot hook; Settings is a collapsible accordion and the backdrop is pure `#FFFFFF`/`#000000`. Details: [CHANGELOG.md](../CHANGELOG.md) · [v1.2.5 release notes](releases/v1.2.5.md).
+
 > If an older build reports a signature mismatch, restore the stock font and perform a soft reboot before uninstalling. Uninstalling clears app data. Grant KernelSU access again after reinstalling.
 
 ## Requirements (official links only)

@@ -2,13 +2,15 @@
 
 # PadFont
 
-[한국어](../README.md) | [English](README.en.md) | **中文** | [日本語](README.ja.md) | [Русский](README.ru.md) | [ไทย](README.th.md)
+[한국어](../README.md) | [English](README.en.md) | **简体中文** | [繁體中文](README.zh.md) | [日本語](README.ja.md) | [Русский](README.ru.md) | [ไทย](README.th.md)
 
 <p align="center">
   <img src="icon.png" width="108" alt="PadFont 图标" style="border-radius:24px;">
 </p>
 
 在 OPPO Pad Mini 上预览 TTF 或 OTF 字体，单独更换韩文、拉丁文字或同时更换两者。需要临时 root 权限，完全重启后恢复默认字体。
+
+> **v1.2.5** — 可输入一行句子，以相同字号（18sp）比较默认（当前系统）字体与所选字体（收音 / ₩ ℃ / 箭头 / 数字 / 混合示例标签；cmap 中没有的字符会提示为系统替代字体；输入的句子不保存）。主页显示应用前备份、应用后恢复确认与启动钩子；设置为可折叠手风琴，背景为纯 `#FFFFFF`/`#000000`。详见 [CHANGELOG.md](../CHANGELOG.md) · [v1.2.5 发布说明](releases/v1.2.5.md)。
 
 > 若旧版提示签名不匹配，请先恢复默认字体并软重启，再卸载应用。卸载会清除数据，重新安装后请再次授予 KernelSU 权限。
 

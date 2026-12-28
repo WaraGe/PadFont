@@ -104,6 +104,8 @@ public final class FontRepository {
     public String savedScope = FontInspector.SCOPE_ALL;
     public String savedSummary = "";
     public String lastStatus = "";
+    /** v1.2.5: post-fs-data boot hook (/data/adb/post-fs-data.d/padfont.sh) is present. */
+    public boolean bootHook;
 
     public boolean mounted() {
       return mountedCount > 0;
@@ -131,6 +133,7 @@ public final class FontRepository {
       c.savedScope = savedScope;
       c.savedSummary = savedSummary;
       c.lastStatus = lastStatus;
+      c.bootHook = bootHook;
       return c;
     }
   }
@@ -197,6 +200,11 @@ public final class FontRepository {
     return "echo @@status\n[ -f " + STATUS_FILE + " ] && cat " + STATUS_FILE + " || true\n";
   }
 
+  /** v1.2.5: whether the post-fs-data boot hook that re-applies the saved font exists. */
+  static String hookBlock() {
+    return "echo @@hook\n[ -f " + HOOK_FILE + " ] && echo yes || echo no\n";
+  }
+
   /** Full status read script: su uid, nsenter, folder write, SELinux, mounts, saved font, meta. */
   static String statusScript() {
     return uidBlock()
@@ -207,6 +215,7 @@ public final class FontRepository {
         + savedBlock()
         + metaBlock()
         + statusBlock()
+        + hookBlock()
         + "echo @@end\n";
   }
 
@@ -223,7 +232,13 @@ public final class FontRepository {
       return uidBlock() + nsenterBlock() + storageBlock() + "echo @@end\n";
     }
     if (Readiness.ITEM_FONT.equals(item)) {
-      return uidBlock() + mountsBlock() + savedBlock() + metaBlock() + statusBlock() + "echo @@end\n";
+      return uidBlock()
+          + mountsBlock()
+          + savedBlock()
+          + metaBlock()
+          + statusBlock()
+          + hookBlock()
+          + "echo @@end\n";
     }
     return null;
   }
@@ -295,6 +310,7 @@ public final class FontRepository {
       s.hasSavedFont = "yes".equals(first(sec, "saved", "no"));
       applyMeta(s, sec.getOrDefault("meta", Collections.emptyList()));
       s.lastStatus = first(sec, "status", "");
+      s.bootHook = "yes".equals(first(sec, "hook", "no"));
     }
     return s;
   }
@@ -359,6 +375,7 @@ public final class FontRepository {
     s.hasSavedFont = "yes".equals(first(sec, "saved", "no"));
     applyMeta(s, sec.getOrDefault("meta", Collections.emptyList()));
     s.lastStatus = first(sec, "status", "");
+    s.bootHook = "yes".equals(first(sec, "hook", "no"));
     return s;
   }
 
@@ -567,12 +584,18 @@ public final class FontRepository {
         .append(".new ")
         .append(STAGE_LIST_FILE)
         .append(" || true\n");
-    s.append("sh ").append(DIR).append("/font.sh restore >/dev/null 2>&1 || true\n");
     if (!hadSaved) {
+      s.append("sh ").append(DIR).append("/font.sh restore >/dev/null 2>&1 || true\n");
       s.append("rm -rf ").append(STAGE_DIR).append(" || true\n");
       root.su(s.toString(), 60);
       return new ApplyResult(false, message, 0);
     }
+    // v1.2.5: the rollback of a previously saved configuration must keep the post-fs-data boot
+    // hook (FONT_KEEP_HOOK=1). A plain restore here deleted the hook before the rollback apply;
+    // if that apply then failed (or the process died in between), the saved font stayed
+    // unmounted with no hook, so a rooted cold reboot stopped re-applying it. The apply below
+    // re-installs the same hook anyway when it succeeds.
+    s.append("FONT_KEEP_HOOK=1 sh ").append(DIR).append("/font.sh restore >/dev/null 2>&1 || true\n");
     s.append("rm -rf ").append(STAGE_DIR).append(" || true\n");
     s.append("sh ").append(DIR).append("/font.sh apply\n");
     s.append("rc=$?\n");

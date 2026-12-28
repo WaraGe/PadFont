@@ -20,6 +20,17 @@ public final class Readiness {
   /** Display order of the checklist rows. */
   public static final String[] ITEMS = {ITEM_ROOT, ITEM_STORAGE, ITEM_FONT, ITEM_SELINUX};
 
+  // ---- v1.2.5: backup / restore-status rows linked to the same Status snapshot (issue #1) ----
+  /** Saved pre-apply copy (custom.ttf + mounts.list) exists under /data/adb/padfont. */
+  public static final String RECOVERY_BACKUP = "recovery_backup";
+  /** Post-apply check: live mounts vs the last font.sh status record (active/off/error). */
+  public static final String RECOVERY_RESTORE = "recovery_restore";
+  /** post-fs-data boot hook that re-applies the saved font after a rooted reboot. */
+  public static final String RECOVERY_HOOK = "recovery_hook";
+
+  /** Display order of the read-only recovery rows shown under the checklist. */
+  public static final String[] RECOVERY_ITEMS = {RECOVERY_BACKUP, RECOVERY_RESTORE, RECOVERY_HOOK};
+
   public enum Level {
     /** Passed; green pill. */
     OK,
@@ -94,6 +105,142 @@ public final class Readiness {
     if (item == null) return false;
     for (String known : ITEMS) if (known.equals(item)) return true;
     return false;
+  }
+
+  public static boolean validRecovery(String item) {
+    if (item == null) return false;
+    for (String known : RECOVERY_ITEMS) if (known.equals(item)) return true;
+    return false;
+  }
+
+  public static String recoveryLabel(String item) {
+    if (RECOVERY_BACKUP.equals(item)) return Lang.t("recovery_backup_label");
+    if (RECOVERY_RESTORE.equals(item)) return Lang.t("recovery_restore_label");
+    if (RECOVERY_HOOK.equals(item)) return Lang.t("recovery_hook_label");
+    return item == null ? "" : item;
+  }
+
+  /**
+   * Read-only recovery row built from the same {@link FontRepository.Status} as the checklist, so
+   * the pre-apply backup, the post-apply verify state (mounts vs the last font.sh record, or the
+   * last error) and the boot hook can never disagree with the checklist above it. Before the
+   * first status read every row is "checking"; without root the saved files cannot be inspected
+   * and the rows stay unverified instead of claiming stock.
+   */
+  public static Check recovery(String item, FontRepository.Status s) {
+    String label = recoveryLabel(item);
+    if (!validRecovery(item)) {
+      return new Check(item, label, Level.UNKNOWN, Lang.t("pill_unavailable"), Lang.t("detail_unknown_item"));
+    }
+    if (s == null) {
+      return new Check(
+          item, label, Level.UNKNOWN, Lang.t("pill_checking"), Lang.t("detail_status_loading"));
+    }
+    if (!s.rootOk) {
+      return new Check(
+          item,
+          label,
+          Level.UNKNOWN,
+          Lang.t("pill_unavailable"),
+          Lang.t("detail_need_root_check"));
+    }
+    if (RECOVERY_BACKUP.equals(item)) return backupCheck(s, label);
+    if (RECOVERY_RESTORE.equals(item)) return restoreCheck(s, label);
+    return hookCheck(s, label);
+  }
+
+  private static Check backupCheck(FontRepository.Status s, String label) {
+    if (s.hasSavedFont) {
+      return new Check(
+          RECOVERY_BACKUP,
+          label,
+          Level.OK,
+          Lang.t("pill_backup_present"),
+          Lang.f("detail_backup_present", savedLabel(s)));
+    }
+    return new Check(
+        RECOVERY_BACKUP,
+        label,
+        Level.NEUTRAL,
+        Lang.t("pill_backup_none"),
+        Lang.t("detail_backup_none"));
+  }
+
+  private static Check restoreCheck(FontRepository.Status s, String label) {
+    if (s.lastStatusError()) {
+      String detail = s.lastStatus == null ? "" : s.lastStatus.substring("error:".length()).trim();
+      return new Check(
+          RECOVERY_RESTORE,
+          label,
+          Level.FAIL,
+          Lang.t("pill_restore_error"),
+          Lang.f("detail_restore_error", detail.isEmpty() ? "unknown" : detail));
+    }
+    String status = s.lastStatus == null ? "" : s.lastStatus.trim();
+    if (s.mounted() && status.startsWith("active ")
+        && status.equals("active " + s.mountedCount)) {
+      return new Check(
+          RECOVERY_RESTORE,
+          label,
+          Level.OK,
+          Lang.t("pill_restore_ok"),
+          Lang.f("detail_restore_active", s.mountedCount));
+    }
+    if (s.mounted()) {
+      return new Check(
+          RECOVERY_RESTORE,
+          label,
+          Level.WARN,
+          Lang.t("pill_restore_unverified"),
+          Lang.f("detail_restore_mismatch", s.mountedCount));
+    }
+    if ("off".equals(status)) {
+      return new Check(
+          RECOVERY_RESTORE,
+          label,
+          Level.NEUTRAL,
+          Lang.t("pill_restore_off"),
+          Lang.t("detail_restore_off"));
+    }
+    return new Check(
+        RECOVERY_RESTORE,
+        label,
+        Level.UNKNOWN,
+        Lang.t("pill_restore_unverified"),
+        Lang.t("detail_restore_unknown"));
+  }
+
+  private static Check hookCheck(FontRepository.Status s, String label) {
+    if (s.bootHook && s.hasSavedFont) {
+      return new Check(
+          RECOVERY_HOOK,
+          label,
+          Level.OK,
+          Lang.t("pill_hook_on"),
+          Lang.t("detail_hook_present"));
+    }
+    if (s.bootHook) {
+      return new Check(
+          RECOVERY_HOOK,
+          label,
+          Level.WARN,
+          Lang.t("pill_hook_orphan"),
+          Lang.t("detail_hook_orphan"));
+    }
+    if (s.hasSavedFont) {
+      return new Check(
+          RECOVERY_HOOK,
+          label,
+          Level.WARN,
+          Lang.t("pill_hook_missing"),
+          Lang.t("detail_hook_missing"));
+    }
+    return new Check(
+        RECOVERY_HOOK,
+        label,
+        Level.NEUTRAL,
+        Lang.t("pill_hook_none"),
+        Lang.t("detail_hook_none"));
   }
 
   public static String label(String item) {

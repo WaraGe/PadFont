@@ -28,12 +28,14 @@ mkdir -p build/test-classes
   src/dev/warage/padfont/AppUpdater.java \
   src/dev/warage/padfont/NarrowLayout.java \
   src/dev/warage/padfont/SingleFlight.java \
+  src/dev/warage/padfont/CompareSample.java \
   tests/dev/warage/padfont/FontInspectorTest.java \
   tests/dev/warage/padfont/LangTest.java \
   tests/dev/warage/padfont/GuideTest.java \
   tests/dev/warage/padfont/AppUpdaterTest.java \
   tests/dev/warage/padfont/UiModelTest.java \
-  tests/dev/warage/padfont/SliderTouchTest.java
+  tests/dev/warage/padfont/SliderTouchTest.java \
+  tests/dev/warage/padfont/CompareTest.java
 
 echo "== Running JVM unit tests =="
 "$JAVA" -cp build/test-classes dev.warage.padfont.FontInspectorTest
@@ -42,6 +44,7 @@ echo "== Running JVM unit tests =="
 "$JAVA" -cp build/test-classes dev.warage.padfont.AppUpdaterTest
 "$JAVA" -cp build/test-classes dev.warage.padfont.UiModelTest
 "$JAVA" -cp build/test-classes dev.warage.padfont.SliderTouchTest
+"$JAVA" -cp build/test-classes dev.warage.padfont.CompareTest
 
 echo "== Running font.sh tests =="
 sh tests/font-sh-test.sh

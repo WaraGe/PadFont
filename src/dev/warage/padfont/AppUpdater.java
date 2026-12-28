@@ -22,7 +22,7 @@ import java.util.Map;
 
 /**
  * Update checker for PadFont. It asks the public GitHub Releases API for the latest release of
- * {@link #REPO} (8-second connect/read timeout, {@code User-Agent: PadFont/1.2.4}), compares the
+ * {@link #REPO} (8-second connect/read timeout, {@code User-Agent: PadFont/1.2.5}), compares the
  * tag with the installed version, extracts the {@code PadFont-*.apk} and its {@code .sha256}
  * asset (or the API {@code digest}) and verifies the downloaded APK before it is handed to the
  * system installer. If the API is rate-limited (403) it falls back to the github.com
@@ -43,7 +43,7 @@ public final class AppUpdater {
   public static final String RELEASES_TAG_BASE = "https://github.com/" + REPO + "/releases/tag/";
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
-  public static final String USER_AGENT = "PadFont/1.2.4";
+  public static final String USER_AGENT = "PadFont/1.2.5";
   public static final int TIMEOUT_MS = 8000;
   public static final int DOWNLOAD_READ_TIMEOUT_MS = 30000;
   public static final long MAX_APK_BYTES = 64L * 1024L * 1024L;
@@ -316,13 +316,18 @@ public final class AppUpdater {
    * {@code https://github.com/WaraGe/PadFont/releases/download/<tag>/PadFont-<version>.apk} plus
    * {@code .sha256}. Release notes and the API digest are unavailable on this path (empty / null);
    * the .sha256 asset is still downloaded and checked before installing.
+   *
+   * <p>v1.2.5: the tag must actually carry a numeric version ({@link #isValidVersion(String)}); a
+   * bogus redirect target such as "v" or "latest-draft" is rejected instead of building a
+   * PadFont-latest-draft.apk URL.
    */
   public static Release fallbackRelease(String tag) throws IOException {
     if (tag == null || tag.trim().isEmpty()) throw new IOException("no release tag");
     String t = tag.trim();
     String version = normalizeVersion(t);
-    if (version.isEmpty()) throw new IOException("bad release tag " + t);
+    if (!isValidVersion(version)) throw new IOException("bad release tag " + t);
     String apkName = "PadFont-" + version + ".apk";
+    if (!safeApkName(apkName)) throw new IOException("bad release asset name " + apkName);
     String base = RELEASES_DOWNLOAD_BASE + t + "/";
     return new Release(
         t,
@@ -338,6 +343,72 @@ public final class AppUpdater {
         apkName + ".sha256",
         base + apkName + ".sha256",
         null);
+  }
+
+  /**
+   * v1.2.5: true when {@code version} (already normalized, no leading v) is a numeric version
+   * such as {@code 1.2.5} or {@code 1.2.5-beta.1}: dot-separated digit groups with an optional
+   * {@code -prerelease} suffix made of letters, digits, dots and hyphens. Empty groups, leading
+   * zeros are tolerated (1.02 is still numeric), non-digits and whitespace are not.
+   */
+  public static boolean isValidVersion(String version) {
+    if (version == null) return false;
+    String t = version.trim();
+    if (t.isEmpty() || t.length() > 40 || !t.equals(version)) return false;
+    String core = t;
+    int dash = t.indexOf('-');
+    if (dash >= 0) {
+      core = t.substring(0, dash);
+      String pre = t.substring(dash + 1);
+      if (pre.isEmpty()) return false;
+      for (int i = 0; i < pre.length(); i++) {
+        char ch = pre.charAt(i);
+        boolean ok =
+            (ch >= '0' && ch <= '9')
+                || (ch >= 'a' && ch <= 'z')
+                || (ch >= 'A' && ch <= 'Z')
+                || ch == '.'
+                || ch == '-';
+        if (!ok) return false;
+      }
+    }
+    if (core.isEmpty()) return false;
+    String[] parts = core.split("\\.", -1);
+    for (String p : parts) {
+      if (p.isEmpty() || p.length() > 6) return false;
+      for (int i = 0; i < p.length(); i++) {
+        char ch = p.charAt(i);
+        if (ch < '0' || ch > '9') return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * v1.2.5: the only asset names the in-app updater accepts as a download target. The name from
+   * the API used to become the file name under cache/updates directly; a crafted response with
+   * "../" or another path part could write outside that folder. Only plain
+   * {@code PadFont-<version>.apk} names (letters, digits, dot, underscore, hyphen, at most 96
+   * chars, no "..") are accepted.
+   */
+  public static boolean safeApkName(String name) {
+    if (name == null) return false;
+    int len = name.length();
+    if (len < 12 || len > 96) return false;
+    if (!name.startsWith("PadFont-") || !name.endsWith(".apk")) return false;
+    if (name.contains("..")) return false;
+    for (int i = 0; i < len; i++) {
+      char ch = name.charAt(i);
+      boolean ok =
+          (ch >= 'a' && ch <= 'z')
+              || (ch >= 'A' && ch <= 'Z')
+              || (ch >= '0' && ch <= '9')
+              || ch == '.'
+              || ch == '_'
+              || ch == '-';
+      if (!ok) return false;
+    }
+    return true;
   }
 
   /** GETs a small text resource (8s timeouts by default) with the PadFont User-Agent. */
@@ -450,15 +521,16 @@ public final class AppUpdater {
     if (!(root instanceof Map)) throw new IOException("release JSON is not an object");
     @SuppressWarnings("unchecked")
     Map<String, Object> map = (Map<String, Object>) root;
-    String tag = str(map, "tag_name");
+    String tag = optString(map, "tag_name");
     if (tag == null || tag.trim().isEmpty()) throw new IOException("release has no tag_name");
     tag = tag.trim();
     String version = normalizeVersion(tag);
-    String name = str(map, "name");
-    String body = str(map, "body");
-    String htmlUrl = str(map, "html_url");
-    boolean prerelease = bool(map, "prerelease");
-    boolean draft = bool(map, "draft");
+    if (!isValidVersion(version)) throw new IOException("bad release tag " + tag);
+    String name = optString(map, "name");
+    String body = optString(map, "body");
+    String htmlUrl = optString(map, "html_url");
+    boolean prerelease = optBool(map, "prerelease");
+    boolean draft = optBool(map, "draft");
 
     List<Asset> assets = new ArrayList<>();
     Object rawAssets = map.get("assets");
@@ -467,25 +539,27 @@ public final class AppUpdater {
         if (!(item instanceof Map)) continue;
         @SuppressWarnings("unchecked")
         Map<String, Object> am = (Map<String, Object>) item;
-        String an = str(am, "name");
-        String au = str(am, "browser_download_url");
+        String an = optString(am, "name");
+        String au = optString(am, "browser_download_url");
         if (an == null || au == null) continue;
-        assets.add(new Asset(an, au, str(am, "digest"), (long) num(am, "size", 0)));
+        assets.add(
+            new Asset(an, au, optString(am, "digest"), (long) optNumber(am, "size", 0)));
       }
     }
 
-    // Prefer PadFont-<version>.apk; otherwise the first PadFont-*.apk asset.
+    // Prefer PadFont-<version>.apk; otherwise the first PadFont-*.apk asset. v1.2.5: only names
+    // that pass safeApkName() can become the download file name under cache/updates.
     Asset apk = null;
     String desired = "PadFont-" + version + ".apk";
     for (Asset a : assets) {
-      if (a.name.equals(desired)) {
+      if (a.name.equals(desired) && safeApkName(a.name)) {
         apk = a;
         break;
       }
     }
     if (apk == null) {
       for (Asset a : assets) {
-        if (a.name.startsWith("PadFont-") && a.name.endsWith(".apk")) {
+        if (safeApkName(a.name)) {
           apk = a;
           break;
         }
@@ -523,25 +597,28 @@ public final class AppUpdater {
         digestSha);
   }
 
-  /** Extracts the first 64-character hex SHA-256 from a ".sha256" file body, lower-cased. */
+  /** Extracts the first standalone 64-character hex SHA-256 token, lower-cased. */
   public static String parseSha256File(String content) {
     if (content == null) return null;
     String t = content.trim();
-    int start = -1;
-    int run = 0;
-    for (int i = 0; i <= t.length(); i++) {
-      char ch = i < t.length() ? t.charAt(i) : '\0';
-      boolean hex =
-          (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
-      if (hex) {
-        if (run == 0) start = i;
-        run++;
-        if (run == 64) return t.substring(start, start + 64).toLowerCase(Locale.ROOT);
-      } else {
-        run = 0;
-      }
+    int i = 0;
+    int n = t.length();
+    while (i < n) {
+      while (i < n && !isHex(t.charAt(i))) i++;
+      int start = i;
+      while (i < n && isHex(t.charAt(i))) i++;
+      if (i - start == 64) return t.substring(start, i).toLowerCase(Locale.ROOT);
     }
     return null;
+  }
+
+  /**
+   * v1.2.5 strict form: a run of 64 hex characters that is part of a longer hex run (65+ chars)
+   * is not a SHA-256 and is skipped. The old scanner returned the first 64 characters of such a
+   * run as if it were a valid hash.
+   */
+  private static boolean isHex(char ch) {
+    return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
   }
 
   /**
@@ -750,24 +827,26 @@ public final class AppUpdater {
     return v;
   }
 
-  private static String str(Map<String, Object> m, String key) {
+  private static String optString(Map<String, Object> m, String key) throws IOException {
     Object v = m.get(key);
-    return v == null ? null : String.valueOf(v);
+    if (v == null) return null;
+    if (!(v instanceof String)) throw new IOException("field " + key + " is not a string");
+    return (String) v;
   }
 
-  private static boolean bool(Map<String, Object> m, String key) {
+  private static boolean optBool(Map<String, Object> m, String key) throws IOException {
     Object v = m.get(key);
-    return v instanceof Boolean ? (Boolean) v : Boolean.parseBoolean(String.valueOf(v));
+    if (v == null) return false;
+    if (!(v instanceof Boolean)) throw new IOException("field " + key + " is not a boolean");
+    return (Boolean) v;
   }
 
-  private static double num(Map<String, Object> m, String key, double fallback) {
+  private static double optNumber(Map<String, Object> m, String key, double fallback)
+      throws IOException {
     Object v = m.get(key);
-    if (v instanceof Number) return ((Number) v).doubleValue();
-    try {
-      return v == null ? fallback : Double.parseDouble(String.valueOf(v));
-    } catch (NumberFormatException e) {
-      return fallback;
-    }
+    if (v == null) return fallback;
+    if (!(v instanceof Number)) throw new IOException("field " + key + " is not a number");
+    return ((Number) v).doubleValue();
   }
 
   private static final class Parser {
@@ -915,6 +994,9 @@ public final class AppUpdater {
             default:
               throw new IOException("bad escape \\" + e);
           }
+        } else if (c < 0x20) {
+          // RFC 8259: unescaped control characters (raw newline, tab, NUL…) are not valid JSON.
+          throw new IOException("unescaped control character in string at " + (pos - 1));
         } else {
           sb.append(c);
         }
@@ -925,16 +1007,40 @@ public final class AppUpdater {
     private Double number() throws IOException {
       int start = pos;
       if (!eof() && s.charAt(pos) == '-') pos++;
-      while (!eof()) {
-        char c = s.charAt(pos);
-        if ((c >= '0' && c <= '9') || c == '.' || c == 'e' || c == 'E' || c == '+' || c == '-') {
-          pos++;
-        } else {
-          break;
+      if (eof()) throw new IOException("bad number at " + start);
+      char c = s.charAt(pos);
+      if (c == '0') {
+        pos++;
+        if (!eof() && s.charAt(pos) >= '0' && s.charAt(pos) <= '9') {
+          throw new IOException("leading zero in number at " + start);
         }
+      } else if (c >= '1' && c <= '9') {
+        while (!eof() && s.charAt(pos) >= '0' && s.charAt(pos) <= '9') pos++;
+      } else {
+        throw new IOException("bad number at " + start);
       }
+      if (!eof() && s.charAt(pos) == '.') {
+        pos++;
+        if (eof() || s.charAt(pos) < '0' || s.charAt(pos) > '9') {
+          throw new IOException("bad fraction in number at " + start);
+        }
+        while (!eof() && s.charAt(pos) >= '0' && s.charAt(pos) <= '9') pos++;
+      }
+      if (!eof() && (s.charAt(pos) == 'e' || s.charAt(pos) == 'E')) {
+        pos++;
+        if (!eof() && (s.charAt(pos) == '+' || s.charAt(pos) == '-')) pos++;
+        if (eof() || s.charAt(pos) < '0' || s.charAt(pos) > '9') {
+          throw new IOException("bad exponent in number at " + start);
+        }
+        while (!eof() && s.charAt(pos) >= '0' && s.charAt(pos) <= '9') pos++;
+      }
+      String token = s.substring(start, pos);
       try {
-        return Double.valueOf(s.substring(start, pos));
+        double d = Double.parseDouble(token);
+        if (Double.isInfinite(d) || Double.isNaN(d)) {
+          throw new IOException("number out of range at " + start);
+        }
+        return d;
       } catch (NumberFormatException e) {
         throw new IOException("bad number at " + start);
       }

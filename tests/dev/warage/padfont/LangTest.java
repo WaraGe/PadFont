@@ -490,10 +490,10 @@ public final class LangTest {
             && mainUi.contains("for (int start = 0; start < IconChoice.OPTIONS.length; start += columns)")
             && mainUi.contains("row.addView(new View(this), new LinearLayout.LayoutParams(0, -2, 1f));")
             && mainUi.contains("label.setEllipsize(TextUtils.TruncateAt.END);")
-            && countOf(mainUi, "Views.chipFlow(this)") == 2
+            && countOf(mainUi, "Views.chipFlow(this)") == 3
             && !mainUi.contains("LinearLayout chips1 = new LinearLayout(this)")
             && !mainUi.contains("LinearLayout chips2 = new LinearLayout(this)"),
-        "MainActivity: adaptive 3/5-column icon grid with spacer cells, ellipsized icon labels, both chip rows use chipFlow");
+        "MainActivity: adaptive 3/5-column icon grid with spacer cells, ellipsized icon labels, both fact chip rows + the v1.2.5 compare chips use chipFlow");
     int linksAt = mainUi.indexOf("for (int i = 0; i < Guide.LINKS.length; i += 2)");
     check(linksAt > 0 && mainUi.substring(linksAt, Math.min(mainUi.length(), linksAt + 260)).contains("Views.actions(guideCard)"),
         "guide link buttons stack in narrow windows (Views.actions) instead of half-width pair rows");

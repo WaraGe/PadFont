@@ -739,22 +739,28 @@ public final class UiModelTest {
             && buildUpdateV119.contains("installBtn.setEnabled(!running);"),
         "v1.1.9: the update buttons follow updateChecking, which a silent check no longer sets");
 
-    // ---- 9. v1.2.4 version + documentation coherence (v1.2.3 history kept) ----
+    // ---- 9. v1.2.5 version + documentation coherence (v1.2.4 history kept) ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.2.4\"")
-            && manifest.contains("android:versionCode=\"38\""),
-        "manifest is v1.2.4 / versionCode 38");
+    check(manifest.contains("android:versionName=\"1.2.5\"")
+            && manifest.contains("android:versionCode=\"39\""),
+        "manifest is v1.2.5 / versionCode 39");
     String changelog = read("CHANGELOG.md");
-    check(changelog.contains("## v1.2.4") && changelog.contains("## v1.2.3")
-            && changelog.contains("## v1.2.2")
+    check(changelog.contains("## v1.2.5") && changelog.contains("## v1.2.4")
+            && changelog.contains("## v1.2.3") && changelog.contains("## v1.2.2")
             && changelog.contains("## v1.2.1") && changelog.contains("## v1.2")
             && changelog.contains("## v1.1.9"),
-        "CHANGELOG.md records v1.2.4 above v1.2.3, v1.2.2, v1.2.1, v1.2 and v1.1.9");
+        "CHANGELOG.md records v1.2.5 above v1.2.4, v1.2.3, v1.2.2, v1.2.1, v1.2 and v1.1.9");
+    String notes125 = read("docs/releases/v1.2.5.md");
+    check(notes125.contains("PadFont v1.2.5") && notes125.contains("PadFont-1.2.5.apk")
+            && notes125.contains("versionCode 39") && notes125.contains("compare")
+            && notes125.contains("FONT_KEEP_HOOK") && notes125.contains("safeApkName")
+            && notes125.contains("LiquidFont"),
+        "docs/releases/v1.2.5.md exists and names the compare feature, audit fixes, web discovery and the APK");
     String notes = read("docs/releases/v1.2.4.md");
     check(notes.contains("PadFont v1.2.4") && notes.contains("PadFont-1.2.4.apk")
             && notes.contains("versionCode 38") && notes.contains("pendingThemeRecreate")
             && notes.contains("onConfigurationChanged"),
-        "docs/releases/v1.2.4.md exists and names the deferred auto-theme recreate and the APK");
+        "docs/releases/v1.2.4.md history is kept (deferred auto-theme recreate and the APK)");
     String notes123 = read("docs/releases/v1.2.3.md");
     check(notes123.contains("PadFont v1.2.3") && notes123.contains("PadFont-1.2.3.apk")
             && notes123.contains("versionCode 37") && notes123.contains("GlassSliderGesture")
@@ -773,17 +779,24 @@ public final class UiModelTest {
     check(notes12.contains("PadFont v1.2") && notes12.contains("versionCode 34"),
         "docs/releases/v1.2.md history is kept");
     String[] readmePaths = {
-      "GUIDE-v1.0.md", "docs/README.en.md", "docs/README.zh.md", "docs/README.ja.md",
+      "README.md", "GUIDE-v1.0.md", "docs/README.en.md", "docs/README.zh.md", "docs/README.ja.md",
       "docs/README.ru.md", "docs/README.th.md"
     };
+    // The stream-ed README rewrite moved the full version history into CHANGELOG.md; every
+    // README now carries the current v1.2.5 summary and the CHANGELOG / v1.2.5 notes links.
     boolean readmesOk = true;
     for (String path : readmePaths) {
       String r = read(path);
-      if (!r.contains("v1.2.4") || !r.contains("v1.2.3") || !r.contains("v1.2.2") || !r.contains("v1.2.1")
-          || !r.contains("v1.2") || !r.contains("v1.1.9"))
+      if (!r.contains("v1.2.5") || !r.contains("CHANGELOG.md")
+          || !r.contains("releases/v1.2.5.md") || !r.contains("OPD2515"))
         readmesOk = false;
     }
-    check(readmesOk, "all six READMEs carry v1.2.4 and keep the v1.2.3 / v1.2.2 / v1.2.1 / v1.2 / v1.1.9 history");
+    check(readmesOk, "all six READMEs + GUIDE carry the v1.2.5 summary, the CHANGELOG link and the v1.2.5 release notes link");
+    String readmeKo = read("README.md");
+    check(readmeKo.contains("한국어") && readmeKo.contains("English") && readmeKo.contains("简体中文")
+            && readmeKo.contains("繁體中文") && readmeKo.contains("日本語") && readmeKo.contains("ไทย")
+            && readmeKo.contains("v1.2.5"),
+        "README.md keeps the 6-language switch links and carries v1.2.5");
 
     // ---- 10. v1.2: launch popup ON/OFF + snooze + re-create guard, transparency slider ----
     // The old v1.1 behaviour (daily-only check, silent check showing the dialog however it was
@@ -914,12 +927,12 @@ public final class UiModelTest {
     check(!seekDraw.contains("new "), "GlassSeekBar.onDraw allocates nothing");
     String ambient = read("src/dev/warage/padfont/AmbientBackground.java");
     check(ambient.contains("final class AmbientBackground extends View")
-            && ambient.contains("LIGHT_BG = 0xFFF5F6F8")
-            && ambient.contains("DARK_BG = 0xFF0E1014")
+            && ambient.contains("LIGHT_BG = 0xFFFFFFFF")
+            && ambient.contains("DARK_BG = 0xFF000000")
             && !ambient.contains("Gradient") && !ambient.contains("ORBS")
             && !ambient.contains("RadialGradient") && !ambient.contains("LinearGradient")
             && ambient.contains("protected void onDraw(Canvas canvas)"),
-        "v1.2.2: AmbientBackground draws only a flat neutral light/dark fill (no gradient, no coloured orbs)");
+        "v1.2.5: AmbientBackground draws only a pure white/black solid fill (no gradient, no coloured orbs)");
     String ambientDraw = methodBody(ambient, "protected void onDraw(Canvas canvas)");
     check(!ambientDraw.contains("new "), "AmbientBackground.onDraw allocates nothing");
     check(main.contains("scroll.setBackgroundColor(0x00000000);"),
@@ -949,15 +962,16 @@ public final class UiModelTest {
       check(lc >= 4.5, "light contrast " + pair[0] + " on " + pair[1] + " = " + Math.round(lc * 100) / 100.0);
       check(dc >= 4.5, "dark contrast " + pair[0] + " on " + pair[1] + " = " + Math.round(dc * 100) / 100.0);
     }
-    // v1.2.2: the page backdrop is a flat neutral off-white / dark, kept in sync with op_background.
+    // v1.2.5: pure white / pure black solid page backdrop (the user's pure #FFFFFF/#000000 rule),
+    // kept in sync with op_background.
     int lightBg = lightColors.get("op_background");
     int darkBg = darkColors.get("op_background");
-    check(lightBg == 0xFFF5F6F8 && darkBg == 0xFF0E1014,
-        "v1.2.2: op_background is the flat neutral light #F5F6F8 / dark #0E1014 backdrop");
+    check(lightBg == 0xFFFFFFFF && darkBg == 0xFF000000,
+        "v1.2.5: op_background is pure #FFFFFF (light) / #000000 (dark)");
     check(isNeutral(lightBg) && isNeutral(darkBg),
-        "v1.2.2: both page backgrounds are neutral (no colour tint)");
-    check(relLuminance(lightBg) > 0.85 && relLuminance(darkBg) < 0.02,
-        "v1.2.2: light backdrop is clean bright white and dark backdrop is deep dark");
+        "v1.2.5: both page backgrounds are neutral (no colour tint)");
+    check(relLuminance(lightBg) > 0.99 && relLuminance(darkBg) < 0.001,
+        "v1.2.5: light backdrop is pure white and dark backdrop is pure black");
     // Text must stay readable directly over the flat light/dark page backdrop.
     check(contrast(lightColors.get("op_text_muted"), lightBg) >= 4.5,
         "light muted text stays >= 4.5:1 over the clean light background");
@@ -1014,6 +1028,114 @@ public final class UiModelTest {
     }
     check(countOf(main, "applyDeferredThemeRecreate()") == 8,
         "v1.2.4: the helper is declared once and called from render() + the six apply/restore/reapply branches");
+
+    // ---- v1.2.5: issue #1 compare-my-sentence preview, recovery rows, accordion settings ----
+    String compareBody = methodBody(main, "private void buildCompareBlock(LinearLayout pickCard, final Typeface tf)");
+    check(main.contains("private void buildCompareBlock(LinearLayout pickCard, final Typeface tf)"),
+        "v1.2.5: the FONT card builds the compare block");
+    check(main.contains("buildCompareBlock(pickCard, tf);"),
+        "v1.2.5: buildHomePage wires the compare block into the picked-font card");
+    check(compareBody.contains("final EditText input = new EditText(this);")
+            && compareBody.contains("input.setSingleLine(true);")
+            && compareBody.contains("input.setImeOptions(EditorInfo.IME_ACTION_DONE);")
+            && compareBody.contains("input.addTextChangedListener(")
+            && compareBody.contains("compareSentence = CompareSample.sanitizeInput("),
+        "v1.2.5: one-line EditText with a TextWatcher keeps the sentence in compareSentence only");
+    check(!main.contains("out.putString(\"compareSentence\"")
+            && !main.contains("putString(\"compare_sentence\"")
+            && !main.contains("P_COMPARE"),
+        "v1.2.5: the user's sentence is never stored in SharedPreferences or the saved-instance Bundle");
+    check(compareBody.contains("final boolean sideBySide = Views.wide(this);")
+            && compareBody.contains("row.setOrientation(sideBySide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);")
+            && compareBody.contains("final TextView defaultView = comparePanel(row, Lang.t(\"compare_default_label\"), sideBySide, 0, null);")
+            && compareBody.contains("final TextView pickedView = comparePanel(row, pickedLabel, sideBySide, 1, tf);"),
+        "v1.2.5: default (system) and picked font panels sit side by side on wide screens and stack at 360 dp");
+    String comparePanelBody = methodBody(main, "private TextView comparePanel(");
+    check(comparePanelBody.contains("text.setTextSize(CompareSample.COMPARE_SP);")
+            && comparePanelBody.contains("text.setTypeface(tf == null ? Typeface.DEFAULT : tf);"),
+        "v1.2.5: both sides use the same CompareSample.COMPARE_SP size; default panel passes tf=null (Typeface.DEFAULT)");
+    String compareState = methodBody(main, "private void renderCompareState(");
+    check(compareState.contains("String sentence = CompareSample.normalize(compareSentence);")
+            && compareState.contains("defaultView.setText(sentence);")
+            && compareState.contains("pickedView.setText(sentence);")
+            && compareState.contains("int[] missing = coverage.missing(sentence);")
+            && compareState.contains("Lang.t(\"compare_fallback_title\")")
+            && compareState.contains("Lang.f(\n            \"compare_fallback_text\",\n            CompareSample.glyphList(missing, CompareSample.MAX_GLYPHS_LISTED))")
+            && compareState.contains("note.setText(Lang.t(\"compare_all_supported\"));")
+            && compareState.contains("note.setText(Lang.t(\"compare_coverage_unknown\"));")
+            && compareState.contains("note.setText(Lang.t(\"compare_read_failed_note\"));"),
+        "v1.2.5: the honest fallback callout lists cmap-missing characters instead of claiming the font supports them");
+    check(compareBody.contains("CompareSample.CHIP_SENTENCES.length")
+            && compareBody.contains("Views.actionChip(")
+            && compareBody.contains("Lang.t(CompareSample.CHIP_KEYS[i])")
+            && compareBody.contains("Lang.t(\"compare_chip_reset\")")
+            && compareBody.contains("Views.caption(pickCard, Lang.t(\"compare_privacy_note\"));"),
+        "v1.2.5: example chips (batchim / symbols / arrows / digits / mixed) + reset chip through actionChip");
+    check(compareBody.contains("final FontInspector.Coverage coverage = pickedCoverage;")
+            && methodBody(main, "protected void onActivityResult(int requestCode, int resultCode, Intent data)").contains("cov = coverageQuiet(dst);")
+            && main.contains("private static FontInspector.Coverage coverageQuiet(File font)")
+            && main.contains("pickedCoverage = fcov;"),
+        "v1.2.5: cmap coverage is read together with inspect() for the picked font");
+    check(main.contains("FontInspector.SCOPE_LATIN.equals(scope)")
+            && main.contains("&& pickedInfo.hasKorean) {")
+            && main.contains("Lang.t(\"scope_latin_bleed_title\")")
+            && main.contains("Lang.t(\"scope_latin_bleed_text\")"),
+        "v1.2.5 web discovery: warning when an English-only scope font also carries Hangul glyphs");
+
+    // Recovery rows (issue #1 follow-up): backup / post-apply verify / boot hook from the same Status.
+    check(Readiness.RECOVERY_ITEMS.length == 3
+            && Readiness.RECOVERY_BACKUP.equals(Readiness.RECOVERY_ITEMS[0])
+            && Readiness.RECOVERY_RESTORE.equals(Readiness.RECOVERY_ITEMS[1])
+            && Readiness.RECOVERY_HOOK.equals(Readiness.RECOVERY_ITEMS[2]),
+        "v1.2.5: three recovery rows in display order (backup, restore verify, boot hook)");
+    String homeBody = methodBody(main, "private void buildHomePage(LinearLayout page)");
+    check(homeBody.contains("Views.subheading(stCard, Lang.t(\"recovery_title\"));")
+            && homeBody.contains("Readiness.recovery(Readiness.RECOVERY_ITEMS[i], status)")
+            && homeBody.contains("Views.statusRow(stCard, Readiness.recovery(Readiness.RECOVERY_ITEMS[i], status));"),
+        "v1.2.5: the STATUS card shows the recovery rows built from the current Status snapshot");
+    check(views.contains("static LinearLayout statusRow(LinearLayout parent, Readiness.Check check)")
+            && views.contains("row.setContentDescription(check.label + \", \" + check.pill);"),
+        "v1.2.5: Views.statusRow renders a read-only recovery row (no tap target / ripple)");
+    String repo = read("src/dev/warage/padfont/FontRepository.java");
+    check(repo.contains("static String hookBlock()") && repo.contains("echo @@hook")
+            && repo.contains("s.bootHook = \"yes\".equals(first(sec, \"hook\", \"no\"));")
+            && repo.contains("c.bootHook = bootHook;"),
+        "v1.2.5: status read + font probe parse the boot hook and Status.copy keeps it");
+    String rollbackBody = methodBody(repo, "private ApplyResult failAndRollback(boolean hadSaved, String message)");
+    check(rollbackBody.contains("FONT_KEEP_HOOK=1 sh ") && rollbackBody.contains("!hadSaved"),
+        "v1.2.5: rolling back a previously saved configuration keeps the boot hook (FONT_KEEP_HOOK=1)");
+
+    // Accordion settings (all groups collapsed by default, state remembered by Views.disclosure).
+    String settingsBody = methodBody(main, "private void buildSettingsPage(LinearLayout page)");
+    check(settingsBody.contains("buildThemeCard(page);")
+            && settingsBody.contains("buildGlassSliderCard(page, true);")
+            && settingsBody.contains("buildGlassSliderCard(page, false);")
+            && settingsBody.contains("buildLanguageCard(page);")
+            && settingsBody.contains("buildIconCard(page);")
+            && settingsBody.contains("buildUpdateCard(page);"),
+        "v1.2.5: buildSettingsPage builds the six accordion groups in order");
+    String sectionBody = methodBody(main, "private LinearLayout settingsSection(");
+    check(sectionBody.contains("LinearLayout body = Views.disclosure(card, title, \"settings.\" + key, openByDefault);")
+            && sectionBody.contains("Views.overline(card, overline);"),
+        "v1.2.5: settingsSection wraps each group in Views.disclosure under an open.settings.<key> pref");
+    String[] settingsCards = {
+      "private void buildThemeCard(LinearLayout page)", "private void buildGlassSliderCard(LinearLayout page, final boolean dock)",
+      "private void buildLanguageCard(LinearLayout page)", "private void buildIconCard(LinearLayout page)",
+      "private void buildUpdateCard(LinearLayout page)"
+    };
+    int accordionWired = 0;
+    for (String sig : settingsCards) {
+      String b = methodBody(main, sig);
+      if (b.contains("settingsSection(") && !b.contains("cardHeader(")) accordionWired++;
+    }
+    check(accordionWired == settingsCards.length,
+        "v1.2.5: every Settings card uses settingsSection (accordion) instead of a flat cardHeader (" + accordionWired + "/5)");
+    check(methodBody(main, "private void buildThemeCard(LinearLayout page)").contains("\"theme\"")
+            && methodBody(main, "private void buildLanguageCard(LinearLayout page)").contains("\"lang\"")
+            && methodBody(main, "private void buildIconCard(LinearLayout page)").contains("\"icon\"")
+            && methodBody(main, "private void buildUpdateCard(LinearLayout page)").contains("\"update\"")
+            && methodBody(main, "private void buildGlassSliderCard(LinearLayout page, final boolean dock)").contains("dock ? \"glass_dock\" : \"glass_card\""),
+        "v1.2.5: each accordion group has its own stable key");
 
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
   }

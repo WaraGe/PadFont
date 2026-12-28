@@ -41,7 +41,7 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.2.4".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.2.4");
+    check("PadFont/1.2.5".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.2.5");
     // v1.1.9: only a manual check / check-then-install shows the busy state (busy line +
     // disabled update buttons); the silent daily auto check must not touch the UI state.
     check(!AppUpdater.checkShowsBusy(false, false),
@@ -277,7 +277,7 @@ public final class AppUpdaterTest {
     // ---- 6. Static source checks: timeouts, User-Agent, no cleartext ----
     String updaterSrc = read("src/dev/warage/padfont/AppUpdater.java");
     for (String needle : new String[] {
-      "https://api.github.com/repos/", "PadFont/1.2.4", "setConnectTimeout(connectTimeoutMs)",
+      "https://api.github.com/repos/", "PadFont/1.2.5", "setConnectTimeout(connectTimeoutMs)",
       "setReadTimeout(readTimeoutMs)", "MessageDigest.getInstance(\"SHA-256\")",
       "setRequestProperty(\"User-Agent\", USER_AGENT)", "MAX_NOTES_LINES = 6", "TIMEOUT_MS = 8000"
     }) {
@@ -602,8 +602,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.2.4\""), "manifest versionName 1.2.4");
-    check(manifest.contains("android:versionCode=\"38\""), "manifest versionCode 38");
+    check(manifest.contains("android:versionName=\"1.2.5\""), "manifest versionName 1.2.5");
+    check(manifest.contains("android:versionCode=\"39\""), "manifest versionCode 39");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");
@@ -645,6 +645,89 @@ public final class AppUpdaterTest {
             && mainSrc.indexOf("AppUpdater.pruneUpdateDownloads(dir, apk.getName());")
                 < mainSrc.indexOf("beginInstall(apk);", mainSrc.indexOf("AppUpdater.verifySha256(apk, expected)")),
         "MainActivity prunes older downloads only after the new APK verified and on install completion");
+
+    // ---- 8b. v1.2.5: strict AppUpdater parser, asset-name safety, sha/tag strictness ----
+    final String[] strictBad = {
+      "{\"tag_name\":\"v1.2.5\",\"assets\":[{\"name\":\"a.apk\",\"size\":01}]}",
+      "{\"tag_name\":\"v1.2.5\",\"assets\":[{\"name\":\"a.apk\",\"size\":1.}]}",
+      "{\"tag_name\":\"v1.2.5\",\"assets\":[{\"name\":\"a.apk\",\"size\":1e}]}",
+      "{\"tag_name\":\"v1.2.5\",\"assets\":[{\"name\":\"a.apk\",\"size\":+1}]}",
+      "{\"tag_name\":\"v1.2.5\",\"name\":\"raw\nnewline\"}",
+      "{\"tag_name\":123}",
+      "{\"tag_name\":\"v1.2.5\",\"draft\":\"false\"}",
+      "{\"tag_name\":\"v1.2.5\",\"assets\":[{\"name\":\"PadFont-1.2.5.apk\",\"browser_download_url\":\"https://x/a.apk\",\"size\":\"100\"}]}",
+      "{\"tag_name\":\"not-a-version\"}",
+      "{\"tag_name\":\"v\"}"
+    };
+    int strictRejected = 0;
+    for (String bad : strictBad) {
+      boolean rejected = false;
+      try {
+        AppUpdater.parseLatestRelease(bad);
+      } catch (IOException expected) {
+        rejected = true;
+      }
+      if (rejected) strictRejected++;
+    }
+    check(strictRejected == strictBad.length,
+        "strict JSON: leading zero / trailing dot / bare exponent / +number / raw control char / non-string field / non-number size / bad tag are rejected ("
+            + strictRejected + "/" + strictBad.length + ")");
+    AppUpdater.Release strictOk =
+        AppUpdater.parseLatestRelease(
+            "{\"tag_name\":\"v1.2.5\",\"draft\":false,\"prerelease\":false,\"assets\":[{\"name\":\"PadFont-1.2.5.apk\",\"size\":512000,\"browser_download_url\":\"https://x/PadFont-1.2.5.apk\"}]}");
+    check("1.2.5".equals(strictOk.version) && strictOk.apkSize == 512000L,
+        "strict JSON: a well-formed release with a numeric size still parses");
+    AppUpdater.Release nullables =
+        AppUpdater.parseLatestRelease(
+            "{\"tag_name\":\"v1.2.5\",\"name\":null,\"body\":null,\"html_url\":null}");
+    check("v1.2.5".equals(nullables.name) && nullables.body.isEmpty() && nullables.htmlUrl.isEmpty(),
+        "strict JSON: nullable string fields still accept null");
+    // A crafted asset name with path parts never becomes the download file name.
+    AppUpdater.Release evil =
+        AppUpdater.parseLatestRelease(
+            "{\"tag_name\":\"v1.2.5\",\"assets\":["
+                + "{\"name\":\"../evil.apk\",\"size\":10,\"browser_download_url\":\"https://x/e.apk\"},"
+                + "{\"name\":\"PadFont-1.2.5.apk\",\"size\":20,\"browser_download_url\":\"https://x/PadFont-1.2.5.apk\"}]}");
+    check("PadFont-1.2.5.apk".equals(evil.apkName) && "https://x/PadFont-1.2.5.apk".equals(evil.apkUrl),
+        "asset selection skips an unsafe path-like name and picks the safe PadFont-*.apk");
+    AppUpdater.Release onlyEvil =
+        AppUpdater.parseLatestRelease(
+            "{\"tag_name\":\"v1.2.5\",\"assets\":[{\"name\":\"../evil.apk\",\"size\":10,\"browser_download_url\":\"https://x/e.apk\"}]}");
+    check(onlyEvil.apkName == null && onlyEvil.apkUrl == null,
+        "a release with only an unsafe asset name has no downloadable APK");
+    check(AppUpdater.safeApkName("PadFont-1.2.5.apk") && !AppUpdater.safeApkName("../PadFont-1.2.5.apk")
+            && !AppUpdater.safeApkName("PadFont-1.2.5.apk/../x.apk")
+            && !AppUpdater.safeApkName("other-1.2.5.apk")
+            && !AppUpdater.safeApkName("PadFont-1.2.5.apk.sha256")
+            && !AppUpdater.safeApkName(null),
+        "safeApkName accepts only plain PadFont-*.apk names");
+    check(AppUpdater.safeApkName("PadFont-1.2.5.apk")
+            && mainSrc.contains("AppUpdater.safeApkName(rel.apkName)"),
+        "MainActivity re-checks the asset name before creating the download file");
+    // parseSha256File: a 64-hex substring inside a longer hex run is not a SHA-256.
+    check(AppUpdater.parseSha256File(abcSha + "a") == null,
+        "parseSha256File rejects a 65-hex run (the old scanner returned its first 64 chars)");
+    check(abcSha.equals(AppUpdater.parseSha256File("x " + abcSha + "f  " + abcSha)),
+        "parseSha256File skips a longer hex run and still finds a standalone 64-hex token");
+    check(AppUpdater.isValidVersion("1.2.5") && AppUpdater.isValidVersion("1.2.5-beta.1")
+            && !AppUpdater.isValidVersion("v1.2.5") && !AppUpdater.isValidVersion("1..2")
+            && !AppUpdater.isValidVersion("latest") && !AppUpdater.isValidVersion("1.2.")
+            && !AppUpdater.isValidVersion("") && !AppUpdater.isValidVersion(null),
+        "isValidVersion accepts numeric versions and rejects the rest");
+    int badTagThrown = 0;
+    for (String badTag : new String[] {"v", "latest", "v1..2", "v1.2."}) {
+      boolean thrown = false;
+      try {
+        AppUpdater.fallbackRelease(badTag);
+      } catch (IOException expected) {
+        thrown = true;
+      }
+      if (thrown) badTagThrown++;
+    }
+    check(badTagThrown == 4, "fallbackRelease rejects tags that do not carry a numeric version");
+    check(AppUpdater.fallbackRelease("v1.2.5").apkName.equals("PadFont-1.2.5.apk")
+            && AppUpdater.safeApkName(AppUpdater.fallbackRelease("v1.2.5").apkName),
+        "fallbackRelease keeps the PadFont-<version>.apk naming rule for a real version tag");
 
     System.out.println("PASS: AppUpdater + manifest JVM tests (" + checks + " checks)");
   }

@@ -431,25 +431,48 @@ final class Views {
       Readiness.Check check,
       boolean checking,
       Runnable onTap) {
+    return checkRow(parent, item, check, checking, onTap, true);
+  }
+
+  /**
+   * v1.2.5: read-only variant for the recovery rows (pre-apply backup, post-apply verify state,
+   * boot hook) under the readiness checklist — same dot/label/detail/pill layout, no tap target,
+   * no ripple and no refresh hint.
+   */
+  static LinearLayout statusRow(LinearLayout parent, Readiness.Check check) {
+    return checkRow(parent, check == null ? "" : check.item, check, false, null, false);
+  }
+
+  private static LinearLayout checkRow(
+      LinearLayout parent,
+      String item,
+      Readiness.Check check,
+      boolean checking,
+      Runnable onTap,
+      boolean tappable) {
     Context c = parent.getContext();
     LinearLayout row = new LinearLayout(c);
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setMinimumHeight(dp(c, 60));
+    row.setMinimumHeight(dp(c, tappable ? 60 : 48));
     row.setPadding(dp(c, 8), dp(c, 10), dp(c, 8), dp(c, 10));
-    row.setClickable(true);
-    row.setFocusable(true);
-    row.setBackground(
-        new RippleDrawable(
-            ColorStateList.valueOf(color(c, R.color.op_outline)),
-            null,
-            rounded(c, 0xffffffff, 14)));
-    row.setContentDescription(
-        check.label
-            + ", "
-            + check.pill
-            + (checking ? Lang.t("a11y_checking") : Lang.t("a11y_tap_recheck")));
-    row.setOnClickListener(v -> onTap.run());
+    if (tappable) {
+      row.setClickable(true);
+      row.setFocusable(true);
+      row.setBackground(
+          new RippleDrawable(
+              ColorStateList.valueOf(color(c, R.color.op_outline)),
+              null,
+              rounded(c, 0xffffffff, 14)));
+      row.setContentDescription(
+          check.label
+              + ", "
+              + check.pill
+              + (checking ? Lang.t("a11y_checking") : Lang.t("a11y_tap_recheck")));
+      row.setOnClickListener(v -> onTap.run());
+    } else {
+      row.setContentDescription(check.label + ", " + check.pill);
+    }
 
     int dotColor = levelColor(c, check.level);
     View dot = new View(c);
@@ -510,7 +533,7 @@ final class Views {
       LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(dp(c, 16), dp(c, 16));
       pp.setMargins(dp(c, 8), 0, 0, 0);
       row.addView(pb, pp);
-    } else {
+    } else if (tappable) {
       ImageView hint = icon(c, R.drawable.op_ic_refresh, color(c, R.color.op_text_muted), 16);
       LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(dp(c, 16), dp(c, 16));
       hp.setMargins(dp(c, 8), 0, 0, 0);
@@ -529,6 +552,33 @@ final class Views {
     t.setTextColor(color(c, fgRes));
     t.setBackground(rounded(c, color(c, bgRes), 999));
     t.setPadding(dp(c, 11), dp(c, 6), dp(c, 11), dp(c, 6));
+    LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+    p.setMargins(0, dp(c, 4), dp(c, 6), 0);
+    t.setLayoutParams(p);
+    return t;
+  }
+
+  /**
+   * v1.2.5: tappable example-sentence chip for the "compare my sentence" input. Same capsule shape
+   * as {@link #chip} with a ripple, a 20 dp touch slop padding and an accessible button role.
+   */
+  static TextView actionChip(Context c, String label, Runnable onClick) {
+    TextView t = new TextView(c);
+    t.setText(label);
+    t.setTextSize(LABEL);
+    t.setTypeface(medium());
+    t.setTextColor(color(c, R.color.op_on_primary_container));
+    t.setBackground(
+        new RippleDrawable(
+            ColorStateList.valueOf(color(c, R.color.op_outline)),
+            rounded(c, color(c, R.color.op_primary_container), 999),
+            null));
+    t.setPadding(dp(c, 12), dp(c, 8), dp(c, 12), dp(c, 8));
+    t.setMinHeight(dp(c, 36));
+    t.setClickable(true);
+    t.setFocusable(true);
+    t.setContentDescription(Lang.f("compare_chip_desc", label));
+    t.setOnClickListener(v -> onClick.run());
     LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
     p.setMargins(0, dp(c, 4), dp(c, 6), 0);
     t.setLayoutParams(p);

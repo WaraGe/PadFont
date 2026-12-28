@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // PadFont — v1.2.2 flat neutral page backdrop: a single clean solid fill behind the transparent
 // cards and the dock. It replaces v1.2.1's gradient + coloured light orbs, which looked loud and
-// garish in light mode. Light = soft off-white (#F5F6F8), dark = deep neutral dark (#0E1014):
-// no colour gradient, no coloured orbs. onDraw() allocates nothing.
+// garish in light mode. v1.2.5: pure solid white (#FFFFFF) in light mode and pure black (#000000)
+// in dark mode (the user's pure white/black backdrop rule), with no gradient and no orbs.
+// onDraw() allocates nothing.
 package dev.warage.padfont;
 
 import android.content.Context;
@@ -12,8 +13,8 @@ import android.view.View;
 
 final class AmbientBackground extends View {
   /** Clean neutral page backgrounds — kept in sync with op_background in values/values-night. */
-  static final int LIGHT_BG = 0xFFF5F6F8;
-  static final int DARK_BG = 0xFF0E1014;
+  static final int LIGHT_BG = 0xFFFFFFFF;
+  static final int DARK_BG = 0xFF000000;
 
   private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 

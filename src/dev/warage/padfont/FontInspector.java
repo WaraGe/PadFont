@@ -9,6 +9,8 @@ import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -80,6 +82,261 @@ public final class FontInspector {
           Lang.t(hasKorean ? "summary_yes" : "summary_no"),
           Lang.t(hasLatin ? "summary_yes" : "summary_no"));
     }
+  }
+
+  /**
+   * v1.2.5: per-code-point glyph coverage of one font file's Unicode cmap (format 4 / 12). The
+   * issue #1 "compare my sentence" preview uses this to tell the user which characters of their
+   * sentence the candidate font does not contain: Android silently draws those with the system
+   * fallback font, so the glyph shape alone can look like the candidate font.
+   */
+  public static final class Coverage {
+    private final int[] starts;
+    private final int[] ends;
+
+    Coverage(int[] starts, int[] ends) {
+      this.starts = starts == null ? new int[0] : starts;
+      this.ends = ends == null ? new int[0] : ends;
+    }
+
+    public boolean isEmpty() {
+      return starts.length == 0;
+    }
+
+    public int rangeCount() {
+      return starts.length;
+    }
+
+    /** True when the font's cmap maps {@code cp} to a non-zero glyph. */
+    public boolean supports(int cp) {
+      int lo = 0;
+      int hi = starts.length - 1;
+      while (lo <= hi) {
+        int mid = (lo + hi) >>> 1;
+        if (cp < starts[mid]) hi = mid - 1;
+        else if (cp > ends[mid]) lo = mid + 1;
+        else return true;
+      }
+      return false;
+    }
+
+    /**
+     * Unique code points of {@code text} (in first-appearance order) that the font does not map.
+     * Whitespace, control characters, ZWJ and variation selectors are ignored because the system
+     * always resolves them without a visible glyph of their own.
+     */
+    public int[] missing(String text) {
+      if (text == null || text.isEmpty()) return new int[0];
+      List<Integer> out = new ArrayList<>();
+      for (int i = 0; i < text.length(); ) {
+        int cp = text.codePointAt(i);
+        i += Character.charCount(cp);
+        if (ignoreForCoverage(cp)) continue;
+        if (!supports(cp) && !out.contains(cp)) out.add(cp);
+      }
+      int[] res = new int[out.size()];
+      for (int i = 0; i < res.length; i++) res[i] = out.get(i);
+      return res;
+    }
+
+    static boolean ignoreForCoverage(int cp) {
+      if (cp == 0x200D) return true; // zero-width joiner (emoji sequences)
+      if (cp >= 0xFE00 && cp <= 0xFE0F) return true; // variation selectors
+      if (cp >= 0xE0100 && cp <= 0xE01EF) return true;
+      return Character.isWhitespace(cp)
+          || Character.isSpaceChar(cp)
+          || Character.isISOControl(cp);
+    }
+  }
+
+  /**
+   * Reads the font's Unicode cmap (format 4 and 12 subtables) into sorted, merged code point
+   * ranges. Same header validation as {@link #inspect(File)}; never throws for a malformed
+   * subtable alone (an unreadable subtable simply contributes no ranges).
+   */
+  public static Coverage coverage(File file) throws IOException {
+    if (file == null || !file.isFile()) throw new IOException(Lang.t("err_font_not_found"));
+    long len = file.length();
+    if (len < 12) throw new IOException(Lang.t("err_file_too_small"));
+    if (len > MAX_FONT_BYTES) throw new IOException(Lang.t("err_too_large"));
+    try (RandomAccessFile raf = new RandomAccessFile(file, "r")) {
+      int sfnt = raf.readInt();
+      if (sfnt == 0x74746366) throw new IOException(Lang.t("err_ttc_unsupported"));
+      if (sfnt != 0x00010000 && sfnt != 0x74727565 && sfnt != 0x4F54544F) {
+        throw new IOException(Lang.t("err_not_ttf_otf"));
+      }
+      int numTables = raf.readUnsignedShort();
+      if (numTables == 0 || numTables > 128 || 12L + numTables * 16L > len) {
+        throw new IOException(Lang.t("err_sfnt_structure"));
+      }
+      raf.skipBytes(6);
+      long cmapOff = -1;
+      long cmapLen = 0;
+      byte[] tagBuf = new byte[4];
+      for (int i = 0; i < numTables; i++) {
+        raf.readFully(tagBuf);
+        String tag = new String(tagBuf, StandardCharsets.US_ASCII);
+        raf.skipBytes(4);
+        long offset = raf.readInt() & 0xFFFFFFFFL;
+        long tLen = raf.readInt() & 0xFFFFFFFFL;
+        if (offset + tLen > len) continue;
+        if ("cmap".equals(tag)) {
+          cmapOff = offset;
+          cmapLen = tLen;
+        }
+      }
+      if (cmapOff < 0 || cmapLen < 4) throw new IOException(Lang.t("err_no_cmap"));
+      List<int[]> ranges = new ArrayList<>();
+      readCmapRanges(raf, cmapOff, cmapLen, len, ranges);
+      return mergeRanges(ranges);
+    }
+  }
+
+  /** Code points of {@code text} missing from the font file's cmap (see {@link Coverage#missing}). */
+  public static int[] missingCodePoints(File font, String text) throws IOException {
+    return coverage(font).missing(text);
+  }
+
+  private static void readCmapRanges(
+      RandomAccessFile raf, long off, long tLen, long fileLen, List<int[]> out) throws IOException {
+    if (off + tLen > fileLen) return;
+    raf.seek(off);
+    raf.skipBytes(2); // version
+    int numSubtables = raf.readUnsignedShort();
+    if (numSubtables > 64) numSubtables = 64;
+    List<Long> subOffsets = new ArrayList<>();
+    for (int i = 0; i < numSubtables; i++) {
+      if (4L + (i + 1) * 8L > tLen) break;
+      int platformId = raf.readUnsignedShort();
+      int encodingId = raf.readUnsignedShort();
+      long subOff = raf.readInt() & 0xFFFFFFFFL;
+      if (platformId == 0 || (platformId == 3 && (encodingId == 1 || encodingId == 10))) {
+        if (subOff < tLen && !subOffsets.contains(off + subOff)) subOffsets.add(off + subOff);
+      }
+    }
+    for (long subPos : subOffsets) {
+      if (subPos + 4 > fileLen) continue;
+      raf.seek(subPos);
+      int fmt = raf.readUnsignedShort();
+      if (fmt == 4) readFormat4Ranges(raf, subPos, fileLen, out);
+      else if (fmt == 12) readFormat12Ranges(raf, subPos, fileLen, out);
+    }
+  }
+
+  private static void readFormat4Ranges(
+      RandomAccessFile raf, long subPos, long fileLen, List<int[]> out) throws IOException {
+    if (subPos + 14 > fileLen) return;
+    raf.seek(subPos + 2);
+    int length = raf.readUnsignedShort();
+    if (length < 14 || subPos + length > fileLen) return;
+    raf.skipBytes(2); // language
+    int segCountX2 = raf.readUnsignedShort();
+    int segCount = segCountX2 / 2;
+    if (segCount <= 0 || 16L + segCount * 8L > length) return;
+    raf.skipBytes(6); // searchRange, entrySelector, rangeShift
+    int[] endCode = new int[segCount];
+    for (int i = 0; i < segCount; i++) endCode[i] = raf.readUnsignedShort();
+    raf.skipBytes(2); // reservedPad
+    int[] startCode = new int[segCount];
+    for (int i = 0; i < segCount; i++) startCode[i] = raf.readUnsignedShort();
+    int[] idDelta = new int[segCount];
+    for (int i = 0; i < segCount; i++) idDelta[i] = raf.readShort();
+    long idRangeOffPos = raf.getFilePointer();
+    int[] idRangeOffset = new int[segCount];
+    for (int i = 0; i < segCount; i++) idRangeOffset[i] = raf.readUnsignedShort();
+    long subEnd = subPos + length;
+    for (int i = 0; i < segCount; i++) {
+      int start = startCode[i];
+      int end = endCode[i];
+      if (start == 0xFFFF && end == 0xFFFF) continue;
+      if (end < start) continue;
+      int hi = Math.min(end, 0xFFFE);
+      if (idRangeOffset[i] == 0) {
+        for (int cp = start; cp <= hi; cp++) {
+          if (((cp + idDelta[i]) & 0xFFFF) != 0) addRange(out, cp, cp);
+        }
+      } else {
+        long arrStart = idRangeOffPos + i * 2L + idRangeOffset[i];
+        int n = hi - start + 1;
+        if (arrStart < 0 || arrStart >= subEnd) continue;
+        long room = (subEnd - arrStart) / 2L;
+        if (n > room) n = (int) room;
+        if (n <= 0) continue;
+        byte[] buf = new byte[n * 2];
+        raf.seek(arrStart);
+        raf.readFully(buf);
+        for (int k = 0; k < n; k++) {
+          int g = ((buf[k * 2] & 0xFF) << 8) | (buf[k * 2 + 1] & 0xFF);
+          if (g != 0 && ((g + idDelta[i]) & 0xFFFF) != 0) addRange(out, start + k, start + k);
+        }
+      }
+    }
+  }
+
+  private static void readFormat12Ranges(
+      RandomAccessFile raf, long subPos, long fileLen, List<int[]> out) throws IOException {
+    if (subPos + 16 > fileLen) return;
+    raf.seek(subPos + 4);
+    long length = raf.readInt() & 0xFFFFFFFFL;
+    if (length < 16 || subPos + length > fileLen) return;
+    raf.skipBytes(4); // language
+    long numGroups = raf.readInt() & 0xFFFFFFFFL;
+    if (numGroups > 200000 || 16L + numGroups * 12L > length) return;
+    for (long i = 0; i < numGroups; i++) {
+      long start = raf.readInt() & 0xFFFFFFFFL;
+      long end = raf.readInt() & 0xFFFFFFFFL;
+      long startGlyph = raf.readInt() & 0xFFFFFFFFL;
+      if (end < start || start > 0x10FFFFL) continue;
+      if (end > 0x10FFFFL) end = 0x10FFFFL;
+      if (startGlyph == 0) {
+        if (start == end) continue;
+        start++;
+      }
+      addRange(out, (int) start, (int) end);
+    }
+  }
+
+  private static void addRange(List<int[]> out, int start, int end) {
+    if (end < start) return;
+    int n = out.size();
+    if (n > 0) {
+      int[] last = out.get(n - 1);
+      if (last[1] + 1 >= start) {
+        if (end > last[1]) last[1] = end;
+        return;
+      }
+    }
+    out.add(new int[] {start, end});
+  }
+
+  private static Coverage mergeRanges(List<int[]> ranges) {
+    if (ranges.isEmpty()) return new Coverage(new int[0], new int[0]);
+    List<int[]> copy = new ArrayList<>();
+    for (int[] r : ranges) copy.add(new int[] {r[0], r[1]});
+    Collections.sort(
+        copy,
+        new Comparator<int[]>() {
+          @Override
+          public int compare(int[] a, int[] b) {
+            return a[0] == b[0] ? Integer.compare(a[1], b[1]) : Integer.compare(a[0], b[0]);
+          }
+        });
+    List<int[]> merged = new ArrayList<>();
+    for (int[] r : copy) {
+      if (!merged.isEmpty() && r[0] <= merged.get(merged.size() - 1)[1] + 1) {
+        int[] last = merged.get(merged.size() - 1);
+        if (r[1] > last[1]) last[1] = r[1];
+      } else {
+        merged.add(new int[] {r[0], r[1]});
+      }
+    }
+    int[] starts = new int[merged.size()];
+    int[] ends = new int[merged.size()];
+    for (int i = 0; i < merged.size(); i++) {
+      starts[i] = merged.get(i)[0];
+      ends[i] = merged.get(i)[1];
+    }
+    return new Coverage(starts, ends);
   }
 
   public static boolean validScope(String scope) {
