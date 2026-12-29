@@ -723,8 +723,17 @@ public final class FontRepository {
     s.append("echo \"@@rc=$rc\"\n");
     s.append("exit $rc\n");
     s.append("else\n");
-    s.append("rm -rf ").append(DIR).append("/prev ").append(STAGE_DIR).append(" || true\n");
-    s.append("rm -f ").append(LIST_FILE).append(".new ").append(META_FILE).append(".new ").append(STAGE_LIST_FILE).append(" || true\n");
+    // v1.3.1 audit: no complete saved configuration exists (neither a saved one nor a first
+    // apply that finished its moves). A commit that failed midway can still have moved the new
+    // custom.ttf and xml/*.xml into the canonical folder (exit 52/53/54 of commitMoveScript) —
+    // without this cleanup that half-committed copy (up to 48 MB) stayed under
+    // /data/adb/padfont for good even though the UI reported a failed apply and rollback.
+    s.append("rm -rf ").append(DIR).append("/xml ").append(STAGE_DIR).append(" || true\n");
+    s.append("rm -f ").append(FONT_FILE).append(' ').append(LIST_FILE).append(' ').append(META_FILE)
+        .append(' ').append(STAGE_LIST_FILE).append(' ').append(LIST_FILE).append(".new ")
+        .append(META_FILE).append(".new ").append(DIR).append("/font.sh.new || true\n");
+    s.append("rm -rf ").append(DIR).append("/prev ").append(DIR).append("/prev.tmp || true\n");
+    s.append("rm -f ").append(DIR).append("/status.tmp || true\n");
     s.append("sh ").append(DIR).append("/font.sh restore >/dev/null 2>&1 || true\n");
     s.append("exit 0\n");
     s.append("fi\n");
@@ -977,7 +986,12 @@ public final class FontRepository {
     // out of the value so "name=..." stays unambiguous.
     String s = Diagnostics.clean(raw).replace('=', ' ').trim();
     if (s.isEmpty()) return "custom.ttf";
-    return s.length() > 80 ? s.substring(0, 80).trim() : s;
+    if (s.length() <= 80) return s;
+    // v1.3.1 audit: a plain substring(0, 80) could cut an emoji/surrogate pair in half and write
+    // a broken UTF-16 name into meta; drop the high half instead.
+    int end = 80;
+    if (Character.isHighSurrogate(s.charAt(end - 1))) end--;
+    return s.substring(0, end).trim();
   }
 
   private static String baseName(String path) {
@@ -1029,6 +1043,11 @@ public final class FontRepository {
     // v1.2.9 (FontMM lesson: never truncate a file in place while it can be read/executed): the
     // script is written to a sibling .new file and renamed over the old one atomically, so a cold
     // boot hook running font.sh and this update can never see a half-written script.
+    //
+    // v1.3.1 audit: every step is now checked. Before, a failed/partial `cat` (disk full, kill)
+    // fell through to `mv -f font.sh.new font.sh` and replaced the working script with a truncated
+    // or empty one. Now a failed write removes .new and aborts before the rename, and a `mv`
+    // failure keeps the old font.sh and removes the leftover .new.
     return "cat > "
         + path
         + ".new <<'"
@@ -1036,13 +1055,26 @@ public final class FontRepository {
         + "'\n"
         + body
         + marker
-        + "\nchmod 700 "
+        + "\n"
+        + "if [ $? -ne 0 ]; then rm -f "
         + path
-        + ".new 2>/dev/null; mv -f "
+        + ".new; echo 'write failed: "
+        + path
+        + "' >&2; exit 12; fi\n"
+        + "chmod 700 "
+        + path
+        + ".new 2>/dev/null\n"
+        + "if [ $? -ne 0 ]; then rm -f "
+        + path
+        + ".new; exit 12; fi\n"
+        + "mv -f "
         + path
         + ".new "
         + path
-        + "\n";
+        + "\n"
+        + "if [ $? -ne 0 ]; then rm -f "
+        + path
+        + ".new; exit 12; fi\n";
   }
 
   /** Writes {@code content} to {@code path} with one or more small su scripts. Null = success. */

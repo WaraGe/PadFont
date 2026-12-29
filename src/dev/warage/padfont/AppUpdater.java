@@ -22,7 +22,7 @@ import java.util.Map;
 
 /**
  * Update checker for PadFont. It asks the public GitHub Releases API for the latest release of
- * {@link #REPO} (8-second connect/read timeout, {@code User-Agent: PadFont/1.3.0}), compares the
+ * {@link #REPO} (8-second connect/read timeout, {@code User-Agent: PadFont/1.3.1}), compares the
  * tag with the installed version, extracts the {@code PadFont-*.apk} and its {@code .sha256}
  * asset (or the API {@code digest}) and verifies the downloaded APK before it is handed to the
  * system installer. If the API is rate-limited (403) it falls back to the github.com
@@ -43,7 +43,7 @@ public final class AppUpdater {
   public static final String RELEASES_TAG_BASE = "https://github.com/" + REPO + "/releases/tag/";
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
-  public static final String USER_AGENT = "PadFont/1.3.0";
+  public static final String USER_AGENT = "PadFont/1.3.1";
   public static final int TIMEOUT_MS = 8000;
   public static final int DOWNLOAD_READ_TIMEOUT_MS = 30000;
   public static final long MAX_APK_BYTES = 64L * 1024L * 1024L;
@@ -97,15 +97,18 @@ public final class AppUpdater {
    * v1.2.9: a redirect Location may only be a root-relative path or an https github.com URL of
    * THIS repository's {@code /releases/tag/} pages — no user-info, unusual port, other host or
    * scheme.
+   *
+   * <p>v1.3.1 (PadCTS v1.3.1 / PadGuard v0.2.7 cross-patch): the Location is also held to the
+   * same character/length rules as every other URL ({@link #hasUrlSafeChars}, at most 2048
+   * chars) and the tag part must be a real version ({@link #isValidVersion(String)}), so a
+   * padded/bidi Location or a bogus {@code /releases/tag/latest-draft} path is refused here
+   * instead of later.
    */
   static boolean isAllowedTagLocation(String location) {
     if (location == null) return false;
     String l = location.trim();
-    if (l.isEmpty() || !l.equals(location)) return false;
-    for (int i = 0; i < l.length(); i++) {
-      char ch = l.charAt(i);
-      if (ch <= 0x20 || ch >= 0x7f || Character.getType(ch) == Character.FORMAT) return false;
-    }
+    if (l.isEmpty() || l.length() > 2048 || !l.equals(location)) return false;
+    if (!hasUrlSafeChars(l)) return false;
     // v1.3.0 audit fix: a root-relative Location must still be THIS repository's tag path.
     // Before, any string starting with "/" was accepted, so a protocol-relative
     // "//evil.example/WaraGe/PadFont/releases/tag/v9.9.9" or "/Other/Repo/releases/tag/v1"
@@ -119,7 +122,9 @@ public final class AppUpdater {
         if (k >= 0 && k < cut) cut = k;
       }
       path = path.substring(0, cut);
-      return hasSafePath(path) && path.startsWith("/" + REPO + "/releases/tag/");
+      return hasSafePath(path)
+          && path.startsWith("/" + REPO + "/releases/tag/")
+          && isValidVersion(normalizeVersion(tagFromReleaseLocation(path)));
     }
     try {
       URL u = new URL(l);
@@ -132,7 +137,10 @@ public final class AppUpdater {
       host = host.toLowerCase(Locale.ROOT);
       if (!host.equals("github.com")) return false;
       String path = u.getPath();
-      return path != null && hasSafePath(path) && path.startsWith("/" + REPO + "/releases/tag/");
+      return path != null
+          && hasSafePath(path)
+          && path.startsWith("/" + REPO + "/releases/tag/")
+          && isValidVersion(normalizeVersion(tagFromReleaseLocation(path)));
     } catch (Exception e) {
       return false;
     }
@@ -166,13 +174,32 @@ public final class AppUpdater {
   }
 
   /**
+   * v1.3.1 (PadGuard v0.2.7 / PadCTS v1.3.1 parity): no whitespace, control or invisible format
+   * (bidi/zero-width) characters anywhere in a URL — the single character rule that {@link
+   * #isAllowedCheckUrl(String)}, {@link #isAllowedDownloadUrl(String)}, {@link
+   * #isAllowedReleasePageUrl(String)} and {@link #isAllowedTagLocation(String)} share.
+   */
+  static boolean hasUrlSafeChars(String s) {
+    if (s == null) return false;
+    for (int i = 0; i < s.length(); i++) {
+      char ch = s.charAt(i);
+      if (ch <= 0x20 || ch >= 0x7f || Character.getType(ch) == Character.FORMAT) return false;
+    }
+    return true;
+  }
+
+  /**
    * v1.2.9: extracts the latest tag from a 200 {@code /releases/latest} HTML body. Only links of
    * THIS repository's {@code /<repo>/releases/tag/<tag>} path are accepted, the tag is read up to
    * the first character that cannot be part of a tag (e.g. the closing quote of an {@code href})
    * and must be a valid numeric version via {@link #isValidVersion(String)}. Pages of other
    * repositories or bogus tags are rejected (null).
+   *
+   * <p>v1.3.1 (PayCal v0.4.7 cross-patch): a candidate that runs to the very end of the body is
+   * dropped when {@code truncatedAtEnd} is true — the HTML was read to the byte cap and the page
+   * had more to send, so that tag could be a half-read fragment (e.g. "v1.3.").
    */
-  public static String tagFromLatestPageBody(String body) {
+  public static String tagFromLatestPageBody(String body, boolean truncatedAtEnd) {
     if (body == null) return null;
     String marker = "/" + REPO + "/releases/tag/";
     int from = 0;
@@ -194,10 +221,58 @@ public final class AppUpdater {
         if (!ok) break;
         end++;
       }
+      boolean atEnd = end == body.length();
       String t = body.substring(start, end);
-      if (!t.isEmpty() && isValidVersion(normalizeVersion(t))) return t;
+      if (!t.isEmpty() && isValidVersion(normalizeVersion(t)) && !(truncatedAtEnd && atEnd)) {
+        return t;
+      }
       from = i + marker.length();
     }
+  }
+
+  /** v1.3.1: same as {@link #tagFromLatestPageBody(String, boolean)} without a truncation flag. */
+  public static String tagFromLatestPageBody(String body) {
+    return tagFromLatestPageBody(body, false);
+  }
+
+  /** Byte cap of the 200 /releases/latest HTML page read on the fallback path. */
+  public static final int MAX_HTML_BYTES = 512 * 1024;
+
+  /**
+   * v1.3.1 audit: reads at most {@code maxBytes} of the 200 /releases/latest HTML body and
+   * returns this repository's latest tag, or null. Before, the whole page was read and a body
+   * larger than 512 KB threw "response too large" — GitHub's release page is far bigger than
+   * that, so the proxy-resolved 200 fallback could never succeed. A candidate cut at the cap is
+   * discarded ({@link #tagFromLatestPageBody(String, boolean)}).
+   */
+  static String readHtmlTagScoped(InputStream in, int maxBytes) throws IOException {
+    if (in == null) return null;
+    int cap = maxBytes <= 0 ? MAX_HTML_BYTES : maxBytes;
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    byte[] buf = new byte[8 * 1024];
+    boolean eof = false;
+    int zeroReads = 0;
+    while (out.size() < cap) {
+      int n = in.read(buf, 0, Math.min(buf.length, cap - out.size()));
+      if (n < 0) {
+        eof = true;
+        break;
+      }
+      if (n == 0) {
+        if (++zeroReads > 64) throw new IOException("HTML response unreadable");
+        continue;
+      }
+      zeroReads = 0;
+      out.write(buf, 0, n);
+    }
+    boolean truncated = false;
+    if (!eof && out.size() >= cap) {
+      int peek = 0;
+      for (int tries = 0; tries < 8 && peek == 0; tries++) peek = in.read(buf, 0, 1);
+      truncated = peek >= 0;
+    }
+    String body = new String(out.toByteArray(), StandardCharsets.UTF_8);
+    return tagFromLatestPageBody(body, truncated);
   }
 
   /** One release asset from the GitHub API. */
@@ -399,7 +474,7 @@ public final class AppUpdater {
       apiError = t.getMessage() == null ? t.toString() : t.getMessage();
     }
     try {
-      String tag = fetchLatestTag(webLatestUrl);
+      String tag = fetchLatestTag(webLatestUrl, apiAllowed);
       Release rel = fallbackRelease(tag);
       return isNewer(currentVersion, rel.tagName)
           ? Result.available(rel)
@@ -415,30 +490,58 @@ public final class AppUpdater {
    * it. GitHub answers 302 with {@code Location: https://github.com/WaraGe/PadFont/releases/tag/v1.1}.
    */
   static String fetchLatestTag(String webLatestUrl) throws IOException {
-    HttpURLConnection c = openNoRedirect(webLatestUrl, TIMEOUT_MS, TIMEOUT_MS);
-    try {
-      int code = c.getResponseCode();
-      String location = c.getHeaderField("Location");
-      if (location == null) location = c.getHeaderField("location");
-      // v1.2.9: a redirect to another host/scheme/repository is not this repo's release tag.
-      String tag = isAllowedTagLocation(location) ? tagFromReleaseLocation(location) : null;
-      if (tag != null && (code == 301 || code == 302 || code == 303 || code == 307 || code == 308)) {
-        return tag;
-      }
-      if (code == 200) {
-        // Some networks/proxies already resolve the redirect: look for this repository's
-        // /releases/tag/<tag> link in the body (validated: this repo's path + a numeric version).
-        try (InputStream in = c.getInputStream()) {
-          String body = readUtf8(in, 512 * 1024);
-          String t = tagFromLatestPageBody(body);
-          if (t != null) return t;
+    return fetchLatestTag(webLatestUrl, AppUpdater::isAllowedCheckUrl);
+  }
+
+  /**
+   * v1.3.1: follows up to {@link #MAX_REDIRECT_HOPS} redirects of the web fallback manually.
+   * A redirect whose Location is this repository's {@code /releases/tag/<version>} path returns
+   * the tag at once; any other intermediate hop must pass {@code hopAllowed} (production: {@link
+   * #isAllowedCheckUrl(String)} — https github.com / api.github.com paths of THIS repository
+   * only) and is re-checked on every hop. A 200 page (some networks/proxies already resolve the
+   * redirect) is read up to {@link #MAX_HTML_BYTES} bytes and only this repository's tag link is
+   * accepted; a tag fragment cut at the cap is discarded by {@link #readHtmlTagScoped}.
+   */
+  static String fetchLatestTag(String webLatestUrl, java.util.function.Predicate<String> hopAllowed)
+      throws IOException {
+    String target = webLatestUrl;
+    for (int hop = 0; hop < MAX_REDIRECT_HOPS; hop++) {
+      HttpURLConnection c = openNoRedirect(target, TIMEOUT_MS, TIMEOUT_MS);
+      try {
+        int code = c.getResponseCode();
+        String location = c.getHeaderField("Location");
+        if (location == null) location = c.getHeaderField("location");
+        if (isRedirect(code)) {
+          // v1.2.9: a redirect to another host/scheme/repository is not this repo's release tag.
+          if (isAllowedTagLocation(location)) {
+            String tag = tagFromReleaseLocation(location);
+            if (tag != null) return tag;
+          }
+          if (location == null || location.isEmpty()) {
+            throw new IOException("redirect without location");
+          }
+          URL next = new URL(new URL(target), location);
+          if (hopAllowed == null || !hopAllowed.test(next.toString())) {
+            throw new IOException("redirect to untrusted tag location");
+          }
+          target = next.toString();
+          continue;
         }
-        throw new IOException("latest release tag not found in page");
+        if (code == 200) {
+          // Some networks/proxies already resolve the redirect: look for this repository's
+          // /releases/tag/<tag> link in the body (validated: this repo's path + a numeric version).
+          try (InputStream in = c.getInputStream()) {
+            String t = readHtmlTagScoped(in, MAX_HTML_BYTES);
+            if (t != null) return t;
+          }
+          throw new IOException("latest release tag not found in page");
+        }
+        throw new IOException("redirect HTTP " + code);
+      } finally {
+        c.disconnect();
       }
-      throw new IOException("redirect HTTP " + code);
-    } finally {
-      c.disconnect();
     }
+    throw new IOException("too many redirects");
   }
 
   /**
@@ -580,21 +683,37 @@ public final class AppUpdater {
    * comes from GitHub's API JSON / the release naming rule, and GitHub redirects release
    * downloads to objects.githubusercontent.com. A tampered redirect (other scheme, host,
    * {@code user@host} or non-standard port) is refused before any byte is written.
+   *
+   * <p>v1.3.1 (PadCTS v1.3.2 / SmoothOS v0.4.1 cross-patch): the URL is also held to the same
+   * literal-path and character rules as the check API — {@link #hasUrlSafeChars}, a 2048-character
+   * cap and {@link #hasSafePath} (no dot segments, no percent/backslash/space escapes) — and
+   * github.com / api.github.com paths must belong to THIS repository ({@code
+   * /WaraGe/PadFont/releases/download/...}, {@code /repos/WaraGe/PadFont/...}). Signed
+   * githubusercontent asset URLs keep their query string (not part of the path) and literal path.
    */
   public static boolean isAllowedDownloadUrl(String url) {
     if (url == null) return false;
+    String u = url.trim();
+    if (u.isEmpty() || u.length() > 2048 || !u.equals(url)) return false;
+    if (!hasUrlSafeChars(u)) return false;
     try {
-      URL u = new URL(url);
-      if (!"https".equalsIgnoreCase(u.getProtocol())) return false;
-      if (u.getUserInfo() != null) return false;
-      int port = u.getPort();
+      URL parsed = new URL(u);
+      if (!"https".equalsIgnoreCase(parsed.getProtocol())) return false;
+      if (parsed.getUserInfo() != null) return false;
+      int port = parsed.getPort();
       if (port != -1 && port != 443) return false;
-      String host = u.getHost();
+      String path = parsed.getPath();
+      if (!hasSafePath(path)) return false;
+      String host = parsed.getHost();
       if (host == null || host.isEmpty()) return false;
       host = host.toLowerCase(Locale.ROOT);
-      return host.equals("github.com")
-          || host.equals("api.github.com")
-          || host.equals("objects.githubusercontent.com")
+      if (host.equals("github.com")) {
+        return path.startsWith("/" + REPO + "/releases/download/");
+      }
+      if (host.equals("api.github.com")) {
+        return path.equals("/repos/" + REPO) || path.startsWith("/repos/" + REPO + "/");
+      }
+      return host.equals("objects.githubusercontent.com")
           || host.equals("release-assets.githubusercontent.com")
           || host.endsWith(".githubusercontent.com");
     } catch (Exception e) {
@@ -605,34 +724,17 @@ public final class AppUpdater {
   /**
    * v1.2.8 security: the "open release page" link of the install-blocked dialog comes from the
    * API {@code html_url}. Only this repository's https release pages are allowed to be opened.
+   * v1.3.1: the same character, length (≤ 2048) and literal-path rules as every other URL
+   * ({@link #hasUrlSafeChars}, {@link #hasSafePath}) — a dot-segment path such as
+   * {@code /WaraGe/PadFont/releases/../../Other/Repo} is refused.
    */
   public static boolean isAllowedReleasePageUrl(String url) {
     if (url == null) return false;
     String u = url.trim();
-    if (!u.equals(url) || !u.startsWith("https://github.com/" + REPO + "/releases/")) {
+    if (u.isEmpty() || u.length() > 2048 || !u.equals(url) || !hasUrlSafeChars(u)) {
       return false;
     }
-    for (int i = 0; i < u.length(); i++) {
-      char ch = u.charAt(i);
-      if (ch <= 0x20 || ch == 0x7f || Character.getType(ch) == Character.FORMAT) return false;
-    }
-    return true;
-  }
-
-  /**
-   * v1.3.0 security audit (closes the last automatic-redirect point): the release API check may
-   * only talk to https {@code api.github.com} paths of THIS repository ({@code
-   * /repos/WaraGe/PadFont/...}) — no cleartext, no other host, no {@code user@host}, no unusual
-   * port, no dot-segment path escape, no control/format characters.
-   */
-  public static boolean isAllowedCheckUrl(String url) {
-    if (url == null) return false;
-    String u = url.trim();
-    if (u.isEmpty() || !u.equals(url)) return false;
-    for (int i = 0; i < u.length(); i++) {
-      char ch = u.charAt(i);
-      if (ch <= 0x20 || ch >= 0x7f || Character.getType(ch) == Character.FORMAT) return false;
-    }
+    if (!u.startsWith("https://github.com/" + REPO + "/releases/")) return false;
     try {
       URL parsed = new URL(u);
       if (!"https".equalsIgnoreCase(parsed.getProtocol())) return false;
@@ -640,16 +742,72 @@ public final class AppUpdater {
       int port = parsed.getPort();
       if (port != -1 && port != 443) return false;
       String host = parsed.getHost();
-      if (host == null) return false;
-      host = host.toLowerCase(Locale.ROOT);
-      if (!host.equals("api.github.com")) return false;
+      if (host == null || !host.toLowerCase(Locale.ROOT).equals("github.com")) return false;
       String path = parsed.getPath();
-      return path != null
-          && hasSafePath(path)
-          && path.startsWith("/repos/" + REPO + "/");
+      return path != null && hasSafePath(path) && path.startsWith("/" + REPO + "/releases/");
     } catch (Exception e) {
       return false;
     }
+  }
+
+  /**
+   * v1.3.0 security audit (closes the last automatic-redirect point): the release API check may
+   * only talk to https {@code api.github.com} paths of THIS repository ({@code
+   * /repos/WaraGe/PadFont/...}) — no cleartext, no other host, no {@code user@host}, no unusual
+   * port, no dot-segment path escape, no control/format characters.
+   *
+   * <p>v1.3.1 (PadCTS v1.3.2 / PayCal v0.4.7 cross-patch): this repository's https
+   * {@code github.com/WaraGe/PadFont[/...]} pages are accepted too (the web fallback target and
+   * intermediate tag redirects), the length is capped at 2048 and the character rule is the
+   * shared {@link #hasUrlSafeChars(String)} (whitespace/control/format characters refused). An
+   * exact repository path or a path under it only — another repository on GitHub is refused.
+   */
+  public static boolean isAllowedCheckUrl(String url) {
+    if (url == null) return false;
+    String u = url.trim();
+    if (u.isEmpty() || u.length() > 2048 || !u.equals(url)) return false;
+    if (!hasUrlSafeChars(u)) return false;
+    try {
+      URL parsed = new URL(u);
+      if (!"https".equalsIgnoreCase(parsed.getProtocol())) return false;
+      if (parsed.getUserInfo() != null) return false;
+      int port = parsed.getPort();
+      if (port != -1 && port != 443) return false;
+      String host = parsed.getHost();
+      if (host == null || host.isEmpty()) return false;
+      host = host.toLowerCase(Locale.ROOT);
+      String path = parsed.getPath();
+      if (!hasSafePath(path)) return false;
+      if (host.equals("api.github.com")) {
+        return path.equals("/repos/" + REPO) || path.startsWith("/repos/" + REPO + "/");
+      }
+      if (host.equals("github.com")) {
+        return path.equals("/" + REPO) || path.startsWith("/" + REPO + "/");
+      }
+      return false;
+    } catch (Exception e) {
+      return false;
+    }
+  }
+
+  /**
+   * v1.3.1: decimal size label using only KB/MB/GB/TB (1,000 B = 1 KB, 1,000,000 B = 1 MB).
+   * Negative input returns "". Never emits binary units (KiB/MiB/GiB).
+   *
+   * <p>v1.3.1 audit (PadCTS v1.3.1 / PayCal v0.4.7 cross-patch): promote the unit when the value
+   * ROUNDS to 1000.00 — 999,999 B used to print "1000.00 KB" instead of "1.00 MB".
+   */
+  public static String formatBytes(long bytes) {
+    if (bytes < 0L) return "";
+    if (bytes < 1000L) return bytes + " B";
+    double v = bytes / 1000.0;
+    String[] units = {"KB", "MB", "GB", "TB"};
+    int u = 0;
+    while (u < units.length - 1 && Math.round(v * 100.0) >= 100000L) {
+      v /= 1000.0;
+      u++;
+    }
+    return String.format(Locale.ROOT, "%.2f %s", v, units[u]);
   }
 
   /** Opens a connection that does not follow redirects by itself (each hop is validated here). */

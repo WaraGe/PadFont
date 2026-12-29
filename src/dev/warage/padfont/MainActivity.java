@@ -221,6 +221,20 @@ public final class MainActivity extends Activity {
    */
   private String compareSentence = "";
 
+  // ---- v1.3.1 numeric field drafts (in-progress text kept across rebuild / recreate) ----
+  /** Draft of the dock transparency % field (null = no draft; the field shows the saved value). */
+  private GlassLevel.Draft glassDraftDock;
+  /** Draft of the card transparency % field. */
+  private GlassLevel.Draft glassDraftCard;
+  /** Draft of the preview font size sp field (12–40 sp). */
+  private PreviewSize.Draft previewDraft;
+  /**
+   * v1.3.1: true while render()/renderPageContent() rebuilds the page. Text fields lose focus
+   * when their view is detached during a rebuild — that is not a user commit, so the focus-loss
+   * handler must not reset a blank/invalid draft or show a toast when this is set.
+   */
+  private boolean rebuildingPage;
+
   private String fontShAsset;
 
   // ---------------------------------------------------------------- lifecycle
@@ -292,6 +306,10 @@ public final class MainActivity extends Activity {
     out.putString("checkedItem", checkedItem);
     out.putString("iconError", iconError);
     out.putString("tab", tab);
+    // v1.3.1: in-progress numeric field text (blank / rejected entries) survives recreation.
+    out.putString("draft.glass_dock", glassDraftDock == null ? null : glassDraftDock.text);
+    out.putString("draft.glass_card", glassDraftCard == null ? null : glassDraftCard.text);
+    out.putString("draft.preview_sp", previewDraft == null ? null : previewDraft.text);
     out.putInt("scrollY", currentScrollY());
     // v1.2.8: remember the top visible section (child index + offset) so rotation/recreation
     // keeps the same section on top even when line wrapping or row heights change.
@@ -318,6 +336,9 @@ public final class MainActivity extends Activity {
     }
     notice = state.getString("notice");
     problem = state.getString("problem");
+    restoreDraft("glass_dock", state.getString("draft.glass_dock"));
+    restoreDraft("glass_card", state.getString("draft.glass_card"));
+    restoreDraft("preview_sp", state.getString("draft.preview_sp"));
     String ci = state.getString("checkedItem");
     if (Readiness.validItem(ci)) checkedItem = ci;
     String path = state.getString("pickedPath");
@@ -600,6 +621,9 @@ public final class MainActivity extends Activity {
     lastRenderedDark = ThemePreference.dark(this);
     styleSystemBars();
     frame.setBackgroundColor(ink(R.color.op_background));
+    // v1.3.1: detaching the old page clears focus of the numeric fields — a rebuild, not a user
+    // commit, so the focus-loss handler must leave drafts alone.
+    rebuildingPage = true;
     frame.removeAllViews();
 
     // v1.2.2: flat neutral backdrop behind the transparent cards and dock (clean off-white in
@@ -629,6 +653,7 @@ public final class MainActivity extends Activity {
     // Floating Liquid Glass capsule navigation bar over the bottom of the page (v1.2.6:
     // native drag-to-select bar, backdrop blur inset = the bar's 4 dp concentric padding).
     frame.addView(GlassDock.wrap(scroll, buildNavBar(), UiSpec.BAR_PADDING), navLayoutParams());
+    rebuildingPage = false;
     final ScrollView target = scroll;
     final ScrollAnchor.Anchor anchor = oldAnchor;
     if (anchor != null || oldY > 0) {
@@ -688,10 +713,15 @@ public final class MainActivity extends Activity {
       render();
       return;
     }
-    LinearLayout page = Views.page(this, UiSpec.PAGE_BOTTOM_PADDING);
-    buildPage(page);
-    scroll.removeAllViews();
-    scroll.addView(page, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_HORIZONTAL));
+    rebuildingPage = true;
+    try {
+      LinearLayout page = Views.page(this, UiSpec.PAGE_BOTTOM_PADDING);
+      buildPage(page);
+      scroll.removeAllViews();
+      scroll.addView(page, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_HORIZONTAL));
+    } finally {
+      rebuildingPage = false;
+    }
     // A tab switch starts at the top of the new page (drop any carried section anchor).
     pendingAnchor = null;
     pendingScrollY = 0;
@@ -1238,12 +1268,60 @@ public final class MainActivity extends Activity {
     String hint;
     String decKey;
     String incKey;
+    /** v1.3.1: draft slot key — "glass_dock", "glass_card" or "preview_sp". */
+    String draftKey;
     java.util.function.IntFunction<String> label;
     java.util.function.ToIntFunction<String> validate;
     java.util.function.ToIntFunction<String> valueOf;
     java.util.function.IntBinaryOperator step;
     java.util.function.IntConsumer apply;
   }
+
+  // ---------------------------------------------------------------- v1.3.1 numeric drafts
+
+  /**
+   * v1.3.1: the in-progress text kept for one numeric field (null when there is no draft).
+   * A draft is only kept for a blank mid-edit or a rejected entry; a valid value is applied at
+   * once and its draft cleared.
+   */
+  private String draftTextFor(String key) {
+    if ("glass_dock".equals(key)) return glassDraftDock == null ? null : glassDraftDock.text;
+    if ("glass_card".equals(key)) return glassDraftCard == null ? null : glassDraftCard.text;
+    if ("preview_sp".equals(key)) return previewDraft == null ? null : previewDraft.text;
+    return null;
+  }
+
+  /** v1.3.1: stores one field's pending raw text, or clears the draft when {@code raw} is null. */
+  private void rememberDraft(String key, String raw) {
+    if (key == null) return;
+    if ("preview_sp".equals(key)) {
+      if (raw == null) {
+        previewDraft = null;
+      } else {
+        PreviewSize.Draft d = PreviewSize.Draft.of(raw);
+        previewDraft = d.valid() ? null : d;
+      }
+      return;
+    }
+    boolean dock = "glass_dock".equals(key);
+    if (!dock && !"glass_card".equals(key)) return;
+    if (raw == null) {
+      if (dock) glassDraftDock = null;
+      else glassDraftCard = null;
+      return;
+    }
+    GlassLevel.Draft d = GlassLevel.Draft.of(raw);
+    GlassLevel.Draft kept = d.valid() ? null : d;
+    if (dock) glassDraftDock = kept;
+    else glassDraftCard = kept;
+  }
+
+  /** v1.3.1: recreates one draft from its saved text (recreation / recreate()). */
+  private void restoreDraft(String key, String text) {
+    if (text == null) return;
+    rememberDraft(key, text);
+  }
+
 
   /**
    * One Liquid Glass transparency section: {@code dock == true} builds the bottom-bar field
@@ -1275,6 +1353,7 @@ public final class MainActivity extends Activity {
     field.hint = Lang.t(dock ? "glass_dock_hint" : "glass_card_hint");
     field.decKey = "a11y_num_dec";
     field.incKey = "a11y_num_inc";
+    field.draftKey = dock ? "glass_dock" : "glass_card";
     field.label = GlassLevel::label;
     field.validate = GlassLevel::validateInput;
     field.valueOf = GlassLevel::inputValue;
@@ -1313,6 +1392,7 @@ public final class MainActivity extends Activity {
     field.hint = Lang.t("preview_size_hint");
     field.decKey = "a11y_num_dec_sp";
     field.incKey = "a11y_num_inc_sp";
+    field.draftKey = "preview_sp";
     field.label = PreviewSize::label;
     field.validate = PreviewSize::validateInput;
     field.valueOf = PreviewSize::inputValue;
@@ -1353,7 +1433,11 @@ public final class MainActivity extends Activity {
     pill.setBackground(Views.rounded(this, ink(R.color.op_primary_container), UiSpec.PILL_RADIUS));
     pill.setPadding(Views.dp(this, UiSpec.BAR_PADDING), 0, Views.dp(this, 10), 0);
     final EditText value = new EditText(this);
-    value.setText(String.valueOf(spec.start));
+    // v1.3.1: a pending draft (blank mid-edit or a rejected entry such as 150 / -0) is put back
+    // as the initial text of this field. setText runs before the listeners below are attached, so
+    // restoring a draft never calls spec.apply — a draft can never be applied by itself.
+    final String draftText = draftTextFor(spec.draftKey);
+    value.setText(draftText != null ? draftText : String.valueOf(spec.start));
     value.setInputType(InputType.TYPE_CLASS_NUMBER);
     value.setImeOptions(EditorInfo.IME_ACTION_DONE);
     value.setFilters(new InputFilter[] {new InputFilter.LengthFilter(4)});
@@ -1434,6 +1518,8 @@ public final class MainActivity extends Activity {
         raw -> {
           int v = Math.max(spec.min, Math.min(spec.max, raw));
           applied[0] = v;
+          // v1.3.1: a valid value applied by any control replaces any pending draft.
+          rememberDraft(spec.draftKey, null);
           syncing[0] = true;
           String text = String.valueOf(v);
           if (!value.getText().toString().equals(text)) value.setText(text);
@@ -1481,11 +1567,14 @@ public final class MainActivity extends Activity {
           int result = spec.validate.applyAsInt(raw);
           if (result == GlassLevel.INPUT_OK) {
             clearError.run();
+            rememberDraft(spec.draftKey, null);
             int next = spec.valueOf.applyAsInt(raw);
             if (next != applied[0]) applyValue.accept(next);
           } else if (result == GlassLevel.INPUT_EMPTY && !announceEmpty) {
             clearError.run();
+            rememberDraft(spec.draftKey, raw);
           } else {
+            rememberDraft(spec.draftKey, raw);
             showError.accept(
                 Lang.f(GlassLevel.inputErrorKey(result), spec.rangeText));
           }
@@ -1506,13 +1595,17 @@ public final class MainActivity extends Activity {
             int result = spec.validate.applyAsInt(raw);
             if (result == GlassLevel.INPUT_OK) {
               clearError.run();
+              // v1.3.1: a valid entry is applied at once — drop the draft.
+              rememberDraft(spec.draftKey, null);
               int next = spec.valueOf.applyAsInt(raw);
               if (next != applied[0]) applyValue.accept(next);
             } else if (result == GlassLevel.INPUT_EMPTY) {
-              // Mid-edit: no error while the field is momentarily empty; Done / focus loss checks.
+              // Mid-edit: no error while the field is momentarily empty; the blank draft is kept.
               clearError.run();
+              rememberDraft(spec.draftKey, raw);
             } else {
               // Out of range (e.g. 150) or not a number: show the range error, apply nothing.
+              rememberDraft(spec.draftKey, raw);
               showError.accept(
                   Lang.f(GlassLevel.inputErrorKey(result), spec.rangeText));
             }
@@ -1532,25 +1625,43 @@ public final class MainActivity extends Activity {
     value.setOnFocusChangeListener(
         (v, hasFocus) -> {
           if (hasFocus) return;
+          // v1.3.1 audit (PadCTS v1.3.1 parity): a page rebuild (render) clears focus while the
+          // field is being detached. That is not a user commit — never reset/commit a draft or
+          // show a toast for it, only for a real user focus change.
+          if (rebuildingPage || !v.isAttachedToWindow()) return;
           String raw = value.getText().toString();
           int result = spec.validate.applyAsInt(raw);
           if (result == GlassLevel.INPUT_OK) {
+            rememberDraft(spec.draftKey, null);
             int next = spec.valueOf.applyAsInt(raw);
             if (next != applied[0]) applyValue.accept(next);
             clearError.run();
           } else if (result == GlassLevel.INPUT_EMPTY) {
             // Empty on leave: restore the last applied number instead of keeping a blank field.
+            rememberDraft(spec.draftKey, null);
             syncing[0] = true;
             value.setText(String.valueOf(applied[0]));
             syncing[0] = false;
             clearError.run();
           } else {
             // Invalid text stays visible with its error (not applied) so it can be corrected.
+            rememberDraft(spec.draftKey, raw);
             showError.accept(
                 Lang.f(GlassLevel.inputErrorKey(result), spec.rangeText));
             Toast.makeText(MainActivity.this, error.getText(), Toast.LENGTH_SHORT).show();
           }
         });
+
+    // v1.3.1: rebuild the inline range error of a restored draft in the active language (the
+    // draft is only shown — the applied value, slider and saved preference are unchanged).
+    if (draftText != null) {
+      int draftResult = spec.validate.applyAsInt(draftText);
+      if (draftResult != GlassLevel.INPUT_OK && draftResult != GlassLevel.INPUT_EMPTY) {
+        error.setText(Lang.f(GlassLevel.inputErrorKey(draftResult), spec.rangeText));
+        error.setVisibility(View.VISIBLE);
+        value.setTextColor(ink(R.color.op_danger));
+      }
+    }
 
     // v1.2.9: [−] / [Pick] / [+] stepper row — one horizontal row even in a narrow window.
     LinearLayout steps = new LinearLayout(this);
@@ -1561,7 +1672,18 @@ public final class MainActivity extends Activity {
     final java.util.function.IntConsumer stepBy =
         delta -> {
           int next = spec.step.applyAsInt(applied[0], delta);
-          if (next != applied[0]) applyValue.accept(next);
+          if (next != applied[0]) {
+            applyValue.accept(next);
+          } else {
+            // v1.3.1 (PadCTS v1.3.1 parity): at the min/max edge a stepper tap still replaces a
+            // pending blank/invalid draft with the applied value and clears the error.
+            rememberDraft(spec.draftKey, null);
+            clearError.run();
+            syncing[0] = true;
+            String canon = String.valueOf(applied[0]);
+            if (!value.getText().toString().equals(canon)) value.setText(canon);
+            syncing[0] = false;
+          }
         };
     Button dec = Views.button(steps, "\u2212", () -> stepBy.accept(-1));
     dec.setContentDescription(Lang.f(spec.decKey, labelText));
@@ -1574,7 +1696,16 @@ public final class MainActivity extends Activity {
                     spec,
                     applied[0],
                     picked -> {
-                      if (picked != applied[0]) applyValue.accept(picked);
+                      rememberDraft(spec.draftKey, null);
+                      clearError.run();
+                      if (picked != applied[0]) {
+                        applyValue.accept(picked);
+                      } else {
+                        syncing[0] = true;
+                        String canon = String.valueOf(applied[0]);
+                        if (!value.getText().toString().equals(canon)) value.setText(canon);
+                        syncing[0] = false;
+                      }
                     }));
     pick.setContentDescription(Lang.f("a11y_num_pick", labelText));
     Button inc = Views.button(steps, "+", () -> stepBy.accept(1));
@@ -1820,6 +1951,8 @@ public final class MainActivity extends Activity {
     // signing certificate matches the installed app.
     if (pendingInstall != null && pendingInstall.isFile()) {
       Views.caption(body, Lang.f("update_pending_apk", pendingInstall.getName()));
+      // v1.3.1: decimal APK size (KB/MB only) of the verified pending file.
+      Views.caption(body, Lang.f("update_apk_size", AppUpdater.formatBytes(pendingInstall.length())));
       if (pendingApkSha != null && !pendingApkSha.isEmpty()) {
         Views.caption(
             body,
@@ -1828,6 +1961,9 @@ public final class MainActivity extends Activity {
                 AppUpdater.shortSha(pendingApkSha),
                 Lang.t(AppUpdater.signerSummaryKey(pendingApkSigner))));
       }
+    } else if (pendingRelease != null && pendingRelease.apkSize > 0L) {
+      // v1.3.1: the release API reports the APK size — shown in decimal KB/MB before download.
+      Views.caption(body, Lang.f("update_apk_size", AppUpdater.formatBytes(pendingRelease.apkSize)));
     }
 
     // v1.2.9: the verified release page — the checked release's html_url when it passes the
@@ -3553,6 +3689,10 @@ public final class MainActivity extends Activity {
     versions.setTextColor(ink(R.color.op_text_secondary));
     versions.setPadding(0, 0, 0, Views.dp(this, UiSpec.GROUP_GAP));
     box.addView(versions);
+    // v1.3.1: decimal APK size of the release when the API reported it (fallback path = 0).
+    if (rel.apkSize > 0L) {
+      Views.caption(box, Lang.f("update_apk_size", AppUpdater.formatBytes(rel.apkSize)));
+    }
     Views.subheading(box, Lang.t("update_dialog_notes_title"));
     String notes = rel.notes();
     TextView notesView = new TextView(this);

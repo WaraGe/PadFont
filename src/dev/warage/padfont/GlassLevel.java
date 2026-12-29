@@ -127,7 +127,13 @@ public final class GlassLevel {
     return parsed < 0 ? DEFAULT_DOCK_PERCENT : parsed;
   }
 
-  /** Strict parse of one stored value; -1 when it is missing, blank or not a known value. */
+  /**
+   * Strict parse of one stored value; -1 when it is missing, blank or not a known value.
+   *
+   * <p>v1.3.1 audit: only ASCII digits (plus an optional trailing %) are a stored percent.
+   * Before, {@code Integer.parseInt} accepted a sign — a stored {@code "-0"}, {@code "-000"}
+   * or {@code "+5"} was read as 0/5 %, and {@code "-5"} was silently clamped to 0 %.
+   */
   static int parseStrict(String raw) {
     if (raw == null) return -1;
     String t = raw.trim().toLowerCase(Locale.ROOT);
@@ -136,7 +142,11 @@ public final class GlassLevel {
     if (MEDIUM.equals(t)) return LEGACY_MEDIUM_PERCENT;
     if (DENSE.equals(t)) return LEGACY_DENSE_PERCENT;
     if (t.endsWith("%")) t = t.substring(0, t.length() - 1).trim();
-    if (t.isEmpty()) return -1;
+    if (t.isEmpty() || t.length() > 9) return -1;
+    for (int i = 0; i < t.length(); i++) {
+      char c = t.charAt(i);
+      if (c < '0' || c > '9') return -1;
+    }
     try {
       return clamp(Integer.parseInt(t));
     } catch (NumberFormatException e) {
@@ -301,5 +311,82 @@ public final class GlassLevel {
    */
   public static String inputErrorKey(int validation) {
     return validation == INPUT_EMPTY ? "num_err_empty" : "num_invalid_range";
+  }
+
+  // ---------------------------------------------------------------- v1.3.1 input draft (Draft)
+
+  /** Longest draft text kept per field — the value pill accepts at most 4 characters. */
+  public static final int DRAFT_MAX_TEXT = 4;
+
+  /**
+   * v1.3.1: keeps only what an integer entry can carry — ASCII digits, a sign, a decimal point,
+   * a percent sign and spaces — at most {@link #DRAFT_MAX_TEXT} characters after trimming.
+   *
+   * <p>Audit: whitespace is trimmed BEFORE the length cap (same rule as PadGuard v0.2.7
+   * NumberField.draftText), so a padded entry like {@code "        42"} is still {@code "42"}
+   * instead of being cut to spaces, and control/format characters can never be stored.
+   */
+  public static String draftText(String raw) {
+    if (raw == null) return "";
+    // Trim FIRST (audit: a padded entry like "        42" must still become "42"), then keep the
+    // numeric characters up to a small bound and cap the final text at DRAFT_MAX_TEXT.
+    String trimmed = raw.trim();
+    StringBuilder b = new StringBuilder();
+    for (int i = 0; i < trimmed.length() && b.length() < DRAFT_MAX_TEXT * 4; i++) {
+      char c = trimmed.charAt(i);
+      boolean ok =
+          (c >= '0' && c <= '9')
+              || c == '-'
+              || c == '+'
+              || c == '.'
+              || c == '%'
+              || c == '\uff05'
+              || c == ' ';
+      if (ok) b.append(c);
+    }
+    String t = b.toString().trim();
+    return t.length() > DRAFT_MAX_TEXT ? t.substring(0, DRAFT_MAX_TEXT) : t;
+  }
+
+  /**
+   * v1.3.1: one numeric field's in-progress text (blank mid-edit or a rejected entry such as
+   * 150 or -0) kept across onPause, recreation, a language/theme switch and a page rebuild.
+   * Restoring a draft puts the typed characters and the inline range error back on screen; it
+   * never calls the field's apply callback, so a draft can never be applied by itself.
+   */
+  public static final class Draft {
+    /** Characters as typed (digits, sign, '.', '%' and spaces only), trimmed, ≤ 4 characters. */
+    public final String text;
+    /** Classification for the 0–100 % field: INPUT_OK / EMPTY / NOT_NUMBER / OUT_OF_RANGE. */
+    public final int validation;
+
+    private Draft(String text, int validation) {
+      this.text = text;
+      this.validation = validation;
+    }
+
+    /** Builds a draft from raw typed text (cleaned with {@link #draftText(String)}). */
+    public static Draft of(String raw) {
+      String t = draftText(raw);
+      return new Draft(t, validateInput(t));
+    }
+
+    /** True when the text is a valid 0–100 % value (the caller applies it and drops the draft). */
+    public boolean valid() {
+      return validation == INPUT_OK;
+    }
+
+    /** True when the field should show its inline range error (rejected, not merely blank). */
+    public boolean showError() {
+      return validation != INPUT_OK && validation != INPUT_EMPTY;
+    }
+
+    public String errorKey() {
+      return inputErrorKey(validation);
+    }
+
+    public int value() {
+      return inputValue(text);
+    }
   }
 }

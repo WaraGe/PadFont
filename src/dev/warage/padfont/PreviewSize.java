@@ -101,4 +101,48 @@ public final class PreviewSize {
     if (store == null) return;
     store.write(KEY, String.valueOf(clamp(sp)));
   }
+
+  // ---------------------------------------------------------------- v1.3.1 input draft (Draft)
+
+  /**
+   * v1.3.1: this field's in-progress text (blank mid-edit or a rejected entry such as 41 or -0)
+   * kept across onPause, recreation, a language/theme switch and a page rebuild. The text is
+   * cleaned with {@link GlassLevel#draftText(String)} (whitespace trimmed before the length cap)
+   * and validated against 12–40 sp. Restoring a draft only puts the characters and the inline
+   * range error back on screen — it never calls the size apply callback.
+   */
+  public static final class Draft {
+    /** Characters as typed (digits, sign, '.', spaces only), trimmed, ≤ 4 characters. */
+    public final String text;
+    /** Classification for the 12–40 sp field (GlassLevel.INPUT_*). */
+    public final int validation;
+
+    private Draft(String text, int validation) {
+      this.text = text;
+      this.validation = validation;
+    }
+
+    public static Draft of(String raw) {
+      String t = GlassLevel.draftText(raw);
+      return new Draft(t, validateInput(t));
+    }
+
+    /** True when the text is a valid 12–40 sp value (the caller applies it and drops the draft). */
+    public boolean valid() {
+      return validation == GlassLevel.INPUT_OK;
+    }
+
+    /** True when the field should show its inline range error (rejected, not merely blank). */
+    public boolean showError() {
+      return validation != GlassLevel.INPUT_OK && validation != GlassLevel.INPUT_EMPTY;
+    }
+
+    public String errorKey() {
+      return GlassLevel.inputErrorKey(validation);
+    }
+
+    public int value() {
+      return inputValue(text);
+    }
+  }
 }

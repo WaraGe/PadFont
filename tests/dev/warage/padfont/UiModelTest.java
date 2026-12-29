@@ -106,8 +106,11 @@ public final class UiModelTest {
     check(GlassLevel.percentFromStored(" 42 ") == 42
             && GlassLevel.percentFromStored("42%") == 42,
         "numeric stored percent parsed with blanks / % suffix");
-    check(GlassLevel.percentFromStored("-7") == 0 && GlassLevel.percentFromStored("180") == 100,
-        "out-of-range stored percent clamped");
+    // v1.3.1: a signed stored value is no longer parsed (Integer.parseInt used to clamp "-7" to 0),
+    // while a plain out-of-range number is still clamped.
+    check(GlassLevel.percentFromStored("180") == 100
+            && GlassLevel.percentFromStored("-7") == GlassLevel.DEFAULT_DOCK_PERCENT,
+        "out-of-range stored percent clamped; signed stored percent falls back to the default (v1.3.1)");
     check(GlassLevel.percentFromStored(null) == GlassLevel.DEFAULT_DOCK_PERCENT
             && GlassLevel.percentFromStored("") == GlassLevel.DEFAULT_DOCK_PERCENT
             && GlassLevel.percentFromStored("bogus") == GlassLevel.DEFAULT_DOCK_PERCENT
@@ -834,11 +837,11 @@ public final class UiModelTest {
 
     // ---- 9. v1.2.8 version + documentation coherence (v1.2.7 history kept) ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.3.0\"")
-            && manifest.contains("android:versionCode=\"44\""),
-        "manifest is v1.3.0 / versionCode 44");
+    check(manifest.contains("android:versionName=\"1.3.1\"")
+            && manifest.contains("android:versionCode=\"45\""),
+        "manifest is v1.3.1 / versionCode 45");
     String changelog = read("CHANGELOG.md");
-    check(changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
+    check(changelog.contains("## v1.3.1") && changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
             && changelog.contains("## v1.2.5") && changelog.contains("## v1.2.4")
             && changelog.contains("## v1.2.3") && changelog.contains("## v1.2.2")
             && changelog.contains("## v1.2.1") && changelog.contains("## v1.2")
@@ -913,16 +916,16 @@ public final class UiModelTest {
     boolean readmesOk = true;
     for (String path : readmePaths) {
       String r = read(path);
-      if (!r.contains("v1.3.0") || !r.contains("CHANGELOG.md")
-          || !r.contains("releases/v1.3.0.md") || !r.contains("OPD2515"))
+      if (!r.contains("v1.3.1") || !r.contains("CHANGELOG.md")
+          || !r.contains("releases/v1.3.1.md") || !r.contains("OPD2515"))
         readmesOk = false;
     }
-    check(readmesOk, "all six READMEs + GUIDE carry the v1.3.0 summary, the CHANGELOG link and the v1.3.0 release notes link");
+    check(readmesOk, "all six READMEs + GUIDE carry the v1.3.1 summary, the CHANGELOG link and the v1.3.1 release notes link");
     String readmeKo = read("README.md");
     check(readmeKo.contains("한국어") && readmeKo.contains("English") && readmeKo.contains("简体中文")
             && readmeKo.contains("繁體中文") && readmeKo.contains("日本語") && readmeKo.contains("ไทย")
-            && readmeKo.contains("v1.3.0"),
-        "README.md keeps the 6-language switch links and carries v1.3.0");
+            && readmeKo.contains("v1.3.1"),
+        "README.md keeps the 6-language switch links and carries v1.3.1");
 
     // ---- 10. v1.2: launch popup ON/OFF + snooze + re-create guard, transparency slider ----
     // The old v1.1 behaviour (daily-only check, silent check showing the dialog however it was
@@ -1292,7 +1295,7 @@ public final class UiModelTest {
         "v1.2.6: bar uses the capsule + indicator Liquid Glass drawables");
     check(tabBar.contains("onInterceptTouchEvent(MotionEvent ev)") && tabBar.contains("onTouchEvent(MotionEvent ev)"),
         "v1.2.6: drag-to-select touch handling in the bar itself");
-    check(tabBar.contains("animateGrabScale(true)") && tabBar.contains("LiquidGlassTabBarModel.grabScale(grabbed)")
+    check(tabBar.contains("animateGrabScale(finiteDown)") && tabBar.contains("LiquidGlassTabBarModel.grabScale(grabbed)")
             && tabBar.contains("HapticFeedbackConstants.CLOCK_TICK")
             && tabBar.contains("HapticFeedbackConstants.CONTEXT_CLICK"),
         "v1.2.7: 1.07 magnify on grab with CLOCK_TICK / CONTEXT_CLICK haptics");
@@ -1741,10 +1744,10 @@ public final class UiModelTest {
             && LiquidGlassTabBarModel.BOUNDARY_HAPTIC_MIN_MS == 45L,
         "v1.2.8: crossedBoundary reports the integer slot boundary the dragged pill crossed (45 ms throttle)");
     check(tabBar.contains("LiquidGlassTabBarModel.crossedBoundary(prevPos, pos)")
-            && tabBar.contains("LiquidGlassTabBarModel.BOUNDARY_HAPTIC_MIN_MS")
+            && tabBar.contains("LiquidGlassTabBarModel.boundaryHapticDue(lastBoundaryTickMs, now)")
             && tabBar.contains("private long lastBoundaryTickMs;")
             && tabBar.contains("lastBoundaryTickMs = 0L;"),
-        "v1.2.8: LiquidGlassTabBar ticks CLOCK_TICK when a drag crosses a tab boundary");
+        "v1.2.8/v1.3.1: LiquidGlassTabBar ticks CLOCK_TICK when a drag crosses a tab boundary (45 ms throttle via boundaryHapticDue)");
     check(UiTokens.PILL_LIGHT_ALPHA_MIN == 26 && UiTokens.PILL_DARK_ALPHA_MIN == 51
             && UiTokens.crystalPillAlpha(false, 100) == 26 && UiTokens.crystalPillAlpha(true, 100) == 51
             && 26 >= 23 && 26 <= 36 && 51 >= 46 && 51 <= 66,
@@ -1904,8 +1907,8 @@ public final class UiModelTest {
     String tabBarSrc = read("src/dev/warage/padfont/LiquidGlassTabBar.java");
     check(tabBarSrc.contains("LiquidGlassTabBarModel.isTapWithin(")
             && tabBarSrc.contains("case MotionEvent.ACTION_POINTER_UP:")
-            && tabBarSrc.contains("if (Float.isNaN(dx) || Float.isNaN(dy)) return true;"),
-        "v1.2.9: tab bar applies isTapWithin, cancels on ACTION_POINTER_UP and ignores NaN moves");
+            && tabBarSrc.contains("if (Float.isNaN(dx) || Float.isNaN(dy) || Float.isInfinite(dx) || Float.isInfinite(dy)) {"),
+        "v1.2.9/v1.3.1: tab bar applies isTapWithin, cancels on ACTION_POINTER_UP and ignores NaN/infinite moves");
     String viewsV129 = read("src/dev/warage/padfont/Views.java");
     check(viewsV129.contains("label.setMaxLines(3);")
             && viewsV129.contains("helpView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);")
@@ -2013,6 +2016,115 @@ public final class UiModelTest {
             && guidesV130.contains("\"a11y_num_inc_sp\""),
         "v1.3.0: all 9 preview-size strings exist in Lang.java");
 
+    // ---- v1.3.1: numeric drafts, double-haptic guard, validation audit ----
+    // Drafts: cleaned text (whitespace trimmed BEFORE the 4-char cap), validation state, and an
+    // invalid draft is never "valid".
+    check("42".equals(GlassLevel.draftText("        42"))
+            && "-0".equals(GlassLevel.draftText(" -0 "))
+            && "-000".equals(GlassLevel.draftText("\t-000\u202E"))
+            && GlassLevel.draftText("123456").equals("1234")
+            && "" .equals(GlassLevel.draftText(null))
+            && "42%".equals(GlassLevel.draftText("42%")),
+        "v1.3.1: draftText trims whitespace before the 4-char cap and drops control/format characters");
+    GlassLevel.Draft dOk = GlassLevel.Draft.of(" 42 ");
+    GlassLevel.Draft dNeg = GlassLevel.Draft.of("-0");
+    GlassLevel.Draft dNeg3 = GlassLevel.Draft.of("-000");
+    GlassLevel.Draft dBig = GlassLevel.Draft.of("150");
+    GlassLevel.Draft dEmpty = GlassLevel.Draft.of("");
+    check(dOk.valid() && !dOk.showError() && dOk.value() == 42
+            && !dNeg.valid() && dNeg.showError() && dNeg.value() == -1
+            && !dNeg3.valid() && dNeg3.showError() && dNeg3.validation == GlassLevel.INPUT_NOT_NUMBER
+            && !dBig.valid() && dBig.showError() && "num_invalid_range".equals(dBig.errorKey())
+            && !dEmpty.valid() && !dEmpty.showError() && "num_err_empty".equals(dEmpty.errorKey()),
+        "v1.3.1: GlassLevel.Draft keeps a rejected -0 / -000 / 150 entry as an error draft (never valid, never applied)");
+    PreviewSize.Draft p11 = PreviewSize.Draft.of("11");
+    PreviewSize.Draft p40 = PreviewSize.Draft.of("40");
+    PreviewSize.Draft pNeg = PreviewSize.Draft.of("-0");
+    check(p40.valid() && p40.value() == 40 && !p11.valid() && p11.showError()
+            && p11.validation == GlassLevel.INPUT_OUT_OF_RANGE
+            && !pNeg.valid() && pNeg.showError() && pNeg.validation == GlassLevel.INPUT_NOT_NUMBER
+            && "30".equals(PreviewSize.Draft.of(" 30 sp ").text)
+            && PreviewSize.Draft.of(" 30 sp ").valid(),
+        "v1.3.1: PreviewSize.Draft validates 12–40 sp (11 rejected, -0 rejected, '30 sp' cleaned to 30 and valid)");
+    check(GlassLevel.parseStrict("-0") == -1 && GlassLevel.parseStrict("-000") == -1
+            && GlassLevel.parseStrict("+5") == -1 && GlassLevel.parseStrict("-5") == -1
+            && GlassLevel.parseStrict("0") == 0 && GlassLevel.parseStrict("100%") == 100
+            && GlassLevel.dockPercent("-0", null) == GlassLevel.DEFAULT_DOCK_PERCENT
+            && GlassLevel.cardPercent("-000") == GlassLevel.DEFAULT_CARD_PERCENT,
+        "v1.3.1 audit: stored '−0' / '−000' / '+5' / '−5' percents are no longer parsed as 0/5 % (fall back to the default)");
+    check(PreviewSize.spFromStored("-0") == 22 && PreviewSize.spFromStored("-000") == 22
+            && PreviewSize.spFromStored("+30") == 22 && PreviewSize.spFromStored("30") == 30,
+        "v1.3.1: signed stored preview sizes fall back to 22 sp");
+    // Source contracts: the shared numeric card restores a draft without calling apply, keeps a
+    // blank/invalid draft through a rebuild, and leaves a draft alone on a rebuild focus loss.
+    check(mainV130.contains("final String draftText = draftTextFor(spec.draftKey);")
+            && mainV130.contains("value.setText(draftText != null ? draftText : String.valueOf(spec.start));")
+            && mainV130.contains("private void rememberDraft(String key, String raw)")
+            && mainV130.contains("private String draftTextFor(String key)")
+            && mainV130.contains("private void restoreDraft(String key, String text)")
+            && mainV130.contains("out.putString(\"draft.preview_sp\", previewDraft == null ? null : previewDraft.text);")
+            && mainV130.contains("restoreDraft(\"preview_sp\", state.getString(\"draft.preview_sp\"));")
+            && mainV130.contains("field.draftKey = dock ? \"glass_dock\" : \"glass_card\";")
+            && mainV130.contains("field.draftKey = \"preview_sp\";")
+            && mainV130.contains("rebuildingPage = true;")
+            && mainV130.contains("if (rebuildingPage || !v.isAttachedToWindow()) return;")
+            && mainV130.contains("if (draftResult != GlassLevel.INPUT_OK && draftResult != GlassLevel.INPUT_EMPTY) {")
+            && mainV130.indexOf("private void buildNumberFieldCard") < mainV130.indexOf("value.addTextChangedListener(")
+            && mainV130.indexOf("value.setText(draftText != null ? draftText : String.valueOf(spec.start));")
+                < mainV130.indexOf("value.addTextChangedListener("),
+        "v1.3.1: the numeric card restores a draft before listeners attach (no apply callback) and ignores rebuild focus loss");
+    // Tab bar: drag-start double haptic guard + infinite guards + clock-backwards-safe throttle.
+    check(LiquidGlassTabBarModel.boundaryHapticDue(0L, 100L)
+            && !LiquidGlassTabBarModel.boundaryHapticDue(100L, 144L)
+            && LiquidGlassTabBarModel.boundaryHapticDue(100L, 145L)
+            && !LiquidGlassTabBarModel.boundaryHapticDue(100L, 50L),
+        "v1.3.1: boundaryHapticDue allows the first tick, requires 45 ms, and a backwards clock never fires twice");
+    check(LiquidGlassTabBarModel.clampPosition(Float.POSITIVE_INFINITY, 3) == 0f
+            && LiquidGlassTabBarModel.nearestIndex(Float.NEGATIVE_INFINITY, 3) == 0
+            && LiquidGlassTabBarModel.indexAtX(Float.POSITIVE_INFINITY, 328, 4, 3) == -1
+            && !LiquidGlassTabBarModel.isTapWithin(Float.POSITIVE_INFINITY, 30f, 100f, 30f, 328, 72, 8f)
+            && LiquidGlassTabBarModel.crossedBoundary(Float.POSITIVE_INFINITY, 1f) == -1
+            && LiquidGlassTabBarModel.emphasisScale(Float.POSITIVE_INFINITY) == 1f,
+        "v1.3.1: infinite touch coordinates are refused like NaN (pill position, tap, boundary, icon scale)");
+    String tabBarV131 = read("src/dev/warage/padfont/LiquidGlassTabBar.java");
+    check(tabBarV131.contains("boolean wasDragging = dragging;")
+            && tabBarV131.contains("if (wasDragging) {")
+            && tabBarV131.contains("boolean finiteDown =")
+            && tabBarV131.contains("grabbing = finiteDown;")
+            && tabBarV131.contains("if (count == 0) return super.onTouchEvent(ev);")
+            && tabBarV131.contains("Float.isInfinite(dx)")
+            && tabBarV131.contains("case MotionEvent.ACTION_POINTER_UP:")
+            && tabBarV131.contains("case MotionEvent.ACTION_CANCEL:"),
+        "v1.3.1: LiquidGlassTabBar guards drag-start double haptics (wasDragging), non-finite DOWN/MOVE, multi-finger cancel");
+    // Repository/font.sh audit: guarded font.sh write, no leftover half-commit copy on first apply.
+    String repoV131 = read("src/dev/warage/padfont/FontRepository.java");
+    check(repoV131.contains("if [ $? -ne 0 ]; then rm -f ")
+            && repoV131.contains("echo 'write failed: ")
+            && repoV131.contains("s.append(\"rm -rf \").append(DIR).append(\"/xml \").append(STAGE_DIR).append(\" || true\\n\");")
+            && repoV131.contains("rm -f \").append(FONT_FILE)")
+            && repoV131.contains("if (Character.isHighSurrogate(s.charAt(end - 1))) end--;"),
+        "v1.3.1: writeHereDoc aborts without replacing font.sh on a failed write; first-apply rollback drops half-committed canonical files; name cut is surrogate-safe");
+    String fontShV131 = read("assets/padfont/font.sh");
+    check(fontShV131.contains("|| { rm -f \"$POST_FS.new\"; return 1; }")
+            && fontShV131.contains("mv -f \"$POST_FS.new\" \"$POST_FS\" || { rm -f \"$POST_FS.new\"; return 1; }"),
+        "v1.3.1: font.sh boot hook cleans .new and keeps the old hook when a write/rename fails");
+    // 360 dp / 1.15× large-font budget for the new APK-size caption (caption 12 sp).
+    double widestApy = 0;
+    for (String code : Lang.CODES) {
+      double w = estWidthDp(Lang.f(code, "update_apk_size", "1.00 MB"), 12f) * 1.15;
+      if (w > widestApy) widestApy = w;
+    }
+    check(widestApy <= NarrowLayout.cardContentWidthDp(360),
+        "v1.3.1: the widest update_apk_size caption fits the 360 dp card at 1.15× font (" + Math.round(widestApy)
+            + "dp ≤ " + Math.round(NarrowLayout.cardContentWidthDp(360)) + "dp)");
+    check(Lang.hasKey("update_apk_size") && !Lang.t("ko", "update_apk_size").equals("update_apk_size")
+            && mainV130.contains("Lang.f(\"update_apk_size\", AppUpdater.formatBytes(pendingInstall.length()))")
+            && mainV130.contains("Lang.f(\"update_apk_size\", AppUpdater.formatBytes(pendingRelease.apkSize))")
+            && mainV130.contains("Lang.f(\"update_apk_size\", AppUpdater.formatBytes(rel.apkSize))"),
+        "v1.3.1: update card / dialog show the decimal APK size via the 6-language update_apk_size string");
+    check(Lang.hasKey("update_apk_size") && !AppUpdater.formatBytes(999999L).contains("iB") && AppUpdater.formatBytes(999999L).equals("1.00 MB"),
+        "v1.3.1: APK size label is decimal (MB) with the 999,999 B → 1.00 MB boundary");
+
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
   }
 
@@ -2066,6 +2178,33 @@ public final class UiModelTest {
     double g = ((color >> 8) & 0xFF) / 255.0;
     double b = (color & 0xFF) / 255.0;
     return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  }
+
+  private static double estWidthDp(String s, float sp) {
+    if (s == null) return 0;
+    double em = 0;
+    for (int i = 0; i < s.length(); i++) {
+      char ch = s.charAt(i);
+      int type = Character.getType(ch);
+      if (type == Character.NON_SPACING_MARK
+          || type == Character.COMBINING_SPACING_MARK
+          || type == Character.ENCLOSING_MARK) continue;
+      if (ch == ' ') {
+        em += 0.35;
+        continue;
+      }
+      Character.UnicodeScript script = Character.UnicodeScript.of(ch);
+      if (script == Character.UnicodeScript.HAN
+          || script == Character.UnicodeScript.HIRAGANA
+          || script == Character.UnicodeScript.KATAKANA
+          || script == Character.UnicodeScript.HANGUL
+          || script == Character.UnicodeScript.THAI) {
+        em += 1.0;
+      } else {
+        em += 0.62;
+      }
+    }
+    return em * sp;
   }
 
   private static double lin(double c) {

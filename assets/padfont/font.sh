@@ -116,14 +116,16 @@ install_boot_hook() {
   if [ -f "$POST_FS" ] && ! head -n 3 "$POST_FS" | grep -qF "$HOOK_HEADER"; then
     return 0
   fi
-  cat > "$POST_FS.new" <<'EOF' || return 1
+  cat > "$POST_FS.new" <<'EOF' || { rm -f "$POST_FS.new"; return 1; }
 #!/system/bin/sh
 # PadFont: system font
 [ -f /data/adb/padfont/font.sh ] && [ -f /data/adb/padfont/mounts.list ] || exit 0
 sh /data/adb/padfont/font.sh apply >/dev/null 2>&1 || true
 EOF
-  chmod 755 "$POST_FS.new" || return 1
-  mv -f "$POST_FS.new" "$POST_FS" || return 1
+  chmod 755 "$POST_FS.new" || { rm -f "$POST_FS.new"; return 1; }
+  # v1.3.1 audit: a failed rename must not leave a stale half-written boot hook behind; the old
+  # hook stays in place and the error is reported to the caller (which only warns).
+  mv -f "$POST_FS.new" "$POST_FS" || { rm -f "$POST_FS.new"; return 1; }
 }
 
 remove_boot_hook() {

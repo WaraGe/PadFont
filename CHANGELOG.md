@@ -2,6 +2,29 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.3.1 (2026-12-29) — 숫자 칸 입력 초안 보존 · 교차 감사 패치(이중 햅틱·리다이렉트·URL 경로) · `font.sh`/롤백 정리 감사 (정식)
+
+- **① 숫자 칸 입력 초안 보존 (`Draft`) + `-0`/`-000` 저장값 거부 (`GlassLevel`, `PreviewSize`, `MainActivity`)**:
+  - v1.3.0 후보 ①: 미리보기 글꼴 크기(12~40 sp)와 투명도 % 칸이 입력 중인 글자(빈 칸·범위 밖 `150`·`-0` 등)를 초안(`GlassLevel.Draft` / `PreviewSize.Draft`)으로 보관해 **onPause·화면 재생성·언어/테마 전환·페이지 다시 그리기(`render`) 뒤에도 입력 중 글자와 인라인 오류를 복원**합니다. 복원 시 `setText`가 리스너 부착 전에 실행되어 **적용/저장 콜백(`spec.apply`)을 호출하지 않습니다**. 유효한 값은 즉시 적용·초안 삭제, `[−]`/`[+]` 경계(`applied` 그대로)나 `[고르기]` 선택도 초안을 비우고 텍스트를 정규화합니다.
+  - `render()`/`renderPageContent()`가 페이지를 다시 그리는 동안 `rebuildingPage`를 세워, 뷰 분리로 생기는 포커스 이탈이 초안을 지우거나 토스트를 띄우지 않게 했습니다(`if (rebuildingPage || !v.isAttachedToWindow()) return;`, PadCTS v1.3.1 교차 패치).
+  - `GlassLevel.draftText`는 **공백을 먼저 trim한 뒤 4자 상한**을 적용하고(제어/포맷 문자 제거), `GlassLevel.parseStrict`는 부호 있는 저장값(`-0`, `-000`, `+5`, `-5`)을 더 이상 0/5 %로 읽지 않고 기본값으로 떨어뜨립니다(`Integer.parseInt`가 `-7`을 0으로 클램프하던 버그). `PreviewSize.spFromStored`도 부호 있는 저장값을 22 sp로 돌립니다.
+- **② 교차 감사 패치 (`LiquidGlassTabBar`, `AppUpdater`)**:
+  - `LiquidGlassTabBar`: 드래그를 시작하는 첫 MOVE가 경계 햅틱을 한 번 더 울리던 **이중 햅틱을 `wasDragging` 가드로 차단**하고, 45 ms 스로틀을 `LiquidGlassTabBarModel.boundaryHapticDue(lastTickMs, now)`로 옮겼습니다(시계가 뒤로 가도 두 번 울리지 않음). ACTION_DOWN/MOVE의 NaN·무한대 좌표 거부(`finiteDown`), `count == 0` 가드, ∞ 위치 방어(`clampPosition`·`nearestIndex`·`indexAtX`·`isTapWithin`·`crossedBoundary`·`emphasisScale`)를 추가했습니다. 바 밖에서 뗀 탭·다중 손가락(`ACTION_POINTER_UP`)·`ACTION_CANCEL` 취소는 v1.2.9 동작을 유지합니다.
+  - `AppUpdater.isAllowedCheckUrl`: 이 저장소의 https `api.github.com/repos/WaraGe/PadFont[/...]`와 `github.com/WaraGe/PadFont[/...]` 경로만 허용(다른 저장소·정확/하위 경로 외 거부), 2048자 상한, 공용 `hasUrlSafeChars`(공백·제어·포맷 문자 거부).
+  - `AppUpdater.isAllowedDownloadUrl`: 이 저장소의 `github.com/WaraGe/PadFont/releases/download/...`·`api.github.com/repos/WaraGe/PadFont...` 경로만 + `hasSafePath`(`.`/`..`·`%`·역슬래시 거부) + 2048자 상한. 서명된 `githubusercontent.com` 자산 URL의 쿼리는 유지합니다.
+  - `AppUpdater.isAllowedReleasePageUrl`: 2048자 상한·`hasUrlSafeChars`·`hasSafePath` 추가(`.../releases/../../Other/Repo` 같은 점 구간 거부).
+  - `AppUpdater.isAllowedTagLocation`: 2048자 상한·`hasUrlSafeChars`·태그 부분 `isValidVersion` 검사(`/releases/tag/latest-draft` 같은 비버전 경로 거부).
+  - `AppUpdater.fetchLatestTag`: 웹 대체 경로(`/releases/latest`)가 **최대 5홉 리다이렉트를 수동으로 따라가며** 중간 홉을 정책(`isAllowedCheckUrl`)으로 검사합니다(이 저장소 태그 경로는 즉시 태그 반환). 200 응답은 `readHtmlTagScoped`로 **512 KB 상한까지 읽고 상한에서 잘린 태그 후보는 버립니다**(`tagFromLatestPageBody(body, truncatedAtEnd)` — 이전에는 512 KB를 넘는 GitHub HTML이 `response too large`로 실패).
+  - `AppUpdater.formatBytes`: 십진 `KB/MB/GB/TB` 전용, **999,999 B가 `1000.00 KB`가 아니라 `1.00 MB`로 승격**되도록 반올림 경계 수정. 업데이트 카드(대기 APK 실제 크기·알려진 릴리스 크기)와 업데이트 팝업에 `APK 크기: 1.00 MB` 캡션(`update_apk_size` 6개 언어)을 추가했고, [릴리스 페이지 열기] 버튼·대기 APK 설치 요약(`shortSha`·서명 상태)은 유지합니다.
+- **③ 감사에서 찾은 실제 버그 (파일 / 원인 / 영향 / 테스트)**:
+  - `FontRepository.writeHereDoc`: `cat > font.sh.new` 실패 뒤에도 `chmod`·`mv -f`가 그대로 실행돼 **잘린/빈 font.sh.new가 작동 중인 font.sh를 덮어쓸 수 있던 버그**. 이제 cat/chmod/mv 각각을 검사해 실패 시 `.new`를 지우고 `exit 12`로 중단합니다(이전 스크립트 보존). 테스트: 생성 스크립트 가드 문자열 + 실패한 heredoc 실행(shell) 테스트.
+  - `FontRepository.failAndRollback`의 무저장(`else`) 분기: 첫 적용 커밋이 폰트 이동 뒤 XML/리스트 이동에서 실패하면 `[ -s custom.ttf ] && [ -f mounts.list ]`가 거짓이라 **방금 옮긴 custom.ttf(최대 48 MB)와 xml/*.xml이 롤백 뒤에도 `/data/adb/padfont`에 남던 누수**. 이제 완성된 저장 쌍이 없으면 반쪽 커밋 파일(xml·custom.ttf·mounts.list·meta·.new·stage)을 모두 지우고 복원합니다. 테스트: 첫 적용 `failCommitAfterFontMove` 샌드박스.
+  - `FontRepository.sanitizeDisplayName`: 80자 자르기가 **서로게이트 쌍(이모지)을 반으로 잘라** 깨진 UTF-16을 meta에 쓸 수 있던 문제 → 상위 서로게이트면 한 칸 앞에서 자릅니다. 테스트: 79자 + 😀 이름.
+  - `assets/padfont/font.sh` `install_boot_hook`: 부팅 훅 `.new` 쓰기/`chmod`/`mv` 실패 시 실패를 무시하고 `.new`를 남기던 것을 실패 시 `.new` 삭제 + 기존 훅 유지로 고쳤습니다.
+- 버전: `v1.3.1` (`versionName="1.3.1"`, `versionCode="45"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.3.1` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
+- 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 556 · Lang 3,837 · Guide 733 · AppUpdater+manifest 278 · UI model 1,749 · SliderTouchTest 49 · CompareSample 368 · font.sh 23 · CI 도우미 644 — 합계 8,237체크(v1.3.0 8,148 → +89).
+- 릴리스 노트: [docs/releases/v1.3.1.md](docs/releases/v1.3.1.md)
+
 ## v1.3.0 (2026-12-29) — 미리보기 글꼴 크기(12~40 sp) · API 확인 요청 수동 5홉 리다이렉트 검증 · 감사 수정 (정식)
 
 - **① 미리보기 글꼴 크기 (12~40 sp, 기본 22 sp)** (`PreviewSize`, `GlassLevel`, `MainActivity`, `Views`):

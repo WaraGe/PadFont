@@ -10,7 +10,7 @@
 
 在 OPPO Pad Mini 上预览 TTF 或 OTF 字体，单独更换韩文、拉丁文字或同时更换两者。需要临时 root 权限，完全重启后恢复默认字体。
 
-> **v1.3.0** — **预览字体大小（12–40 sp） · 更新检查 API 请求手动 5 跳重定向验证（`isAllowedCheckUrl`） · 审计修复（标签边界振动误触发、标签 Location、`prev` 快照、失败选择保留预览、`picked-font.ttf.tmp` 清理）** — 设置页新增**预览字体大小**字段，沿用 v1.2.9 的数字规则（点按数字 → 数字键盘直接编辑 · [−]/[+] 每次 1 sp · [选择] 12–40 `NumberPicker` 滚轮 · 滑块 · 超出范围立即显示内联错误 + Toast，且不应用、不保存），并同时作用于首页大预览和“我的句子比较”两个面板（默认 22 sp）。更新检查 API 请求（`AppUpdater.httpGetString`）改为与下载路径相同的手动 5 跳重定向，每一跳都用 `isAllowedCheckUrl`（仅限本仓库的 https `api.github.com` 路径）验证，取消平台自动重定向。审计修复：`crossedBoundary` 不再在同一标签格内拖动时误触发边界振动；`isAllowedTagLocation` 拒绝 protocol-relative 或其他仓库的标签 Location；`restore(deleteSaved)` 清理遗留的 `/data/adb/padfont/prev` 快照（最大 48 MB）；失败的选择保留之前的预览；启动时删除遗留的 `picked-font.ttf.tmp`；显示名称与 meta 清理控制/双向字符。详情：[CHANGELOG.md](../CHANGELOG.md) · [v1.3.0 发布说明](releases/v1.3.0.md)。
+> **v1.3.1** — **数字输入框草稿保存（`Draft`） · 交叉审计补丁（标签栏双重振动 · 更新 URL 路径／5 跳重定向 · `formatBytes` 999,999 B → `1.00 MB`） · 审计修复（`font.sh` 原子写入保护 · 首次应用半提交残留 · 表情名称截断 · 拒绝存储值 `-0`/`-000`）** — 预览字体大小（12–40 sp）与透明度 % 输入框会把输入中的文字（空白、超范围、`-0`）保存为 `GlassLevel.Draft`/`PreviewSize.Draft` 草稿，在 onPause、重建、语言/主题切换与页面重绘后恢复输入文字和内联范围错误（恢复时不调用应用回调）。用 `wasDragging` 保护阻止拖动开始的首个 MOVE 再次触发边界振动，45 ms 节流移至 `boundaryHapticDue`。更新检查、下载、发布页与标签 Location 仅限本仓库 GitHub 路径；网页备用路径最多手动跟随 5 跳重定向，并可从超过 512 KB 的 HTML 中读取标签。更新卡片/弹窗新增十进制 `APK 大小：1.00 MB` 说明。审计修复：失败的 heredoc 可能覆盖正在运行的 `font.sh`、首次应用部分提交残留 `custom.ttf`/`xml`、80 字截断会拆分代理对、启动钩子 `.new` 残留、存储值 `-0`/`-000`/`+5` 被解析为 0/5 %。详情：[CHANGELOG.md](../CHANGELOG.md) · [v1.3.1 发布说明](releases/v1.3.1.md)。
 
 > 若旧版提示签名不匹配，请先恢复默认字体并软重启，再卸载应用。卸载会清除数据，重新安装后请再次授予 KernelSU 权限。
 

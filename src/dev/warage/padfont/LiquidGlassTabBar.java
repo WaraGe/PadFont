@@ -313,26 +313,37 @@ final class LiquidGlassTabBar extends FrameLayout {
 
   @Override
   public boolean onTouchEvent(MotionEvent ev) {
+    if (count == 0) return super.onTouchEvent(ev);
     switch (ev.getActionMasked()) {
       case MotionEvent.ACTION_DOWN:
         cancelSettle();
-        grabbing = true;
-        dragging = false;
         downX = ev.getX();
         downY = ev.getY();
+        // v1.3.1 (PadGuard v0.2.7 cross-patch): a non-finite DOWN never starts a grab, tick or
+        // landing selection — it would poison pos/grabStartPos with NaN.
+        boolean finiteDown =
+            !Float.isNaN(downX) && !Float.isInfinite(downX)
+                && !Float.isNaN(downY) && !Float.isInfinite(downY);
+        grabbing = finiteDown;
+        dragging = false;
         grabStartPos = pos;
         spring[0] = pos;
         spring[1] = 0f;
         lastBoundaryTickMs = 0L;
-        // v1.2.7: haptic tick the moment the pill is grabbed (lens magnify 1.07×).
-        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-        animateGrabScale(true);
+        if (finiteDown) {
+          // v1.2.7: haptic tick the moment the pill is grabbed (lens magnify 1.07×).
+          performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        }
+        animateGrabScale(finiteDown);
         return true;
       case MotionEvent.ACTION_MOVE:
         if (!grabbing) return true;
         float dx = ev.getX() - downX;
         float dy = ev.getY() - downY;
-        if (Float.isNaN(dx) || Float.isNaN(dy)) return true; // v1.2.9: NaN touch never drags
+        if (Float.isNaN(dx) || Float.isNaN(dy) || Float.isInfinite(dx) || Float.isInfinite(dy)) {
+          return true; // v1.2.9/v1.3.1: NaN / infinite touch never drags
+        }
+        boolean wasDragging = dragging; // v1.3.1: the move that STARTS the drag adds no boundary tick
         if (!dragging && Math.abs(dx) > touchSlop && Math.abs(dx) >= Math.abs(dy)) {
           dragging = true;
         }
@@ -343,13 +354,17 @@ final class LiquidGlassTabBar extends FrameLayout {
             pos = LiquidGlassTabBarModel.clampPosition(grabStartPos + dx / cell, count);
             // v1.2.8: a light CLOCK_TICK each time the dragged pill crosses a tab boundary
             // (throttled by BOUNDARY_HAPTIC_MIN_MS so a fast drag stays subtle).
-            int crossed = LiquidGlassTabBarModel.crossedBoundary(prevPos, pos);
-            long now = SystemClock.uptimeMillis();
-            if (crossed >= 1
-                && (lastBoundaryTickMs == 0L
-                    || now - lastBoundaryTickMs >= LiquidGlassTabBarModel.BOUNDARY_HAPTIC_MIN_MS)) {
-              performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-              lastBoundaryTickMs = now;
+            // v1.3.1 (PadGuard v0.2.7 wasDragging parity): the grab tick on DOWN already sounds
+            // for the start of the drag, so the first move that begins dragging never adds a
+            // second CLOCK_TICK in the same gesture start.
+            if (wasDragging) {
+              int crossed = LiquidGlassTabBarModel.crossedBoundary(prevPos, pos);
+              long now = SystemClock.uptimeMillis();
+              if (crossed >= 1
+                  && LiquidGlassTabBarModel.boundaryHapticDue(lastBoundaryTickMs, now)) {
+                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                lastBoundaryTickMs = now;
+              }
             }
             spring[0] = pos;
             spring[1] = 0f;

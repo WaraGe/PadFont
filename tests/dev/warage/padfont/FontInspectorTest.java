@@ -463,6 +463,14 @@ public final class FontInspectorTest {
     check("Aevil B.ttf".equals(dirtyName),
         "v1.3.0: sanitizeDisplayName removes ANSI escapes, bidi overrides and line separators: " + dirtyName);
     check("custom.ttf".equals(FontRepository.sanitizeDisplayName("\u202E\u001b[0m")), "v1.3.0: a name that cleans to empty falls back to custom.ttf");
+    // v1.3.1 audit: an 80-char cut must never split a surrogate pair (emoji) in half.
+    String emojiTail = new String(new char[79]).replace('\0', 'a') + "\uD83D\uDE00" + "tail.ttf";
+    String cutEmoji = FontRepository.sanitizeDisplayName(emojiTail);
+    check(cutEmoji.length() == 79 && cutEmoji.equals(new String(new char[79]).replace('\0', 'a')),
+        "v1.3.1: sanitizeDisplayName drops a high surrogate at the 80-char cut instead of writing broken UTF-16");
+    String ascii81 = new String(new char[81]).replace('\0', 'b');
+    check(FontRepository.sanitizeDisplayName(ascii81).length() == 80,
+        "v1.3.1: an 81-char ASCII name is still cut to 80");
 
     Map<String, String> dump =
         FontRepository.parseXmlDump(
@@ -806,6 +814,43 @@ public final class FontInspectorTest {
     check(
         fontShSrc.contains("cat > \"$POST_FS.new\"") && fontShSrc.contains("mv -f \"$POST_FS.new\" \"$POST_FS\""),
         "v1.2.9: font.sh writes the boot hook to .new then renames");
+    check(
+        fontShSrc.contains("|| { rm -f \"$POST_FS.new\"; return 1; }")
+            && fontShSrc.contains("mv -f \"$POST_FS.new\" \"$POST_FS\" || { rm -f \"$POST_FS.new\"; return 1; }"),
+        "v1.3.1 audit: a failed boot-hook write/chmod/rename removes .new and keeps the old hook");
+    // v1.3.1 audit: writeHereDoc no longer falls through to `mv` after a failed/partial cat.
+    check(
+        restoreFull.contains("if [ $? -ne 0 ]; then rm -f " + FontRepository.DIR + "/font.sh.new; echo 'write failed: ")
+            && restoreFull.contains("chmod 700 " + FontRepository.DIR + "/font.sh.new 2>/dev/null\nif [ $? -ne 0 ]; then rm -f ")
+            && restoreFull.contains("mv -f " + FontRepository.DIR + "/font.sh.new " + FontRepository.DIR + "/font.sh\nif [ $? -ne 0 ]; then rm -f "),
+        "v1.3.1 audit: every font.sh write step (cat / chmod / mv) is checked, so a failed write never replaces the working script");
+    // Execute the guarded heredoc pattern against a full disk simulation is shell-specific; instead
+    // verify a failed `cat` target directory keeps the old script and removes the .new file.
+    File hereDir = new File(writeDir, "heredoc-guard");
+    hereDir.mkdirs();
+    File oldScript = new File(hereDir, "font.sh");
+    write(oldScript, "OLD-SCRIPT\n".getBytes(StandardCharsets.UTF_8));
+    File notADir = new File(hereDir, "blocker");
+    write(notADir, "x".getBytes(StandardCharsets.UTF_8));
+    File guarded = new File(writeDir, "heredoc-guard.sh");
+    String guardScript =
+        "cat > "
+            + RootRunner.q(new File(notADir, "font.sh.new").getAbsolutePath())
+            + " <<'PADFONT_EOF_g'\nbody\nPADFONT_EOF_g\n"
+            + "if [ $? -ne 0 ]; then rm -f "
+            + RootRunner.q(new File(notADir, "font.sh.new").getAbsolutePath())
+            + "; echo 'write failed' >&2; exit 12; fi\n"
+            + "mv -f "
+            + RootRunner.q(new File(notADir, "font.sh.new").getAbsolutePath())
+            + " "
+            + RootRunner.q(oldScript.getAbsolutePath())
+            + "\nif [ $? -ne 0 ]; then rm -f "
+            + RootRunner.q(new File(notADir, "font.sh.new").getAbsolutePath())
+            + "; exit 12; fi\n";
+    write(guarded, guardScript.getBytes(StandardCharsets.UTF_8));
+    RootRunner.Result guardRun = runSh("sh " + RootRunner.q(guarded.getAbsolutePath()));
+    check(!guardRun.ok() && guardRun.exitCode == 12 && "OLD-SCRIPT\n".equals(read(oldScript)),
+        "v1.3.1 audit: a failed heredoc write exits 12 and leaves the old font.sh script untouched");
 
     // ---- 10. Family name (name table, nameID 1) ----
     check(lat.familyName.isEmpty(), "missing name table -> empty family name");
@@ -1741,6 +1786,28 @@ public final class FontInspectorTest {
     check(fake8.mountedSources.size() == 5
             && fake8.mountedSources.contains(new File(sandbox8, "data/adb/padfont/custom.ttf").getAbsolutePath()),
         "v1.2.8: saved canonical files are mounted again after an early prep failure");
+
+    // v1.3.1 audit: a FIRST apply (no saved configuration) whose commit fails after the font
+    // moved used to leave custom.ttf + xml/*.xml in the canonical folder for good (the rollback's
+    // "[ -s custom.ttf ] && [ -f mounts.list ]" check was false, so the else branch only removed
+    // stage/.new). The half-committed copy must be removed instead.
+    File sandbox9 = new File("build/jvm-tests/apply-sandbox-first-partial-commit");
+    deleteRec(sandbox9);
+    sandboxStock(sandbox9, stockXml);
+    SandboxRootRunner fake9 = new SandboxRootRunner(sandbox9);
+    fake9.failCommitAfterFontMove = true;
+    FontRepository.ApplyResult firstPartial =
+        new FontRepository(fake9)
+            .apply(bothStatic, "Pretendard.ttf", both, FontInspector.SCOPE_ALL, fontSh);
+    File pf9 = new File(sandbox9, "data/adb/padfont");
+    check(!firstPartial.ok, "v1.3.1: a first apply whose commit move fails makes apply fail");
+    check(!new File(pf9, "custom.ttf").exists() && !new File(pf9, "xml").exists()
+            && !new File(pf9, "mounts.list").exists() && !new File(pf9, "mounts.list.new").exists()
+            && !new File(pf9, "meta").exists() && !new File(pf9, "meta.new").exists()
+            && !new File(pf9, "stage").exists(),
+        "v1.3.1: a failed first apply leaves no half-committed custom.ttf / xml / .new / stage copy behind");
+    check(fake9.mountedSources.isEmpty(),
+        "v1.3.1: a failed first apply leaves nothing mounted: " + fake9.mountedSources);
 
     String prepScript =
         FontRepository.applyPrepScript("#!/system/bin/sh\necho test-font-sh\n", bothStatic);

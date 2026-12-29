@@ -41,7 +41,7 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.3.0".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.0");
+    check("PadFont/1.3.1".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.1");
     // v1.1.9: only a manual check / check-then-install shows the busy state (busy line +
     // disabled update buttons); the silent daily auto check must not touch the UI state.
     check(!AppUpdater.checkShowsBusy(false, false),
@@ -277,7 +277,7 @@ public final class AppUpdaterTest {
     // ---- 6. Static source checks: timeouts, User-Agent, no cleartext ----
     String updaterSrc = read("src/dev/warage/padfont/AppUpdater.java");
     for (String needle : new String[] {
-      "https://api.github.com/repos/", "PadFont/1.3.0", "setConnectTimeout(connectTimeoutMs)",
+      "https://api.github.com/repos/", "PadFont/1.3.1", "setConnectTimeout(connectTimeoutMs)",
       "setReadTimeout(readTimeoutMs)", "MessageDigest.getInstance(\"SHA-256\")",
       "setRequestProperty(\"User-Agent\", USER_AGENT)", "MAX_NOTES_LINES = 6", "TIMEOUT_MS = 8000"
     }) {
@@ -419,6 +419,22 @@ public final class AppUpdaterTest {
               out.write(("HTTP/1.1 302 Found\r\nLocation: /WaraGe/PadFont/releases/tag/v1.2.4\r\n"
                   + "Content-Length: 0\r\nConnection: close\r\n\r\n")
                   .getBytes(StandardCharsets.ISO_8859_1));
+            } else if (r.startsWith("GET /webhop1 ")) {
+              out.write(("HTTP/1.1 302 Found\r\nLocation: /webhop2\r\n"
+                  + "Content-Length: 0\r\nConnection: close\r\n\r\n")
+                  .getBytes(StandardCharsets.ISO_8859_1));
+            } else if (r.startsWith("GET /webhop2 ")) {
+              out.write(("HTTP/1.1 302 Found\r\nLocation: https://github.com/WaraGe/PadFont/releases/tag/v1.4.0\r\n"
+                  + "Content-Length: 0\r\nConnection: close\r\n\r\n")
+                  .getBytes(StandardCharsets.ISO_8859_1));
+            } else if (r.startsWith("GET /webbad1 ")) {
+              out.write(("HTTP/1.1 302 Found\r\nLocation: /webbad2\r\n"
+                  + "Content-Length: 0\r\nConnection: close\r\n\r\n")
+                  .getBytes(StandardCharsets.ISO_8859_1));
+            } else if (r.startsWith("GET /webbad2 ")) {
+              out.write(("HTTP/1.1 302 Found\r\nLocation: https://evil.example/WaraGe/PadFont/releases/tag/v9.9.9\r\n"
+                  + "Content-Length: 0\r\nConnection: close\r\n\r\n")
+                  .getBytes(StandardCharsets.ISO_8859_1));
             } else if (r.startsWith("GET /hopjson ")) {
               out.write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "
                       + releaseJson.length() + "\r\nConnection: close\r\n\r\n" + releaseJson)
@@ -504,6 +520,25 @@ public final class AppUpdaterTest {
           AppUpdater.checkLatestFromUrls("v1.2.9", base + "/api403", base + "/tagrelgood", allowLocal);
       check(tagRelGood.ok && "v1.2.4".equals(tagRelGood.release.tagName),
           "v1.3.0: a root-relative Location of this repository's tag path is accepted");
+      // v1.3.1: the web fallback follows intermediate redirects of this repository manually and
+      // refuses a hop to another host.
+      check("v1.4.0".equals(AppUpdater.fetchLatestTag(base + "/webhop1", allowLocal)),
+          "v1.3.1: fetchLatestTag follows an intermediate hop (max 5) before the tag Location");
+      boolean webHopBlocked = false;
+      try {
+        AppUpdater.fetchLatestTag(base + "/webhop1", u -> false);
+      } catch (IOException e) {
+        webHopBlocked =
+            e.getMessage() != null && e.getMessage().contains("redirect to untrusted tag location");
+      }
+      check(webHopBlocked, "v1.3.1: an intermediate hop that fails the policy is refused");
+      boolean webBad = false;
+      try {
+        AppUpdater.fetchLatestTag(base + "/webbad1", allowLocal);
+      } catch (IOException e) {
+        webBad = true;
+      }
+      check(webBad, "v1.3.1: the web fallback refuses an intermediate hop to another host");
     }
 
     // ---- 6d. Pre-install compatibility rules (InstallCheck) ----
@@ -778,8 +813,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.3.0\""), "manifest versionName 1.3.0");
-    check(manifest.contains("android:versionCode=\"44\""), "manifest versionCode 44");
+    check(manifest.contains("android:versionName=\"1.3.1\""), "manifest versionName 1.3.1");
+    check(manifest.contains("android:versionCode=\"45\""), "manifest versionCode 45");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");
@@ -928,33 +963,49 @@ public final class AppUpdaterTest {
             && AppUpdater.isAllowedDownloadUrl("https://objects.githubusercontent.com/github-production-release-asset-2e65be/x")
             && AppUpdater.isAllowedDownloadUrl("https://release-assets.githubusercontent.com/x")
             && AppUpdater.isAllowedDownloadUrl("https://api.github.com/repos/WaraGe/PadFont/releases/latest")
-            && AppUpdater.isAllowedDownloadUrl("https://github.com:443/x.apk"),
-        "v1.2.8 security: https GitHub release hosts are allowed download targets");
+            && AppUpdater.isAllowedDownloadUrl("https://github.com:443/WaraGe/PadFont/releases/download/v1.3.1/PadFont-1.3.1.apk")
+            && AppUpdater.isAllowedDownloadUrl("https://objects.githubusercontent.com/github-production-release-asset-2e65be/x?X-Amz-Signature=ab%2Fcd&X-Amz-Algorithm=AWS4-HMAC-SHA256"),
+        "v1.2.8/v1.3.1 security: https GitHub release paths of this repository (signed query kept) are allowed download targets");
     check(!AppUpdater.isAllowedDownloadUrl("http://github.com/WaraGe/PadFont/x.apk")
             && !AppUpdater.isAllowedDownloadUrl("https://evil.example/PadFont-1.2.8.apk")
             && !AppUpdater.isAllowedDownloadUrl("https://github.com.evil.example/x.apk")
             && !AppUpdater.isAllowedDownloadUrl("https://user@github.com/x.apk")
             && !AppUpdater.isAllowedDownloadUrl("https://github.com:8443/x.apk")
+            && !AppUpdater.isAllowedDownloadUrl("https://github.com:443/x.apk")
+            && !AppUpdater.isAllowedDownloadUrl("https://github.com/Other/Repo/releases/download/v1/x.apk")
+            && !AppUpdater.isAllowedDownloadUrl("https://github.com/WaraGe/PadFont/releases/download/v1/../Other/x.apk")
+            && !AppUpdater.isAllowedDownloadUrl("https://github.com/WaraGe/PadFont/releases/download/v1/%2e%2e/x.apk")
+            && !AppUpdater.isAllowedDownloadUrl("https://api.github.com/repos/Other/Repo/releases/assets/1")
+            && !AppUpdater.isAllowedDownloadUrl("https://github.com/WaraGe/PadFont/releases/download/v1/x.apk\u202E")
             && !AppUpdater.isAllowedDownloadUrl("file:///etc/passwd")
             && !AppUpdater.isAllowedDownloadUrl("javascript:alert(1)")
             && !AppUpdater.isAllowedDownloadUrl(null)
             && !AppUpdater.isAllowedDownloadUrl(""),
-        "v1.2.8 security: other schemes, hosts, userinfo and ports are refused");
+        "v1.2.8/v1.3.1 security: other schemes, hosts, repos, dot-segments, percent escapes, format chars, userinfo and ports are refused");
     check(AppUpdater.isAllowedReleasePageUrl("https://github.com/WaraGe/PadFont/releases/tag/v1.2.8")
             && AppUpdater.isAllowedReleasePageUrl("https://github.com/WaraGe/PadFont/releases/latest")
             && !AppUpdater.isAllowedReleasePageUrl("https://github.com/WaraGe/PadFont.evil/releases/tag/v1")
             && !AppUpdater.isAllowedReleasePageUrl("https://github.com/other/repo/releases/tag/v1")
+            && !AppUpdater.isAllowedReleasePageUrl("https://github.com/WaraGe/PadFont/releases/../../Other/Repo")
+            && !AppUpdater.isAllowedReleasePageUrl("https://github.com/WaraGe/PadFont/releases/tag/v1?x=" + repeat('a', 2048))
             && !AppUpdater.isAllowedReleasePageUrl("http://github.com/WaraGe/PadFont/releases/tag/v1")
             && !AppUpdater.isAllowedReleasePageUrl("https://github.com/WaraGe/PadFont/releases/tag/v1\u202Eevil")
             && !AppUpdater.isAllowedReleasePageUrl(null),
-        "v1.2.8 security: the release-page button only opens this repo's https release pages");
+        "v1.2.8/v1.3.1 security: the release-page button only opens this repo's https /releases/ paths (no dot segments, >2048, format chars)");
     check(AppUpdater.isAllowedCheckUrl("https://api.github.com/repos/WaraGe/PadFont/releases/latest")
             && AppUpdater.isAllowedCheckUrl("https://api.github.com/repos/WaraGe/PadFont/releases/latest?per_page=1")
-            && AppUpdater.isAllowedCheckUrl("https://api.github.com:443/repos/WaraGe/PadFont/releases/latest"),
-        "v1.3.0 security: https api.github.com paths of this repository are allowed API check targets");
+            && AppUpdater.isAllowedCheckUrl("https://api.github.com:443/repos/WaraGe/PadFont/releases/latest")
+            && AppUpdater.isAllowedCheckUrl("https://github.com/WaraGe/PadFont/releases/latest")
+            && AppUpdater.isAllowedCheckUrl("https://github.com/WaraGe/PadFont")
+            && AppUpdater.isAllowedCheckUrl("https://api.github.com/repos/WaraGe/PadFont"),
+        "v1.3.0/v1.3.1 security: https api.github.com and github.com paths of this repository are allowed check URLs");
     check(!AppUpdater.isAllowedCheckUrl("http://api.github.com/repos/WaraGe/PadFont/releases/latest")
             && !AppUpdater.isAllowedCheckUrl("https://evil.example/repos/WaraGe/PadFont/releases/latest")
             && !AppUpdater.isAllowedCheckUrl("https://api.github.com/repos/Other/Repo/releases/latest")
+            && !AppUpdater.isAllowedCheckUrl("https://github.com/Other/Repo/releases/latest")
+            && !AppUpdater.isAllowedCheckUrl("https://github.com/WaraGe/PadFont.evil/releases/latest")
+            && !AppUpdater.isAllowedCheckUrl("https://api.github.com/repos/WaraGe/PadFont/../../Other/Repo")
+            && !AppUpdater.isAllowedCheckUrl("https://api.github.com/repos/WaraGe/PadFont/releases/latest?x=" + repeat('a', 2048))
             && !AppUpdater.isAllowedCheckUrl("https://api.github.com.evil.example/repos/WaraGe/PadFont/releases/latest")
             && !AppUpdater.isAllowedCheckUrl("https://user@api.github.com/repos/WaraGe/PadFont/releases/latest")
             && !AppUpdater.isAllowedCheckUrl("https://api.github.com:8443/repos/WaraGe/PadFont/releases/latest")
@@ -970,8 +1021,11 @@ public final class AppUpdaterTest {
             && !AppUpdater.isAllowedTagLocation("/WaraGe/PadFont/releases/tag/../../Other/x")
             && !AppUpdater.isAllowedTagLocation("https://github.com/WaraGe/PadFont/releases/tag/../x")
             && AppUpdater.isAllowedTagLocation("/WaraGe/PadFont/releases/tag/v1.2.9?x=1")
-            && !AppUpdater.isAllowedTagLocation("https://github.com/WaraGe/PadFont/releases/tag/v1\u202Eevil"),
-        "v1.3.0 security: a tag Location must be THIS repository's tag path (protocol-relative and other-path Locations refused)");
+            && !AppUpdater.isAllowedTagLocation("https://github.com/WaraGe/PadFont/releases/tag/v1\u202Eevil")
+            && !AppUpdater.isAllowedTagLocation("/WaraGe/PadFont/releases/tag/latest-draft")
+            && !AppUpdater.isAllowedTagLocation(" /WaraGe/PadFont/releases/tag/v1.2.9")
+            && !AppUpdater.isAllowedTagLocation("/WaraGe/PadFont/releases/tag/" + repeat('9', 2048)),
+        "v1.3.0/v1.3.1 security: a tag Location must be THIS repository's tag path with a real version (protocol-relative, other-path, bogus tag and >2048 refused)");
     check(AppUpdater.isAllowedDownloadUrl(
             new java.net.URL(new java.net.URL("https://github.com/WaraGe/PadFont/releases/download/v1.2.8/PadFont-1.2.8.apk"),
                 "https://objects.githubusercontent.com/github-production-release-asset-2e65be/x").toString()),
@@ -1060,6 +1114,69 @@ public final class AppUpdaterTest {
             && mainV129.contains("picked-font.ttf.tmp")
             && mainV129.contains("restorePickedCache();"),
         "v1.2.9: the last picked font preview is restored from the atomic cache copy + saved display name");
+
+    // ---- v1.3.1: decimal APK size, truncated page reads, shared URL rules ----
+    check("0 B".equals(AppUpdater.formatBytes(0L))
+            && "999 B".equals(AppUpdater.formatBytes(999L))
+            && "1.00 KB".equals(AppUpdater.formatBytes(1000L))
+            && "565.30 KB".equals(AppUpdater.formatBytes(565300L))
+            && "1.00 MB".equals(AppUpdater.formatBytes(1000000L))
+            && "1.23 MB".equals(AppUpdater.formatBytes(1234567L))
+            && "999.99 KB".equals(AppUpdater.formatBytes(999994L)),
+        "v1.3.1: formatBytes uses decimal KB/MB (1,000,000 B = 1.00 MB, no KiB/MiB)");
+    check("1.00 MB".equals(AppUpdater.formatBytes(999999L)),
+        "v1.3.1 audit: 999,999 B rounds up to 1.00 MB instead of printing 1000.00 KB");
+    check("1.00 MB".equals(AppUpdater.formatBytes(999995L))
+            && "1.00 GB".equals(AppUpdater.formatBytes(999999999L))
+            && "1.00 TB".equals(AppUpdater.formatBytes(999999999999L))
+            && "".equals(AppUpdater.formatBytes(-1L))
+            && !AppUpdater.formatBytes(1234567L).contains("iB"),
+        "v1.3.1: unit promotion works at KB→MB, MB→GB and GB→TB; negative is empty; no binary units");
+    check(AppUpdater.hasUrlSafeChars("https://github.com/a?b=c%20d")
+            && !AppUpdater.hasUrlSafeChars("https://github.com/a b")
+            && !AppUpdater.hasUrlSafeChars("https://github.com/a\u202E")
+            && !AppUpdater.hasUrlSafeChars("https://github.com/a\t")
+            && !AppUpdater.hasUrlSafeChars(null),
+        "v1.3.1: hasUrlSafeChars refuses whitespace, controls and invisible format characters");
+    check("v1.3".equals(AppUpdater.tagFromLatestPageBody("/WaraGe/PadFont/releases/tag/v1.3"))
+            && AppUpdater.tagFromLatestPageBody("/WaraGe/PadFont/releases/tag/v1.3", true) == null,
+        "v1.3.1: a tag candidate cut at the read cap (ends at body end) is dropped only when the body was truncated");
+    check("v1.3.1".equals(AppUpdater.tagFromLatestPageBody(
+            "<a href=\"/WaraGe/PadFont/releases/tag/v1.3.1\">x</a> and more", true)),
+        "v1.3.1: a complete tag link before the truncated tail is still accepted");
+    StringBuilder bigPage = new StringBuilder();
+    bigPage.append("<html>");
+    for (int i = 0; i < 300000; i++) bigPage.append("x");
+    bigPage.append("<a href=\"/WaraGe/PadFont/releases/tag/v1.5.0\">latest</a>");
+    for (int i = 0; i < 300000; i++) bigPage.append("y");
+    byte[] bigBytes = bigPage.toString().getBytes(StandardCharsets.UTF_8);
+    String bigTag =
+        AppUpdater.readHtmlTagScoped(new java.io.ByteArrayInputStream(bigBytes), 512 * 1024);
+    check(bigBytes.length > 512 * 1024 && "v1.5.0".equals(bigTag),
+        "v1.3.1 audit: a 200 /releases/latest page larger than 512 KB no longer fails ('response too large') — the tag before the cap is read");
+    StringBuilder cutPage = new StringBuilder();
+    for (int i = 0; i < 512 * 1024 - 37; i++) cutPage.append('z');
+    cutPage.append("/WaraGe/PadFont/releases/tag/v1.6");
+    cutPage.append("0000000000");
+    byte[] cutBytes = cutPage.toString().getBytes(StandardCharsets.UTF_8);
+    check(AppUpdater.readHtmlTagScoped(new java.io.ByteArrayInputStream(cutBytes), 512 * 1024) == null,
+        "v1.3.1: a tag fragment cut by the 512 KB cap is discarded");
+    check(AppUpdater.readHtmlTagScoped(
+            new java.io.ByteArrayInputStream("<a href=\"/WaraGe/PadFont/releases/tag/v2.0.0\">x</a>".getBytes(StandardCharsets.UTF_8)),
+            512 * 1024).equals("v2.0.0") && AppUpdater.readHtmlTagScoped(null, 0) == null,
+        "v1.3.1: readHtmlTagScoped reads a normal short page and tolerates a null stream");
+    check(updaterSrc.contains("public static String formatBytes(long bytes)")
+            && updaterSrc.contains("static boolean hasUrlSafeChars(String s)")
+            && updaterSrc.contains("static String readHtmlTagScoped(InputStream in, int maxBytes)")
+            && updaterSrc.contains("public static String tagFromLatestPageBody(String body, boolean truncatedAtEnd)")
+            && updaterSrc.contains("static String fetchLatestTag(String webLatestUrl, java.util.function.Predicate<String> hopAllowed)")
+            && updaterSrc.contains("Math.round(v * 100.0) >= 100000L"),
+        "v1.3.1: AppUpdater source has formatBytes, hasUrlSafeChars, truncated page tags and policy-aware multi-hop fetchLatestTag");
+    check(Lang.hasKey("update_apk_size")
+            && mainV129.contains("AppUpdater.formatBytes(pendingInstall.length())")
+            && mainV129.contains("AppUpdater.formatBytes(pendingRelease.apkSize)")
+            && mainV129.contains("AppUpdater.formatBytes(rel.apkSize)"),
+        "v1.3.1: the update card and dialog show decimal APK size (pending file, known release, popup)");
 
     System.out.println("PASS: AppUpdater + manifest JVM tests (" + checks + " checks)");
   }

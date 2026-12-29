@@ -97,7 +97,9 @@ public final class LiquidGlassTabBarModel {
   public static float clampPosition(float position, int count) {
     if (count <= 0) return 0f;
     // v1.2.9 (PayCal v0.4.4 / PadCTS v1.2.9 parity): a NaN position never poisons the pill.
-    if (Float.isNaN(position)) return 0f;
+    // v1.3.1: an infinite position is treated the same way (clamping +Inf would park the pill at
+    // the last tab and −Inf at the first).
+    if (Float.isNaN(position) || Float.isInfinite(position)) return 0f;
     if (position < 0f) return 0f;
     if (position > count - 1) return count - 1;
     return position;
@@ -106,7 +108,7 @@ public final class LiquidGlassTabBarModel {
   /** Nearest tab index for a position in tab units (clamped). */
   public static int nearestIndex(float position, int count) {
     if (count <= 0) return 0;
-    if (Float.isNaN(position)) return 0;
+    if (Float.isNaN(position) || Float.isInfinite(position)) return 0;
     int idx = Math.round(position);
     if (idx < 0) return 0;
     if (idx > count - 1) return count - 1;
@@ -119,7 +121,7 @@ public final class LiquidGlassTabBarModel {
    */
   public static int indexAtX(float xPx, int barWidthPx, int paddingPx, int count) {
     if (count <= 0) return -1;
-    if (Float.isNaN(xPx)) return -1;
+    if (Float.isNaN(xPx) || Float.isInfinite(xPx)) return -1;
     float cell = cellWidth(barWidthPx, paddingPx, count);
     if (cell <= 0f) return 0;
     float rel = xPx - paddingPx;
@@ -131,13 +133,17 @@ public final class LiquidGlassTabBarModel {
   /**
    * v1.2.9 (PayCal v0.4.4 parity): true only for a tap that ends inside the bar and within the
    * touch slop of where it started. A press released outside the bar, or moved past the touch
-   * slop without becoming a horizontal drag, is not a tap and must not select a tab; NaN
-   * coordinates fail closed.
+   * slop without becoming a horizontal drag, is not a tap and must not select a tab; NaN or
+   * non-finite coordinates fail closed.
    */
   public static boolean isTapWithin(
       float downX, float downY, float upX, float upY, int widthPx, int heightPx, float touchSlopPx) {
     if (widthPx <= 0 || heightPx <= 0) return false;
     if (Float.isNaN(downX) || Float.isNaN(downY) || Float.isNaN(upX) || Float.isNaN(upY)) {
+      return false;
+    }
+    if (Float.isInfinite(downX) || Float.isInfinite(downY)
+        || Float.isInfinite(upX) || Float.isInfinite(upY)) {
       return false;
     }
     if (upX < 0f || upX > widthPx || upY < 0f || upY > heightPx) return false;
@@ -202,6 +208,7 @@ public final class LiquidGlassTabBarModel {
    */
   public static int crossedBoundary(float prevPos, float nextPos) {
     if (Float.isNaN(prevPos) || Float.isNaN(nextPos) || prevPos == nextPos) return -1;
+    if (Float.isInfinite(prevPos) || Float.isInfinite(nextPos)) return -1;
     int a = (int) Math.floor(prevPos);
     int b = (int) Math.floor(nextPos);
     // v1.3.0 audit fix: only an actual slot change crosses a boundary. Before, any move inside
@@ -212,10 +219,21 @@ public final class LiquidGlassTabBarModel {
     return boundary >= 1 ? boundary : -1;
   }
 
+  /**
+   * v1.3.1 (PadGuard v0.2.7 / PadCTS v1.3.1 cross-patch): true when a drag boundary tick may
+   * fire now — the first tick of a gesture ({@code lastTickMs <= 0}) or at least
+   * {@link #BOUNDARY_HAPTIC_MIN_MS} after the previous one. A clock that moved backwards (negative
+   * gap) is not "due", so a system time reset never buzzes repeatedly on every move.
+   */
+  public static boolean boundaryHapticDue(long lastTickMs, long nowMs) {
+    if (lastTickMs <= 0L) return true;
+    return nowMs - lastTickMs >= BOUNDARY_HAPTIC_MIN_MS;
+  }
+
   /** Ripple emphasis scale for a tab icon {@code dist} cells from the held/settling pill centre. */
   public static float emphasisScale(float dist) {
     // v1.2.9: a NaN distance means no ripple deformation (setScaleX(NaN) would hide the icon).
-    if (Float.isNaN(dist)) return 1f;
+    if (Float.isNaN(dist) || Float.isInfinite(dist)) return 1f;
     float d = Math.abs(dist);
     if (d >= 1f) return 1f;
     return 1f + EMPHASIS_SCALE * (1f - d);

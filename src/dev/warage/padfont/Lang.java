@@ -430,6 +430,7 @@ public final class Lang {
       // ---- v1.2.9: update card install summary + OPD2515 C.10 OTA note ----
       {"update_install_summary", "설치 요약: SHA-256 일치(%1$s) · 서명 %2$s", "Install summary: SHA-256 matches (%1$s) · signer %2$s", "安装摘要：SHA-256 一致（%1$s）· 签名 %2$s", "インストール概要: SHA-256 一致（%1$s）・署名 %2$s", "Сводка установки: SHA-256 совпадает (%1$s) · подпись %2$s", "สรุปการติดตั้ง: SHA-256 ตรงกัน (%1$s) · ลายเซ็น %2$s"},
       {"update_pending_apk", "설치 대기 중인 APK: %1$s", "APK waiting to install: %1$s", "等待安装的 APK：%1$s", "インストール待ちの APK: %1$s", "APK, ожидающий установки: %1$s", "APK ที่รอติดตั้ง: %1$s"},
+      {"update_apk_size", "APK 크기: %1$s", "APK size: %1$s", "APK 大小：%1$s", "APK サイズ: %1$s", "Размер APK: %1$s", "ขนาด APK: %1$s"},
       {"update_signer_match", "일치", "matches", "一致", "一致", "совпадает", "ตรงกัน"},
       {"update_signer_mismatch", "불일치", "mismatch", "不一致", "不一致", "не совпадает", "ไม่ตรงกัน"},
       {"update_signer_unknown", "확인 불가", "unknown", "无法确认", "確認不可", "неизвестно", "ตรวจสอบไม่ได้"},

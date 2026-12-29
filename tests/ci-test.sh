@@ -193,10 +193,10 @@ if grep -qF 'android:configChanges="uiMode|orientation|screenSize|screenLayout|s
 else
   fail "configChanges lacks fontScale|density|locale|layoutDirection: a background config change destroys the activity mid-apply and lets a second apply overlap the running su script"
 fi
-if grep -qF 'android:versionName="1.3.0"' AndroidManifest.xml && grep -qF 'android:versionCode="44"' AndroidManifest.xml; then
-  ok "manifest version 1.3.0 / code 44"
+if grep -qF 'android:versionName="1.3.1"' AndroidManifest.xml && grep -qF 'android:versionCode="45"' AndroidManifest.xml; then
+  ok "manifest version 1.3.1 / code 45"
 else
-  fail "manifest version is not 1.3.0 / code 44"
+  fail "manifest version is not 1.3.1 / code 45"
 fi
 if command -v python3 >/dev/null 2>&1; then
   PERM_OUT=$(python3 - <<'PYEOF'
@@ -823,7 +823,7 @@ for needle in \
   'https://api.github.com/repos/' \
   'REPO = "WaraGe/PadFont"' \
   'RELEASES_LATEST_API' \
-  'USER_AGENT = "PadFont/1.3.0"' \
+  'USER_AGENT = "PadFont/1.3.1"' \
   'RELEASES_LATEST_WEB' \
   'fetchLatestTag(' \
   'fallbackRelease(' \
@@ -955,10 +955,10 @@ else
 fi
 for code in en zh ja ru th; do
   f="docs/README.$code.md"
-  if [ -f "$f" ] && grep -qF 'v1.3.0' "$f" && grep -qF 'CHANGELOG.md' "$f" && grep -qF 'releases/v1.3.0.md' "$f" && grep -qF 'INTERNET' "$f" && grep -qF 'OPD2515' "$f"; then
-    ok "docs/README.$code.md presents v1.3.0, the INTERNET update note, OPD2515 and the CHANGELOG / v1.3.0 notes links"
+  if [ -f "$f" ] && grep -qF 'v1.3.1' "$f" && grep -qF 'CHANGELOG.md' "$f" && grep -qF 'releases/v1.3.1.md' "$f" && grep -qF 'INTERNET' "$f" && grep -qF 'OPD2515' "$f"; then
+    ok "docs/README.$code.md presents v1.3.1, the INTERNET update note, OPD2515 and the CHANGELOG / v1.3.1 notes links"
   else
-    fail "docs/README.$code.md is missing v1.3.0 presentation pieces"
+    fail "docs/README.$code.md is missing v1.3.1 presentation pieces"
   fi
 done
 if grep -qF 'v1.0.0' docs/releases/v1.0.0.md && grep -qF 'SHA-256' docs/releases/v1.0.0.md && grep -qF 'OPD2515' docs/releases/v1.0.0.md && grep -qF 'Liquid Glass' docs/releases/v1.0.0.md && grep -qF 'REQUEST_INSTALL_PACKAGES' docs/releases/v1.0.0.md; then
@@ -980,13 +980,13 @@ fi
 for needle in 'final EditText value = new EditText(this);' 'value.setInputType(InputType.TYPE_CLASS_NUMBER);' 'final NumberPicker picker = new NumberPicker(this);' 'Views.numberPickerInput(picker)' 'private void openNumberPicker(' 'private boolean showPickerValidation(' 'spec.validate.applyAsInt(raw)' 'spec.step.applyAsInt(applied[0], delta)' 'spec.valueOf.applyAsInt(raw)' 'GlassLevel.inputErrorKey(result)' 'error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);' 'Toast.makeText(MainActivity.this, error.getText(), Toast.LENGTH_SHORT).show();' 'private void restorePickedCache()' 'savePickedCache(fname, fsize);' 'picked-font.ttf.tmp' 'private void refreshPendingSummary()' 'private int signerStateFor(File apk)' 'AppUpdater.releasePageUrl(lastUpdatePageUrl)' 'AppUpdater.shortSha(pendingApkSha)' 'P_UPDATE_PAGE = "update_page"' 'LinearLayout bar = Views.clamped(this);' 'topLp.gravity = Gravity.CENTER_HORIZONTAL;'; do
   if grep -qF -- "$needle" "$MAIN"; then ok "v1.2.9 MainActivity has: $needle"; else fail "v1.2.9 MainActivity missing: $needle"; fi
 done
-for needle in 'public static boolean isTapWithin(' 'public static void scaleRectInside(' 'if (Float.isNaN(position)) return 0f;' 'if (Float.isNaN(xPx)) return -1;' 'if (Float.isNaN(dist)) return 1f;'; do
+for needle in 'public static boolean isTapWithin(' 'public static void scaleRectInside(' 'if (Float.isNaN(position) || Float.isInfinite(position)) return 0f;' 'if (Float.isNaN(xPx) || Float.isInfinite(xPx)) return -1;' 'if (Float.isNaN(dist) || Float.isInfinite(dist)) return 1f;'; do
   if grep -qF -- "$needle" src/dev/warage/padfont/LiquidGlassTabBarModel.java; then ok "v1.2.9 tab bar model has: $needle"; else fail "v1.2.9 tab bar model missing: $needle"; fi
 done
-for needle in 'LiquidGlassTabBarModel.isTapWithin(' 'case MotionEvent.ACTION_POINTER_UP:' 'if (Float.isNaN(dx) || Float.isNaN(dy)) return true;'; do
+for needle in 'LiquidGlassTabBarModel.isTapWithin(' 'case MotionEvent.ACTION_POINTER_UP:' 'if (Float.isNaN(dx) || Float.isNaN(dy) || Float.isInfinite(dx) || Float.isInfinite(dy)) {'; do
   if grep -qF -- "$needle" src/dev/warage/padfont/LiquidGlassTabBar.java; then ok "v1.2.9 tab bar has: $needle"; else fail "v1.2.9 tab bar missing: $needle"; fi
 done
-for needle in 'public static String tagFromLatestPageBody(String body)' 'static boolean isAllowedTagLocation(String location)' 'public static String releasePageUrl(String checkedHtmlUrl)' 'public static String shortSha(String sha)' 'public static String signerSummaryKey(int signerState)' 'if (!isAllowedDownloadUrl(au)) continue;' 'String t = tagFromLatestPageBody(body);'; do
+for needle in 'public static String tagFromLatestPageBody(String body)' 'static boolean isAllowedTagLocation(String location)' 'public static String releasePageUrl(String checkedHtmlUrl)' 'public static String shortSha(String sha)' 'public static String signerSummaryKey(int signerState)' 'if (!isAllowedDownloadUrl(au)) continue;' 'String t = readHtmlTagScoped(in, MAX_HTML_BYTES);'; do
   if grep -qF -- "$needle" "$UPD"; then ok "v1.2.9 AppUpdater has: $needle"; else fail "v1.2.9 AppUpdater missing: $needle"; fi
 done
 for needle in 'static LinearLayout clamped(Context c)' 'static EditText numberPickerInput(View root)' 'label.setMaxLines(3);' 'helpView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);' 'helpView.announceForAccessibility(help);'; do
@@ -1023,6 +1023,30 @@ done
 if grep -qF 'if (a == b) return -1;' src/dev/warage/padfont/LiquidGlassTabBarModel.java; then ok "v1.3.0 crossedBoundary same-slot fix present"; else fail "v1.3.0 crossedBoundary same-slot fix missing"; fi
 if grep -qF 'String s = Diagnostics.clean(raw).replace(' src/dev/warage/padfont/FontRepository.java && grep -qF 'append("/prev.tmp")' src/dev/warage/padfont/FontRepository.java; then ok "v1.3.0 FontRepository sanitizeDisplayName + prev cleanup present"; else fail "v1.3.0 FontRepository audit fixes missing"; fi
 if [ -f docs/releases/v1.3.0.md ] && grep -qF 'PadFont v1.3.0' docs/releases/v1.3.0.md && grep -qF 'v1.3.1' docs/releases/v1.3.0.md; then ok "docs/releases/v1.3.0.md exists with the v1.3.1 candidates"; else fail "docs/releases/v1.3.0.md is missing"; fi
+
+echo "[14] v1.3.1: numeric drafts, cross-patch audit, release page/tag hardening"
+for needle in 'public static final class Draft' 'public static String draftText(String raw)' 'public static Draft of(String raw)' 'public static final int DRAFT_MAX_TEXT = 4;' 'only ASCII digits' 'if (t.isEmpty() || t.length() > 9) return -1;'; do
+  if grep -qF -- "$needle" "$GL"; then ok "v1.3.1 GlassLevel has: $needle"; else fail "v1.3.1 GlassLevel missing: $needle"; fi
+done
+for needle in 'public static final class Draft' 'public static Draft of(String raw)' 'GlassLevel.draftText(raw)'; do
+  if grep -qF -- "$needle" "$PS"; then ok "v1.3.1 PreviewSize has: $needle"; else fail "v1.3.1 PreviewSize missing: $needle"; fi
+done
+for needle in 'private String draftTextFor(String key)' 'private void rememberDraft(String key, String raw)' 'private void restoreDraft(String key, String text)' 'final String draftText = draftTextFor(spec.draftKey);' 'value.setText(draftText != null ? draftText : String.valueOf(spec.start));' 'String draftKey;' 'field.draftKey = "preview_sp";' 'private boolean rebuildingPage;' 'rebuildingPage = true;' 'if (rebuildingPage || !v.isAttachedToWindow()) return;' 'out.putString("draft.preview_sp"' 'restoreDraft("preview_sp"' 'AppUpdater.formatBytes(pendingInstall.length())' 'AppUpdater.formatBytes(pendingRelease.apkSize)' 'AppUpdater.formatBytes(rel.apkSize)'; do
+  if grep -qF -- "$needle" "$MAIN"; then ok "v1.3.1 MainActivity has: $needle"; else fail "v1.3.1 MainActivity missing: $needle"; fi
+done
+for needle in 'static boolean hasUrlSafeChars(String s)' 'static String readHtmlTagScoped(InputStream in, int maxBytes)' 'public static String tagFromLatestPageBody(String body, boolean truncatedAtEnd)' 'public static String formatBytes(long bytes)' 'Math.round(v * 100.0) >= 100000L' 'static String fetchLatestTag(String webLatestUrl, java.util.function.Predicate<String> hopAllowed)' 'redirect to untrusted tag location' 'path.equals("/repos/" + REPO) || path.startsWith("/repos/" + REPO + "/")' 'path.equals("/" + REPO) || path.startsWith("/" + REPO + "/")'; do
+  if grep -qF -- "$needle" "$UPD"; then ok "v1.3.1 AppUpdater has: $needle"; else fail "v1.3.1 AppUpdater missing: $needle"; fi
+done
+for needle in 'public static boolean boundaryHapticDue(long lastTickMs, long nowMs)' 'Float.isInfinite(position)' 'Float.isInfinite(xPx)' 'Float.isInfinite(prevPos)'; do
+  if grep -qF -- "$needle" src/dev/warage/padfont/LiquidGlassTabBarModel.java; then ok "v1.3.1 tab bar model has: $needle"; else fail "v1.3.1 tab bar model missing: $needle"; fi
+done
+for needle in 'boolean wasDragging = dragging;' 'if (wasDragging) {' 'boolean finiteDown =' 'grabbing = finiteDown;' 'LiquidGlassTabBarModel.boundaryHapticDue(lastBoundaryTickMs, now)'; do
+  if grep -qF -- "$needle" src/dev/warage/padfont/LiquidGlassTabBar.java; then ok "v1.3.1 tab bar has: $needle"; else fail "v1.3.1 tab bar missing: $needle"; fi
+done
+if grep -qF 'if [ $? -ne 0 ]; then rm -f ' src/dev/warage/padfont/FontRepository.java && grep -qF "echo 'write failed: " src/dev/warage/padfont/FontRepository.java && grep -qF 'if (Character.isHighSurrogate(s.charAt(end - 1))) end--;' src/dev/warage/padfont/FontRepository.java; then ok "v1.3.1 FontRepository writeHereDoc guards + surrogate-safe name cut present"; else fail "v1.3.1 FontRepository audit fixes missing"; fi
+if grep -qF '|| { rm -f "$POST_FS.new"; return 1; }' assets/padfont/font.sh; then ok "v1.3.1 font.sh boot hook cleans .new on failure"; else fail "v1.3.1 font.sh boot hook guard missing"; fi
+if grep -qF '"update_apk_size"' "$LANG"; then ok "v1.3.1 Lang has update_apk_size"; else fail "v1.3.1 Lang missing update_apk_size"; fi
+if [ -f docs/releases/v1.3.1.md ] && grep -qF 'PadFont v1.3.1' docs/releases/v1.3.1.md && grep -qF 'PadFont-1.3.1.apk' docs/releases/v1.3.1.md && grep -qF 'versionCode 45' docs/releases/v1.3.1.md && grep -qF 'v1.3.2' docs/releases/v1.3.1.md; then ok "docs/releases/v1.3.1.md exists with the APK, versionCode 45 and v1.3.2 candidates"; else fail "docs/releases/v1.3.1.md is missing or incomplete"; fi
 
 echo ""
 if [ "$fails" -gt 0 ]; then
