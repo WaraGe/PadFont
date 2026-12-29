@@ -41,7 +41,7 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.3.6".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.6");
+    check("PadFont/1.3.7".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.7");
     // v1.1.9: only a manual check / check-then-install shows the busy state (busy line +
     // disabled update buttons); the silent daily auto check must not touch the UI state.
     check(!AppUpdater.checkShowsBusy(false, false),
@@ -277,7 +277,7 @@ public final class AppUpdaterTest {
     // ---- 6. Static source checks: timeouts, User-Agent, no cleartext ----
     String updaterSrc = read("src/dev/warage/padfont/AppUpdater.java");
     for (String needle : new String[] {
-      "https://api.github.com/repos/", "PadFont/1.3.6", "setConnectTimeout(connectTimeoutMs)",
+      "https://api.github.com/repos/", "PadFont/1.3.7", "setConnectTimeout(connectTimeoutMs)",
       "setReadTimeout(readTimeoutMs)", "MessageDigest.getInstance(\"SHA-256\")",
       "setRequestProperty(\"User-Agent\", USER_AGENT)", "MAX_NOTES_LINES = 6", "TIMEOUT_MS = 8000"
     }) {
@@ -822,8 +822,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.3.6\""), "manifest versionName 1.3.6");
-    check(manifest.contains("android:versionCode=\"50\""), "manifest versionCode 50");
+    check(manifest.contains("android:versionName=\"1.3.7\""), "manifest versionName 1.3.7");
+    check(manifest.contains("android:versionCode=\"51\""), "manifest versionCode 51");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");
@@ -1365,8 +1365,8 @@ public final class AppUpdaterTest {
             && updaterV134.contains("public static long cleanAssetSize(long size)")
             && updaterV134.contains("this.size = cleanAssetSize(size);")
             && updaterV134.contains("this.apkSize = cleanAssetSize(apkSize);")
-            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.6\";"),
-        "v1.3.4: AppUpdater source applies cleanAssetSize to Asset and Release.apkSize and carries the current 1.3.6 User-Agent");
+            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.7\";"),
+        "v1.3.4: AppUpdater source applies cleanAssetSize to Asset and Release.apkSize and carries the current 1.3.7 User-Agent");
 
     // ---- v1.3.5: release-path asset binding (SmoothOS v0.4.5 · PadRemote v0.1.24 · PadCTS v1.3.6) ----
     check(AppUpdater.isAllowedDownloadUrl("https://github.com/WaraGe/PadFont/releases/download/v1.3.5/PadFont-1.3.5.apk")
@@ -1474,7 +1474,7 @@ public final class AppUpdaterTest {
             && mainSrc.contains("private static String safeStringPref(SharedPreferences prefs, String key, String def)")
             && mainSrc.contains("private static boolean safeBoolPref(SharedPreferences prefs, String key, boolean def)")
             && mainSrc.contains("private static long safeLongPref(SharedPreferences prefs, String key, long def)")
-            && mainSrc.contains("Object v = prefs.getAll().get(key);")
+            && mainSrc.contains("Object v = snapshotPrefs(prefs).get(key);")
             && mainSrc.contains("syncNotesVersion(uiPrefs, rel.displayTag());")
             && mainSrc.contains("notesExpanded = safeBoolPref(uiPrefs, P_UPDATE_NOTES_OPEN, false);")
             && mainSrc.contains("syncShaApk(uiPrefs, pendingInstall.getName());")
@@ -1728,6 +1728,139 @@ public final class AppUpdaterTest {
             && mainSrc.contains("try {\n            UPDATE_CHECK_MAIN.post(")
             && mainSrc.contains("UPDATE_CHECK.complete();"),
         "v1.3.6 audit: a prefs RuntimeException in recordCheckFailure cannot skip UPDATE_CHECK.complete(), and a rejected main-thread post resets the slot");
+
+    // ---- v1.3.7: canonical release tag, next action, history summary, stale-latest guard, orphan prefs ----
+    check(AppUpdater.canonicalReleaseTag("v1.3.7") && AppUpdater.canonicalReleaseTag("v1.3.5-beta.1")
+            && !AppUpdater.canonicalReleaseTag("1.3.7") && !AppUpdater.canonicalReleaseTag("V1.3.7")
+            && !AppUpdater.canonicalReleaseTag("vv1.3.7") && !AppUpdater.canonicalReleaseTag("v")
+            && !AppUpdater.canonicalReleaseTag("v1..2") && !AppUpdater.canonicalReleaseTag(" v1.3.7")
+            && !AppUpdater.canonicalReleaseTag("v1.3.7 ")
+            && !AppUpdater.canonicalReleaseTag(null),
+        "v1.3.7: canonicalReleaseTag accepts only a lower-case v<normalized version> tag");
+    int nonCanonicalThrown = 0;
+    for (String badTag : new String[] {"1.3.7", "V1.3.7", "vv1.3.7"}) {
+      boolean thrown = false;
+      try {
+        AppUpdater.fallbackRelease(badTag);
+      } catch (IOException expected) {
+        thrown = expected.getMessage() != null && expected.getMessage().startsWith("bad release tag ");
+      }
+      if (thrown) nonCanonicalThrown++;
+    }
+    check(nonCanonicalThrown == 3,
+        "v1.3.7 cross-patch: fallbackRelease refuses 1.3.7 / V1.3.7 / vv1.3.7 with a bad release tag error");
+    AppUpdater.Release fb137 = AppUpdater.fallbackRelease("v1.3.7");
+    check("v1.3.7".equals(fb137.tagName) && "1.3.7".equals(fb137.version)
+            && "PadFont-1.3.7.apk".equals(fb137.apkName)
+            && AppUpdater.isAllowedDownloadUrl(fb137.apkUrl)
+            && AppUpdater.isAllowedDownloadUrl(fb137.shaUrl),
+        "v1.3.7 cross-patch: every URL a canonical fallbackRelease builds passes the download policy");
+    String updaterV137 = read("src/dev/warage/padfont/AppUpdater.java");
+    check(updaterV137.contains("if (!canonicalReleaseTag(t)) throw new IOException(\"bad release tag \" + t);")
+            && updaterV137.contains("if (!canonicalReleaseTag(tag)) return false;")
+            && updaterV137.contains("public static boolean canonicalReleaseTag(String tag)")
+            && updaterV137.contains("if (version.startsWith(\"v\") || version.startsWith(\"V\")) return false;"),
+        "v1.3.7 cross-patch: fallbackRelease and releaseDownloadPath share one canonicalReleaseTag rule");
+    check(!AppUpdater.isAllowedDownloadUrl("https://github.com/WaraGe/PadFont/releases/download/1.3.7/PadFont-1.3.7.apk")
+            && !AppUpdater.isAllowedDownloadUrl("https://github.com/WaraGe/PadFont/releases/download/V1.3.7/PadFont-1.3.7.apk")
+            && !AppUpdater.isAllowedDownloadUrl("https://github.com/WaraGe/PadFont/releases/download/vv1.3.7/PadFont-1.3.7.apk")
+            && AppUpdater.isAllowedDownloadUrl("https://github.com/WaraGe/PadFont/releases/download/v1.3.7/PadFont-1.3.7.apk"),
+        "v1.3.7: non-canonical release tags stay refused as download paths");
+    // MAX_AT_MS: 1e309 (number out of range) and a huge integer are discarded too.
+    check(UpdateHistory.parse("[{\"ok\":true,\"at\":1e309}]").isEmpty()
+            && UpdateHistory.parse("[{\"ok\":true,\"at\":999999999999999999999999999999}]").isEmpty()
+            && UpdateHistory.parse("[{\"ok\":false,\"at\":1e300,\"error\":\"x\"}]").isEmpty()
+            && UpdateHistory.parse("[{\"ok\":true,\"at\":-1e309}]").isEmpty(),
+        "v1.3.7 cross-patch: 1e309, huge integers and negative overflow times are refused by UpdateHistory");
+    // Next-action guidance for the three actionable failures.
+    check("update_next_offline".equals(UpdateHistory.nextActionKey("Unable to resolve host api.github.com"))
+            && "update_next_http_403".equals(UpdateHistory.nextActionKey("HTTP 403 rate limit / timed out"))
+            && "update_next_timeout".equals(UpdateHistory.nextActionKey("request timed out"))
+            && "".equals(UpdateHistory.nextActionKey("HTTP 503 Service Unavailable"))
+            && "".equals(UpdateHistory.nextActionKey("invalid release JSON"))
+            && "".equals(UpdateHistory.nextActionKey("something odd"))
+            && "".equals(UpdateHistory.nextActionKey(null)),
+        "v1.3.7: nextActionKey maps offline / HTTP 403 / timeout only and returns empty for other reasons");
+    check(UpdateHistory.nextAction("Unable to resolve host api.github.com").equals(Lang.t("update_next_offline"))
+            && UpdateHistory.nextAction("HTTP 403 rate limit").equals(Lang.t("update_next_http_403"))
+            && UpdateHistory.nextAction("request timed out").equals(Lang.t("update_next_timeout"))
+            && UpdateHistory.nextAction("HTTP 503").isEmpty()
+            && UpdateHistory.nextAction(okRec).isEmpty()
+            && UpdateHistory.nextAction((UpdateHistory.Record) null).isEmpty()
+            && UpdateHistory.nextAction(failRec).equals(Lang.t("update_next_http_403"))
+            && UpdateHistory.nextAction(new UpdateHistory.Record(false, histAt, "odd")).isEmpty(),
+        "v1.3.7: nextAction gives the localized step for a failed record only");
+    // Summary line: counts + per-reason counts in first-seen order.
+    List<UpdateHistory.Record> summaryRecs = new ArrayList<>();
+    summaryRecs.add(new UpdateHistory.Record(false, histAt + 3000L, "HTTP 403 rate limit"));
+    summaryRecs.add(new UpdateHistory.Record(true, histAt + 2000L, ""));
+    summaryRecs.add(new UpdateHistory.Record(false, histAt + 1000L, "Unable to resolve host api.github.com"));
+    List<UpdateHistory.Record> summaryMore = new ArrayList<>(summaryRecs);
+    summaryMore.add(new UpdateHistory.Record(false, histAt, "HTTP 403 again"));
+    summaryMore.add(new UpdateHistory.Record(false, histAt - 1L, ""));
+    String summ = UpdateHistory.summaryLine(summaryRecs);
+    check(summ.equals("성공 1 · 실패 2 · HTTP 403 (한도 초과·접근 거부) ×1, 오프라인 ×1"),
+        "v1.3.7: summaryLine builds the success/failure counts and per-reason counts in first-seen order");
+    check(UpdateHistory.summaryLine(summaryMore).equals("성공 1 · 실패 4 · HTTP 403 (한도 초과·접근 거부) ×2, 오프라인 ×1"),
+        "v1.3.7: summaryLine counts repeated reasons and skips a failure without a reason");
+    check(UpdateHistory.summaryLine(null).isEmpty() && UpdateHistory.summaryLine(new ArrayList<>()).isEmpty()
+            && UpdateHistory.summaryLine(Arrays.asList((UpdateHistory.Record) null)).isEmpty(),
+        "v1.3.7: summaryLine is empty for null/empty/all-null input");
+    for (String code : Lang.CODES) {
+      for (String key : new String[] {"update_next_title", "update_next_offline", "update_next_http_403",
+          "update_next_timeout", "update_hist_summary", "update_error_unknown"}) {
+        String label = Lang.t(code, key);
+        check(label != null && !label.isEmpty() && !label.equals(key),
+            "v1.3.7: " + code + " has the 6-language string " + key);
+      }
+    }
+    check(Lang.format("ko", "update_hist_summary", 1, 2).equals("성공 1 · 실패 2")
+            && Lang.t("ko", "update_error_unknown").equals("알 수 없는 오류")
+            && Lang.t("ko", "update_next_title").equals("다음에 해볼 일")
+            && !Lang.t("ko", "update_next_offline").isEmpty()
+            && !Lang.t("ko", "update_next_http_403").isEmpty()
+            && !Lang.t("ko", "update_next_timeout").isEmpty(),
+        "v1.3.7: the Korean next-action / summary / unknown-error strings substitute and exist");
+    // Stale-latest guard + popup history/diagnostics wiring + guarded prefs snapshot.
+    check(mainSrc.contains("else if (lastUpdateCheckMs > 0) {")
+            && mainSrc.contains("lastUpdateOk\n              ? Lang.f(\"update_up_to_date\", AppUpdater.normalizeVersion(versionLabel()))\n              : Lang.f(\"update_failed\", cleanUpdateError(lastUpdateError)));")
+            && mainSrc.contains("private String cleanUpdateError(String raw)")
+            && mainSrc.contains("String s = UpdateHistory.reasonLabel(raw);")
+            && mainSrc.contains("return s.isEmpty() ? Lang.t(\"update_error_unknown\") : s;")
+            && !mainSrc.contains("updateMessage = Lang.f(\"update_failed\", safeError);")
+            && mainSrc.indexOf("Lang.f(\"update_failed\", cleanUpdateError(safeError))") > 0
+            && mainSrc.indexOf("Lang.f(\"update_failed\", cleanUpdateError(safeError))", mainSrc.indexOf("Lang.f(\"update_failed\", cleanUpdateError(safeError))") + 1) > 0,
+        "v1.3.7 cross-patch: a failed last check never shows the latest-version line from a stale success; failure text is classified and never blank");
+    int dialogStart = mainSrc.indexOf("private void showUpdateDialog(final AppUpdater.Release rel, String currentVersion)");
+    String dialogBody = dialogStart < 0 ? "" : mainSrc.substring(dialogStart, Math.min(mainSrc.length(), dialogStart + 9000));
+    check(dialogBody.contains("java.util.List<UpdateHistory.Record> dialogHistory = checkHistory();")
+            && dialogBody.contains("Views.caption(box, Lang.f(\"update_history_title\", dialogHistory.size()));")
+            && dialogBody.contains("String dialogSummary = UpdateHistory.summaryLine(dialogHistory);")
+            && dialogBody.contains("Views.caption(box, \"\\u2022 \" + UpdateHistory.line(rec, formatHistoryTime(rec.atMs)));")
+            && dialogBody.contains("String dialogNext = UpdateHistory.nextAction(dialogHistory.get(0));")
+            && dialogBody.contains("Views.callout(box, Views.Tone.WARNING, Lang.t(\"update_next_title\"), dialogNext);")
+            && dialogBody.contains("Lang.t(\"update_diag_copy_btn\"), this::copyUpdateDiagnostics")
+            && dialogBody.contains("dialogDiagCopy.setContentDescription(Lang.t(\"update_diag_copy_a11y\"));")
+            && dialogBody.contains("Views.buttonColumn(box)"),
+        "v1.3.7: the update popup shows the 3-line history summary, next-action callout and [진단 복사] (full-width column, a11y)");
+    int cardStart = mainSrc.indexOf("private void buildUpdateCard(LinearLayout body)");
+    String cardBodyV137 = cardStart < 0 ? "" : mainSrc.substring(cardStart, Math.min(mainSrc.length(), cardStart + 7000));
+    check(cardBodyV137.contains("String historySummary = UpdateHistory.summaryLine(checkHistory);")
+            && cardBodyV137.contains("if (!historySummary.isEmpty()) Views.caption(body, historySummary);")
+            && cardBodyV137.contains("String nextAction = UpdateHistory.nextAction(checkHistory.get(0));")
+            && cardBodyV137.contains("Views.callout(body, Views.Tone.WARNING, Lang.t(\"update_next_title\"), nextAction);"),
+        "v1.3.7: the update card adds the summary line and the WARNING next-action callout under the history");
+    check(mainSrc.contains("private static java.util.Map<String, ?> snapshotPrefs(SharedPreferences prefs)")
+            && (mainSrc.length() - mainSrc.replace("Object v = snapshotPrefs(prefs).get(key);", "").length()) == 4 * "Object v = snapshotPrefs(prefs).get(key);".length()
+            && !mainSrc.contains("prefs.getAll().get(")
+            && mainSrc.contains("private void cleanOrphanAccordionPrefs()")
+            && mainSrc.contains("java.util.List<String> stale = AccordionPrefs.staleKeys(snapshotPrefs(p));")
+            && mainSrc.contains("for (String k : stale) ed.remove(k);")
+            && mainSrc.contains("cleanOrphanAccordionPrefs();"),
+        "v1.3.7: all pref reads use the guarded snapshotPrefs map and accordion open.*/help.* orphans are removed once on create");
+    check(read("src/dev/warage/padfont/AccordionPrefs.java").contains("public final class AccordionPrefs")
+            && read("tests/run-tests.sh").contains("AccordionPrefs.java"),
+        "v1.3.7: AccordionPrefs is compiled by the JVM test runner");
 
     System.out.println("PASS: AppUpdater + manifest JVM tests (" + checks + " checks)");
   }

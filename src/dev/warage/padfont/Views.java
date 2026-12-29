@@ -856,6 +856,17 @@ final class Views {
     return box;
   }
 
+  /** v1.3.7: guarded prefs snapshot for the accordion reads (empty map if getAll() throws). */
+  private static java.util.Map<String, ?> prefSnapshot(
+      android.content.SharedPreferences prefs) {
+    if (prefs == null) return java.util.Collections.emptyMap();
+    try {
+      return prefs.getAll();
+    } catch (RuntimeException e) {
+      return java.util.Collections.emptyMap();
+    }
+  }
+
   /**
    * v1.2.7 divider-row accordion (Nothing OS · Apple Settings): a 48 dp header row with the
    * section title, an optional "?" help toggle (48 × 48 dp) and a chevron. The expanded content
@@ -873,14 +884,15 @@ final class Views {
     Context c = parent.getContext();
     android.content.SharedPreferences prefs =
         c.getSharedPreferences("ui", Context.MODE_PRIVATE);
-    final String pref = "open." + key;
-    // v1.3.5: type-safe pref reads — a wrong-typed value falls back instead of throwing.
-    Object openVal = prefs.getAll().get(pref);
-    final boolean open = openVal instanceof Boolean ? (Boolean) openVal : openByDefault;
-    final String helpPref = "help." + key;
-    Object helpVal = prefs.getAll().get(helpPref);
+    final String pref = AccordionPrefs.OPEN_PREFIX + key;
+    // v1.3.7 (PadCTS v1.3.8 prefBool parity): one guarded snapshot of the prefs map (a damaged
+    // file that makes getAll() throw falls back to an empty map) and one type-safe Boolean read
+    // shared with MainActivity's orphan cleanup — a wrong-typed value falls back, never throws.
+    final java.util.Map<String, ?> prefMap = prefSnapshot(prefs);
+    final boolean open = AccordionPrefs.bool(prefMap, pref, openByDefault);
+    final String helpPref = AccordionPrefs.HELP_PREFIX + key;
     final boolean helpOpen =
-        help != null && !help.isEmpty() && (helpVal instanceof Boolean ? (Boolean) helpVal : false);
+        help != null && !help.isEmpty() && AccordionPrefs.bool(prefMap, helpPref, false);
 
     LinearLayout block = new LinearLayout(c);
     block.setOrientation(LinearLayout.VERTICAL);

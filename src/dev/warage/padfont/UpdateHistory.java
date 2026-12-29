@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PadFont v1.3.6 — the last three update-check results (success/failure, time, classified reason) + diagnostics text, pure Java.
+// PadFont v1.3.6 → v1.3.7 — the last three update-check results (success/failure, time, classified reason),
+// per-failure next-step guidance and a failure-count summary, plus diagnostics text, pure Java.
 package dev.warage.padfont;
 
 import java.util.ArrayList;
@@ -36,6 +37,11 @@ import java.util.Map;
  *   <li>{@link #diagnostics(String, String, String, String, String, String, List)} builds the
  *       report for [진단 복사]/[진단 공유]: every value is cleaned to one line, the history part
  *       keeps at most three lines and the whole report is capped at {@link #MAX_REPORT_CHARS}.</li>
+ *   <li>v1.3.7 (PadCTS v1.3.8 · SmoothOS v0.4.7 · PayCal v0.5.3 cross-patch): {@link
+ *       #nextActionKey(String)} / {@link #nextAction(Record)} give the one-line next step for the
+ *       three failures a user can act on (offline · HTTP 403 · timed out), shown as a callout on
+ *       the update card and popup; {@link #summaryLine(List)} condenses the stored records into
+ *       one localized line (success/failure counts and per-reason counts).</li>
  * </ul>
  */
 public final class UpdateHistory {
@@ -248,6 +254,72 @@ public final class UpdateHistory {
     if (rec.hasError()) {
       String why = reasonLabel(rec.error);
       if (!why.isEmpty()) sb.append(" \u2014 ").append(why);
+    }
+    return sb.toString();
+  }
+
+  // ---------------------------------------------------------------- v1.3.7 next action + summary
+
+  /**
+   * v1.3.7: Lang key of the one-line next step for a failure reason — offline · HTTP 403 · timed
+   * out only (the three failures the user can do something about), or "" for any other reason.
+   * Never throws.
+   */
+  public static String nextActionKey(String rawError) {
+    String key = failureReasonKey(rawError);
+    if ("update_reason_offline".equals(key)) return "update_next_offline";
+    if ("update_reason_http_403".equals(key)) return "update_next_http_403";
+    if ("update_reason_timeout".equals(key)) return "update_next_timeout";
+    return "";
+  }
+
+  /** v1.3.7: localized one-line next step for a raw failure reason, or "" when none applies. */
+  public static String nextAction(String rawError) {
+    String key = nextActionKey(rawError);
+    return key.isEmpty() ? "" : Lang.t(key);
+  }
+
+  /** v1.3.7: next step for a failed record only (null / successful records give ""). */
+  public static String nextAction(Record rec) {
+    if (rec == null || rec.ok) return "";
+    return nextAction(rec.error);
+  }
+
+  /**
+   * v1.3.7: one localized summary line of the stored records (newest-first list, null entries
+   * skipped): success/failure counts plus how many times each classified failure reason occurred,
+   * for example {@code 성공 1 · 실패 2 · HTTP 403 (한도 초과·접근 거부) ×1, 오프라인 ×1}. Reasons
+   * keep their first-seen order and are counted by their localized label (already cleaned and
+   * bounded by {@link #reasonLabel(String)}). Empty when there is no valid record.
+   */
+  public static String summaryLine(List<Record> records) {
+    if (records == null || records.isEmpty()) return "";
+    int ok = 0;
+    int fail = 0;
+    Map<String, Integer> reasons = new java.util.LinkedHashMap<>();
+    for (Record r : records) {
+      if (r == null) continue;
+      if (r.ok) {
+        ok++;
+        continue;
+      }
+      fail++;
+      if (!r.hasError()) continue;
+      String why = reasonLabel(r.error);
+      if (why.isEmpty()) continue;
+      Integer prev = reasons.get(why);
+      reasons.put(why, prev == null ? 1 : prev + 1);
+    }
+    if (ok + fail == 0) return "";
+    StringBuilder sb = new StringBuilder(Lang.f("update_hist_summary", ok, fail));
+    if (!reasons.isEmpty()) {
+      sb.append(" · ");
+      boolean first = true;
+      for (Map.Entry<String, Integer> e : reasons.entrySet()) {
+        if (!first) sb.append(", ");
+        first = false;
+        sb.append(e.getKey()).append(" \u00d7").append(e.getValue());
+      }
     }
     return sb.toString();
   }

@@ -193,10 +193,10 @@ if grep -qF 'android:configChanges="uiMode|orientation|screenSize|screenLayout|s
 else
   fail "configChanges lacks fontScale|density|locale|layoutDirection: a background config change destroys the activity mid-apply and lets a second apply overlap the running su script"
 fi
-if grep -qF 'android:versionName="1.3.6"' AndroidManifest.xml && grep -qF 'android:versionCode="50"' AndroidManifest.xml; then
-  ok "manifest version 1.3.6 / code 50"
+if grep -qF 'android:versionName="1.3.7"' AndroidManifest.xml && grep -qF 'android:versionCode="51"' AndroidManifest.xml; then
+  ok "manifest version 1.3.7 / code 51"
 else
-  fail "manifest version is not 1.3.6 / code 50"
+  fail "manifest version is not 1.3.7 / code 51"
 fi
 if command -v python3 >/dev/null 2>&1; then
   PERM_OUT=$(python3 - <<'PYEOF'
@@ -448,7 +448,7 @@ done
 for needle in 'public static final String PREFS = "ui";' 'public static final String KEY = "lang";'; do
   if grep -qF "$needle" "$LANG"; then ok "Lang constants: $needle"; else fail "Lang constants missing: $needle"; fi
 done
-for needle in 'applyLanguage();' 'Lang.resolveFrom(langStore(), deviceLocaleTag())' 'Lang.setActive(' 'buildLanguageCard(' 'private void buildLanguageCard(LinearLayout body)' '"settings.lang", Lang.t("lang_title"), Lang.t("lang_summary")' 'Lang.AUTO.equals(stored)' 'Lang.CODES[idx]' 'Lang.NATIVE_NAMES[idx]' 'Lang.saveSelection(store, value)' 'private void chooseLanguage(String value)' 'recreate();' 'Lang.selectedValue(langStore())' 'getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE)' 'Object v = prefs.getAll().get(key);' 'v instanceof String ? (String) v : fallback' 'putString(key, value)' 'getResources().getConfiguration().getLocales().get(0)' 'toLanguageTag()'; do
+for needle in 'applyLanguage();' 'Lang.resolveFrom(langStore(), deviceLocaleTag())' 'Lang.setActive(' 'buildLanguageCard(' 'private void buildLanguageCard(LinearLayout body)' '"settings.lang", Lang.t("lang_title"), Lang.t("lang_summary")' 'Lang.AUTO.equals(stored)' 'Lang.CODES[idx]' 'Lang.NATIVE_NAMES[idx]' 'Lang.saveSelection(store, value)' 'private void chooseLanguage(String value)' 'recreate();' 'Lang.selectedValue(langStore())' 'getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE)' 'Object v = snapshotPrefs(prefs).get(key);' 'v instanceof String ? (String) v : fallback' 'putString(key, value)' 'getResources().getConfiguration().getLocales().get(0)' 'toLanguageTag()'; do
   if grep -qF "$needle" "$MAIN"; then ok "MainActivity language wiring: $needle"; else fail "MainActivity language wiring missing: $needle"; fi
 done
 if awk '/private void chooseLanguage\(/{f=1} f&&/if \(working\(\)\) return;/{g=1} f&&/recreate\(\);/{r=1} f&&/^  }/{f=0} END{exit g&&r?0:1}' "$MAIN"; then
@@ -501,7 +501,7 @@ if grep -qF 'public static boolean isAllowedDownloadUrl(String url)' src/dev/war
 else
   fail "v1.2.8: audit helper or rollback snapshot wiring is missing"
 fi
-if grep -qF 'final String helpPref = "help." + key;' src/dev/warage/padfont/Views.java \
+if grep -qF 'final String helpPref = AccordionPrefs.HELP_PREFIX + key;' src/dev/warage/padfont/Views.java \
   && grep -qF 'panel.setAccessibilityPaneTitle(title);' src/dev/warage/padfont/Views.java \
   && grep -qF 'setAutoSizeTextTypeUniformWithConfiguration(' src/dev/warage/padfont/Views.java \
   && grep -qF 'LiquidGlassTabBarModel.crossedBoundary(prevPos, pos)' src/dev/warage/padfont/LiquidGlassTabBar.java \
@@ -823,7 +823,7 @@ for needle in \
   'https://api.github.com/repos/' \
   'REPO = "WaraGe/PadFont"' \
   'RELEASES_LATEST_API' \
-  'USER_AGENT = "PadFont/1.3.6"' \
+  'USER_AGENT = "PadFont/1.3.7"' \
   'RELEASES_LATEST_WEB' \
   'fetchLatestTag(' \
   'fallbackRelease(' \
@@ -955,10 +955,10 @@ else
 fi
 for code in en zh ja ru th; do
   f="docs/README.$code.md"
-  if [ -f "$f" ] && grep -qF 'v1.3.6' "$f" && grep -qF 'CHANGELOG.md' "$f" && grep -qF 'releases/v1.3.6.md' "$f" && grep -qF 'INTERNET' "$f" && grep -qF 'OPD2515' "$f"; then
-    ok "docs/README.$code.md presents v1.3.6, the INTERNET update note, OPD2515 and the CHANGELOG / v1.3.6 notes links"
+  if [ -f "$f" ] && grep -qF 'v1.3.7' "$f" && grep -qF 'CHANGELOG.md' "$f" && grep -qF 'releases/v1.3.7.md' "$f" && grep -qF 'INTERNET' "$f" && grep -qF 'OPD2515' "$f"; then
+    ok "docs/README.$code.md presents v1.3.7, the INTERNET update note, OPD2515 and the CHANGELOG / v1.3.7 notes links"
   else
-    fail "docs/README.$code.md is missing v1.3.6 presentation pieces"
+    fail "docs/README.$code.md is missing v1.3.7 presentation pieces"
   fi
 done
 if grep -qF 'v1.0.0' docs/releases/v1.0.0.md && grep -qF 'SHA-256' docs/releases/v1.0.0.md && grep -qF 'OPD2515' docs/releases/v1.0.0.md && grep -qF 'Liquid Glass' docs/releases/v1.0.0.md && grep -qF 'REQUEST_INSTALL_PACKAGES' docs/releases/v1.0.0.md; then
@@ -1083,7 +1083,7 @@ done
 if [ -f docs/releases/v1.3.3.md ] && grep -qF 'PadFont v1.3.3' docs/releases/v1.3.3.md && grep -qF 'PadFont-1.3.3.apk' docs/releases/v1.3.3.md && grep -qF 'versionCode 47' docs/releases/v1.3.3.md && grep -qF 'isSha256Hex' docs/releases/v1.3.3.md && grep -qF 'update_sha_open' docs/releases/v1.3.3.md && grep -qF 'PendingMeta' docs/releases/v1.3.3.md && grep -qF 'v1.3.4' docs/releases/v1.3.3.md; then ok "docs/releases/v1.3.3.md exists with the APK, versionCode 47, audit fixes and v1.3.4 candidates"; else fail "docs/releases/v1.3.3.md is missing or incomplete"; fi
 
 echo "[17] v1.3.4: asset-size bounds, honest clipboard, pref hygiene, 600 dp columns, a11y, atomic rollback"
-for needle in 'public static boolean isValidAssetSize(long size)' 'public static long cleanAssetSize(long size)' 'this.size = cleanAssetSize(size);' 'this.apkSize = cleanAssetSize(apkSize);' 'USER_AGENT = "PadFont/1.3.6";'; do
+for needle in 'public static boolean isValidAssetSize(long size)' 'public static long cleanAssetSize(long size)' 'this.size = cleanAssetSize(size);' 'this.apkSize = cleanAssetSize(apkSize);' 'USER_AGENT = "PadFont/1.3.7";'; do
   if grep -qF -- "$needle" "$UPD"; then ok "v1.3.4 AppUpdater has: $needle"; else fail "v1.3.4 AppUpdater missing: $needle"; fi
 done
 if [ -f src/dev/warage/padfont/PickedCache.java ] && grep -qF 'public static boolean cacheUsable(long fileLength, long savedSize)' src/dev/warage/padfont/PickedCache.java && grep -qF 'PickedCache.java' tests/run-tests.sh; then ok "v1.3.4 PickedCache model wired into run-tests.sh"; else fail "v1.3.4 PickedCache missing or not wired"; fi
@@ -1105,11 +1105,11 @@ done
 if [ -f docs/releases/v1.3.4.md ] && grep -qF 'PadFont v1.3.4' docs/releases/v1.3.4.md && grep -qF 'PadFont-1.3.4.apk' docs/releases/v1.3.4.md && grep -qF 'versionCode 48' docs/releases/v1.3.4.md && grep -qF 'isValidAssetSize' docs/releases/v1.3.4.md && grep -qF 'copyToClipboard' docs/releases/v1.3.4.md && grep -qF 'PickedCache' docs/releases/v1.3.4.md && grep -qF 'v1.3.5' docs/releases/v1.3.4.md; then ok "docs/releases/v1.3.4.md exists with the APK, versionCode 48, audit fixes and v1.3.5 candidates"; else fail "docs/releases/v1.3.4.md is missing or incomplete"; fi
 
 echo "[18] v1.3.5: popup link rows, 3-line check history, release-path binding, typed prefs, compare filter"
-for needle in 'static boolean releaseDownloadPath(String path)' 'return releaseDownloadPath(path);' 'path.equals("/repos/" + REPO + "/releases")' 'static Object parseJsonDocument(String json)' 'USER_AGENT = "PadFont/1.3.6";'; do
+for needle in 'static boolean releaseDownloadPath(String path)' 'return releaseDownloadPath(path);' 'path.equals("/repos/" + REPO + "/releases")' 'static Object parseJsonDocument(String json)' 'USER_AGENT = "PadFont/1.3.7";'; do
   if grep -qF -- "$needle" "$UPD"; then ok "v1.3.5 AppUpdater has: $needle"; else fail "v1.3.5 AppUpdater missing: $needle"; fi
 done
 if [ -f src/dev/warage/padfont/UpdateHistory.java ] && grep -qF 'public static final int MAX_RECORDS = 3;' src/dev/warage/padfont/UpdateHistory.java && grep -qF 'public static final int MAX_ERROR_CHARS = 120;' src/dev/warage/padfont/UpdateHistory.java && grep -qF 'UpdateHistory.java' tests/run-tests.sh; then ok "v1.3.5 UpdateHistory model wired into run-tests.sh"; else fail "v1.3.5 UpdateHistory missing or not wired"; fi
-for needle in 'private static final String P_UPDATE_NOTES_VERSION = "update_notes_version";' 'private static final String P_UPDATE_SHA_APK = "update_sha_apk";' 'private static final String P_UPDATE_HISTORY = "update_check_history";' 'private java.util.List<UpdateHistory.Record> checkHistory()' 'private void recordCheckHistory(boolean ok, long atMs, String error)' 'recordCheckHistory(res.ok, System.currentTimeMillis(), res.ok ? "" : res.error);' 'Lang.f("update_history_title", checkHistory.size())' 'UpdateHistory.line(rec, formatHistoryTime(rec.atMs))' 'private static String safeStringPref(SharedPreferences prefs, String key, String def)' 'private static boolean safeBoolPref(SharedPreferences prefs, String key, boolean def)' 'private static long safeLongPref(SharedPreferences prefs, String key, long def)' 'Object v = prefs.getAll().get(key);' 'private static void clearNotesToggle(SharedPreferences prefs)' 'private static void syncNotesVersion(SharedPreferences prefs, String tag)' 'private static void clearShaToggle(SharedPreferences prefs)' 'private static void syncShaApk(SharedPreferences prefs, String apkName)' 'syncNotesVersion(uiPrefs, rel.displayTag());' 'notesExpanded = safeBoolPref(uiPrefs, P_UPDATE_NOTES_OPEN, false);' 'syncShaApk(uiPrefs, pendingInstall.getName());' 'final String releasePage = AppUpdater.releasePageUrl(rel.htmlUrl);' 'CompareSample.filterInsert(dest, dstart, dend, source, start, end)' 'Lang.t("compare_limit_note")' 'Diagnostics.clip(res.error, 220)'; do
+for needle in 'private static final String P_UPDATE_NOTES_VERSION = "update_notes_version";' 'private static final String P_UPDATE_SHA_APK = "update_sha_apk";' 'private static final String P_UPDATE_HISTORY = "update_check_history";' 'private java.util.List<UpdateHistory.Record> checkHistory()' 'private void recordCheckHistory(boolean ok, long atMs, String error)' 'recordCheckHistory(res.ok, System.currentTimeMillis(), res.ok ? "" : res.error);' 'Lang.f("update_history_title", checkHistory.size())' 'UpdateHistory.line(rec, formatHistoryTime(rec.atMs))' 'private static String safeStringPref(SharedPreferences prefs, String key, String def)' 'private static boolean safeBoolPref(SharedPreferences prefs, String key, boolean def)' 'private static long safeLongPref(SharedPreferences prefs, String key, long def)' 'Object v = snapshotPrefs(prefs).get(key);' 'private static void clearNotesToggle(SharedPreferences prefs)' 'private static void syncNotesVersion(SharedPreferences prefs, String tag)' 'private static void clearShaToggle(SharedPreferences prefs)' 'private static void syncShaApk(SharedPreferences prefs, String apkName)' 'syncNotesVersion(uiPrefs, rel.displayTag());' 'notesExpanded = safeBoolPref(uiPrefs, P_UPDATE_NOTES_OPEN, false);' 'syncShaApk(uiPrefs, pendingInstall.getName());' 'final String releasePage = AppUpdater.releasePageUrl(rel.htmlUrl);' 'CompareSample.filterInsert(dest, dstart, dend, source, start, end)' 'Lang.t("compare_limit_note")' 'Diagnostics.clip(res.error, 220)'; do
   if grep -qF -- "$needle" "$MAIN"; then ok "v1.3.5 MainActivity has: $needle"; else fail "v1.3.5 MainActivity missing: $needle"; fi
 done
 if [ "$(grep -cF '() -> openUrl(releasePage)' "$MAIN")" -ge 2 ] && [ "$(grep -cF '() -> copyReleasePage(releasePage)' "$MAIN")" -ge 2 ] && [ "$(grep -cF '() -> shareReleasePage(releasePage)' "$MAIN")" -ge 2 ]; then ok "v1.3.5 popup and card both carry the release-page link rows"; else fail "v1.3.5 popup link rows missing"; fi
@@ -1117,9 +1117,9 @@ if grep -qF 'public static CharSequence filterInsert' src/dev/warage/padfont/Com
 for needle in '"update_history_title"' '"update_hist_ok"' '"update_hist_fail"' '"compare_limit_note"'; do
   if grep -qF -- "$needle" "$LANG"; then ok "v1.3.5 Lang has: $needle"; else fail "v1.3.5 Lang missing: $needle"; fi
 done
-if grep -qF 'prefs.getAll().get(pref)' "$VIEWS"; then ok "v1.3.5 Views accordion reads prefs type-safely"; else fail "v1.3.5 Views accordion safe read missing"; fi
+if grep -qF 'AccordionPrefs.bool(prefMap, pref, openByDefault)' "$VIEWS"; then ok "v1.3.5/v1.3.7 Views accordion reads prefs type-safely via AccordionPrefs"; else fail "v1.3.5/v1.3.7 Views accordion safe read missing"; fi
 if [ -f docs/releases/v1.3.5.md ] && grep -qF 'PadFont v1.3.5' docs/releases/v1.3.5.md && grep -qF 'PadFont-1.3.5.apk' docs/releases/v1.3.5.md && grep -qF 'versionCode 49' docs/releases/v1.3.5.md && grep -qF 'releaseDownloadPath' docs/releases/v1.3.5.md && grep -qF 'UpdateHistory' docs/releases/v1.3.5.md && grep -qF 'filterInsert' docs/releases/v1.3.5.md && grep -qF 'v1.3.6' docs/releases/v1.3.5.md; then ok "docs/releases/v1.3.5.md exists with the APK, versionCode 49, the new features, audit fixes and v1.3.6 candidates"; else fail "docs/releases/v1.3.5.md is missing or incomplete"; fi
-if grep -qF 'v1.3.6' README.md && grep -qF 'releases/v1.3.6.md' README.md && grep -qF 'v1.3.6' GUIDE-v1.0.md; then ok "README.md and GUIDE-v1.0.md present v1.3.6"; else fail "README/GUIDE missing v1.3.6"; fi
+if grep -qF 'v1.3.7' README.md && grep -qF 'releases/v1.3.7.md' README.md && grep -qF 'v1.3.7' GUIDE-v1.0.md; then ok "README.md and GUIDE-v1.0.md present v1.3.7"; else fail "README/GUIDE missing v1.3.7"; fi
 
 echo "[19] v1.3.6: check-history clear, classified failure reasons, diagnostics copy/share, audit"
 HIST=src/dev/warage/padfont/UpdateHistory.java
@@ -1138,6 +1138,25 @@ for needle in '"update_history_clear_btn"' '"update_history_clear_title"' '"upda
 done
 if [ -f docs/releases/v1.3.6.md ] && grep -qF 'PadFont v1.3.6' docs/releases/v1.3.6.md && grep -qF 'PadFont-1.3.6.apk' docs/releases/v1.3.6.md && grep -qF 'versionCode 50' docs/releases/v1.3.6.md && grep -qF 'update_history_clear_btn' docs/releases/v1.3.6.md && grep -qF 'update_reason_http_403' docs/releases/v1.3.6.md && grep -qF 'update_diag_copy_btn' docs/releases/v1.3.6.md && grep -qF 'MAX_AT_MS' docs/releases/v1.3.6.md && grep -qF 'MAX_DEPTH' docs/releases/v1.3.6.md && grep -qF 'v1.3.7' docs/releases/v1.3.6.md; then ok "docs/releases/v1.3.6.md exists with the APK, versionCode 50, the new features, audit fixes and v1.3.7 candidates"; else fail "docs/releases/v1.3.6.md is missing or incomplete"; fi
 
+
+echo "[20] v1.3.7: popup history/diagnostics, next-action callout, canonical tag, accordion pref cleanup, snapshotPrefs"
+for needle in 'public static String nextActionKey(String rawError)' 'public static String nextAction(String rawError)' 'public static String nextAction(Record rec)' 'public static String summaryLine(List<Record> records)' 'update_next_offline' 'update_next_http_403' 'update_next_timeout' 'update_hist_summary'; do
+  if grep -qF -- "$needle" "$HIST"; then ok "v1.3.7 UpdateHistory has: $needle"; else fail "v1.3.7 UpdateHistory missing: $needle"; fi
+done
+for needle in 'public static boolean canonicalReleaseTag(String tag)' 'if (!canonicalReleaseTag(t)) throw new IOException("bad release tag " + t);' 'if (!canonicalReleaseTag(tag)) return false;' '("v" + version).equals(tag)'; do
+  if grep -qF -- "$needle" "$UPD"; then ok "v1.3.7 AppUpdater has: $needle"; else fail "v1.3.7 AppUpdater missing: $needle"; fi
+done
+if [ -f src/dev/warage/padfont/AccordionPrefs.java ] && grep -qF 'public final class AccordionPrefs' src/dev/warage/padfont/AccordionPrefs.java && grep -qF 'AccordionPrefs.java' tests/run-tests.sh && grep -qF 'public static List<String> staleKeys(Map<String, ?> all)' src/dev/warage/padfont/AccordionPrefs.java; then ok "v1.3.7 AccordionPrefs whitelist/cleanup model wired into run-tests.sh"; else fail "v1.3.7 AccordionPrefs missing or not wired"; fi
+for needle in 'AccordionPrefs.OPEN_PREFIX + key' 'AccordionPrefs.HELP_PREFIX + key' 'AccordionPrefs.bool(prefMap, pref, openByDefault)' 'private static java.util.Map<String, ?> prefSnapshot(' ; do
+  if grep -qF -- "$needle" "$VIEWS"; then ok "v1.3.7 Views has: $needle"; else fail "v1.3.7 Views missing: $needle"; fi
+done
+for needle in 'private void cleanOrphanAccordionPrefs()' 'AccordionPrefs.staleKeys(snapshotPrefs(p))' 'private static java.util.Map<String, ?> snapshotPrefs(SharedPreferences prefs)' 'Object v = snapshotPrefs(prefs).get(key);' 'java.util.List<UpdateHistory.Record> dialogHistory = checkHistory();' 'Views.caption(box, Lang.f("update_history_title", dialogHistory.size()));' 'String dialogSummary = UpdateHistory.summaryLine(dialogHistory);' 'String dialogNext = UpdateHistory.nextAction(dialogHistory.get(0));' 'Views.callout(box, Views.Tone.WARNING, Lang.t("update_next_title"), dialogNext);' 'dialogDiagCopy.setContentDescription(Lang.t("update_diag_copy_a11y"));' 'String historySummary = UpdateHistory.summaryLine(checkHistory);' 'String nextAction = UpdateHistory.nextAction(checkHistory.get(0));' 'Views.callout(body, Views.Tone.WARNING, Lang.t("update_next_title"), nextAction);' 'private String cleanUpdateError(String raw)' 'Lang.f("update_failed", cleanUpdateError(safeError))' ': Lang.f("update_failed", cleanUpdateError(lastUpdateError))'; do
+  if grep -qF -- "$needle" "$MAIN"; then ok "v1.3.7 MainActivity has: $needle"; else fail "v1.3.7 MainActivity missing: $needle"; fi
+done
+for needle in '"update_next_title"' '"update_next_offline"' '"update_next_http_403"' '"update_next_timeout"' '"update_hist_summary"' '"update_error_unknown"'; do
+  if grep -qF -- "$needle" "$LANG"; then ok "v1.3.7 Lang has: $needle"; else fail "v1.3.7 Lang missing: $needle"; fi
+done
+if [ -f docs/releases/v1.3.7.md ] && grep -qF 'PadFont v1.3.7' docs/releases/v1.3.7.md && grep -qF 'PadFont-1.3.7.apk' docs/releases/v1.3.7.md && grep -qF 'versionCode 51' docs/releases/v1.3.7.md && grep -qF 'canonicalReleaseTag' docs/releases/v1.3.7.md && grep -qF 'update_next_http_403' docs/releases/v1.3.7.md && grep -qF 'update_diag_copy_btn' docs/releases/v1.3.7.md && grep -qF 'AccordionPrefs' docs/releases/v1.3.7.md && grep -qF 'snapshotPrefs' docs/releases/v1.3.7.md && grep -qF 'v1.3.8' docs/releases/v1.3.7.md; then ok "docs/releases/v1.3.7.md exists with the APK, versionCode 51, the new features, audit fixes and v1.3.8 candidates"; else fail "docs/releases/v1.3.7.md is missing or incomplete"; fi
 
 echo ""
 if [ "$fails" -gt 0 ]; then

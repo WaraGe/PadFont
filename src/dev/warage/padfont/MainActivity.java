@@ -292,6 +292,8 @@ public final class MainActivity extends Activity {
     fontShAsset = readAsset("padfont/font.sh");
     iconId = enabledIconFromPackage();
     loadUpdateState();
+    // v1.3.7: drop accordion state left over from removed sections (open.*/help.* whitelist).
+    cleanOrphanAccordionPrefs();
     refreshPendingSummary();
     installedSignerFp = installedSignerFingerprint();
     adoptUpdateDownload();
@@ -546,8 +548,9 @@ public final class MainActivity extends Activity {
     return new Lang.Store() {
       @Override
       public String read(String key, String fallback) {
-        // v1.3.5: type-safe pref read — a damaged/wrong-typed value returns the fallback.
-        Object v = prefs.getAll().get(key);
+        // v1.3.5/v1.3.7: type-safe pref read — a damaged/wrong-typed value returns the fallback,
+        // and a guarded snapshot keeps a broken prefs file from throwing here.
+        Object v = snapshotPrefs(prefs).get(key);
         return v instanceof String ? (String) v : fallback;
       }
 
@@ -1993,8 +1996,16 @@ public final class MainActivity extends Activity {
     java.util.List<UpdateHistory.Record> checkHistory = checkHistory();
     if (!checkHistory.isEmpty()) {
       Views.caption(body, Lang.f("update_history_title", checkHistory.size()));
+      // v1.3.7: one summary line (success/failure counts + per-reason counts) and a one-line
+      // next step for the newest failure (offline · HTTP 403 · timed out).
+      String historySummary = UpdateHistory.summaryLine(checkHistory);
+      if (!historySummary.isEmpty()) Views.caption(body, historySummary);
       for (UpdateHistory.Record rec : checkHistory) {
         Views.caption(body, "\u2022 " + UpdateHistory.line(rec, formatHistoryTime(rec.atMs)));
+      }
+      String nextAction = UpdateHistory.nextAction(checkHistory.get(0));
+      if (!nextAction.isEmpty()) {
+        Views.callout(body, Views.Tone.WARNING, Lang.t("update_next_title"), nextAction);
       }
       LinearLayout historyRow = Views.actions(body);
       Button clearHistory =
@@ -2417,6 +2428,16 @@ public final class MainActivity extends Activity {
     Toast.makeText(this, Lang.t(copied ? okMessage : "copy_failed_toast"), Toast.LENGTH_LONG).show();
   }
 
+  /**
+   * v1.3.7 audit: classified update error text for the card status line — the same localized
+   * reason label as the history line (HTTP 403 · offline · timed out …), cleaned and clipped;
+   * an empty or unclassifiable blank value becomes the localized "unknown error".
+   */
+  private String cleanUpdateError(String raw) {
+    String s = UpdateHistory.reasonLabel(raw);
+    return s.isEmpty() ? Lang.t("update_error_unknown") : s;
+  }
+
   /** v1.3.6: [진단 복사] — copies the diagnostics report; a failure shows copy_failed_toast. */
   private void copyUpdateDiagnostics() {
     boolean copied = copyToClipboard(buildUpdateDiagnostics());
@@ -2445,22 +2466,53 @@ public final class MainActivity extends Activity {
 
   // ---- v1.3.5 type-safe prefs + toggle hygiene helpers ----
 
+  /**
+   * v1.3.7 audit (PadCTS v1.3.8 snapshotPrefs parity): guarded getAll() snapshot — a damaged
+   * prefs file that makes getAll() throw falls back to an empty snapshot (every read returns its
+   * default) instead of crashing the screen.
+   */
+  private static java.util.Map<String, ?> snapshotPrefs(SharedPreferences prefs) {
+    if (prefs == null) return java.util.Collections.emptyMap();
+    try {
+      return prefs.getAll();
+    } catch (RuntimeException e) {
+      return java.util.Collections.emptyMap();
+    }
+  }
+
   /** String pref via getAll(): a wrong-typed value returns the fallback instead of throwing. */
   private static String safeStringPref(SharedPreferences prefs, String key, String def) {
-    Object v = prefs.getAll().get(key);
+    Object v = snapshotPrefs(prefs).get(key);
     return v instanceof String ? (String) v : def;
   }
 
   /** Boolean pref via getAll(): a wrong-typed value returns the fallback instead of throwing. */
   private static boolean safeBoolPref(SharedPreferences prefs, String key, boolean def) {
-    Object v = prefs.getAll().get(key);
+    Object v = snapshotPrefs(prefs).get(key);
     return v instanceof Boolean ? (Boolean) v : def;
   }
 
   /** Long pref via getAll(): a wrong-typed value returns the fallback instead of throwing. */
   private static long safeLongPref(SharedPreferences prefs, String key, long def) {
-    Object v = prefs.getAll().get(key);
+    Object v = snapshotPrefs(prefs).get(key);
     return v instanceof Long ? (Long) v : def;
+  }
+
+  /**
+   * v1.3.7: removes accordion state left over from removed sections (or a damaged non-Boolean
+   * value under a real key) — only {@code open.*}/{@code help.*} keys outside the
+   * {@link AccordionPrefs#KEYS} whitelist; lang, theme, update and other prefs are untouched.
+   */
+  private void cleanOrphanAccordionPrefs() {
+    try {
+      SharedPreferences p = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
+      java.util.List<String> stale = AccordionPrefs.staleKeys(snapshotPrefs(p));
+      if (stale.isEmpty()) return;
+      SharedPreferences.Editor ed = p.edit();
+      for (String k : stale) ed.remove(k);
+      ed.apply();
+    } catch (RuntimeException ignored) {
+    }
   }
 
   /** v1.3.5: removes the notes-expanded state and its version marker (contains() cleans any type). */
@@ -4305,7 +4357,7 @@ public final class MainActivity extends Activity {
             latestNotesBody = "";
             updateMessage = Lang.f("update_up_to_date", res.release.version);
           } else {
-            updateMessage = Lang.f("update_failed", safeError);
+            updateMessage = Lang.f("update_failed", cleanUpdateError(safeError));
           }
           saveUpdateState();
           if (Tabs.SETTINGS.equals(tab)) render();
@@ -4324,7 +4376,7 @@ public final class MainActivity extends Activity {
         } else {
           // Keep any earlier "newer release known" state so the install button stays
           // usable when only this check failed (offline, rate-limited, ...).
-          updateMessage = Lang.f("update_failed", safeError);
+          updateMessage = Lang.f("update_failed", cleanUpdateError(safeError));
         }
         saveUpdateState();
         if (Tabs.SETTINGS.equals(tab)) render();
@@ -4462,6 +4514,28 @@ public final class MainActivity extends Activity {
         Views.caption(box, Lang.f("update_pending_signer_fingerprint", pendingApkSignerFp));
       }
     }
+    // v1.3.7: the popup carries the same last-three check history as the card (summary line,
+    // three classified lines, a next-step callout for the newest failure) plus [진단 복사] so a
+    // check that just ran from the launch popup can be diagnosed without opening Settings.
+    java.util.List<UpdateHistory.Record> dialogHistory = checkHistory();
+    if (!dialogHistory.isEmpty()) {
+      Views.caption(box, Lang.f("update_history_title", dialogHistory.size()));
+      String dialogSummary = UpdateHistory.summaryLine(dialogHistory);
+      if (!dialogSummary.isEmpty()) Views.caption(box, dialogSummary);
+      for (UpdateHistory.Record rec : dialogHistory) {
+        Views.caption(box, "\u2022 " + UpdateHistory.line(rec, formatHistoryTime(rec.atMs)));
+      }
+      String dialogNext = UpdateHistory.nextAction(dialogHistory.get(0));
+      if (!dialogNext.isEmpty()) {
+        Views.callout(box, Views.Tone.WARNING, Lang.t("update_next_title"), dialogNext);
+      }
+    }
+    // v1.3.7 budget: full-width column, same rule as the card's [진단 복사] (the Russian/Thai
+    // labels wrap in a 2-up row even at 600 dp).
+    Button dialogDiagCopy =
+        Views.button(
+            Views.buttonColumn(box), Lang.t("update_diag_copy_btn"), this::copyUpdateDiagnostics);
+    dialogDiagCopy.setContentDescription(Lang.t("update_diag_copy_a11y"));
     // v1.3.5 (SmoothOS v0.4.4 · PadCTS v1.3.4 cross-patch): the popup now carries the same
     // two-row release-page buttons as the update card — [Open release page] on its own full-width
     // row and [Copy address] · [Share] on the second row. Every handler re-checks the page rule.
@@ -4846,7 +4920,12 @@ public final class MainActivity extends Activity {
     if (!updateMessage.isEmpty()) {
       sb.append(updateMessage);
     } else if (lastUpdateCheckMs > 0) {
-      sb.append(Lang.f("update_up_to_date", AppUpdater.normalizeVersion(versionLabel())));
+      // v1.3.7 cross-patch (PadCTS v1.3.8 · NextStop v0.1.27): a failed last check never shows
+      // "you are on the latest version" from a latest version left over by an earlier success.
+      sb.append(
+          lastUpdateOk
+              ? Lang.f("update_up_to_date", AppUpdater.normalizeVersion(versionLabel()))
+              : Lang.f("update_failed", cleanUpdateError(lastUpdateError)));
     } else {
       sb.append(Lang.t("update_never_checked"));
     }

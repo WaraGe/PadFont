@@ -22,7 +22,7 @@ import java.util.Map;
 
 /**
  * Update checker for PadFont. It asks the public GitHub Releases API for the latest release of
- * {@link #REPO} (8-second connect/read timeout, {@code User-Agent: PadFont/1.3.6}), compares the
+ * {@link #REPO} (8-second connect/read timeout, {@code User-Agent: PadFont/1.3.7}), compares the
  * tag with the installed version, extracts this release's own {@code PadFont-<version>.apk} and
  * its {@code .sha256} asset (or the API {@code digest}) and verifies the downloaded APK before
  * it is handed to the system installer. If the API is rate-limited (403) it falls back to the
@@ -43,7 +43,7 @@ public final class AppUpdater {
   public static final String RELEASES_TAG_BASE = "https://github.com/" + REPO + "/releases/tag/";
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
-  public static final String USER_AGENT = "PadFont/1.3.6";
+  public static final String USER_AGENT = "PadFont/1.3.7";
   public static final int TIMEOUT_MS = 8000;
   public static final int DOWNLOAD_READ_TIMEOUT_MS = 30000;
   public static final long MAX_APK_BYTES = 64L * 1024L * 1024L;
@@ -651,8 +651,15 @@ public final class AppUpdater {
   public static Release fallbackRelease(String tag) throws IOException {
     if (tag == null || tag.trim().isEmpty()) throw new IOException("no release tag");
     String t = tag.trim();
+    // v1.3.7 cross-patch (PadCTS v1.3.8 · SmoothOS v0.4.7 · PayCal v0.5.3): the fallback
+    // release must build exactly the URLs the download policy accepts. Before, a tag such as
+    // "1.3.7" (no v) or "V1.3.7" (uppercase) still built a release whose asset URL
+    // (.../releases/download/<tag>/PadFont-<ver>.apk) releaseDownloadPath refused, so the check
+    // "succeeded" and the download failed with "disallowed download url". Only the canonical
+    // lower-case v<version> tag is accepted now — the same rule releaseDownloadPath and the
+    // release page URL follow.
+    if (!canonicalReleaseTag(t)) throw new IOException("bad release tag " + t);
     String version = normalizeVersion(t);
-    if (!isValidVersion(version)) throw new IOException("bad release tag " + t);
     String apkName = "PadFont-" + version + ".apk";
     if (!safeApkName(apkName)) throw new IOException("bad release asset name " + apkName);
     String base = RELEASES_DOWNLOAD_BASE + t + "/";
@@ -670,6 +677,23 @@ public final class AppUpdater {
         apkName + ".sha256",
         base + apkName + ".sha256",
         null);
+  }
+
+  /**
+   * v1.3.7 cross-patch: true only for a canonical release tag — lower-case {@code v} followed by
+   * the exact normalized version ({@code "v" + normalizeVersion(tag) == tag}) that {@link
+   * #isValidVersion(String)} accepts. {@link #fallbackRelease(String)} and {@link
+   * #releaseDownloadPath(String)} share this one rule, so every URL a fallback release builds
+   * passes {@link #isAllowedDownloadUrl(String)}. "1.3.7", "V1.3.7", "vv1.3.7" and "v" are
+   * refused.
+   */
+  public static boolean canonicalReleaseTag(String tag) {
+    if (tag == null) return false;
+    if (!tag.startsWith("v")) return false;
+    String version = normalizeVersion(tag);
+    if (version.startsWith("v") || version.startsWith("V")) return false;
+    if (!isValidVersion(version)) return false;
+    return ("v" + version).equals(tag);
   }
 
   /**
@@ -811,10 +835,9 @@ public final class AppUpdater {
     if (slash <= 0 || slash == rest.length() - 1 || rest.indexOf('/', slash + 1) >= 0) return false;
     String tag = rest.substring(0, slash);
     String asset = rest.substring(slash + 1);
-    if (!tag.startsWith("v")) return false;
+    // v1.3.7 cross-patch: one shared canonical-tag rule (fallbackRelease builds with the same).
+    if (!canonicalReleaseTag(tag)) return false;
     String ver = normalizeVersion(tag);
-    if (!isValidVersion(ver)) return false;
-    if (!("v" + ver).equals(tag)) return false;
     return asset.equals(APK_PREFIX + ver + APK_SUFFIX)
         || asset.equals(APK_PREFIX + ver + APK_SUFFIX + ".sha256");
   }

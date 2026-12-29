@@ -2,6 +2,17 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.3.7 (2026-12-29) — 업데이트 팝업 확인 기록·`[진단 복사]`·다음 행동 콜아웃 · 정규 태그 공유 · 아코디언 고아 pref 정리 · `snapshotPrefs` (정식)
+
+- **① 업데이트 팝업 확인 기록·진단**: `showUpdateDialog`에도 설정 카드와 같은 최근 확인 기록 3줄(요약 1줄 `UpdateHistory.summaryLine` + `UpdateHistory.line` 3줄)과 `[진단 복사]`(`update_diag_copy_btn`, 성공/실패 토스트 구분, 전체 폭 열)를 넣었습니다. `UpdateHistory.nextActionKey`/`nextAction`은 **오프라인 → `update_next_offline`**, **HTTP 403 → `update_next_http_403`**, **시간 초과 → `update_next_timeout`** 세 가지에만 다음 행동 한 줄을 주고, 카드·팝업 모두 기록 아래 경고 콜아웃(`update_next_title`)으로 보여 줍니다.
+- **② 아코디언 `open.*`/`help.*` 고아 pref 정리**: 새 순수 Java `AccordionPrefs`(17개 섹션 화이트리스트·`isKnownPref`·`staleKeys`·`bool`)를 추가하고 `MainActivity.cleanOrphanAccordionPrefs()`가 시작 시 화이트리스트 밖 `open.*`/`help.*`와 Boolean이 아닌 손상 키만 제거합니다(`lang`·테마·업데이트 pref는 보존). `Views.sectionAccordion`은 `prefSnapshot` + `AccordionPrefs.bool`로 타입 안전하게 읽습니다.
+- **③ 교차 패치 (`PadCTS v1.3.8` · `SmoothOS v0.4.7` · `PayCal v0.5.3`)**: `AppUpdater.canonicalReleaseTag`로 `fallbackRelease`·`releaseDownloadPath`가 정규 소문자 `v<버전>` 태그만 수용(`1.3.7`·`V1.3.7`·`vv1.3.7` 거부) · `UpdateHistory.MAX_AT_MS`(2100년) 유지 + `1e309`·거대 정수 거부 테스트 · 마지막 확인 실패 뒤 묵은 latest로 "최신 버전입니다" 오표시 방지(`lastUpdateOk` 분기 + `cleanUpdateError`, 빈 값 → `update_error_unknown`) · 실제 GitHub 302 `Location`(943자) 통과 유지.
+- **④ 감사 수정**: 비정규 태그가 확인은 성공하고 다운로드에서만 막히던 `fallbackRelease` 문제, `updateStatusText`의 묵은 최신 버전 문구, `checkDelivery` 실패 상태 줄의 미분류 원문·빈 문자열, `safe*Pref`/`Lang.Store.read`의 무가드 `getAll()`(`snapshotPrefs`로 대체), `Views.sectionAccordion`의 무가드 이중 `getAll()`, 아코디언 고아/손상 pref 잔존.
+- 버전: `v1.3.7` (`versionName="1.3.7"`, `versionCode="51"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.3.6`→`PadFont/1.3.7` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
+- APK: `PadFont-1.3.7.apk` · 602,361 bytes = 602.36 KB = 0.60 MB · SHA-256 `a092268d359322228f5a5ea4134369153e8f2b606d323fbbe1f27010059ec709`.
+- 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 566 · Lang 4,232 · Guide 733 · AppUpdater+manifest 586 · UI model 1,859 · SliderTouchTest 49 · CompareSample 405 · font.sh 32 · CI 도우미 880 — 합계 9,342체크(v1.3.6 9,187 → +155).
+- 릴리스 노트: [docs/releases/v1.3.7.md](docs/releases/v1.3.7.md)
+
 ## v1.3.6 (2026-12-29) — 확인 기록 비우기·실패 사유 분류·진단 복사/공유 · 자산 폴백 제거·시각 상한·JSON 깊이 제한 (정식)
 
 - **① 확인 기록 마무리**: 카드의 최근 확인 기록 3줄 아래에 `[기록 비우기]`(건수 안내 확인 창 → `update_check_history`만 제거, 마지막 결과·대기 APK 유지, TalkBack `update_history_clear_a11y`), `[진단 복사]`(성공/실패 토스트 구분), `[진단 공유]`(`ACTION_SEND`, 새 권한 0, 실패 시 클립보드 폴백)를 추가했습니다. `UpdateHistory.line`이 `성공/실패 · MM-dd HH:mm — 분류 라벨` 한 줄을 만들고, `UpdateHistory.failureReasonKey`/`reasonLabel`/`httpStatus`가 `HTTP 403` → 오프라인 → 시간 초과 → 기타 HTTP → TLS → 응답 형식 오류 → 요청 차단 순으로 6개 언어 분류합니다(`HTTP 403 / timed out`은 `HTTP 403` 우선).

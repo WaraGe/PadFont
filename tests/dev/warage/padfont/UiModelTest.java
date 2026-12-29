@@ -838,11 +838,11 @@ public final class UiModelTest {
 
     // ---- 9. v1.2.8 version + documentation coherence (v1.2.7 history kept) ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.3.6\"")
-            && manifest.contains("android:versionCode=\"50\""),
-        "manifest is v1.3.6 / versionCode 50");
+    check(manifest.contains("android:versionName=\"1.3.7\"")
+            && manifest.contains("android:versionCode=\"51\""),
+        "manifest is v1.3.7 / versionCode 51");
     String changelog = read("CHANGELOG.md");
-    check(changelog.contains("## v1.3.6") && changelog.contains("## v1.3.5") && changelog.contains("## v1.3.4") && changelog.contains("## v1.3.3") && changelog.contains("## v1.3.2") && changelog.contains("## v1.3.1") && changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
+    check(changelog.contains("## v1.3.7") && changelog.contains("## v1.3.6") && changelog.contains("## v1.3.5") && changelog.contains("## v1.3.4") && changelog.contains("## v1.3.3") && changelog.contains("## v1.3.2") && changelog.contains("## v1.3.1") && changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
             && changelog.contains("## v1.2.5") && changelog.contains("## v1.2.4")
             && changelog.contains("## v1.2.3") && changelog.contains("## v1.2.2")
             && changelog.contains("## v1.2.1") && changelog.contains("## v1.2")
@@ -917,16 +917,16 @@ public final class UiModelTest {
     boolean readmesOk = true;
     for (String path : readmePaths) {
       String r = read(path);
-      if (!r.contains("v1.3.6") || !r.contains("CHANGELOG.md")
-          || !r.contains("releases/v1.3.6.md") || !r.contains("OPD2515"))
+      if (!r.contains("v1.3.7") || !r.contains("CHANGELOG.md")
+          || !r.contains("releases/v1.3.7.md") || !r.contains("OPD2515"))
         readmesOk = false;
     }
-    check(readmesOk, "all six READMEs + GUIDE carry the v1.3.6 summary, the CHANGELOG link and the v1.3.6 release notes link");
+    check(readmesOk, "all six READMEs + GUIDE carry the v1.3.7 summary, the CHANGELOG link and the v1.3.7 release notes link");
     String readmeKo = read("README.md");
     check(readmeKo.contains("한국어") && readmeKo.contains("English") && readmeKo.contains("简体中文")
             && readmeKo.contains("繁體中文") && readmeKo.contains("日本語") && readmeKo.contains("ไทย")
-            && readmeKo.contains("v1.3.6"),
-        "README.md keeps the 6-language switch links and carries v1.3.6");
+            && readmeKo.contains("v1.3.7"),
+        "README.md keeps the 6-language switch links and carries v1.3.7");
 
     // ---- 10. v1.2: launch popup ON/OFF + snooze + re-create guard, transparency slider ----
     // The old v1.1 behaviour (daily-only check, silent check showing the dialog however it was
@@ -1718,13 +1718,15 @@ public final class UiModelTest {
         "v1.2.8: MainActivity saves/restores the section anchor and resets it on tab switches");
 
     // ③ Accordion "?" help persistence (help.<key>) + TalkBack traversal order / pane title.
-    check(views.contains("final String helpPref = \"help.\" + key;")
-            && views.contains("helpVal instanceof Boolean ? (Boolean) helpVal : false")
+    check(views.contains("final String helpPref = AccordionPrefs.HELP_PREFIX + key;")
+            && views.contains("final boolean open = AccordionPrefs.bool(prefMap, pref, openByDefault);")
+            && views.contains("help != null && !help.isEmpty() && AccordionPrefs.bool(prefMap, helpPref, false);")
+            && views.contains("private static java.util.Map<String, ?> prefSnapshot(")
             && views.contains("helpBtn.setText(helpOpen ? \"×\" : \"?\");")
             && views.contains("helpView.setVisibility(helpOpen ? View.VISIBLE : View.GONE);")
             && views.contains("prefs.edit().putBoolean(helpPref, show).apply();")
             && views.contains("Lang.f(helpOpen ? \"a11y_help_hide\" : \"a11y_help_show\", title)"),
-        "v1.2.8: ? help open state persists under help.<key> and restores the × icon, visibility, description and tooltip");
+        "v1.2.8/v1.3.7: ? help open state persists under help.<key>, restores the × icon, visibility, description and tooltip, and both accordion booleans go through AccordionPrefs.bool on a guarded prefs snapshot");
     check(views.contains("tap.setId(View.generateViewId());")
             && views.contains("helpBtn.setAccessibilityTraversalAfter(lastHeaderId);")
             && views.contains("helpView.setAccessibilityTraversalAfter(helpBtn.getId());")
@@ -2539,6 +2541,108 @@ public final class UiModelTest {
         "docs/releases/v1.3.6.md exists and records the new features, audit fixes, the APK, versionCode 50 and v1.3.7 candidates");
     check(read("docs/releases/v1.3.5.md").contains("v1.3.6"),
         "docs/releases/v1.3.5.md still records its v1.3.6 candidates");
+
+    // ---- v1.3.7: popup history/diagnostics, next-action callout, accordion orphan prefs + whitelist ----
+    String mainV137 = read("src/dev/warage/padfont/MainActivity.java");
+    String viewsV137 = read("src/dev/warage/padfont/Views.java");
+    check(AccordionPrefs.KEYS.length == 17 && AccordionPrefs.keys().size() == 17,
+        "v1.3.7: AccordionPrefs whitelists the 17 accordion sections");
+    boolean allKeysKnown = true;
+    boolean allKeysInMain = true;
+    for (String k : AccordionPrefs.KEYS) {
+      if (!AccordionPrefs.isKnownKey(k) || !AccordionPrefs.isKnownPref("open." + k)
+          || !AccordionPrefs.isKnownPref("help." + k)) allKeysKnown = false;
+      if (!mainV137.contains("\"" + k + "\"")) allKeysInMain = false;
+    }
+    check(allKeysKnown, "v1.3.7: every whitelisted key accepts open.<key> and help.<key> only");
+    check(allKeysInMain && countOf(mainV137, "Views.sectionAccordion(") == AccordionPrefs.KEYS.length,
+        "v1.3.7: the 17 rendered accordion keys in MainActivity match the AccordionPrefs whitelist exactly");
+    check(!AccordionPrefs.isKnownKey("home.setup") && !AccordionPrefs.isKnownKey("settings.old")
+            && !AccordionPrefs.isKnownKey("") && !AccordionPrefs.isKnownKey(null)
+            && !AccordionPrefs.isKnownPref("open.home.setup") && !AccordionPrefs.isKnownPref("help.")
+            && !AccordionPrefs.isKnownPref("open.") && !AccordionPrefs.isKnownPref("Open.home.status")
+            && !AccordionPrefs.isKnownPref("lang") && !AccordionPrefs.isKnownPref(null)
+            && AccordionPrefs.isAccordionPref("open.x") && AccordionPrefs.isAccordionPref("help.x")
+            && !AccordionPrefs.isAccordionPref("lang") && !AccordionPrefs.isAccordionPref(null),
+        "v1.3.7: unknown, empty, null, wrong-prefix and non-accordion keys are refused by the whitelist");
+    Map<String, Object> rawPrefs = new HashMap<>();
+    rawPrefs.put("lang", "ko");
+    rawPrefs.put("open.home.status", Boolean.TRUE);
+    rawPrefs.put("help.guide.more", Boolean.FALSE);
+    rawPrefs.put("open.home.setup", Boolean.TRUE);
+    rawPrefs.put("help.guide.old", Boolean.TRUE);
+    rawPrefs.put("open.settings.update", "yes");
+    rawPrefs.put("theme", "dark");
+    java.util.List<String> stale = AccordionPrefs.staleKeys(rawPrefs);
+    check(stale.size() == 3 && stale.get(0).equals("help.guide.old")
+            && stale.get(1).equals("open.home.setup") && stale.get(2).equals("open.settings.update"),
+        "v1.3.7: staleKeys lists orphan open.*/help.* keys and wrong-typed known keys, never lang/theme/others");
+    check(AccordionPrefs.staleKeys(null).isEmpty() && AccordionPrefs.staleKeys(new HashMap<>()).isEmpty()
+            && AccordionPrefs.staleKeys(java.util.Collections.singletonMap("lang", "ko")).isEmpty(),
+        "v1.3.7: staleKeys is empty for null/empty/non-accordion prefs");
+    check(AccordionPrefs.bool(rawPrefs, "open.home.status", false)
+            && !AccordionPrefs.bool(rawPrefs, "help.guide.more", true)
+            && AccordionPrefs.bool(rawPrefs, "open.settings.update", true)
+            && !AccordionPrefs.bool(rawPrefs, "open.settings.update", false)
+            && AccordionPrefs.bool(rawPrefs, "missing", true)
+            && !AccordionPrefs.bool(null, "open.home.status", false),
+        "v1.3.7: AccordionPrefs.bool reads Boolean values and falls back for missing/wrong-typed/null");
+    check(viewsV137.contains("AccordionPrefs.OPEN_PREFIX + key") && viewsV137.contains("AccordionPrefs.HELP_PREFIX + key")
+            && viewsV137.contains("AccordionPrefs.bool(prefMap, pref, openByDefault)")
+            && viewsV137.contains("AccordionPrefs.bool(prefMap, helpPref, false)")
+            && viewsV137.contains("private static java.util.Map<String, ?> prefSnapshot(")
+            && viewsV137.contains("catch (RuntimeException e) {")
+            && !viewsV137.contains("prefs.getAll().get("),
+        "v1.3.7: Views.sectionAccordion reads both booleans through AccordionPrefs.bool on a guarded snapshot");
+    String dialogV137 = methodBody(mainV137, "private void showUpdateDialog(final AppUpdater.Release rel, String currentVersion)");
+    check(dialogV137.contains("java.util.List<UpdateHistory.Record> dialogHistory = checkHistory();")
+            && dialogV137.contains("Views.caption(box, Lang.f(\"update_history_title\", dialogHistory.size()));")
+            && dialogV137.contains("String dialogSummary = UpdateHistory.summaryLine(dialogHistory);")
+            && dialogV137.contains("Views.caption(box, \"\\u2022 \" + UpdateHistory.line(rec, formatHistoryTime(rec.atMs)));")
+            && dialogV137.contains("String dialogNext = UpdateHistory.nextAction(dialogHistory.get(0));")
+            && dialogV137.contains("Views.callout(box, Views.Tone.WARNING, Lang.t(\"update_next_title\"), dialogNext);")
+            && dialogV137.contains("Lang.t(\"update_diag_copy_btn\"), this::copyUpdateDiagnostics")
+            && dialogV137.contains("dialogDiagCopy.setContentDescription(Lang.t(\"update_diag_copy_a11y\"));")
+            && dialogV137.contains("Views.buttonColumn(box)"),
+        "v1.3.7: showUpdateDialog shows the 3-line history summary, next-action callout and [진단 복사] in a full-width column");
+    String cardV137 = methodBody(mainV137, "private void buildUpdateCard(LinearLayout body)");
+    check(cardV137.contains("String historySummary = UpdateHistory.summaryLine(checkHistory);")
+            && cardV137.contains("if (!historySummary.isEmpty()) Views.caption(body, historySummary);")
+            && cardV137.contains("String nextAction = UpdateHistory.nextAction(checkHistory.get(0));")
+            && cardV137.contains("Views.callout(body, Views.Tone.WARNING, Lang.t(\"update_next_title\"), nextAction);")
+            && cardV137.contains("this::copyUpdateDiagnostics"),
+        "v1.3.7: the settings update card carries the summary line and the WARNING next-action callout");
+    // Budget: the popup [진단 복사] label must fit the 0.9 × 360 dp dialog inner width (324 - 2×24 = 276 dp)
+    // at 1.15× font, and the Korean summary line fits the 360 dp card within 2 caption lines.
+    double widestDiag137 = 0;
+    for (String code : Lang.CODES) {
+      double w = estWidthDp(Lang.t(code, "update_diag_copy_btn"), 15f) * 1.15;
+      if (w > widestDiag137) widestDiag137 = w;
+    }
+    double dialogInner360 = 0.9 * 360 - 2 * UiSpec.DIALOG_PADDING;
+    check(widestDiag137 <= dialogInner360,
+        "v1.3.7: the popup [진단 복사] label fits the 360 dp dialog inner width at 1.15× ("
+            + Math.round(widestDiag137) + "dp ≤ " + Math.round(dialogInner360) + "dp)");
+    String koSummary = Lang.format("ko", "update_hist_summary", 1, 2) + " · " + Lang.t("ko", "update_reason_http_403") + " ×1";
+    double summaryW = estWidthDp(koSummary, 13f) * 1.15;
+    int summaryLines = (int) Math.ceil(summaryW / NarrowLayout.cardContentWidthDp(360));
+    check(summaryLines <= 2,
+        "v1.3.7: the Korean history summary wraps to at most 2 caption lines on a 360 dp card at 1.15× ("
+            + summaryLines + " lines)");
+    for (String key : new String[] {"update_next_title", "update_next_offline", "update_next_http_403",
+        "update_next_timeout", "update_hist_summary", "update_error_unknown"}) {
+      check(Lang.hasKey(key) && !Lang.t("ko", key).equals(key),
+          "v1.3.7: Lang has the 6-language string " + key);
+    }
+    String notes137 = read("docs/releases/v1.3.7.md");
+    check(notes137.contains("PadFont v1.3.7") && notes137.contains("PadFont-1.3.7.apk")
+            && notes137.contains("versionCode 51") && notes137.contains("canonicalReleaseTag")
+            && notes137.contains("update_next_http_403") && notes137.contains("update_diag_copy_btn")
+            && notes137.contains("AccordionPrefs") && notes137.contains("snapshotPrefs")
+            && notes137.contains("v1.3.8"),
+        "docs/releases/v1.3.7.md exists and records the popup history/diagnostics, next action, accordion cleanup, cross-patch, audit and v1.3.8 candidates");
+    check(read("docs/releases/v1.3.6.md").contains("v1.3.7"),
+        "docs/releases/v1.3.6.md still records its v1.3.7 candidates");
 
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
   }

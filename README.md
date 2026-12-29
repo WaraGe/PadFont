@@ -8,7 +8,7 @@
 
 TTF·OTF 파일로 OPPO Pad Mini의 시스템 글꼴을 바꿉니다. 한글과 영문을 따로 선택하고 예문으로 미리 볼 수 있습니다. **임시 루팅 권한이 필요합니다.**
 
-> **v1.3.6** — **확인 기록 비우기(`[기록 비우기]`) · 실패 사유 분류(6개 언어) · 업데이트 진단 복사·공유(`[진단 복사]`/`[진단 공유]`) · 다른 버전 자산 폴백 제거 · `UpdateHistory` 시각 상한(`MAX_AT_MS`) · JSON 깊이 제한(`MAX_DEPTH`)** — 최근 확인 기록 3줄에 건수 안내 확인 창을 거치는 `[기록 비우기]`(마지막 결과·대기 APK는 유지)를 넣고, 실패 사유를 `HTTP 403` → 오프라인 → 시간 초과 → TLS → 형식 오류 → 차단으로 분류해 6개 언어로 표시합니다(`HTTP 403 / timed out`은 `HTTP 403` 우선). `[진단 복사]`(성공/실패 토스트 구분)와 `[진단 공유]`(`ACTION_SEND`, 새 권한 없음, 실패 시 클립보드 폴백)가 버전·마지막 확인·최신 버전·APK 크기·대기 APK·서명 키·확인 기록 3줄을 담은 진단 본문을 내보냅니다. 감사 수정: `parseLatestRelease`의 다른 버전 자산 폴백 제거(`PadFont-<ver>.apk`/`.sha256`만), `sha512:` 다이제스트를 SHA-256으로 오인하던 문제, 깊은 JSON 중첩의 `StackOverflowError`, `UpdateHistory` 시각 상한 2100년(`1e300` 거부), 확인 실패 경로 prefs 예외 시 확인 슬롯 잠금 방지. 자세한 변경점: [CHANGELOG.md](CHANGELOG.md) · [v1.3.6 릴리스 노트](docs/releases/v1.3.6.md)
+> **v1.3.7** — **업데이트 팝업 확인 기록 3줄·`[진단 복사]` · 실패별 다음 행동 콜아웃(`오프라인`·`HTTP 403`·`시간 초과`) · 정규 태그 `canonicalReleaseTag` · 아코디언 고아 pref 정리(`AccordionPrefs`) · `snapshotPrefs`** — 업데이트 팝업에도 최근 확인 기록(요약 1줄 + 3줄)과 `[진단 복사]`(성공/실패 토스트 구분)를 넣고, 마지막 확인이 실패면 오프라인·HTTP 403·시간 초과에 한해 다음에 해볼 일을 경고 콜아웃으로 보여 줍니다. `AppUpdater.canonicalReleaseTag`는 정규 소문자 `v<버전>` 태그만 받아 `fallbackRelease`·`releaseDownloadPath`가 같은 규칙을 쓰고, 실패 뒤 묵은 최신 버전 문구 대신 분류된 실패 사유(빈 값은 "알 수 없는 오류")를 표시합니다. `AccordionPrefs` 화이트리스트로 `open.*`/`help.*` 고아·손상 pref를 시작 시 정리하고 모든 pref 읽기를 `snapshotPrefs` 가드로 감쌌습니다. 자세한 변경점: [CHANGELOG.md](CHANGELOG.md) · [v1.3.7 릴리스 노트](docs/releases/v1.3.7.md)
 
 ## 어떻게 적용되나요?
 
