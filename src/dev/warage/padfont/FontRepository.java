@@ -733,7 +733,7 @@ public final class FontRepository {
         .append(' ').append(STAGE_LIST_FILE).append(' ').append(LIST_FILE).append(".new ")
         .append(META_FILE).append(".new ").append(DIR).append("/font.sh.new || true\n");
     s.append("rm -rf ").append(DIR).append("/prev ").append(DIR).append("/prev.tmp || true\n");
-    s.append("rm -f ").append(DIR).append("/status.tmp || true\n");
+    s.append("rm -f ").append(DIR).append("/status.tmp ").append(DIR).append("/status.tmp.* || true\n");
     s.append("sh ").append(DIR).append("/font.sh restore >/dev/null 2>&1 || true\n");
     s.append("exit 0\n");
     s.append("fi\n");
@@ -821,7 +821,7 @@ public final class FontRepository {
           .append(META_FILE)
           .append(".new ")
           .append(STATUS_FILE)
-          .append(".tmp ")
+          .append(".tmp* ")
           .append(DIR)
           .append("/font.sh.new ")
           // v1.3.0 audit: a crashed/failed commit can leave the DIR/prev rollback snapshot
@@ -1077,11 +1077,21 @@ public final class FontRepository {
         + ".new; exit 12; fi\n";
   }
 
-  /** Writes {@code content} to {@code path} with one or more small su scripts. Null = success. */
-  private String writeFileChunked(String path, String content, long timeoutSec) {
+  /**
+   * Writes {@code content} to {@code path} with one or more small su scripts. Null = success.
+   *
+   * <p>v1.3.2 audit: a failure in the middle of a multi-chunk write used to leave the first
+   * chunks of the target file on disk until a caller happened to clean it up. Every chunk
+   * failure now removes the partial target before returning. Callers only pass stage/ or *.new
+   * paths, so this can never delete a saved canonical font/XML/list.
+   */
+  String writeFileChunked(String path, String content, long timeoutSec) {
     for (String script : writeFileChunkScripts(path, content)) {
       RootRunner.Result rr = root.su(script, timeoutSec);
-      if (!rr.ok()) return rr.failureDetail();
+      if (!rr.ok()) {
+        root.su("rm -f " + RootRunner.q(path) + " || true\n", 15);
+        return rr.failureDetail();
+      }
     }
     return null;
   }

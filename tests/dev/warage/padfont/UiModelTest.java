@@ -837,11 +837,11 @@ public final class UiModelTest {
 
     // ---- 9. v1.2.8 version + documentation coherence (v1.2.7 history kept) ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.3.1\"")
-            && manifest.contains("android:versionCode=\"45\""),
-        "manifest is v1.3.1 / versionCode 45");
+    check(manifest.contains("android:versionName=\"1.3.2\"")
+            && manifest.contains("android:versionCode=\"46\""),
+        "manifest is v1.3.2 / versionCode 46");
     String changelog = read("CHANGELOG.md");
-    check(changelog.contains("## v1.3.1") && changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
+    check(changelog.contains("## v1.3.2") && changelog.contains("## v1.3.1") && changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
             && changelog.contains("## v1.2.5") && changelog.contains("## v1.2.4")
             && changelog.contains("## v1.2.3") && changelog.contains("## v1.2.2")
             && changelog.contains("## v1.2.1") && changelog.contains("## v1.2")
@@ -916,16 +916,16 @@ public final class UiModelTest {
     boolean readmesOk = true;
     for (String path : readmePaths) {
       String r = read(path);
-      if (!r.contains("v1.3.1") || !r.contains("CHANGELOG.md")
-          || !r.contains("releases/v1.3.1.md") || !r.contains("OPD2515"))
+      if (!r.contains("v1.3.2") || !r.contains("CHANGELOG.md")
+          || !r.contains("releases/v1.3.2.md") || !r.contains("OPD2515"))
         readmesOk = false;
     }
-    check(readmesOk, "all six READMEs + GUIDE carry the v1.3.1 summary, the CHANGELOG link and the v1.3.1 release notes link");
+    check(readmesOk, "all six READMEs + GUIDE carry the v1.3.2 summary, the CHANGELOG link and the v1.3.2 release notes link");
     String readmeKo = read("README.md");
     check(readmeKo.contains("한국어") && readmeKo.contains("English") && readmeKo.contains("简体中文")
             && readmeKo.contains("繁體中文") && readmeKo.contains("日本語") && readmeKo.contains("ไทย")
-            && readmeKo.contains("v1.3.1"),
-        "README.md keeps the 6-language switch links and carries v1.3.1");
+            && readmeKo.contains("v1.3.2"),
+        "README.md keeps the 6-language switch links and carries v1.3.2");
 
     // ---- 10. v1.2: launch popup ON/OFF + snooze + re-create guard, transparency slider ----
     // The old v1.1 behaviour (daily-only check, silent check showing the dialog however it was
@@ -2124,6 +2124,60 @@ public final class UiModelTest {
         "v1.3.1: update card / dialog show the decimal APK size via the 6-language update_apk_size string");
     check(Lang.hasKey("update_apk_size") && !AppUpdater.formatBytes(999999L).contains("iB") && AppUpdater.formatBytes(999999L).equals("1.00 MB"),
         "v1.3.1: APK size label is decimal (MB) with the 999,999 B → 1.00 MB boundary");
+
+    // ---- v1.3.2: font.sh set_status concurrency + chunked write cleanup + card strings ----
+    String fontShV132 = read("assets/padfont/font.sh");
+    String repoV132 = read("src/dev/warage/padfont/FontRepository.java");
+    check(fontShV132.contains("tmp=\"$STATUS.tmp.$$\"")
+            && fontShV132.contains("mv -f \"$tmp\" \"$STATUS\"")
+            && !fontShV132.contains("> \"$STATUS.tmp\"") ,
+        "v1.3.2: font.sh writes status through a per-PID temp file (status.tmp.$$) so a concurrent boot hook and app never clobber each other");
+    check(repoV132.contains("String writeFileChunked(String path, String content, long timeoutSec)")
+            && repoV132.contains("root.su(\"rm -f \" + RootRunner.q(path) + \" || true\\n\", 15);")
+            && repoV132.contains(".append(\"/status.tmp \").append(DIR).append(\"/status.tmp.* || true\\n\");")
+            && repoV132.contains(".append(\".tmp* \")"),
+        "v1.3.2: a failed chunked write deletes its partial target and cleanup also removes status.tmp.* files");
+    // 360 dp / 1.15× large-font budget: new captions wrap to at most 2 lines, the new full-width
+    // toggle button stays at most 2 lines on a narrow card.
+    int worstCaptionLines = 0;
+    String worstCaption = "";
+    for (String code : Lang.CODES) {
+      for (String key : new String[] {"update_signer_fingerprint", "update_pending_signer_fingerprint"}) {
+        double w = estWidthDp(Lang.f(code, key, "408e290b\u2026fd239d"), 12f) * 1.15;
+        int lines = (int) Math.ceil(w / NarrowLayout.cardContentWidthDp(360));
+        if (lines > worstCaptionLines) {
+          worstCaptionLines = lines;
+          worstCaption = code + ":" + key;
+        }
+      }
+    }
+    check(worstCaptionLines <= 2,
+        "v1.3.2: signer fingerprint captions wrap to at most 2 lines on a 360 dp card at 1.15× font ("
+            + worstCaption + " → " + worstCaptionLines + " lines)");
+    int worstToggleLines = 0;
+    for (String code : Lang.CODES) {
+      for (String key : new String[] {"update_notes_more", "update_notes_less"}) {
+        double w = estWidthDp(Lang.t(code, key), 15f) * 1.15;
+        int lines = (int) Math.ceil(w / (NarrowLayout.cardContentWidthDp(360) - 36f));
+        if (lines > worstToggleLines) worstToggleLines = lines;
+      }
+    }
+    check(worstToggleLines <= 2,
+        "v1.3.2: release-note toggle button labels wrap to at most 2 lines on a 360 dp card at 1.15× font ("
+            + worstToggleLines + " lines)");
+    check(Lang.hasKey("update_notes_more") && Lang.hasKey("update_notes_less")
+            && Lang.hasKey("update_signer_fingerprint") && Lang.hasKey("update_pending_signer_fingerprint"),
+        "v1.3.2: note toggle and signer fingerprint strings exist in 6 languages");
+    String mainV132 = read("src/dev/warage/padfont/MainActivity.java");
+    check(mainV132.contains("private void recordCheckFailure(final String error)")
+            && mainV132.contains("private String installedSignerFingerprint()")
+            && mainV132.contains("private String archiveSignerFingerprint(File apk)")
+            && mainV132.contains("private static String boundedNotes(String body)")
+            && mainV132.contains("latestNotesBody = boundedNotes(res.release.body);")
+            && mainV132.contains("installedSignerFp = installedSignerFingerprint();"),
+        "v1.3.2: MainActivity has failure recording, bounded stored notes and installed/pending signer fingerprint helpers");
+    check(read("docs/releases/v1.3.1.md").contains("v1.3.2"),
+        "docs/releases/v1.3.1.md carries the v1.3.2 candidates");
 
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
   }

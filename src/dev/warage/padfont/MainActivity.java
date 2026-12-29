@@ -95,6 +95,13 @@ public final class MainActivity extends Activity {
   private static final String P_UPDATE_PAGE = "update_page";
   /** True while an update download/verify is active (v1.1.4, survives recreate). */
   private static final String P_UPDATE_ACTIVE = "update_active";
+  /** v1.3.2: last check result and its reason (recorded even when the check throws unexpectedly). */
+  private static final String P_UPDATE_LAST_OK = "update_last_ok";
+  private static final String P_UPDATE_LAST_ERROR = "update_last_error";
+  /** v1.3.2: raw release notes of the last checked release (update card collapse/expand source). */
+  private static final String P_UPDATE_NOTES = "update_notes";
+  /** v1.3.2: whether the update card release notes are expanded (kept across renders/recreates). */
+  private static final String P_UPDATE_NOTES_OPEN = "update_notes_open";
   private static final long UPDATE_INTERVAL_MS = 24L * 60L * 60L * 1000L;
 
   private final RootRunner root = new RootRunner();
@@ -192,8 +199,17 @@ public final class MainActivity extends Activity {
   private String lastUpdatePageUrl = "";
   /** v1.2.9: SHA-256 of the APK waiting for the install permission (short form in the card). */
   private String pendingApkSha = "";
+  /** v1.3.2: short signing-key fingerprint (first 8…last 6 hex) of the installed app. */
+  private String installedSignerFp = "";
+  /** v1.3.2: short signing-key fingerprint (first 8…last 6 hex) of the pending APK. */
+  private String pendingApkSignerFp = "";
   /** v1.2.9: signer comparison state of the pending APK (AppUpdater.SIGNER_*). */
   private int pendingApkSigner = AppUpdater.SIGNER_UNKNOWN;
+  /** v1.3.2: last check result flag/reason + release notes body + expanded state for the card. */
+  private boolean lastUpdateOk;
+  private String lastUpdateError = "";
+  private String latestNotesBody = "";
+  private boolean notesExpanded;
   /** Release fetched by the last update check (v1.1.1: remembered so the install button works). */
   private AppUpdater.Release pendingRelease;
   /** APK waiting for the user to grant "Install unknown apps" in system settings. */
@@ -259,6 +275,7 @@ public final class MainActivity extends Activity {
     iconId = enabledIconFromPackage();
     loadUpdateState();
     refreshPendingSummary();
+    installedSignerFp = installedSignerFingerprint();
     adoptUpdateDownload();
     adoptUpdateCheck();
     if (Build.VERSION.SDK_INT >= 30) {
@@ -1947,6 +1964,35 @@ public final class MainActivity extends Activity {
     stateView.setPadding(0, Views.dp(this, UiSpec.GROUP_GAP), 0, 0);
     body.addView(stateView);
 
+    // v1.3.2: release notes of the known newer release — collapsed to the summary and expanded
+    // on request (expanded state is kept in prefs across re-renders, recreates and language
+    // switches) + the installed app's short signing-key fingerprint (first 8…last 6 hex).
+    if (lastUpdateHadNewer && !lastUpdateTag.isEmpty()) {
+      String notesBody = latestNotesBody;
+      String notesSummary = AppUpdater.summarizeNotes(notesBody, AppUpdater.MAX_NOTES_LINES);
+      if (!notesSummary.isEmpty()) {
+        final boolean collapsible = AppUpdater.notesCollapsible(notesBody);
+        final boolean expanded = collapsible && notesExpanded;
+        Views.body(body, expanded ? AppUpdater.notesFull(notesBody) : notesSummary);
+        if (collapsible) {
+          Views.button(
+              Views.actions(body),
+              Lang.t(expanded ? "update_notes_less" : "update_notes_more"),
+              () -> {
+                notesExpanded = !expanded;
+                getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean(P_UPDATE_NOTES_OPEN, notesExpanded)
+                    .apply();
+                if (Tabs.SETTINGS.equals(tab)) render();
+              });
+        }
+      }
+      if (!installedSignerFp.isEmpty()) {
+        Views.caption(body, Lang.f("update_signer_fingerprint", installedSignerFp));
+      }
+    }
+
     // v1.2.9: pending-APK install summary — the verified file's SHA-256 (short) and whether its
     // signing certificate matches the installed app.
     if (pendingInstall != null && pendingInstall.isFile()) {
@@ -1960,6 +2006,10 @@ public final class MainActivity extends Activity {
                 "update_install_summary",
                 AppUpdater.shortSha(pendingApkSha),
                 Lang.t(AppUpdater.signerSummaryKey(pendingApkSigner))));
+      }
+      // v1.3.2: short signing-key fingerprint of the verified pending APK.
+      if (!pendingApkSignerFp.isEmpty()) {
+        Views.caption(body, Lang.f("update_pending_signer_fingerprint", pendingApkSignerFp));
       }
     } else if (pendingRelease != null && pendingRelease.apkSize > 0L) {
       // v1.3.1: the release API reports the APK size — shown in decimal KB/MB before download.
@@ -1983,6 +2033,7 @@ public final class MainActivity extends Activity {
     final File apk = pendingInstall;
     if (apk == null || !apk.isFile()) {
       pendingApkSha = "";
+      pendingApkSignerFp = "";
       pendingApkSigner = AppUpdater.SIGNER_UNKNOWN;
       return;
     }
@@ -1994,15 +2045,75 @@ public final class MainActivity extends Activity {
           } catch (Exception ignored) {
           }
           final int signer = signerStateFor(apk);
+          final String signerFp = archiveSignerFingerprint(apk);
           final String fSha = sha;
           postUi(
               () -> {
                 if (pendingInstall != apk) return;
                 pendingApkSha = fSha;
                 pendingApkSigner = signer;
+                pendingApkSignerFp = signerFp;
                 if (Tabs.SETTINGS.equals(tab)) render();
               });
         });
+  }
+
+  /**
+   * v1.3.2: keeps the stored release notes bounded (the card's expanded view caps display at
+   * AppUpdater.NOTES_FULL_MAX_CHARS = 4000 characters).
+   */
+  private static String boundedNotes(String body) {
+    if (body == null) return "";
+    return body.length() > 8000 ? body.substring(0, 8000) : body;
+  }
+
+  /**
+   * v1.3.2: records a failed release check (time, last_ok=false, reason) from the worker thread
+   * without touching activity fields — SharedPreferences edits are thread-safe and the next
+   * launch's loadUpdateState picks the stamp up.
+   */
+  private void recordCheckFailure(final String error) {
+    final String reason = Diagnostics.clip(error == null ? "" : error, 300);
+    getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE)
+        .edit()
+        .putLong(P_UPDATE_LAST_MS, System.currentTimeMillis())
+        .putBoolean(P_UPDATE_LAST_OK, false)
+        .putString(P_UPDATE_LAST_ERROR, reason)
+        .apply();
+  }
+
+  /** v1.3.2: short signing-key fingerprint (first 8…last 6 hex) of the installed app. */
+  private String installedSignerFingerprint() {
+    try {
+      android.content.pm.PackageInfo mine =
+          getPackageManager()
+              .getPackageInfo(getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
+      android.content.pm.SigningInfo si = mine == null ? null : mine.signingInfo;
+      if (si == null) return "";
+      android.content.pm.Signature[] sigs =
+          si.hasMultipleSigners() ? si.getApkContentsSigners() : si.getSigningCertificateHistory();
+      if (sigs == null || sigs.length == 0) return "";
+      return AppUpdater.shortFingerprint(AppUpdater.sha256Hex(sigs[0].toByteArray()));
+    } catch (Exception e) {
+      return "";
+    }
+  }
+
+  /** v1.3.2: short signing-key fingerprint (first 8…last 6 hex) of a pending APK archive. */
+  private String archiveSignerFingerprint(File apk) {
+    try {
+      android.content.pm.PackageInfo archive =
+          getPackageManager()
+              .getPackageArchiveInfo(apk.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
+      android.content.pm.SigningInfo si = archive == null ? null : archive.signingInfo;
+      if (si == null) return "";
+      android.content.pm.Signature[] sigs =
+          si.hasMultipleSigners() ? si.getApkContentsSigners() : si.getSigningCertificateHistory();
+      if (sigs == null || sigs.length == 0) return "";
+      return AppUpdater.shortFingerprint(AppUpdater.sha256Hex(sigs[0].toByteArray()));
+    } catch (Exception e) {
+      return "";
+    }
   }
 
   /** Signer comparison of one archive against the installed app (AppUpdater.SIGNER_*). */
@@ -3432,6 +3543,10 @@ public final class MainActivity extends Activity {
     lastUpdatePageUrl = p.getString(P_UPDATE_PAGE, "");
     lastUpdateHadNewer = p.getBoolean(P_UPDATE_NEWER, false);
     promptedVersion = p.getString(P_UPDATE_PROMPTED, "");
+    lastUpdateOk = p.getBoolean(P_UPDATE_LAST_OK, false);
+    lastUpdateError = p.getString(P_UPDATE_LAST_ERROR, "");
+    latestNotesBody = p.getString(P_UPDATE_NOTES, "");
+    notesExpanded = p.getBoolean(P_UPDATE_NOTES_OPEN, false);
     pendingInstall = null;
     String pendingName = p.getString(P_UPDATE_PENDING, "");
     if (pendingName != null && !pendingName.isEmpty()) {
@@ -3462,6 +3577,10 @@ public final class MainActivity extends Activity {
         .putBoolean(P_UPDATE_NEWER, lastUpdateHadNewer)
         .putString(P_UPDATE_PROMPTED, promptedVersion == null ? "" : promptedVersion)
         .putBoolean(P_UPDATE_ACTIVE, updateDownloading)
+        .putBoolean(P_UPDATE_LAST_OK, lastUpdateOk)
+        .putString(P_UPDATE_LAST_ERROR, lastUpdateError == null ? "" : lastUpdateError)
+        .putString(P_UPDATE_NOTES, latestNotesBody == null ? "" : latestNotesBody)
+        .putBoolean(P_UPDATE_NOTES_OPEN, notesExpanded)
         .apply();
   }
 
@@ -3574,6 +3693,10 @@ public final class MainActivity extends Activity {
             res = AppUpdater.checkLatest(current);
           } catch (Throwable t) {
             final String err = t.getMessage() == null ? t.toString() : t.getMessage();
+            // v1.3.2 audit: an unexpected runtime failure of the background check must still
+            // record the failed check time, last_ok=false and the reason, so the retry/snooze
+            // state advances instead of re-checking on every launch (PadCTS v1.3.3 cross-patch).
+            recordCheckFailure(err);
             res = AppUpdater.Result.failure(err);
           }
           // Mark the flight deliverable first, then take the callback on the main thread. A
@@ -3612,6 +3735,8 @@ public final class MainActivity extends Activity {
         // launch retries quietly.
         if (!res.ok && AppUpdater.silentCheckFailure(manual, installAfter)) return;
         lastUpdateCheckMs = System.currentTimeMillis();
+        lastUpdateOk = res.ok;
+        lastUpdateError = res.ok ? "" : (res.error == null ? "" : res.error);
         if (installAfter) {
           // checkThenInstall: go straight to the download/installer when a newer release exists.
           if (res.ok && res.updateAvailable) {
@@ -3619,6 +3744,7 @@ public final class MainActivity extends Activity {
             lastUpdateTag = res.release.displayTag();
             lastUpdatePageUrl = res.release.htmlUrl == null ? "" : res.release.htmlUrl;
             lastUpdateHadNewer = true;
+            latestNotesBody = boundedNotes(res.release.body);
             updateMessage = Lang.f("update_available_status", res.release.version);
             saveUpdateState();
             if (Tabs.SETTINGS.equals(tab)) render();
@@ -3630,6 +3756,7 @@ public final class MainActivity extends Activity {
             lastUpdateTag = res.release.displayTag();
             lastUpdatePageUrl = res.release.htmlUrl == null ? "" : res.release.htmlUrl;
             lastUpdateHadNewer = false;
+            latestNotesBody = "";
             updateMessage = Lang.f("update_up_to_date", res.release.version);
           } else {
             updateMessage = Lang.f("update_failed", res.error);
@@ -3643,6 +3770,7 @@ public final class MainActivity extends Activity {
           lastUpdatePageUrl = res.release.htmlUrl == null ? "" : res.release.htmlUrl;
           lastUpdateHadNewer = res.updateAvailable;
           pendingRelease = res.updateAvailable ? res.release : null;
+          latestNotesBody = res.updateAvailable ? boundedNotes(res.release.body) : "";
           updateMessage =
               res.updateAvailable
                   ? Lang.f("update_available_status", res.release.version)

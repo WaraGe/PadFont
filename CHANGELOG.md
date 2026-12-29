@@ -2,6 +2,28 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.3.2 (2026-12-29) — `font.sh` 상태 동시성·청크 실패 정리 · 업데이트 노트 접기/펼치기·서명 지문 · 302 검증·감사 (정식)
+
+- **① `font.sh` `set_status` 동시성 + `writeFileChunked` 중간 청크 실패 정리**:
+  - `assets/padfont/font.sh`: 공유 `status.tmp` 대신 PID별 `$STATUS.tmp.$$`에 쓰고 `mv -f`로 원자적 교체합니다. 부팅 훅과 앱이 동시에 `font.sh`를 실행해도 서로의 임시 파일을 덮어쓰거나 rename하지 않으며, 쓰기/rename 실패 시 자기 PID 파일만 지우고 `return 0`으로 본 작업(unmount/apply)을 중단하지 않습니다. `FontRepository.restoreScript(deleteSaved=true)`와 `failAndRollback` 무저장 분기가 `status.tmp`와 함께 `status.tmp.*`도 정리합니다. 테스트: `font-sh-test.sh [19]` 8개 병렬 `apply` 후 `active 1`·잔여 `status.tmp.*` 0개 확인.
+  - `FontRepository.writeFileChunked`: 다중 청크(heredoc/printf) 중 하나라도 실패하면 즉시 `rm -f <대상>`으로 첫 청크의 부분 파일(`*.new`·staged XML 포함)을 지우고 실패 사유를 반환합니다(`stage/`·`*.new`만 대상이라 저장된 정식 파일은 지우지 않음). 테스트: `SandboxRootRunner.failChunkWriteAfterFirst`로 heredoc 2청크(`meta.new`)·printf 2청크(`long.xml.new`) 실패 후 대상 부재, 성공 경로 정확한 바이트 일치 대조.
+- **② 업데이트 카드 릴리스 노트 접기/펼치기 + 서명 지문 요약**:
+  - `AppUpdater.notesCollapsible(body)`/`notesFull(body)`: 정제·요약한 펼침 텍스트가 `NOTES_SUMMARY_CHARS`(220자)를 넘으면 접기/펼치기 버튼을 표시하고, `notesFull`은 `NOTES_FULL_MAX_CHARS`(4,000자) 상한으로 서로게이트 쌍을 보존하며 자릅니다. 짧은 노트는 버튼 없음. `summarizeNotes`(6줄 요약)와 줄 정제 로직을 `buildNotes`로 공유합니다.
+  - `MainActivity`: 카드가 `update_notes`(8,000자 상한 `boundedNotes`)에서 요약 6줄을 보여 주고, 접을 수 있으면 `[릴리스 노트 더 보기]`/`[접기]`(`update_notes_more`/`update_notes_less` 6개 언어)로 `notesFull`을 펼칩니다. 펼침 상태는 `update_notes_open`에 저장되어 렌더·재생성·언어 전환 뒤에도 유지됩니다. `AppUpdater.shortFingerprint(sha256)`(앞 8…뒤 6 hex, 64-hex만)로 설치된 앱(`installedSignerFingerprint`)과 대기 APK(`archiveSignerFingerprint`)의 서명 키 지문을 `update_signer_fingerprint`/`update_pending_signer_fingerprint` 캡션으로 표시합니다.
+- **③ 교차 패치 (`PadCTS v1.3.3` · `PadGuard v0.2.8` · `SmoothOS v0.4.2`)**:
+  - `AppUpdater.isAllowedDownloadUrl`: `*.githubusercontent.com` 와일드카드를 제거하고 `objects.githubusercontent.com`·`release-assets.githubusercontent.com` 정확 일치만 허용합니다(raw/user-images/gist/서브도메인 거부). URL 상한을 `DOWNLOAD_URL_MAX = 2048` 상수로 통일하고 실제 GitHub release-asset 302 `Location`(서명 쿼리 약 947자)이 통과·전체 다운로드·SHA-256 일치함을 라이브 확인했습니다.
+  - `Lang.format`: `String.format(Locale.ROOT, pattern, args)`이 패턴만 스캔해 치환된 인자(`%2$s`/`%1$s`/`%s`/`{2}`)를 다시 치환하지 않음을 단일 패스 회귀 테스트로 고정했습니다.
+  - `MainActivity.startCheck`: `catch (Throwable t)`가 `recordCheckFailure(err)`로 실패 시각(`update_last_ms`)·`last_ok=false`(`update_last_ok`)·사유(`update_last_error`, 300자 정제)를 prefs에 즉시 기록하고, 정상 결과도 `lastUpdateOk`/`lastUpdateError`로 `saveUpdateState`/`loadUpdateState`에 유지합니다.
+- **④ 감사에서 찾은 실제 버그 (파일 / 원인 / 영향 / 테스트)**:
+  - `font.sh set_status`: 공유 `status.tmp` 경합으로 동시 실행 시 다른 실행의 상태를 덮어쓰거나 두 번째 `mv`가 `set -e`로 조기 종료될 수 있던 문제 → PID별 `status.tmp.$$`. 테스트: 병렬 8회 `apply` + 소스 검증.
+  - `FontRepository.writeFileChunked`: 중간 청크 실패 시 첫 청크 부분 파일이 남던 문제 → 실패 시 부분 대상 `rm -f`. 테스트: heredoc/printf 청크 실패 샌드박스.
+  - `AppUpdater.isAllowedDownloadUrl`: `*.githubusercontent.com` 와일드카드가 릴리스 자산과 무관한 호스트를 허용하던 문제 → 정확 일치 2개 호스트. 테스트: 거부/허용/947자 `Location`/2049자 거부.
+  - `MainActivity.startCheck`: 런타임 예외 시 실패 시각·`last_ok`·사유 미기록으로 재시도 상태가 진행되지 않던 문제 → `recordCheckFailure`. 테스트: 소스/배선 검증.
+  - `FontRepository.restoreScript`/`failAndRollback`: `status.tmp.*` 잔여 파일 → 정리 목록에 추가.
+- 버전: `v1.3.2` (`versionName="1.3.2"`, `versionCode="46"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.3.1`→`PadFont/1.3.2` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
+- 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 564 · Lang 3,868 · Guide 733 · AppUpdater+manifest 294 · UI model 1,756 · SliderTouchTest 49 · CompareSample 368 · font.sh 28 · CI 도우미 680 — 합계 8,340체크(v1.3.1 8,237 → +103).
+- 릴리스 노트: [docs/releases/v1.3.2.md](docs/releases/v1.3.2.md)
+
 ## v1.3.1 (2026-12-29) — 숫자 칸 입력 초안 보존 · 교차 감사 패치(이중 햅틱·리다이렉트·URL 경로) · `font.sh`/롤백 정리 감사 (정식)
 
 - **① 숫자 칸 입력 초안 보존 (`Draft`) + `-0`/`-000` 저장값 거부 (`GlassLevel`, `PreviewSize`, `MainActivity`)**:

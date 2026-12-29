@@ -56,9 +56,18 @@ ALL_TARGETS="
 "
 
 set_status() {
-  mkdir -p "$D"
-  printf '%s\n' "$1" > "$STATUS.tmp"
-  mv -f "$STATUS.tmp" "$STATUS"
+  mkdir -p "$D" 2>/dev/null || return 0
+  # v1.3.2: per-process temporary file. The post-fs-data boot hook and the app can run font.sh
+  # at the same time; a shared status.tmp let one run overwrite or rename the other's pending
+  # status (and the second mv then failed under set -e). $$ makes each run's rename its own
+  # atomic step; a failed write/rename removes only this PID's temp file and never aborts the
+  # caller's real work (status is informational).
+  tmp="$STATUS.tmp.$$"
+  if printf '%s\n' "$1" > "$tmp" 2>/dev/null && mv -f "$tmp" "$STATUS" 2>/dev/null; then
+    return 0
+  fi
+  rm -f "$tmp" 2>/dev/null || true
+  return 0
 }
 
 is_mounted() {

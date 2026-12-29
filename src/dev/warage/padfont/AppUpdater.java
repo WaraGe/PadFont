@@ -22,7 +22,7 @@ import java.util.Map;
 
 /**
  * Update checker for PadFont. It asks the public GitHub Releases API for the latest release of
- * {@link #REPO} (8-second connect/read timeout, {@code User-Agent: PadFont/1.3.1}), compares the
+ * {@link #REPO} (8-second connect/read timeout, {@code User-Agent: PadFont/1.3.2}), compares the
  * tag with the installed version, extracts the {@code PadFont-*.apk} and its {@code .sha256}
  * asset (or the API {@code digest}) and verifies the downloaded APK before it is handed to the
  * system installer. If the API is rate-limited (403) it falls back to the github.com
@@ -43,11 +43,22 @@ public final class AppUpdater {
   public static final String RELEASES_TAG_BASE = "https://github.com/" + REPO + "/releases/tag/";
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
-  public static final String USER_AGENT = "PadFont/1.3.1";
+  public static final String USER_AGENT = "PadFont/1.3.2";
   public static final int TIMEOUT_MS = 8000;
   public static final int DOWNLOAD_READ_TIMEOUT_MS = 30000;
   public static final long MAX_APK_BYTES = 64L * 1024L * 1024L;
   public static final int MAX_NOTES_LINES = 6;
+  /**
+   * v1.3.2 (SmoothOS v0.4.2 / PadCTS v1.3.3 cross-patch): maximum length of any update URL
+   * (check, release page, tag Location, download and every redirect hop). GitHub's real
+   * release-asset 302 Location carries a signed query of about 947 characters, so the cap must
+   * stay at 2048 (a shorter cap would refuse the real redirect).
+   */
+  public static final int DOWNLOAD_URL_MAX = 2048;
+  /** v1.3.2: collapsed release-note summary boundary on the update card (characters). */
+  public static final int NOTES_SUMMARY_CHARS = 220;
+  /** v1.3.2: safety cap of the expanded release notes shown on the update card (characters). */
+  public static final int NOTES_FULL_MAX_CHARS = 4000;
   /**
    * Maximum redirect hops followed by a validated GET or a download: every hop must pass
    * {@link #isAllowedDownloadUrl(String)} (APK / .sha256) or {@link #isAllowedCheckUrl(String)}
@@ -69,6 +80,21 @@ public final class AppUpdater {
     String s = sha.trim();
     if (s.length() <= 16) return s;
     return s.substring(0, 12) + "\u2026";
+  }
+
+  /**
+   * v1.3.2: short signing-certificate fingerprint for the update card — the first 8 hex
+   * characters, an ellipsis and the last 6 hex characters of a SHA-256
+   * (e.g. "408e290b\u2026fd239d"). Anything that is not a 64-hex digest returns "".
+   */
+  public static String shortFingerprint(String sha256) {
+    if (sha256 == null) return "";
+    String s = sha256.trim().toLowerCase(Locale.ROOT);
+    if (s.length() != 64) return "";
+    for (int i = 0; i < 64; i++) {
+      if (!isHex(s.charAt(i))) return "";
+    }
+    return s.substring(0, 8) + "\u2026" + s.substring(s.length() - 6);
   }
 
   /** Lang key of the signer part of the pending-APK install summary (v1.2.9). */
@@ -107,7 +133,7 @@ public final class AppUpdater {
   static boolean isAllowedTagLocation(String location) {
     if (location == null) return false;
     String l = location.trim();
-    if (l.isEmpty() || l.length() > 2048 || !l.equals(location)) return false;
+    if (l.isEmpty() || l.length() > DOWNLOAD_URL_MAX || !l.equals(location)) return false;
     if (!hasUrlSafeChars(l)) return false;
     // v1.3.0 audit fix: a root-relative Location must still be THIS repository's tag path.
     // Before, any string starting with "/" was accepted, so a protocol-relative
@@ -690,11 +716,16 @@ public final class AppUpdater {
    * github.com / api.github.com paths must belong to THIS repository ({@code
    * /WaraGe/PadFont/releases/download/...}, {@code /repos/WaraGe/PadFont/...}). Signed
    * githubusercontent asset URLs keep their query string (not part of the path) and literal path.
+   *
+   * <p>v1.3.2 audit (PadCTS v1.3.3 / PadGuard v0.2.8 cross-patch): the githubusercontent host
+   * allowlist is now EXACT — only {@code objects.githubusercontent.com} and
+   * {@code release-assets.githubusercontent.com}, the two hosts GitHub redirects release assets
+   * to. The old {@code *.githubusercontent.com} suffix also admitted raw/user-images/gist hosts.
    */
   public static boolean isAllowedDownloadUrl(String url) {
     if (url == null) return false;
     String u = url.trim();
-    if (u.isEmpty() || u.length() > 2048 || !u.equals(url)) return false;
+    if (u.isEmpty() || u.length() > DOWNLOAD_URL_MAX || !u.equals(url)) return false;
     if (!hasUrlSafeChars(u)) return false;
     try {
       URL parsed = new URL(u);
@@ -714,8 +745,7 @@ public final class AppUpdater {
         return path.equals("/repos/" + REPO) || path.startsWith("/repos/" + REPO + "/");
       }
       return host.equals("objects.githubusercontent.com")
-          || host.equals("release-assets.githubusercontent.com")
-          || host.endsWith(".githubusercontent.com");
+          || host.equals("release-assets.githubusercontent.com");
     } catch (Exception e) {
       return false;
     }
@@ -731,7 +761,7 @@ public final class AppUpdater {
   public static boolean isAllowedReleasePageUrl(String url) {
     if (url == null) return false;
     String u = url.trim();
-    if (u.isEmpty() || u.length() > 2048 || !u.equals(url) || !hasUrlSafeChars(u)) {
+    if (u.isEmpty() || u.length() > DOWNLOAD_URL_MAX || !u.equals(url) || !hasUrlSafeChars(u)) {
       return false;
     }
     if (!u.startsWith("https://github.com/" + REPO + "/releases/")) return false;
@@ -765,7 +795,7 @@ public final class AppUpdater {
   public static boolean isAllowedCheckUrl(String url) {
     if (url == null) return false;
     String u = url.trim();
-    if (u.isEmpty() || u.length() > 2048 || !u.equals(url)) return false;
+    if (u.isEmpty() || u.length() > DOWNLOAD_URL_MAX || !u.equals(url)) return false;
     if (!hasUrlSafeChars(u)) return false;
     try {
       URL parsed = new URL(u);
@@ -1115,6 +1145,33 @@ public final class AppUpdater {
    */
   public static String summarizeNotes(String body, int maxLines) {
     if (body == null || maxLines <= 0) return "";
+    return buildNotes(body, maxLines, 0);
+  }
+
+  /**
+   * v1.3.2: true when the cleaned release notes are longer than the collapsed summary, so the
+   * update card offers the 접기/펼치기 control. Short notes never show a toggle.
+   */
+  public static boolean notesCollapsible(String body) {
+    String full = notesFull(body);
+    return !full.isEmpty() && full.length() > NOTES_SUMMARY_CHARS;
+  }
+
+  /**
+   * v1.3.2: the expanded release notes for the update card — the same cleaned, markdown-stripped
+   * multi-line text as the popup, capped at {@link #NOTES_FULL_MAX_CHARS} (surrogate-safe).
+   */
+  public static String notesFull(String body) {
+    return buildNotes(body, Integer.MAX_VALUE, NOTES_FULL_MAX_CHARS);
+  }
+
+  /**
+   * Shared release-note builder: cleaned non-empty lines (markdown headings and code fences
+   * stripped, each line at most 140 characters), at most {@code maxLines} lines and, when
+   * {@code maxChars > 0}, a surrogate-safe total length cap with a trailing ellipsis.
+   */
+  private static String buildNotes(String body, int maxLines, int maxChars) {
+    if (body == null || maxLines <= 0) return "";
     String[] lines = body.replace("\r\n", "\n").replace('\r', '\n').split("\n");
     StringBuilder sb = new StringBuilder();
     int used = 0;
@@ -1141,7 +1198,14 @@ public final class AppUpdater {
       used++;
       if (used >= maxLines) break;
     }
-    return sb.toString();
+    String out = sb.toString();
+    if (maxChars > 0 && out.length() > maxChars) {
+      int end = Math.max(0, maxChars - 1);
+      if (end > 0 && Character.isHighSurrogate(out.charAt(end - 1))) end--;
+      out = out.substring(0, end).trim();
+      if (!out.endsWith("\u2026")) out = out + "\u2026";
+    }
+    return out;
   }
 
   // ---------------------------------------------------------------- versions

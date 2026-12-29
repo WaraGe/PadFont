@@ -275,6 +275,26 @@ public final class LangTest {
         "every placeholder string formats cleanly in all 6 languages (" + formatted + " checks, leaks="
             + formatLeaks + ")");
 
+    // v1.3.2 (PadCTS v1.3.3 cross-patch audit): Lang.format is single-pass — an argument value
+    // that looks like another placeholder ("%2$s", "%1$s", "%s", "{2}") is printed verbatim and
+    // is never re-scanned/expanded by the next substitution (template re-substitution blocked).
+    String singlePassMulti = Lang.format("ko", "dialog_apply_message", "%2$s", "B");
+    check("Family · %2$s".equals(Lang.format("en", "family_label", "%2$s"))
+            && "Family · %1$s".equals(Lang.format("en", "family_label", "%1$s"))
+            && "패밀리 · %s".equals(Lang.format("ko", "family_label", "%s"))
+            && "Family · {2}".equals(Lang.format("en", "family_label", "{2}")),
+        "v1.3.2: Lang.format is single-pass — placeholder-like argument text is never re-expanded");
+    check(singlePassMulti.startsWith("%2$s (B)")
+            && !singlePassMulti.contains("%1$s")
+            && singlePassMulti.contains("\n\n"),
+        "v1.3.2: Lang.format never re-expands a substituted placeholder even with several arguments");
+    check("100%".equals(Lang.format("ko", "glass_value", 100))
+            && "0%".equals(Lang.format("en", "glass_value", 0))
+            && Lang.format("ko", "family_label", "A").equals("패밀리 · A")
+            && "%1$d%%".equals(Lang.format("ko", "glass_value", "50%")),
+        "v1.3.2 audit: normal substitution and literal %% still work after the single-pass check "
+            + "(a bad argument type returns the raw pattern safely)");
+
     // 9b. Every Lang.f("key", ...) call site in the app passes as many arguments as the pattern
     // needs in every language — a missing argument used to make String.format throw and
     // Lang.format silently return the raw "%1$s" pattern.

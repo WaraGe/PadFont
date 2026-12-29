@@ -178,6 +178,23 @@ if [ -f "$BOOT/padfont.sh" ] && grep -qF '# Someone else' "$BOOT/padfont.sh"; th
 run_boot apply
 if [ -f "$BOOT/padfont.sh" ] && grep -qF '# Someone else' "$BOOT/padfont.sh"; then ok "apply never overwrites a foreign padfont.sh"; else fail "foreign hook overwritten"; fi
 
+echo "[19] concurrent applies use per-PID status temp files"
+cat > "$D/mounts.list" <<LIST
+$D/custom.ttf|/system/fonts/SysSans-En-Regular.ttf
+LIST
+for i in 1 2 3 4 5 6 7 8; do
+  FONT_DRY=1 FONT_DIR="$D" FONT_MOUNTS="$MOUNTS" sh "$SCRIPT" apply >/dev/null 2>&1 &
+done
+wait
+if [ "$(cat "$D/status")" = "active 1" ]; then ok "parallel apply leaves a complete status line"; else fail "parallel status: $(cat "$D/status")"; fi
+stale=$(find "$D" -maxdepth 1 -name 'status.tmp.*' 2>/dev/null | wc -l | tr -d ' ')
+if [ "$stale" = "0" ]; then ok "no per-PID status temp files left behind"; else fail "stale status temp files: $stale"; fi
+if grep -qF 'tmp="$STATUS.tmp.$$"' "$SCRIPT"; then ok "status temp name includes the PID"; else fail "status temp is not PID-specific"; fi
+if grep -qF '> "$STATUS.tmp"' "$SCRIPT"; then fail "shared status.tmp writer still present"; else ok "no shared status.tmp writer remains"; fi
+
+# v1.3.2: restore script deletes stale per-PID status temps (source check).
+if grep -qF 'status.tmp.*' "$ROOT/src/dev/warage/padfont/FontRepository.java"; then ok "restore/rollback cleanup globs stale status.tmp.* files"; else fail "status.tmp.* cleanup missing"; fi
+
 echo ""
 if [ "$fails" -gt 0 ]; then
   echo "FAIL: font.sh tests ($passes passed, $fails failed)" >&2

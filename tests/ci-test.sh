@@ -193,10 +193,10 @@ if grep -qF 'android:configChanges="uiMode|orientation|screenSize|screenLayout|s
 else
   fail "configChanges lacks fontScale|density|locale|layoutDirection: a background config change destroys the activity mid-apply and lets a second apply overlap the running su script"
 fi
-if grep -qF 'android:versionName="1.3.1"' AndroidManifest.xml && grep -qF 'android:versionCode="45"' AndroidManifest.xml; then
-  ok "manifest version 1.3.1 / code 45"
+if grep -qF 'android:versionName="1.3.2"' AndroidManifest.xml && grep -qF 'android:versionCode="46"' AndroidManifest.xml; then
+  ok "manifest version 1.3.2 / code 46"
 else
-  fail "manifest version is not 1.3.1 / code 45"
+  fail "manifest version is not 1.3.2 / code 46"
 fi
 if command -v python3 >/dev/null 2>&1; then
   PERM_OUT=$(python3 - <<'PYEOF'
@@ -823,7 +823,7 @@ for needle in \
   'https://api.github.com/repos/' \
   'REPO = "WaraGe/PadFont"' \
   'RELEASES_LATEST_API' \
-  'USER_AGENT = "PadFont/1.3.1"' \
+  'USER_AGENT = "PadFont/1.3.2"' \
   'RELEASES_LATEST_WEB' \
   'fetchLatestTag(' \
   'fallbackRelease(' \
@@ -955,10 +955,10 @@ else
 fi
 for code in en zh ja ru th; do
   f="docs/README.$code.md"
-  if [ -f "$f" ] && grep -qF 'v1.3.1' "$f" && grep -qF 'CHANGELOG.md' "$f" && grep -qF 'releases/v1.3.1.md' "$f" && grep -qF 'INTERNET' "$f" && grep -qF 'OPD2515' "$f"; then
-    ok "docs/README.$code.md presents v1.3.1, the INTERNET update note, OPD2515 and the CHANGELOG / v1.3.1 notes links"
+  if [ -f "$f" ] && grep -qF 'v1.3.2' "$f" && grep -qF 'CHANGELOG.md' "$f" && grep -qF 'releases/v1.3.2.md' "$f" && grep -qF 'INTERNET' "$f" && grep -qF 'OPD2515' "$f"; then
+    ok "docs/README.$code.md presents v1.3.2, the INTERNET update note, OPD2515 and the CHANGELOG / v1.3.2 notes links"
   else
-    fail "docs/README.$code.md is missing v1.3.1 presentation pieces"
+    fail "docs/README.$code.md is missing v1.3.2 presentation pieces"
   fi
 done
 if grep -qF 'v1.0.0' docs/releases/v1.0.0.md && grep -qF 'SHA-256' docs/releases/v1.0.0.md && grep -qF 'OPD2515' docs/releases/v1.0.0.md && grep -qF 'Liquid Glass' docs/releases/v1.0.0.md && grep -qF 'REQUEST_INSTALL_PACKAGES' docs/releases/v1.0.0.md; then
@@ -1047,6 +1047,27 @@ if grep -qF 'if [ $? -ne 0 ]; then rm -f ' src/dev/warage/padfont/FontRepository
 if grep -qF '|| { rm -f "$POST_FS.new"; return 1; }' assets/padfont/font.sh; then ok "v1.3.1 font.sh boot hook cleans .new on failure"; else fail "v1.3.1 font.sh boot hook guard missing"; fi
 if grep -qF '"update_apk_size"' "$LANG"; then ok "v1.3.1 Lang has update_apk_size"; else fail "v1.3.1 Lang missing update_apk_size"; fi
 if [ -f docs/releases/v1.3.1.md ] && grep -qF 'PadFont v1.3.1' docs/releases/v1.3.1.md && grep -qF 'PadFont-1.3.1.apk' docs/releases/v1.3.1.md && grep -qF 'versionCode 45' docs/releases/v1.3.1.md && grep -qF 'v1.3.2' docs/releases/v1.3.1.md; then ok "docs/releases/v1.3.1.md exists with the APK, versionCode 45 and v1.3.2 candidates"; else fail "docs/releases/v1.3.1.md is missing or incomplete"; fi
+
+echo "[15] v1.3.2: script concurrency, chunk-failure cleanup, collapsible notes, signer fingerprints, 302 policy"
+for needle in 'tmp="$STATUS.tmp.$$"' 'mv -f "$tmp" "$STATUS"' 'rm -f "$tmp" 2>/dev/null || true'; do
+  if grep -qF -- "$needle" assets/padfont/font.sh; then ok "v1.3.2 font.sh has: $needle"; else fail "v1.3.2 font.sh missing: $needle"; fi
+done
+if grep -qF '> "$STATUS.tmp"' assets/padfont/font.sh; then fail "v1.3.2: shared status.tmp writer remains in font.sh"; else ok "v1.3.2: font.sh has no shared status.tmp writer"; fi
+for needle in 'String writeFileChunked(String path, String content, long timeoutSec)' 'root.su("rm -f " + RootRunner.q(path) + " || true\n", 15);' '.append("/status.tmp ").append(DIR).append("/status.tmp.* || true\n");' '.append(".tmp* ")'; do
+  if grep -qF -- "$needle" "$REPO"; then ok "v1.3.2 FontRepository has: $needle"; else fail "v1.3.2 FontRepository missing: $needle"; fi
+done
+for needle in 'public static final int DOWNLOAD_URL_MAX = 2048;' 'public static final int NOTES_SUMMARY_CHARS = 220;' 'public static final int NOTES_FULL_MAX_CHARS = 4000;' 'public static String shortFingerprint(String sha256)' 'public static boolean notesCollapsible(String body)' 'public static String notesFull(String body)' 'return host.equals("objects.githubusercontent.com")' '|| host.equals("release-assets.githubusercontent.com");'; do
+  if grep -qF -- "$needle" "$UPD"; then ok "v1.3.2 AppUpdater has: $needle"; else fail "v1.3.2 AppUpdater missing: $needle"; fi
+done
+if grep -qF 'endsWith(".githubusercontent.com")' "$UPD"; then fail "v1.3.2: wildcard *.githubusercontent.com host allowlist remains"; else ok "v1.3.2: githubusercontent host allowlist is exact (objects + release-assets only)"; fi
+for needle in 'P_UPDATE_LAST_OK = "update_last_ok"' 'P_UPDATE_LAST_ERROR = "update_last_error"' 'P_UPDATE_NOTES = "update_notes"' 'P_UPDATE_NOTES_OPEN = "update_notes_open"' 'recordCheckFailure(err);' '.putBoolean(P_UPDATE_LAST_OK, false)' '.putString(P_UPDATE_LAST_ERROR, reason)' 'AppUpdater.notesCollapsible(notesBody)' 'AppUpdater.notesFull(notesBody)' 'Lang.t(expanded ? "update_notes_less" : "update_notes_more")' 'private String installedSignerFingerprint()' 'private String archiveSignerFingerprint(File apk)' 'Lang.f("update_signer_fingerprint", installedSignerFp)' 'Lang.f("update_pending_signer_fingerprint", pendingApkSignerFp)'; do
+  if grep -qF -- "$needle" "$MAIN"; then ok "v1.3.2 MainActivity has: $needle"; else fail "v1.3.2 MainActivity missing: $needle"; fi
+done
+for needle in '"update_notes_more"' '"update_notes_less"' '"update_signer_fingerprint"' '"update_pending_signer_fingerprint"'; do
+  if grep -qF -- "$needle" "$LANG"; then ok "v1.3.2 Lang has: $needle"; else fail "v1.3.2 Lang missing: $needle"; fi
+done
+if [ -f docs/releases/v1.3.2.md ] && grep -qF 'PadFont v1.3.2' docs/releases/v1.3.2.md && grep -qF 'PadFont-1.3.2.apk' docs/releases/v1.3.2.md && grep -qF 'versionCode 46' docs/releases/v1.3.2.md && grep -qF 'v1.3.3' docs/releases/v1.3.2.md; then ok "docs/releases/v1.3.2.md exists with the APK, versionCode 46 and v1.3.3 candidates"; else fail "docs/releases/v1.3.2.md is missing or incomplete"; fi
+
 
 echo ""
 if [ "$fails" -gt 0 ]; then

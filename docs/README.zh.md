@@ -10,7 +10,7 @@
 
 在 OPPO Pad Mini 上预览 TTF 或 OTF 字体，单独更换韩文、拉丁文字或同时更换两者。需要临时 root 权限，完全重启后恢复默认字体。
 
-> **v1.3.1** — **数字输入框草稿保存（`Draft`） · 交叉审计补丁（标签栏双重振动 · 更新 URL 路径／5 跳重定向 · `formatBytes` 999,999 B → `1.00 MB`） · 审计修复（`font.sh` 原子写入保护 · 首次应用半提交残留 · 表情名称截断 · 拒绝存储值 `-0`/`-000`）** — 预览字体大小（12–40 sp）与透明度 % 输入框会把输入中的文字（空白、超范围、`-0`）保存为 `GlassLevel.Draft`/`PreviewSize.Draft` 草稿，在 onPause、重建、语言/主题切换与页面重绘后恢复输入文字和内联范围错误（恢复时不调用应用回调）。用 `wasDragging` 保护阻止拖动开始的首个 MOVE 再次触发边界振动，45 ms 节流移至 `boundaryHapticDue`。更新检查、下载、发布页与标签 Location 仅限本仓库 GitHub 路径；网页备用路径最多手动跟随 5 跳重定向，并可从超过 512 KB 的 HTML 中读取标签。更新卡片/弹窗新增十进制 `APK 大小：1.00 MB` 说明。审计修复：失败的 heredoc 可能覆盖正在运行的 `font.sh`、首次应用部分提交残留 `custom.ttf`/`xml`、80 字截断会拆分代理对、启动钩子 `.new` 残留、存储值 `-0`/`-000`/`+5` 被解析为 0/5 %。详情：[CHANGELOG.md](../CHANGELOG.md) · [v1.3.1 发布说明](releases/v1.3.1.md)。
+> **v1.3.2** — **`font.sh` 状态文件并发（`status.tmp.$$`） · 分块写入失败清理 · 更新卡片发布说明折叠/展开 + 签名密钥指纹摘要 · 精确的下载主机白名单（`objects`/`release-assets.githubusercontent.com`） · 真实 GitHub 302 Location 通过** — 开机钩子与应用可能同时运行 `font.sh`，因此每次运行改用按 PID 命名的临时文件（`status.tmp.$$`）写入状态，避免互相覆盖或重命名对方的 `status.tmp`。`writeFileChunked` 中间分块失败时立即删除部分文件（含 `.new`），清理流程也会删除遗留的 `status.tmp.*`。更新卡片把较长发布说明折叠为 6 行摘要，并提供 `[显示完整发布说明]`/`[收起发布说明]` 开关（状态保存在 `update_notes_open`）；同时把已安装应用与待安装 APK 的签名密钥指纹显示为前 8…后 6 位十六进制（`408e290b…fd239d`）。下载资产主机白名单收紧为精确匹配 `objects.githubusercontent.com` 与 `release-assets.githubusercontent.com`，URL 上限 `DOWNLOAD_URL_MAX = 2048` 可让真实 GitHub 302 签名 `Location` 通过。新增 `Lang.format` 单次扫描回归检查（参数中的占位符不会被再次展开）以及更新检查运行时异常时的失败时间、`last_ok=false`、原因记录（`recordCheckFailure`）。详情：[CHANGELOG.md](../CHANGELOG.md) · [v1.3.2 发布说明](releases/v1.3.2.md)。
 
 > 若旧版提示签名不匹配，请先恢复默认字体并软重启，再卸载应用。卸载会清除数据，重新安装后请再次授予 KernelSU 权限。
 

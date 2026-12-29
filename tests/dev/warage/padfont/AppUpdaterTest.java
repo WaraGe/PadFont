@@ -41,7 +41,7 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.3.1".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.1");
+    check("PadFont/1.3.2".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.2");
     // v1.1.9: only a manual check / check-then-install shows the busy state (busy line +
     // disabled update buttons); the silent daily auto check must not touch the UI state.
     check(!AppUpdater.checkShowsBusy(false, false),
@@ -277,7 +277,7 @@ public final class AppUpdaterTest {
     // ---- 6. Static source checks: timeouts, User-Agent, no cleartext ----
     String updaterSrc = read("src/dev/warage/padfont/AppUpdater.java");
     for (String needle : new String[] {
-      "https://api.github.com/repos/", "PadFont/1.3.1", "setConnectTimeout(connectTimeoutMs)",
+      "https://api.github.com/repos/", "PadFont/1.3.2", "setConnectTimeout(connectTimeoutMs)",
       "setReadTimeout(readTimeoutMs)", "MessageDigest.getInstance(\"SHA-256\")",
       "setRequestProperty(\"User-Agent\", USER_AGENT)", "MAX_NOTES_LINES = 6", "TIMEOUT_MS = 8000"
     }) {
@@ -813,8 +813,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.3.1\""), "manifest versionName 1.3.1");
-    check(manifest.contains("android:versionCode=\"45\""), "manifest versionCode 45");
+    check(manifest.contains("android:versionName=\"1.3.2\""), "manifest versionName 1.3.2");
+    check(manifest.contains("android:versionCode=\"46\""), "manifest versionCode 46");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");
@@ -1177,6 +1177,103 @@ public final class AppUpdaterTest {
             && mainV129.contains("AppUpdater.formatBytes(pendingRelease.apkSize)")
             && mainV129.contains("AppUpdater.formatBytes(rel.apkSize)"),
         "v1.3.1: the update card and dialog show decimal APK size (pending file, known release, popup)");
+
+    // ---- v1.3.2: exact asset hosts, 2048 URL cap, 302 Location shape, collapsible notes, fingerprint ----
+    check(AppUpdater.DOWNLOAD_URL_MAX == 2048,
+        "v1.3.2: DOWNLOAD_URL_MAX is 2048 (the real GitHub 302 Location is about 947 characters)");
+    check(AppUpdater.isAllowedDownloadUrl("https://objects.githubusercontent.com/github-production-release-asset-2e65be/x")
+            && AppUpdater.isAllowedDownloadUrl("https://release-assets.githubusercontent.com/github-production-release-asset/1508845106/abc"),
+        "v1.3.2: the exact GitHub release-asset hosts objects/release-assets.githubusercontent.com are accepted");
+    check(!AppUpdater.isAllowedDownloadUrl("https://raw.githubusercontent.com/WaraGe/PadFont/main/x")
+            && !AppUpdater.isAllowedDownloadUrl("https://user-images.githubusercontent.com/1/x.png")
+            && !AppUpdater.isAllowedDownloadUrl("https://gist.githubusercontent.com/1/x")
+            && !AppUpdater.isAllowedDownloadUrl("https://evil.githubusercontent.com/x")
+            && !AppUpdater.isAllowedDownloadUrl("https://objects.githubusercontent.com.evil.example/x")
+            && !AppUpdater.isAllowedDownloadUrl("https://sub.objects.githubusercontent.com/x"),
+        "v1.3.2 audit: the githubusercontent allowlist is exact — raw/user-images/gist/subdomain hosts are refused");
+    StringBuilder realLocation = new StringBuilder(
+        "https://release-assets.githubusercontent.com/github-production-release-asset/1508845106/a2ccebe4-3771-40ea-9aeb-e097dbe84f2f?sp=r&sv=2018-11-09&sr=b&spr=https&se=2026-12-29T08%3A41%3A36Z&rscd=attachment%3B+filename%3DPadFont-1.3.2.apk&rsct=application%2Fvnd.android.package-archive&sig=");
+    while (realLocation.length() < 947) realLocation.append('a');
+    check(realLocation.length() == 947 && AppUpdater.isAllowedDownloadUrl(realLocation.toString()),
+        "v1.3.2: a real-size 947-char signed 302 Location on release-assets.githubusercontent.com passes the download policy");
+    StringBuilder overCap = new StringBuilder(realLocation);
+    while (overCap.length() <= AppUpdater.DOWNLOAD_URL_MAX) overCap.append('a');
+    check(!AppUpdater.isAllowedDownloadUrl(overCap.toString()),
+        "v1.3.2: a download URL longer than DOWNLOAD_URL_MAX (2048) is refused");
+    String fpFull = "408e290bda558fecf8bf5031134cba5d64ac4d55b7aa29ee6cae21c908fd239d";
+    check("408e290b\u2026fd239d".equals(AppUpdater.shortFingerprint(fpFull))
+            && "408e290b\u2026fd239d".equals(AppUpdater.shortFingerprint(fpFull.toUpperCase()))
+            && "".equals(AppUpdater.shortFingerprint("abc"))
+            && "".equals(AppUpdater.shortFingerprint(fpFull + "0"))
+            && "".equals(AppUpdater.shortFingerprint(repeat('z', 64)))
+            && "".equals(AppUpdater.shortFingerprint(null)),
+        "v1.3.2: shortFingerprint shows first 8…last 6 hex of a 64-hex digest and rejects anything else");
+    StringBuilder longNotes = new StringBuilder();
+    for (int i = 0; i < 60; i++) {
+      longNotes.append("- line ").append(i).append(' ').append(repeat('x', 80)).append('\n');
+    }
+    String longBody = longNotes.toString();
+    check(AppUpdater.notesCollapsible(longBody),
+        "v1.3.2: long release notes are collapsible");
+    check(!AppUpdater.notesCollapsible("Just one short line")
+            && !AppUpdater.notesCollapsible("")
+            && !AppUpdater.notesCollapsible(null),
+        "v1.3.2: short or empty release notes are not collapsible");
+    String notesFull = AppUpdater.notesFull(longBody);
+    check(notesFull.length() <= AppUpdater.NOTES_FULL_MAX_CHARS
+            && notesFull.length() > AppUpdater.NOTES_SUMMARY_CHARS
+            && notesFull.contains("line 0")
+            && notesFull.contains("line 20")
+            && notesFull.endsWith("\u2026"),
+        "v1.3.2: notesFull returns cleaned multi-line notes capped at 4000 chars");
+    String notesFullDirty = AppUpdater.notesFull(notesDirty);
+    check(notesFullDirty.contains("제목 빨강")
+            && !notesFullDirty.contains("\u001b")
+            && !notesFullDirty.contains("\u202E"),
+        "v1.3.2: notesFull sanitizes control/format characters like summarizeNotes");
+    String collapsed = AppUpdater.summarizeNotes(longBody, AppUpdater.MAX_NOTES_LINES);
+    check(collapsed.split("\n").length == AppUpdater.MAX_NOTES_LINES
+            && collapsed.length() < notesFull.length(),
+        "v1.3.2: the collapsed summary stays at MAX_NOTES_LINES while the expanded full notes show more");
+    StringBuilder emojiBody = new StringBuilder();
+    for (int i = 0; i < 40; i++) {
+      for (int j = 0; j < 50; j++) emojiBody.append("\uD83D\uDE00");
+      emojiBody.append('\n');
+    }
+    String emojiFull = AppUpdater.notesFull(emojiBody.toString());
+    check(emojiFull.length() <= AppUpdater.NOTES_FULL_MAX_CHARS
+            && emojiFull.endsWith("\u2026")
+            && !Character.isHighSurrogate(emojiFull.charAt(emojiFull.length() - 2)),
+        "v1.3.2: notesFull truncates at 4000 chars without splitting a surrogate pair (emoji)");
+    String updaterV132 = read("src/dev/warage/padfont/AppUpdater.java");
+    check(updaterV132.contains("public static final int DOWNLOAD_URL_MAX = 2048;")
+            && updaterV132.contains("public static final int NOTES_SUMMARY_CHARS = 220;")
+            && updaterV132.contains("public static final int NOTES_FULL_MAX_CHARS = 4000;")
+            && updaterV132.contains("public static String shortFingerprint(String sha256)")
+            && updaterV132.contains("public static boolean notesCollapsible(String body)")
+            && updaterV132.contains("public static String notesFull(String body)")
+            && !updaterV132.contains("endsWith(\".githubusercontent.com\")"),
+        "v1.3.2: AppUpdater has the 2048 URL cap, note helpers, shortFingerprint and no wildcard githubusercontent host");
+    String mainV132 = read("src/dev/warage/padfont/MainActivity.java");
+    check(mainV132.contains("P_UPDATE_LAST_OK = \"update_last_ok\"")
+            && mainV132.contains("P_UPDATE_LAST_ERROR = \"update_last_error\"")
+            && mainV132.contains("recordCheckFailure(err);")
+            && mainV132.contains(".putLong(P_UPDATE_LAST_MS, System.currentTimeMillis())")
+            && mainV132.contains(".putBoolean(P_UPDATE_LAST_OK, false)")
+            && mainV132.contains(".putString(P_UPDATE_LAST_ERROR, reason)"),
+        "v1.3.2: an unexpected check failure records the failure time, last_ok=false and the reason");
+    check(mainV132.contains("P_UPDATE_NOTES = \"update_notes\"")
+            && mainV132.contains("P_UPDATE_NOTES_OPEN = \"update_notes_open\"")
+            && mainV132.contains("AppUpdater.notesCollapsible(notesBody)")
+            && mainV132.contains("AppUpdater.notesFull(notesBody)")
+            && mainV132.contains("Lang.t(expanded ? \"update_notes_less\" : \"update_notes_more\")")
+            && mainV132.contains("AppUpdater.shortFingerprint(AppUpdater.sha256Hex(sigs[0].toByteArray()))")
+            && mainV132.contains("Lang.f(\"update_signer_fingerprint\", installedSignerFp)")
+            && mainV132.contains("Lang.f(\"update_pending_signer_fingerprint\", pendingApkSignerFp)"),
+        "v1.3.2: the update card collapses/expands release notes (state kept) and shows installed + pending signer fingerprints");
+    check(Lang.hasKey("update_notes_more") && Lang.hasKey("update_notes_less")
+            && Lang.hasKey("update_signer_fingerprint") && Lang.hasKey("update_pending_signer_fingerprint"),
+        "v1.3.2: note toggle and signer fingerprint strings exist in 6 languages");
 
     System.out.println("PASS: AppUpdater + manifest JVM tests (" + checks + " checks)");
   }

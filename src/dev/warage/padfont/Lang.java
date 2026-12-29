@@ -431,6 +431,11 @@ public final class Lang {
       {"update_install_summary", "설치 요약: SHA-256 일치(%1$s) · 서명 %2$s", "Install summary: SHA-256 matches (%1$s) · signer %2$s", "安装摘要：SHA-256 一致（%1$s）· 签名 %2$s", "インストール概要: SHA-256 一致（%1$s）・署名 %2$s", "Сводка установки: SHA-256 совпадает (%1$s) · подпись %2$s", "สรุปการติดตั้ง: SHA-256 ตรงกัน (%1$s) · ลายเซ็น %2$s"},
       {"update_pending_apk", "설치 대기 중인 APK: %1$s", "APK waiting to install: %1$s", "等待安装的 APK：%1$s", "インストール待ちの APK: %1$s", "APK, ожидающий установки: %1$s", "APK ที่รอติดตั้ง: %1$s"},
       {"update_apk_size", "APK 크기: %1$s", "APK size: %1$s", "APK 大小：%1$s", "APK サイズ: %1$s", "Размер APK: %1$s", "ขนาด APK: %1$s"},
+      // ---- v1.3.2: collapsible release notes + signing-key fingerprint summary ----
+      {"update_notes_more", "릴리스 노트 더 보기", "Show full release notes", "查看完整发布说明", "リリースノートをすべて表示", "Показать полные заметки к релизу", "แสดงบันทึกรีลีสทั้งหมด"},
+      {"update_notes_less", "릴리스 노트 접기", "Collapse release notes", "收起发布说明", "リリースノートを折りたたむ", "Свернуть заметки к релизу", "ยุบบันทึกรีลีส"},
+      {"update_signer_fingerprint", "서명 키 지문: %1$s", "Signing key fingerprint: %1$s", "签名密钥指纹：%1$s", "署名キーの指紋: %1$s", "Отпечаток ключа подписи: %1$s", "ลายนิ้วมือคีย์ลงนาม: %1$s"},
+      {"update_pending_signer_fingerprint", "대기 APK 서명 키 지문: %1$s", "Pending APK signing key: %1$s", "待安装 APK 签名密钥指纹：%1$s", "待機 APK の署名キー指紋: %1$s", "Отпечаток ключа ожидающего APK: %1$s", "ลายนิ้วมือคีย์ลงนามของ APK ที่รอติดตั้ง: %1$s"},
       {"update_signer_match", "일치", "matches", "一致", "一致", "совпадает", "ตรงกัน"},
       {"update_signer_mismatch", "불일치", "mismatch", "不一致", "不一致", "не совпадает", "ไม่ตรงกัน"},
       {"update_signer_unknown", "확인 불가", "unknown", "无法确认", "確認不可", "неизвестно", "ตรวจสอบไม่ได้"},
@@ -727,7 +732,15 @@ public final class Lang {
     return format(active, key, args);
   }
 
-  /** Formats a translated pattern for an explicit language. Never throws on bad placeholders. */
+  /**
+   * Formats a translated pattern for an explicit language. Never throws on bad placeholders.
+   *
+   * <p>v1.3.2 (PadCTS v1.3.3 cross-patch audit): single-pass substitution. {@link
+   * String#format(Locale, String, Object...)} reads only the pattern itself; argument values are
+   * printed verbatim and never re-scanned, so a device or release string that happens to contain
+   * "%2$s" cannot be expanded by the next placeholder (template re-substitution is blocked by
+   * design here; pinned by the LangTest v1.3.2 single-pass regression checks).
+   */
   public static String format(String lang, String key, Object... args) {
     String pattern = t(lang, key);
     if (args == null || args.length == 0) return pattern;

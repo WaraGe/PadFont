@@ -809,8 +809,12 @@ public final class FontInspectorTest {
     String fontShSrc = read(new File("assets/padfont/font.sh"));
     check(!fontShSrc.contains("truncate"), "v1.2.9: font.sh never calls truncate");
     check(
-        fontShSrc.contains("> \"$STATUS.tmp\"") && fontShSrc.contains("mv -f \"$STATUS.tmp\" \"$STATUS\""),
-        "v1.2.9: font.sh writes status to .tmp then renames");
+        fontShSrc.contains("tmp=\"$STATUS.tmp.$$\"") && fontShSrc.contains("mv -f \"$tmp\" \"$STATUS\"")
+            && !fontShSrc.contains("> \"$STATUS.tmp\""),
+        "v1.3.2: font.sh writes status to a per-PID .tmp.$$ then renames (concurrent boot hook + app safe)");
+    check(fontShSrc.contains("if printf '%s\\n' \"$1\" > \"$tmp\" 2>/dev/null && mv -f \"$tmp\" \"$STATUS\" 2>/dev/null; then")
+            && fontShSrc.contains("rm -f \"$tmp\" 2>/dev/null || true"),
+        "v1.3.2: a failed status write/rename removes only this PID's temp file and never aborts the caller");
     check(
         fontShSrc.contains("cat > \"$POST_FS.new\"") && fontShSrc.contains("mv -f \"$POST_FS.new\" \"$POST_FS\""),
         "v1.2.9: font.sh writes the boot hook to .new then renames");
@@ -1809,6 +1813,47 @@ public final class FontInspectorTest {
     check(fake9.mountedSources.isEmpty(),
         "v1.3.1: a failed first apply leaves nothing mounted: " + fake9.mountedSources);
 
+    // v1.3.2 audit: a multi-chunk writeFileChunked() whose 2nd chunk fails used to leave the
+    // first chunk's bytes on disk (e.g. a half-written *.new). The failure path must delete the
+    // partial target itself, and the .new target must be gone after the failed write.
+    File chunkDir = new File("build/jvm-tests/chunk-fail");
+    deleteRec(chunkDir);
+    chunkDir.mkdirs();
+    SandboxRootRunner fake10 = new SandboxRootRunner(new File(chunkDir, "sandbox"));
+    StringBuilder bigChunkContent = new StringBuilder();
+    for (int i = 0; i < 4000; i++) {
+      bigChunkContent.append("  <font weight=\"400\">Pretendard-Regular.ttf line ").append(i).append("</font>\n");
+    }
+    File partialNew = new File(chunkDir.getAbsoluteFile(), "meta.new");
+    List<String> chunkScripts = FontRepository.writeFileChunkScripts(partialNew.getAbsolutePath(), bigChunkContent.toString());
+    check(chunkScripts.size() > 1, "v1.3.2 setup: the test content needs several chunk scripts (" + chunkScripts.size() + ")");
+    fake10.failChunkWriteAfterFirst = true;
+    String chunkErr = new FontRepository(fake10).writeFileChunked(partialNew.getAbsolutePath(), bigChunkContent.toString(), 20);
+    check(fake10.chunkWriteCount == 2 && chunkErr != null,
+        "v1.3.2: a failed 2nd chunk makes writeFileChunked return the failure detail: " + chunkErr);
+    check(!partialNew.exists(),
+        "v1.3.2 audit: a failed intermediate chunk deletes the partial .new target (no half-written file left)");
+    check(fake10.scripts.stream().anyMatch(s -> s.startsWith("rm -f ") && s.contains(partialNew.getName())),
+        "v1.3.2: writeFileChunked issues an explicit rm -f cleanup for the partial target");
+    // A long single line (printf chunks) that fails on the 2nd piece is cleaned up too.
+    StringBuilder longLineContent = new StringBuilder();
+    for (int i = 0; i < 12000; i++) longLineContent.append("가나다abc\"'");
+    File partialLong = new File(chunkDir.getAbsoluteFile(), "long.xml.new");
+    List<String> printfChunks = FontRepository.writeFileChunkScripts(partialLong.getAbsolutePath(), longLineContent.toString());
+    check(printfChunks.size() > 1, "v1.3.2 setup: the long single line needs several printf chunk scripts (" + printfChunks.size() + ")");
+    SandboxRootRunner fake11 = new SandboxRootRunner(new File(chunkDir, "sandbox2"));
+    fake11.failChunkWriteAfterFirst = true;
+    String printfErr = new FontRepository(fake11).writeFileChunked(partialLong.getAbsolutePath(), longLineContent.toString(), 20);
+    check(printfErr != null && !partialLong.exists() && fake11.chunkWriteCount == 2,
+        "v1.3.2 audit: a failed printf chunk also removes the partial target");
+    // Success path: all chunks written and exact bytes kept (control for the cleanup seam).
+    SandboxRootRunner fake12 = new SandboxRootRunner(new File(chunkDir, "sandbox3"));
+    File okTarget = new File(chunkDir.getAbsoluteFile(), "ok.new");
+    String okErr = new FontRepository(fake12).writeFileChunked(okTarget.getAbsolutePath(), bigChunkContent.toString(), 20);
+    check(okErr == null && okTarget.isFile()
+            && read(okTarget).equals(bigChunkContent.toString()),
+        "v1.3.2 control: a multi-chunk write that succeeds keeps the complete exact content");
+
     String prepScript =
         FontRepository.applyPrepScript("#!/system/bin/sh\necho test-font-sh\n", bothStatic);
     check(
@@ -1963,6 +2008,9 @@ public final class FontInspectorTest {
     boolean failCommitAfterFontMove = false;
     /** v1.2.8: simulates the prep step failing before it prints @@had (hadSaved unknown). */
     boolean failPrepEarly = false;
+    /** v1.3.2: simulates a multi-chunk write failing on its 2nd chunk script. */
+    boolean failChunkWriteAfterFirst = false;
+    int chunkWriteCount = 0;
     int ebusyHits = 0;
     int runCount = 0;
 
@@ -1998,6 +2046,13 @@ public final class FontInspectorTest {
     @Override
     public RootRunner.Result su(String script, long timeoutSec) {
       scripts.add(script);
+      if (failChunkWriteAfterFirst
+          && (script.contains("PADFONT_EOF_") || script.contains("printf '%s' '"))) {
+        chunkWriteCount++;
+        if (chunkWriteCount > 1) {
+          return new RootRunner.Result(true, null, 1, false, "", "simulated chunk write failure");
+        }
+      }
       String adbDir = new File(sandbox, "data/adb").getAbsolutePath();
       String rewritten = script.replace("/data/adb", adbDir);
       if (dieAfterPrep && !prepDied && script.contains("@@had")) {
