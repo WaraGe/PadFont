@@ -14,6 +14,7 @@ PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다�
   - **진행 스냅샷 경합 제거**: 바이트·총량·재시도 번호를 불변 `DownloadProgress` 객체 하나로 통째 교체합니다.
   - **재생성 시 진행/재시도 상태 유실**: `adoptUpdateDownload`가 `downloadProgressText()`로 살아 있는 진행·재시도 줄을 복원합니다.
   - **[기록 비우기] 뒤 접힘 상태 잔존**: `clearCheckHistory`가 `update_history_open`도 지워 다음 기록이 접힌 상태로 시작합니다.
+  - **`Authorization` 헤더 안의 GitHub 토큰 이중 마스킹**: `ghp_…` → `ghp_***` 뒤 헤더 규칙이 남은 `***`를 그대로 두어 `Bearer ******`가 되던 것을 헤더 값 하나로 소비해 항상 `Bearer ***`가 되도록 고쳤습니다(테스트 3종).
 - **⑤ 문서·다국어**: README 6개 언어 + `GUIDE-v1.0.md` v1.3.11, 신규 문자열 15개 × 6개 언어.
 - 버전: `v1.3.11` (`versionName="1.3.11"`, `versionCode="55"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.3.10`→`PadFont/1.3.11` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
 - APK: `PadFont-1.3.11.apk` · 610,356 bytes = 610.36 KB = 0.61 MB · SHA-256 `f53071455b72095d07a65525d0e56c82bc2176b1ed863a459eededf58824a6a9`.
