@@ -2,6 +2,18 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.3.5 (2026-12-29) — 팝업 링크 2줄 버튼 · 확인 기록 3줄(`UpdateHistory`) · 비교 입력 80자 필터 · 릴리스 경로 자산 바인딩 · 타입 안전 pref (정식)
+
+- **① 업데이트 팝업 2줄 링크 버튼**: `showUpdateDialog`에도 카드와 같은 `[릴리스 페이지 열기]`(단독 전체 폭 줄) + `[주소 복사]`·`[공유]`(둘째 줄) 버튼을 넣었습니다. 모두 `AppUpdater.releasePageUrl(rel.htmlUrl)` 검증 링크를 쓰고 `copyReleasePage`/`shareReleasePage`가 실행 직전에 `isAllowedReleasePageUrl`을 다시 확인합니다.
+- **② 업데이트 확인 기록 3줄 + 접기 상태 위생**: 새 순수 Java `UpdateHistory`(최근 3건, 실패 사유 120자 정제, 저장 4096자 상한, 손상 값 무시)를 `update_check_history`에 쌓고 카드에 `• 성공/실패 · 시각 — 사유` 3줄로 표시합니다. 모든 확인 경로(수동·실행·자동·확인 후 설치·런타임 예외)가 작업 스레드에서 기록합니다. `update_notes_version`/`update_sha_apk` 표지가 바뀌면 `update_notes_open`/`update_sha_open`을 함께 정리합니다.
+- **③ `CompareSample` 80 코드포인트 일치**: `filterInsert` 기반 `InputFilter`+`compare_limit_note` 캡션. 입력/붙여넣기를 정제하고 80 코드포인트를 넘는 부분은 잘라내며 서로게이트 쌍을 자르지 않습니다.
+- **④ 교차 패치 (`SmoothOS v0.4.5` · `PadRemote v0.1.24` · `PadCTS v1.3.6`)**: `AppUpdater.releaseDownloadPath`로 github.com 릴리스 자산을 `<tag>`/`PadFont-<ver>.apk[.sha256]` 2세그먼트로 바인딩하고 `api.github.com` 다운로드를 이 저장소 `releases` 경로로 한정. `safeStringPref`/`safeBoolPref`/`safeLongPref`(`getAll()` `instanceof`)로 모든 pref 읽기를 타입 안전하게 정리(아이콘·언어·아코디언·투명도 포함).
+- **⑤ 감사 수정**: 원격 오류 문자열 무정제 노출(`Diagnostics.clip(res.error, 220)`), 팝업에서 이전 릴리스 펼침 상태 누수(`syncNotesVersion`/`syncShaApk`)와 카드 펼침 필드 재읽기, 80자 초과 입력과 미리보기 불일치, 릴리스 자산 경로 미바인딩, 손상 pref 타입 예외, 확인 기록 사유 무정제.
+- 버전: `v1.3.5` (`versionName="1.3.5"`, `versionCode="49"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.3.4`→`PadFont/1.3.5` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
+- APK: `PadFont-1.3.5.apk` · 581,684 bytes = 581.68 KB = 0.58 MB · SHA-256 `f730d3407b17bb5385cbe90173a13e0dbe048e9fb80d67d89e1a10a1b1640171`.
+- 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 566 · Lang 3,959 · Guide 733 · AppUpdater+manifest 322 · UI model 1,796 · SliderTouchTest 49 · CompareSample 405 · font.sh 32 · CI 도우미 793 — 합계 8,655체크(v1.3.4 8,559 → +96).
+- 릴리스 노트: [docs/releases/v1.3.5.md](docs/releases/v1.3.5.md)
+
 ## v1.3.4 (2026-12-29) — 자산 크기 상한·클립보드 정직성·토글 위생 · 600 dp 1열 버튼·적용 확인 미리보기 · PickedCache/롤백/부팅 훅 원자 교체 · C.10 OTA 체크리스트 (정식)
 
 - **① 교차 패치 (`PadCTS v1.3.5` · `SmoothOS v0.4.4` · `PadRemote v0.1.23` · `NextStop v0.1.25`)**:

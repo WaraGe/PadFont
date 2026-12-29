@@ -874,9 +874,13 @@ final class Views {
     android.content.SharedPreferences prefs =
         c.getSharedPreferences("ui", Context.MODE_PRIVATE);
     final String pref = "open." + key;
-    final boolean open = prefs.getBoolean(pref, openByDefault);
+    // v1.3.5: type-safe pref reads — a wrong-typed value falls back instead of throwing.
+    Object openVal = prefs.getAll().get(pref);
+    final boolean open = openVal instanceof Boolean ? (Boolean) openVal : openByDefault;
     final String helpPref = "help." + key;
-    final boolean helpOpen = help != null && !help.isEmpty() && prefs.getBoolean(helpPref, false);
+    Object helpVal = prefs.getAll().get(helpPref);
+    final boolean helpOpen =
+        help != null && !help.isEmpty() && (helpVal instanceof Boolean ? (Boolean) helpVal : false);
 
     LinearLayout block = new LinearLayout(c);
     block.setOrientation(LinearLayout.VERTICAL);

@@ -59,6 +59,11 @@ public final class CompareSample {
    * surrogate pairs are kept whole.
    */
   public static String sanitizeInput(String raw) {
+    return cleanToMax(raw, MAX_CODE_POINTS);
+  }
+
+  /** Shared sanitizer: line breaks/tabs → space, ISO controls and lone surrogates dropped, capped. */
+  private static String cleanToMax(String raw, int maxCodePoints) {
     if (raw == null) return "";
     StringBuilder sb = new StringBuilder();
     int count = 0;
@@ -82,11 +87,50 @@ public final class CompareSample {
       }
       if (cp == '\n' || cp == '\r' || cp == '\t') cp = ' ';
       if (Character.isISOControl(cp)) continue;
-      if (count >= MAX_CODE_POINTS) break;
+      if (count >= maxCodePoints) break;
       sb.appendCodePoint(cp);
       count++;
     }
     return sb.toString();
+  }
+
+  /**
+   * v1.3.5: computed replacement for the compare field's {@code InputFilter}. The field used to
+   * accept more than {@link #MAX_CODE_POINTS} code points while the preview only used the first
+   * 80, so the field and the preview disagreed. This takes the would-be edit (dest with
+   * {@code dstart..dend} replaced by {@code source[start..end)}), sanitizes the inserted text
+   * (line breaks → space, controls and lone surrogates dropped) and returns only the part that
+   * keeps the sanitized text within {@code MAX_CODE_POINTS} code points without ever splitting a
+   * surrogate pair. Returns null when the edit can be accepted unchanged, and "" when nothing
+   * can be inserted (a pure deletion is accepted as null).
+   */
+  public static CharSequence filterInsert(
+      CharSequence dest, int dstart, int dend, CharSequence source, int start, int end) {
+    String d = dest == null ? "" : dest.toString();
+    if (source == null) return "";
+    int ds = Math.max(0, Math.min(dstart, d.length()));
+    int de = Math.max(ds, Math.min(dend, d.length()));
+    int ss = Math.max(0, Math.min(start, source.length()));
+    int se = Math.max(ss, Math.min(end, source.length()));
+    String raw = source.subSequence(ss, se).toString();
+    if (raw.isEmpty()) return null; // deletion / cursor change is always allowed
+    String pre = cleanToMax(d.substring(0, ds), MAX_CODE_POINTS);
+    String suf = cleanToMax(d.substring(de), MAX_CODE_POINTS);
+    int base = pre.codePointCount(0, pre.length()) + suf.codePointCount(0, suf.length());
+    int room = MAX_CODE_POINTS - base;
+    String clean = cleanToMax(raw, Integer.MAX_VALUE);
+    if (clean.isEmpty() || room <= 0) return "";
+    StringBuilder out = new StringBuilder(clean.length());
+    int count = 0;
+    for (int i = 0; i < clean.length(); ) {
+      int cp = clean.codePointAt(i);
+      i += Character.charCount(cp);
+      if (count >= room) break;
+      out.appendCodePoint(cp);
+      count++;
+    }
+    String fitted = out.toString();
+    return fitted.equals(raw) ? null : fitted;
   }
 
   /**

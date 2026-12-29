@@ -104,6 +104,12 @@ public final class MainActivity extends Activity {
   private static final String P_UPDATE_NOTES_OPEN = "update_notes_open";
   /** v1.3.3: whether the pending APK's full 64-hex SHA-256 is shown (card + popup share it). */
   private static final String P_UPDATE_SHA_OPEN = "update_sha_open";
+  /** v1.3.5 (PadCTS v1.3.6 cross-patch): the release tag the notes toggle was opened for. */
+  private static final String P_UPDATE_NOTES_VERSION = "update_notes_version";
+  /** v1.3.5: the pending APK file name the SHA-256 toggle was opened for. */
+  private static final String P_UPDATE_SHA_APK = "update_sha_apk";
+  /** v1.3.5: last three update-check results as compact JSON (UpdateHistory). */
+  private static final String P_UPDATE_HISTORY = "update_check_history";
   private static final long UPDATE_INTERVAL_MS = 24L * 60L * 60L * 1000L;
 
   private final RootRunner root = new RootRunner();
@@ -539,12 +545,9 @@ public final class MainActivity extends Activity {
     return new Lang.Store() {
       @Override
       public String read(String key, String fallback) {
-        try {
-          String v = prefs.getString(key, fallback);
-          return v == null ? fallback : v;
-        } catch (RuntimeException e) {
-          return fallback;
-        }
+        // v1.3.5: type-safe pref read — a damaged/wrong-typed value returns the fallback.
+        Object v = prefs.getAll().get(key);
+        return v instanceof String ? (String) v : fallback;
       }
 
       @Override
@@ -1981,15 +1984,34 @@ public final class MainActivity extends Activity {
     stateView.setPadding(0, Views.dp(this, UiSpec.GROUP_GAP), 0, 0);
     body.addView(stateView);
 
-    // v1.3.4 audit (PadCTS v1.3.5 · NextStop v0.1.25 cross-patch): pref hygiene — the remembered
-    // release-notes toggle only means something while a newer release is known. Once that release
-    // is installed (no newer version), the stale open state is dropped so the next release starts
-    // collapsed again.
+    // v1.3.5 (SmoothOS v0.4.5 · PadRemote v0.1.24 cross-patch): the last three check results
+    // (success/failure · time — cleaned reason) so a flaky connection is visible at a glance.
+    java.util.List<UpdateHistory.Record> checkHistory = checkHistory();
+    if (!checkHistory.isEmpty()) {
+      Views.caption(body, Lang.f("update_history_title", checkHistory.size()));
+      for (UpdateHistory.Record rec : checkHistory) {
+        String histLine =
+            (rec.ok ? Lang.t("update_hist_ok") : Lang.t("update_hist_fail"))
+                + " \u00b7 "
+                + formatCheckTime(rec.atMs);
+        if (rec.hasError()) histLine += " \u2014 " + rec.error;
+        Views.caption(body, "\u2022 " + histLine);
+      }
+    }
+
+    // v1.3.4 audit + v1.3.5 (PadCTS v1.3.6 cross-patch): pref hygiene — the remembered
+    // release-notes toggle and its version marker only mean something while a newer release is
+    // known. Once that release is installed (no newer version), both are dropped so the next
+    // release starts collapsed again; a different release clears the previous expand state.
     final SharedPreferences uiPrefs = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
-    if (!(lastUpdateHadNewer && !lastUpdateTag.isEmpty())
-        && uiPrefs.getBoolean(P_UPDATE_NOTES_OPEN, false)) {
-      uiPrefs.edit().remove(P_UPDATE_NOTES_OPEN).apply();
+    if (!(lastUpdateHadNewer && !lastUpdateTag.isEmpty())) {
+      clearNotesToggle(uiPrefs);
       notesExpanded = false;
+    } else {
+      syncNotesVersion(uiPrefs, lastUpdateTag);
+      // v1.3.5 audit: the field may still hold the previous release's expanded state (a manual
+      // check found a newer tag without a recreate); re-read so the card follows the cleaned pref.
+      notesExpanded = safeBoolPref(uiPrefs, P_UPDATE_NOTES_OPEN, false);
     }
 
     // v1.3.2: release notes of the known newer release — collapsed to the summary and expanded
@@ -2021,14 +2043,18 @@ public final class MainActivity extends Activity {
       }
     }
 
-    // v1.3.4 audit: with no verified pending APK (or no 64-hex digest) there is no SHA-256 toggle
-    // on the card, so a stale open state is removed.
+    // v1.3.4 audit + v1.3.5: with no verified pending APK (or no 64-hex digest) there is no
+    // SHA-256 toggle on the card, so the open state and its APK marker are removed; a different
+    // pending APK file clears the previous file's open state before the toggle is drawn.
     final SharedPreferences shaPrefs = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
-    if ((pendingInstall == null
-            || !pendingInstall.isFile()
-            || !AppUpdater.isSha256Hex(pendingApkSha))
-        && shaPrefs.getBoolean(P_UPDATE_SHA_OPEN, false)) {
-      shaPrefs.edit().remove(P_UPDATE_SHA_OPEN).apply();
+    boolean hasVerifiedPending =
+        pendingInstall != null
+            && pendingInstall.isFile()
+            && AppUpdater.isSha256Hex(pendingApkSha);
+    if (!hasVerifiedPending) {
+      clearShaToggle(shaPrefs);
+    } else {
+      syncShaApk(shaPrefs, pendingInstall.getName());
     }
 
     // v1.2.9: pending-APK install summary — the verified file's SHA-256 (short) and whether its
@@ -2055,7 +2081,7 @@ public final class MainActivity extends Activity {
         // v1.3.3 (PadCTS v1.3.4 · PayCal v0.4.8 · PadRemote v0.1.22 cross-patch): the 64-hex
         // SHA-256 is long, so the caption shows the short form by default and the full digest
         // sits behind [Show full SHA-256]; the open state lives in the ui prefs.
-        final boolean shaOpen = shaPrefs.getBoolean(P_UPDATE_SHA_OPEN, false);
+        final boolean shaOpen = safeBoolPref(shaPrefs, P_UPDATE_SHA_OPEN, false);
         Views.caption(
             body, Lang.f("update_sha_ok_caption", shaOpen ? pendingApkSha : AppUpdater.shortSha(pendingApkSha)));
         Views.button(
@@ -2196,11 +2222,9 @@ public final class MainActivity extends Activity {
       pendingApkSignerFp = "";
       pendingApkSigner = AppUpdater.SIGNER_UNKNOWN;
       pendingApkMeta = null;
-      // v1.3.4 audit: no pending APK means no full-SHA toggle — drop its remembered open state.
-      SharedPreferences sp = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
-      if (sp.getBoolean(P_UPDATE_SHA_OPEN, false)) {
-        sp.edit().remove(P_UPDATE_SHA_OPEN).apply();
-      }
+      // v1.3.4 audit + v1.3.5: no pending APK means no full-SHA toggle — drop its remembered
+      // open state and APK marker.
+      clearShaToggle(getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE));
       return;
     }
     worker.submit(
@@ -2251,6 +2275,79 @@ public final class MainActivity extends Activity {
         .putBoolean(P_UPDATE_LAST_OK, false)
         .putString(P_UPDATE_LAST_ERROR, reason)
         .apply();
+  }
+
+  /**
+   * v1.3.5 (SmoothOS v0.4.5 · PadRemote v0.1.24 cross-patch): the last three update-check
+   * results read from prefs (newest first, at most 3; damaged value = empty list).
+   */
+  private java.util.List<UpdateHistory.Record> checkHistory() {
+    SharedPreferences p = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
+    return UpdateHistory.parse(safeStringPref(p, P_UPDATE_HISTORY, ""));
+  }
+
+  /**
+   * v1.3.5: appends one finished check to the stored history (worker or main thread; SharedPrefs
+   * edits are thread-safe and a prefs failure never throws).
+   */
+  private void recordCheckHistory(boolean ok, long atMs, String error) {
+    try {
+      SharedPreferences p = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
+      String updated =
+          UpdateHistory.append(safeStringPref(p, P_UPDATE_HISTORY, ""), ok, atMs, ok ? "" : error);
+      if (!updated.isEmpty()) p.edit().putString(P_UPDATE_HISTORY, updated).apply();
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  // ---- v1.3.5 type-safe prefs + toggle hygiene helpers ----
+
+  /** String pref via getAll(): a wrong-typed value returns the fallback instead of throwing. */
+  private static String safeStringPref(SharedPreferences prefs, String key, String def) {
+    Object v = prefs.getAll().get(key);
+    return v instanceof String ? (String) v : def;
+  }
+
+  /** Boolean pref via getAll(): a wrong-typed value returns the fallback instead of throwing. */
+  private static boolean safeBoolPref(SharedPreferences prefs, String key, boolean def) {
+    Object v = prefs.getAll().get(key);
+    return v instanceof Boolean ? (Boolean) v : def;
+  }
+
+  /** Long pref via getAll(): a wrong-typed value returns the fallback instead of throwing. */
+  private static long safeLongPref(SharedPreferences prefs, String key, long def) {
+    Object v = prefs.getAll().get(key);
+    return v instanceof Long ? (Long) v : def;
+  }
+
+  /** v1.3.5: removes the notes-expanded state and its version marker (contains() cleans any type). */
+  private static void clearNotesToggle(SharedPreferences prefs) {
+    if (prefs.contains(P_UPDATE_NOTES_OPEN) || prefs.contains(P_UPDATE_NOTES_VERSION)) {
+      prefs.edit().remove(P_UPDATE_NOTES_OPEN).remove(P_UPDATE_NOTES_VERSION).apply();
+    }
+  }
+
+  /** v1.3.5: a different release always starts collapsed and records the release it belongs to. */
+  private static void syncNotesVersion(SharedPreferences prefs, String tag) {
+    String recorded = safeStringPref(prefs, P_UPDATE_NOTES_VERSION, "");
+    if (!tag.equals(recorded)) {
+      prefs.edit().remove(P_UPDATE_NOTES_OPEN).putString(P_UPDATE_NOTES_VERSION, tag).apply();
+    }
+  }
+
+  /** v1.3.5: removes the full-SHA open state and its APK marker (contains() cleans any type). */
+  private static void clearShaToggle(SharedPreferences prefs) {
+    if (prefs.contains(P_UPDATE_SHA_OPEN) || prefs.contains(P_UPDATE_SHA_APK)) {
+      prefs.edit().remove(P_UPDATE_SHA_OPEN).remove(P_UPDATE_SHA_APK).apply();
+    }
+  }
+
+  /** v1.3.5: a different pending APK file always starts collapsed and records its name. */
+  private static void syncShaApk(SharedPreferences prefs, String apkName) {
+    String recorded = safeStringPref(prefs, P_UPDATE_SHA_APK, "");
+    if (!apkName.equals(recorded)) {
+      prefs.edit().remove(P_UPDATE_SHA_OPEN).putString(P_UPDATE_SHA_APK, apkName).apply();
+    }
   }
 
   /** v1.3.2/v1.3.3: short signing-key fingerprint (first 8…last 6 hex) of the installed app.
@@ -2703,8 +2800,10 @@ public final class MainActivity extends Activity {
       if (enabled) return o.id;
     }
     String stored =
-        getSharedPreferences(IconChoice.PREFS, Context.MODE_PRIVATE)
-            .getString(IconChoice.KEY, IconChoice.DEFAULT_ID);
+        safeStringPref(
+            getSharedPreferences(IconChoice.PREFS, Context.MODE_PRIVATE),
+            IconChoice.KEY,
+            IconChoice.DEFAULT_ID);
     return IconChoice.normalize(stored);
   }
 
@@ -2801,6 +2900,24 @@ public final class MainActivity extends Activity {
         Views.dp(this, UiSpec.GROUP_GAP));
     input.setMinimumHeight(Views.dp(this, UiSpec.TOUCH_MIN));
     input.setContentDescription(Lang.t("compare_input_desc"));
+    // v1.3.5: match the field to the preview — the filter caps the input at 80 code points
+    // (CompareSample.MAX_CODE_POINTS) and drops controls/lone surrogates as it is entered, so the
+    // field no longer shows characters the preview silently ignored.
+    input.setFilters(
+        new InputFilter[] {
+          new InputFilter() {
+            @Override
+            public CharSequence filter(
+                CharSequence source,
+                int start,
+                int end,
+                android.text.Spanned dest,
+                int dstart,
+                int dend) {
+              return CompareSample.filterInsert(dest, dstart, dend, source, start, end);
+            }
+          }
+        });
     input.setText(compareSentence);
     try {
       input.setSelection(input.getText().length());
@@ -2809,6 +2926,7 @@ public final class MainActivity extends Activity {
     LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(-1, -2);
     ilp.setMargins(0, Views.dp(this, UiSpec.GROUP_GAP), 0, 0);
     pickCard.addView(input, ilp);
+    Views.caption(pickCard, Lang.t("compare_limit_note"));
 
     final boolean sideBySide = Views.wide(this);
     LinearLayout row = new LinearLayout(this);
@@ -3248,17 +3366,10 @@ public final class MainActivity extends Activity {
     }
     if (pickedFile != null) return;
     SharedPreferences p = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
-    // v1.3.4 audit: prefs are plain XML on disk — a damaged/wrong-typed value must never crash the
-    // start screen (getString/getLong throw ClassCastException on a type mismatch).
-    String storedName;
-    long size;
-    try {
-      storedName = p.getString(P_PICKED_NAME, "");
-      size = p.getLong(P_PICKED_SIZE, -1L);
-    } catch (RuntimeException e) {
-      storedName = "";
-      size = -1L;
-    }
+    // v1.3.4 audit + v1.3.5: prefs are plain XML on disk — wrong-typed values read through
+    // getAll() instanceof checks never throw ClassCastException on the start screen.
+    String storedName = safeStringPref(p, P_PICKED_NAME, "");
+    long size = safeLongPref(p, P_PICKED_SIZE, -1L);
     // v1.3.0 audit: re-sanitize the stored name (controls/bidi, 80 chars) before it reaches the UI.
     String name = PickedCache.cleanName(storedName);
     final File cache = new File(getCacheDir(), "picked-font.ttf");
@@ -3774,41 +3885,50 @@ public final class MainActivity extends Activity {
 
   private void loadUpdateState() {
     SharedPreferences p = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
-    autoUpdate = p.getBoolean(P_UPDATE_AUTO, true);
-    launchPopup = p.getBoolean(P_UPDATE_POPUP, true);
-    lastUpdateCheckMs = p.getLong(P_UPDATE_LAST_MS, 0L);
-    updateMessage = p.getString(P_UPDATE_MSG, "");
-    lastUpdateTag = p.getString(P_UPDATE_TAG, "");
-    lastUpdatePageUrl = p.getString(P_UPDATE_PAGE, "");
-    lastUpdateHadNewer = p.getBoolean(P_UPDATE_NEWER, false);
-    promptedVersion = p.getString(P_UPDATE_PROMPTED, "");
-    lastUpdateOk = p.getBoolean(P_UPDATE_LAST_OK, false);
-    lastUpdateError = p.getString(P_UPDATE_LAST_ERROR, "");
-    latestNotesBody = p.getString(P_UPDATE_NOTES, "");
-    notesExpanded = p.getBoolean(P_UPDATE_NOTES_OPEN, false);
+    // v1.3.5 (PadCTS v1.3.6 · PadRemote v0.1.24 cross-patch): pref reads go through getAll()
+    // instanceof checks so a wrong-typed value in the plain XML prefs can never throw
+    // ClassCastException and crash the start screen.
+    autoUpdate = safeBoolPref(p, P_UPDATE_AUTO, true);
+    launchPopup = safeBoolPref(p, P_UPDATE_POPUP, true);
+    lastUpdateCheckMs = safeLongPref(p, P_UPDATE_LAST_MS, 0L);
+    updateMessage = safeStringPref(p, P_UPDATE_MSG, "");
+    lastUpdateTag = safeStringPref(p, P_UPDATE_TAG, "");
+    lastUpdatePageUrl = safeStringPref(p, P_UPDATE_PAGE, "");
+    lastUpdateHadNewer = safeBoolPref(p, P_UPDATE_NEWER, false);
+    promptedVersion = safeStringPref(p, P_UPDATE_PROMPTED, "");
+    lastUpdateOk = safeBoolPref(p, P_UPDATE_LAST_OK, false);
+    lastUpdateError = safeStringPref(p, P_UPDATE_LAST_ERROR, "");
+    latestNotesBody = safeStringPref(p, P_UPDATE_NOTES, "");
+    notesExpanded = safeBoolPref(p, P_UPDATE_NOTES_OPEN, false);
     pendingInstall = null;
-    String pendingName = p.getString(P_UPDATE_PENDING, "");
+    String pendingName = safeStringPref(p, P_UPDATE_PENDING, "");
     // v1.3.3 audit: the stored pending file name must still pass the asset-name rule
     // (PadFont-<version>.apk, no ".."/path part) before it may name a file in cache/updates.
     if (pendingName != null && AppUpdater.safeApkName(pendingName)) {
       File f = new File(new File(getCacheDir(), "updates"), pendingName);
       if (f.isFile()) pendingInstall = f;
     }
-    // v1.3.4 audit: restart hygiene — a remembered notes-expanded state without a known newer
-    // release, or a SHA-toggle state without a pending APK, is dropped at load time so the next
-    // release / install starts collapsed.
-    if ((!lastUpdateHadNewer || lastUpdateTag.isEmpty()) && notesExpanded) {
+    // v1.3.4 audit + v1.3.5 (PadCTS v1.3.6 cross-patch): pref hygiene — the remembered
+    // notes-expanded state belongs to one newer release only; a new release, or no newer release
+    // at all, starts collapsed. The pending APK's full-SHA toggle likewise belongs to one file.
+    boolean hasNewer = lastUpdateHadNewer && !lastUpdateTag.isEmpty();
+    if (!hasNewer) {
+      clearNotesToggle(p);
       notesExpanded = false;
-      p.edit().remove(P_UPDATE_NOTES_OPEN).apply();
+    } else {
+      syncNotesVersion(p, lastUpdateTag);
+      notesExpanded = safeBoolPref(p, P_UPDATE_NOTES_OPEN, false);
     }
-    if (pendingInstall == null && p.getBoolean(P_UPDATE_SHA_OPEN, false)) {
-      p.edit().remove(P_UPDATE_SHA_OPEN).apply();
+    if (pendingInstall == null) {
+      clearShaToggle(p);
+    } else {
+      syncShaApk(p, pendingInstall.getName());
     }
     // v1.1.4/v1.1.7: a theme/language switch or a system dark-mode change recreates the activity.
     // The persisted "downloading…"/"verifying…" message means nothing when the process was killed
     // mid-download, so clear the stale flag once; adoptUpdateDownload() right after restores the
     // state when the download really survived the recreate in UPDATE_DOWNLOAD.
-    if (p.getBoolean(P_UPDATE_ACTIVE, false)) {
+    if (safeBoolPref(p, P_UPDATE_ACTIVE, false)) {
       updateDownloading = false;
       if (Lang.t("update_downloading").equals(updateMessage)
           || Lang.t("update_verifying").equals(updateMessage)) {
@@ -3856,6 +3976,10 @@ public final class MainActivity extends Activity {
     pendingInstall = null;
     refreshPendingSummary();
     pendingRelease = null;
+    // v1.3.5: the update is installed — neither toggle has anything left to expand.
+    SharedPreferences p = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
+    clearNotesToggle(p);
+    clearShaToggle(p);
     updateMessage = Lang.f("update_up_to_date", AppUpdater.normalizeVersion(lastUpdateTag));
     saveUpdateState();
     // v1.1.5: the update is installed, so the verified APK and any older download in
@@ -3951,6 +4075,10 @@ public final class MainActivity extends Activity {
             recordCheckFailure(err);
             res = AppUpdater.Result.failure(err);
           }
+          // v1.3.5: every finished check (manual, launch popup, silent daily, check-then-install
+          // and a runtime failure) is kept in the three-line history before delivery, so it is
+          // recorded even when no screen is left to receive the result.
+          recordCheckHistory(res.ok, System.currentTimeMillis(), res.ok ? "" : res.error);
           // Mark the flight deliverable first, then take the callback on the main thread. A
           // screen recreated in between still adopts and receives this result.
           UPDATE_CHECK.complete();
@@ -3988,7 +4116,11 @@ public final class MainActivity extends Activity {
         if (!res.ok && AppUpdater.silentCheckFailure(manual, installAfter)) return;
         lastUpdateCheckMs = System.currentTimeMillis();
         lastUpdateOk = res.ok;
-        lastUpdateError = res.ok ? "" : (res.error == null ? "" : res.error);
+        // v1.3.5 audit: a failed check's reason can carry characters from a remote response (for
+        // example the offending character quoted by the JSON parser or a bogus tag). It used to
+        // reach the card's status text raw; clean it like every other diagnostic line.
+        final String safeError = res.ok ? "" : Diagnostics.clip(res.error, 220);
+        lastUpdateError = safeError;
         if (installAfter) {
           // checkThenInstall: go straight to the download/installer when a newer release exists.
           if (res.ok && res.updateAvailable) {
@@ -4011,7 +4143,7 @@ public final class MainActivity extends Activity {
             latestNotesBody = "";
             updateMessage = Lang.f("update_up_to_date", res.release.version);
           } else {
-            updateMessage = Lang.f("update_failed", res.error);
+            updateMessage = Lang.f("update_failed", safeError);
           }
           saveUpdateState();
           if (Tabs.SETTINGS.equals(tab)) render();
@@ -4030,7 +4162,7 @@ public final class MainActivity extends Activity {
         } else {
           // Keep any earlier "newer release known" state so the install button stays
           // usable when only this check failed (offline, rate-limited, ...).
-          updateMessage = Lang.f("update_failed", res.error);
+          updateMessage = Lang.f("update_failed", safeError);
         }
         saveUpdateState();
         if (Tabs.SETTINGS.equals(tab)) render();
@@ -4067,6 +4199,9 @@ public final class MainActivity extends Activity {
   private void showUpdateDialog(final AppUpdater.Release rel, String currentVersion) {
     if (rel == null) return;
     final SharedPreferences uiPrefs = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
+    // v1.3.5: the notes-open toggle belongs to one release only — a different release starts
+    // collapsed even when the card was not rendered in between (e.g. manual check from Home).
+    syncNotesVersion(uiPrefs, rel.displayTag());
     LinearLayout box = new LinearLayout(this);
     box.setOrientation(LinearLayout.VERTICAL);
     box.setBackground(LiquidGlassDrawable.dialog(this));
@@ -4090,7 +4225,7 @@ public final class MainActivity extends Activity {
     // (update_notes_open) as the update card; short notes never show a toggle.
     final String notesBody = boundedNotes(rel.body);
     final boolean collapsible = AppUpdater.notesCollapsible(notesBody);
-    final boolean expanded = collapsible && uiPrefs.getBoolean(P_UPDATE_NOTES_OPEN, false);
+    final boolean expanded = collapsible && safeBoolPref(uiPrefs, P_UPDATE_NOTES_OPEN, false);
     String notes =
         expanded
             ? AppUpdater.notesFull(notesBody)
@@ -4109,7 +4244,11 @@ public final class MainActivity extends Activity {
           () -> {
             boolean next = !expanded;
             notesExpanded = next;
-            uiPrefs.edit().putBoolean(P_UPDATE_NOTES_OPEN, next).apply();
+            uiPrefs
+                .edit()
+                .putBoolean(P_UPDATE_NOTES_OPEN, next)
+                .putString(P_UPDATE_NOTES_VERSION, rel.displayTag())
+                .apply();
             if (holder[0] != null) holder[0].dismiss();
             // keep the card behind the popup in the same expanded/collapsed state right away
             if (Tabs.SETTINGS.equals(tab)) render();
@@ -4122,6 +4261,16 @@ public final class MainActivity extends Activity {
     if (!installedFp.isEmpty()) {
       Views.caption(box, Lang.f("update_signer_fingerprint", installedFp));
     }
+    // v1.3.5: the full-SHA toggle and its APK marker belong to one pending APK file.
+    boolean hasVerifiedPending =
+        pendingInstall != null
+            && pendingInstall.isFile()
+            && AppUpdater.isSha256Hex(pendingApkSha);
+    if (!hasVerifiedPending) {
+      clearShaToggle(uiPrefs);
+    } else {
+      syncShaApk(uiPrefs, pendingInstall.getName());
+    }
     // v1.3.3: pending verified APK — metadata summary, short/full SHA-256 toggle and signer key.
     if (pendingInstall != null && pendingInstall.isFile()) {
       if (pendingApkMeta != null) {
@@ -4130,14 +4279,18 @@ public final class MainActivity extends Activity {
         Views.caption(box, Lang.f("update_apk_size", AppUpdater.formatBytes(pendingInstall.length())));
       }
       if (AppUpdater.isSha256Hex(pendingApkSha)) {
-        final boolean shaOpen = uiPrefs.getBoolean(P_UPDATE_SHA_OPEN, false);
+        final boolean shaOpen = safeBoolPref(uiPrefs, P_UPDATE_SHA_OPEN, false);
         Views.caption(
             box, Lang.f("update_sha_ok_caption", shaOpen ? pendingApkSha : AppUpdater.shortSha(pendingApkSha)));
         Views.button(
             Views.buttonColumn(box),
             Lang.t(shaOpen ? "update_sha_less" : "update_sha_more"),
             () -> {
-              uiPrefs.edit().putBoolean(P_UPDATE_SHA_OPEN, !shaOpen).apply();
+              uiPrefs
+                  .edit()
+                  .putBoolean(P_UPDATE_SHA_OPEN, !shaOpen)
+                  .putString(P_UPDATE_SHA_APK, pendingInstall.getName())
+                  .apply();
               if (holder[0] != null) holder[0].dismiss();
               if (Tabs.SETTINGS.equals(tab)) render();
               showUpdateDialog(rel, currentVersion);
@@ -4146,6 +4299,19 @@ public final class MainActivity extends Activity {
       if (!pendingApkSignerFp.isEmpty()) {
         Views.caption(box, Lang.f("update_pending_signer_fingerprint", pendingApkSignerFp));
       }
+    }
+    // v1.3.5 (SmoothOS v0.4.4 · PadCTS v1.3.4 cross-patch): the popup now carries the same
+    // two-row release-page buttons as the update card — [Open release page] on its own full-width
+    // row and [Copy address] · [Share] on the second row. Every handler re-checks the page rule.
+    final String releasePage = AppUpdater.releasePageUrl(rel.htmlUrl);
+    if (Guide.isWebUrl(releasePage)) {
+      Views.button(
+          Views.buttonColumn(box),
+          Lang.t("update_open_release_page"),
+          () -> openUrl(releasePage));
+      LinearLayout linkRow = pairRow(box);
+      Views.button(linkRow, Lang.t("update_copy_url_btn"), () -> copyReleasePage(releasePage));
+      Views.button(linkRow, Lang.t("update_share_btn"), () -> shareReleasePage(releasePage));
     }
     LinearLayout buttons = pairRow(box);
     Views.button(

@@ -31,6 +31,7 @@ mkdir -p build/test-classes
   src/dev/warage/padfont/ThemeMode.java \
   src/dev/warage/padfont/InstallCheck.java \
   src/dev/warage/padfont/AppUpdater.java \
+  src/dev/warage/padfont/UpdateHistory.java \
   src/dev/warage/padfont/NarrowLayout.java \
   src/dev/warage/padfont/SingleFlight.java \
   src/dev/warage/padfont/CompareSample.java \

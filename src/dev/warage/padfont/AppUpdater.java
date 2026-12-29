@@ -22,7 +22,7 @@ import java.util.Map;
 
 /**
  * Update checker for PadFont. It asks the public GitHub Releases API for the latest release of
- * {@link #REPO} (8-second connect/read timeout, {@code User-Agent: PadFont/1.3.4}), compares the
+ * {@link #REPO} (8-second connect/read timeout, {@code User-Agent: PadFont/1.3.5}), compares the
  * tag with the installed version, extracts the {@code PadFont-*.apk} and its {@code .sha256}
  * asset (or the API {@code digest}) and verifies the downloaded APK before it is handed to the
  * system installer. If the API is rate-limited (403) it falls back to the github.com
@@ -43,7 +43,7 @@ public final class AppUpdater {
   public static final String RELEASES_TAG_BASE = "https://github.com/" + REPO + "/releases/tag/";
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
-  public static final String USER_AGENT = "PadFont/1.3.4";
+  public static final String USER_AGENT = "PadFont/1.3.5";
   public static final int TIMEOUT_MS = 8000;
   public static final int DOWNLOAD_READ_TIMEOUT_MS = 30000;
   public static final long MAX_APK_BYTES = 64L * 1024L * 1024L;
@@ -756,6 +756,13 @@ public final class AppUpdater {
    * allowlist is now EXACT — only {@code objects.githubusercontent.com} and
    * {@code release-assets.githubusercontent.com}, the two hosts GitHub redirects release assets
    * to. The old {@code *.githubusercontent.com} suffix also admitted raw/user-images/gist hosts.
+   *
+   * <p>v1.3.5 (SmoothOS v0.4.5 · PadRemote v0.1.24 · PadCTS v1.3.6 cross-patch): the github.com
+   * release path is bound to exactly two segments — {@code <tag>/<asset>} with the canonical
+   * {@code v<version>} tag and only this release's own {@code PadFont-<version>.apk} or
+   * {@code PadFont-<version>.apk.sha256} asset. The old prefix-only rule admitted any file of any
+   * release. api.github.com downloads are limited to this repository's {@code /releases...}
+   * endpoints (no other API path).
    */
   public static boolean isAllowedDownloadUrl(String url) {
     if (url == null) return false;
@@ -774,16 +781,42 @@ public final class AppUpdater {
       if (host == null || host.isEmpty()) return false;
       host = host.toLowerCase(Locale.ROOT);
       if (host.equals("github.com")) {
-        return path.startsWith("/" + REPO + "/releases/download/");
+        return releaseDownloadPath(path);
       }
       if (host.equals("api.github.com")) {
-        return path.equals("/repos/" + REPO) || path.startsWith("/repos/" + REPO + "/");
+        // v1.3.5: only this repository's releases endpoints (e.g. releases/assets/<id>) —
+        // issues / other API paths are not update downloads.
+        return (path.equals("/repos/" + REPO + "/releases")
+            || path.startsWith("/repos/" + REPO + "/releases/"));
       }
       return host.equals("objects.githubusercontent.com")
           || host.equals("release-assets.githubusercontent.com");
     } catch (Exception e) {
       return false;
     }
+  }
+
+  /**
+   * v1.3.5 (SmoothOS v0.4.5 · PadRemote v0.1.24 cross-patch): binds a github.com release download
+   * path to exactly {@code /WaraGe/PadFont/releases/download/<tag>/<asset>} where the tag is the
+   * canonical lowercase {@code v<version>} and the asset is this version's own
+   * {@code PadFont-<version>.apk} or {@code PadFont-<version>.apk.sha256}. Any other tag, asset
+   * name, extra path segment, uppercase {@code V} or dot-segment escape is refused.
+   */
+  static boolean releaseDownloadPath(String path) {
+    String prefix = "/" + REPO + "/releases/download/";
+    if (path == null || !path.startsWith(prefix)) return false;
+    String rest = path.substring(prefix.length());
+    int slash = rest.indexOf('/');
+    if (slash <= 0 || slash == rest.length() - 1 || rest.indexOf('/', slash + 1) >= 0) return false;
+    String tag = rest.substring(0, slash);
+    String asset = rest.substring(slash + 1);
+    if (!tag.startsWith("v")) return false;
+    String ver = normalizeVersion(tag);
+    if (!isValidVersion(ver)) return false;
+    if (!("v" + ver).equals(tag)) return false;
+    return asset.equals(APK_PREFIX + ver + APK_SUFFIX)
+        || asset.equals(APK_PREFIX + ver + APK_SUFFIX + ".sha256");
   }
 
   /**
@@ -1428,6 +1461,15 @@ public final class AppUpdater {
   }
 
   // ---------------------------------------------------------------- minimal JSON
+
+  /** v1.3.5: package-private JSON reader for the pure-Java {@link UpdateHistory} (null on error). */
+  static Object parseJsonDocument(String json) {
+    try {
+      return parseJson(json);
+    } catch (IOException | RuntimeException e) {
+      return null;
+    }
+  }
 
   private static Object parseJson(String json) throws IOException {
     if (json == null) throw new IOException("empty JSON");

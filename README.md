@@ -8,7 +8,7 @@
 
 TTF·OTF 파일로 OPPO Pad Mini의 시스템 글꼴을 바꿉니다. 한글과 영문을 따로 선택하고 예문으로 미리 볼 수 있습니다. **임시 루팅 권한이 필요합니다.**
 
-> **v1.3.4** — **자산 크기 상한 검증(`isValidAssetSize`/`cleanAssetSize`) · 클립보드 복사 정직성(`copyToClipboard` boolean + `copy_failed_toast`) · `update_notes_open`/`update_sha_open` 선호값 위생 · 600 dp 1열 버튼(적용 범위·복구·가이드 링크) · 적용 확인 미리보기 글꼴 크기·ScrollView · `PickedCache` 경계 정리 · `font.sh` 부팅 훅 PID 임시 파일 · 롤백 `.tmp`→`mv` 원자 교체 · C.10 OTA 체크리스트** — 업데이트 카드·팝업이 0·음수·`1e30` 같은 거대 자산 크기를 0(알 수 없음)으로 정리해 가짜 `TB` 표기가 나오지 않고, 모든 복사·브라우저/공유 대체 경로가 실제 복사 성패에 맞는 토스트를 띄웁니다. 새 버전·대기 SHA가 없을 때 접기 토글 상태를 정리하고, 600 dp에서 글자가 넘치던 적용 범위 3버튼·복구 2버튼·가이드 링크 2열을 전체 폭 1열로 바꿨습니다. 적용 확인 문장이 미리보기 글꼴 크기(12~40 sp)를 따르고 길어도 스크롤됩니다. 감사 수정: 최근 선택 폰트 캐시의 빈/손상/크기 불일치 파일 삭제와 선호값 타입 방어, 미리보기 낭독에 글꼴 크기 추가, `compare_desc`의 낡은 18sp 문구 정정, 짝 없는 서로게이트 제거, `font.sh` 부팅 훅 동시 설치 경합 제거, 롤백의 제자리 `cp`를 `.tmp`→`mv` 원자 교체로. 자세한 변경점: [CHANGELOG.md](CHANGELOG.md) · [v1.3.4 릴리스 노트](docs/releases/v1.3.4.md)
+> **v1.3.5** — **업데이트 팝업 릴리스 페이지 2줄 버튼(`[릴리스 페이지 열기]` / `[주소 복사]`·`[공유]`) · 업데이트 확인 기록 3줄(`UpdateHistory`) · 비교 입력 80 코드포인트 필터(`filterInsert`) · GitHub 릴리스 경로 자산 바인딩(`releaseDownloadPath`) · 타입 안전 pref(`getAll()` `instanceof`)** — 업데이트 팝업에서도 카드와 같은 검증된 릴리스 페이지 링크 버튼(열기 단독 줄 + 복사·공유 둘째 줄)을 쓰고, 최근 확인 결과 3건(성공/실패·시각·정제한 사유)을 설정 카드에 보여 줍니다. 내 문장 비교 입력 칸은 `InputFilter`로 80 코드포인트를 넘는 입력·붙여넣기를 잘라내고 서로게이트 쌍을 자르지 않으며 상한 안내를 표시합니다. github.com 다운로드 경로는 `<tag>/PadFont-<ver>.apk[.sha256]` 두 세그먼트만, `api.github.com`은 이 저장소 `releases` 경로만 허용하고, pref는 `getAll()` `instanceof`로 타입 안전하게 읽습니다. 감사 수정: 원격 오류 문구 정제, 팝업 펼침 상태 버전 위생(`update_notes_version`/`update_sha_apk`), 80자 입력 불일치. 자세한 변경점: [CHANGELOG.md](CHANGELOG.md) · [v1.3.5 릴리스 노트](docs/releases/v1.3.5.md)
 
 ## 어떻게 적용되나요?
 

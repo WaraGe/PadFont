@@ -189,11 +189,16 @@ public final class LiquidGlassDrawable extends Drawable {
   private static int readPercent(Context c, int kind) {
     try {
       SharedPreferences p = c.getSharedPreferences(GlassLevel.PREFS, Context.MODE_PRIVATE);
+      // v1.3.5: type-safe pref reads via getAll() instanceof (wrong-typed value = missing).
+      Object dockVal = p.getAll().get(GlassLevel.DOCK_KEY);
+      Object legacyVal = p.getAll().get(GlassLevel.KEY);
+      Object cardVal = p.getAll().get(GlassLevel.CARD_KEY);
       if (GlassLevel.isDockKind(kind)) {
         return GlassLevel.dockPercent(
-            p.getString(GlassLevel.DOCK_KEY, null), p.getString(GlassLevel.KEY, null));
+            dockVal instanceof String ? (String) dockVal : null,
+            legacyVal instanceof String ? (String) legacyVal : null);
       }
-      return GlassLevel.cardPercent(p.getString(GlassLevel.CARD_KEY, null));
+      return GlassLevel.cardPercent(cardVal instanceof String ? (String) cardVal : null);
     } catch (RuntimeException e) {
       return GlassLevel.isDockKind(kind)
           ? GlassLevel.DEFAULT_DOCK_PERCENT

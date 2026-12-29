@@ -179,6 +179,33 @@ public final class CompareTest {
           "v1.3.4: the C.10 OTA checklist note names the OTA in " + code);
     }
 
+    // ---- 6. v1.3.5: compare field InputFilter matches the 80-code-point preview ----
+    check(CompareSample.filterInsert("", 0, 0, "abc", 0, 3) == null,
+        "v1.3.5: a short insert is accepted unchanged (null)");
+    check(CompareSample.filterInsert(null, 0, 0, "abc", 0, 3) == null,
+        "v1.3.5: null dest is treated as an empty field");
+    String d78 = repeat("a", 78);
+    check("bc".equals(CompareSample.filterInsert(d78, 78, 78, "bcd", 0, 3)),
+        "v1.3.5: an insert past 80 code points is cut to the remaining room");
+    String d79 = repeat("a", 79);
+    String emojiFit = (String) CompareSample.filterInsert(d79, 79, 79, "\uD83D\uDE00x", 0, 3);
+    check("\uD83D\uDE00".equals(emojiFit) && !Character.isHighSurrogate(emojiFit.charAt(emojiFit.length() - 1)),
+        "v1.3.5: the filter never splits a surrogate pair at the 80-code-point boundary");
+    check("".equals(CompareSample.filterInsert(repeat("a", 80), 80, 80, "x", 0, 1)),
+        "v1.3.5: an insert into a full 80-code-point field is rejected");
+    check(CompareSample.filterInsert(repeat("a", 80), 0, 68, "hello", 0, 5) == null,
+        "v1.3.5: replacing a selection frees room for the new insert");
+    check("ab c".equals(CompareSample.filterInsert("", 0, 0, "a\u0007b\nc", 0, 5)),
+        "v1.3.5: the filter drops ISO controls and turns a newline into a space");
+    check("".equals(CompareSample.filterInsert("", 0, 0, "\u0001", 0, 1)),
+        "v1.3.5: a control-only insert is rejected");
+    check("AB".equals(CompareSample.filterInsert("", 0, 0, "A\uD83DB", 0, 4)),
+        "v1.3.5: the filter drops a lone surrogate half");
+    check(CompareSample.filterInsert("abc", 1, 2, "", 0, 0) == null,
+        "v1.3.5: a pure deletion is always accepted");
+    check("bc".equals(CompareSample.filterInsert(d78, 78, 78, "XXbcd", 2, 5)),
+        "v1.3.5: the filter honours the source sub-range [start, end)");
+
     System.out.println("PASS: CompareSample JVM tests (" + checks + " checks)");
   }
 

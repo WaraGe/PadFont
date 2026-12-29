@@ -552,7 +552,7 @@ public final class UiModelTest {
       "AppUpdater.silentCheckFailure(manual, installAfter)",
       "P_UPDATE_POPUP = \"update_popup\"",
       "private boolean launchPopup = true;",
-      "launchPopup = p.getBoolean(P_UPDATE_POPUP, true);",
+      "launchPopup = safeBoolPref(p, P_UPDATE_POPUP, true);",
       "Switch popupSwitch = new Switch(this);",
       "Lang.t(\"update_launch_popup\")",
       "Lang.t(\"update_launch_popup_desc\")",
@@ -573,7 +573,7 @@ public final class UiModelTest {
     String workingBody = methodBody(main, "private boolean working()");
     check(saveState.contains(".putBoolean(P_UPDATE_ACTIVE, updateDownloading)"),
         "saveUpdateState persists whether a download is active");
-    check(loadState.contains("if (p.getBoolean(P_UPDATE_ACTIVE, false))")
+    check(loadState.contains("if (safeBoolPref(p, P_UPDATE_ACTIVE, false))")
             && loadState.contains("updateDownloading = false;")
             && loadState.contains("Lang.t(\"update_downloading\").equals(updateMessage)")
             && loadState.contains("Lang.t(\"update_verifying\").equals(updateMessage)")
@@ -838,11 +838,11 @@ public final class UiModelTest {
 
     // ---- 9. v1.2.8 version + documentation coherence (v1.2.7 history kept) ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.3.4\"")
-            && manifest.contains("android:versionCode=\"48\""),
-        "manifest is v1.3.4 / versionCode 48");
+    check(manifest.contains("android:versionName=\"1.3.5\"")
+            && manifest.contains("android:versionCode=\"49\""),
+        "manifest is v1.3.5 / versionCode 49");
     String changelog = read("CHANGELOG.md");
-    check(changelog.contains("## v1.3.4") && changelog.contains("## v1.3.3") && changelog.contains("## v1.3.2") && changelog.contains("## v1.3.1") && changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
+    check(changelog.contains("## v1.3.5") && changelog.contains("## v1.3.4") && changelog.contains("## v1.3.3") && changelog.contains("## v1.3.2") && changelog.contains("## v1.3.1") && changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
             && changelog.contains("## v1.2.5") && changelog.contains("## v1.2.4")
             && changelog.contains("## v1.2.3") && changelog.contains("## v1.2.2")
             && changelog.contains("## v1.2.1") && changelog.contains("## v1.2")
@@ -917,16 +917,16 @@ public final class UiModelTest {
     boolean readmesOk = true;
     for (String path : readmePaths) {
       String r = read(path);
-      if (!r.contains("v1.3.4") || !r.contains("CHANGELOG.md")
-          || !r.contains("releases/v1.3.4.md") || !r.contains("OPD2515"))
+      if (!r.contains("v1.3.5") || !r.contains("CHANGELOG.md")
+          || !r.contains("releases/v1.3.5.md") || !r.contains("OPD2515"))
         readmesOk = false;
     }
-    check(readmesOk, "all six READMEs + GUIDE carry the v1.3.4 summary, the CHANGELOG link and the v1.3.4 release notes link");
+    check(readmesOk, "all six READMEs + GUIDE carry the v1.3.5 summary, the CHANGELOG link and the v1.3.5 release notes link");
     String readmeKo = read("README.md");
     check(readmeKo.contains("한국어") && readmeKo.contains("English") && readmeKo.contains("简体中文")
             && readmeKo.contains("繁體中文") && readmeKo.contains("日本語") && readmeKo.contains("ไทย")
-            && readmeKo.contains("v1.3.4"),
-        "README.md keeps the 6-language switch links and carries v1.3.4");
+            && readmeKo.contains("v1.3.5"),
+        "README.md keeps the 6-language switch links and carries v1.3.5");
 
     // ---- 10. v1.2: launch popup ON/OFF + snooze + re-create guard, transparency slider ----
     // The old v1.1 behaviour (daily-only check, silent check showing the dialog however it was
@@ -985,8 +985,8 @@ public final class UiModelTest {
             && buildUpdateV12.indexOf("popupSwitch.setChecked(launchPopup);") < buildUpdateV12.indexOf("Switch autoSwitch = new Switch(this);"),
         "v1.2: the update card has the launch popup switch (default ON) above the daily auto switch");
     String loadStateV12 = methodBody(main, "private void loadUpdateState()");
-    check(loadStateV12.contains("launchPopup = p.getBoolean(P_UPDATE_POPUP, true);"),
-        "v1.2: launch popup preference is loaded with default ON");
+    check(loadStateV12.contains("launchPopup = safeBoolPref(p, P_UPDATE_POPUP, true);"),
+        "v1.2/v1.3.5: launch popup preference is loaded type-safely with default ON");
     check(createBody.contains("maybeAutoCheckUpdate();"),
         "onCreate runs maybeAutoCheckUpdate after the first render");
     String settingsV121 = methodBody(main, "private void buildSettingsPage(LinearLayout page)");
@@ -1719,7 +1719,7 @@ public final class UiModelTest {
 
     // ③ Accordion "?" help persistence (help.<key>) + TalkBack traversal order / pane title.
     check(views.contains("final String helpPref = \"help.\" + key;")
-            && views.contains("prefs.getBoolean(helpPref, false)")
+            && views.contains("helpVal instanceof Boolean ? (Boolean) helpVal : false")
             && views.contains("helpBtn.setText(helpOpen ? \"×\" : \"?\");")
             && views.contains("helpView.setVisibility(helpOpen ? View.VISIBLE : View.GONE);")
             && views.contains("prefs.edit().putBoolean(helpPref, show).apply();")
@@ -2227,10 +2227,10 @@ public final class UiModelTest {
         "v1.3.3: pending APK metadata (version/code/minSdk/size) is parsed off the UI thread in refreshPendingSummary and shown via update_pending_meta");
     String dialogV133 = methodBody(mainV133, "private void showUpdateDialog(final AppUpdater.Release rel, String currentVersion)");
     check(dialogV133.contains("final boolean collapsible = AppUpdater.notesCollapsible(notesBody);")
-            && dialogV133.contains("final boolean expanded = collapsible && uiPrefs.getBoolean(P_UPDATE_NOTES_OPEN, false);")
+            && dialogV133.contains("final boolean expanded = collapsible && safeBoolPref(uiPrefs, P_UPDATE_NOTES_OPEN, false);")
             && dialogV133.contains("AppUpdater.notesFull(notesBody)")
             && dialogV133.contains("Lang.t(expanded ? \"update_notes_less\" : \"update_notes_more\")")
-            && dialogV133.contains("uiPrefs.edit().putBoolean(P_UPDATE_NOTES_OPEN, next).apply();")
+            && dialogV133.contains(".putBoolean(P_UPDATE_NOTES_OPEN, next)")
             && dialogV133.contains("showUpdateDialog(rel, currentVersion);")
             && dialogV133.contains("Lang.f(\"update_signer_fingerprint\", installedFp)")
             && dialogV133.contains("pendingMetaCaption(pendingApkMeta)")
@@ -2345,19 +2345,21 @@ public final class UiModelTest {
         "v1.3.4 clipboard: all 7 copy/fallback toasts pick the success or copy_failed_toast string from the boolean result");
     String buildUpdateV134 = methodBody(mainV133, "private void buildUpdateCard(LinearLayout body)");
     check(buildUpdateV134.contains("if (!(lastUpdateHadNewer && !lastUpdateTag.isEmpty())")
-            && buildUpdateV134.contains("uiPrefs.edit().remove(P_UPDATE_NOTES_OPEN).apply();")
-            && buildUpdateV134.indexOf("remove(P_UPDATE_NOTES_OPEN)")
+            && buildUpdateV134.contains("clearNotesToggle(uiPrefs);")
+            && buildUpdateV134.indexOf("clearNotesToggle(uiPrefs);")
                 < buildUpdateV134.indexOf("String notesBody = latestNotesBody;")
-            && buildUpdateV134.contains("if ((pendingInstall == null")
-            && buildUpdateV134.contains("shaPrefs.edit().remove(P_UPDATE_SHA_OPEN).apply();")
-            && buildUpdateV134.indexOf("remove(P_UPDATE_SHA_OPEN)")
-                < buildUpdateV134.indexOf("final boolean shaOpen = shaPrefs.getBoolean(P_UPDATE_SHA_OPEN, false);"),
-        "v1.3.4 pref hygiene: the card drops a stale update_notes_open without a newer release and a stale update_sha_open without a verified pending digest");
-    check(mainV133.contains("if ((!lastUpdateHadNewer || lastUpdateTag.isEmpty()) && notesExpanded) {")
-            && mainV133.contains("if (pendingInstall == null && p.getBoolean(P_UPDATE_SHA_OPEN, false)) {")
+            && buildUpdateV134.contains("boolean hasVerifiedPending =")
+            && buildUpdateV134.contains("clearShaToggle(shaPrefs);")
+            && buildUpdateV134.indexOf("clearShaToggle(shaPrefs);")
+                < buildUpdateV134.indexOf("final boolean shaOpen = safeBoolPref(shaPrefs, P_UPDATE_SHA_OPEN, false);"),
+        "v1.3.4/v1.3.5 pref hygiene: the card drops a stale update_notes_open without a newer release and a stale update_sha_open without a verified pending digest");
+    check(mainV133.contains("if (!hasNewer) {")
+            && mainV133.contains("clearNotesToggle(p);")
+            && mainV133.contains("if (pendingInstall == null) {")
+            && mainV133.contains("clearShaToggle(p);")
             && mainV133.contains("lastUpdateHadNewer = false;\n    notesExpanded = false;")
-            && mainV133.contains("SharedPreferences sp = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);"),
-        "v1.3.4 pref hygiene: restart load and reconcile also drop stale notes/SHA toggle state");
+            && mainV133.contains("clearShaToggle(getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE));"),
+        "v1.3.4/v1.3.5 pref hygiene: restart load, reconcile and pending-summary refresh also drop stale notes/SHA toggle state");
 
     // 600 dp boundary button rows: scope (3-up), recovery (2-up) and guide links (2-up) wrapped in
     // every language at 1.15×; one full-width column (Views.buttonColumn) fits the 600 dp card.

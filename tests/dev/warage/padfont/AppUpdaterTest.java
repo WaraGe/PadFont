@@ -41,7 +41,7 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.3.4".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.4");
+    check("PadFont/1.3.5".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.5");
     // v1.1.9: only a manual check / check-then-install shows the busy state (busy line +
     // disabled update buttons); the silent daily auto check must not touch the UI state.
     check(!AppUpdater.checkShowsBusy(false, false),
@@ -225,17 +225,17 @@ public final class AppUpdaterTest {
     String compact =
         "{\"tag_name\":\"v2.0.0\",\"name\":\"N\",\"body\":\"line1\\nline2\\u0021\","
             + "\"draft\":false,\"prerelease\":true,\"assets\":["
-            + "{\"name\":\"PadFont-9.9.9.apk.sha256\",\"size\":84,\"browser_download_url\":\"https://github.com/WaraGe/PadFont/releases/download/v2.0.0/PadFont-9.9.9.apk.sha256\"},"
-            + "{\"name\":\"PadFont-9.9.9.apk\",\"size\":100,\"browser_download_url\":\"https://github.com/WaraGe/PadFont/releases/download/v2.0.0/PadFont-9.9.9.apk\",\"digest\":\"sha256:" + abcSha + "\"}"
+            + "{\"name\":\"PadFont-2.0.0.apk.sha256\",\"size\":84,\"browser_download_url\":\"https://github.com/WaraGe/PadFont/releases/download/v2.0.0/PadFont-2.0.0.apk.sha256\"},"
+            + "{\"name\":\"PadFont-2.0.0.apk\",\"size\":100,\"browser_download_url\":\"https://github.com/WaraGe/PadFont/releases/download/v2.0.0/PadFont-2.0.0.apk\",\"digest\":\"sha256:" + abcSha + "\"}"
             + "]}";
     AppUpdater.Release c = AppUpdater.parseLatestRelease(compact);
     check("2.0.0".equals(c.version), "compact JSON version");
     check("line1\nline2!".equals(c.body), "escaped newline and \\u unicode parsed");
     check(c.prerelease, "prerelease flag parsed");
-    check("PadFont-9.9.9.apk".equals(c.apkName), "falls back to first PadFont-*.apk asset");
+    check("PadFont-2.0.0.apk".equals(c.apkName), "v1.3.5: the version-bound asset PadFont-<ver>.apk is picked");
     check(abcSha.equals(c.digestSha256), "digest parsed without sha asset");
-    check("PadFont-9.9.9.apk.sha256".equals(c.shaName)
-            && "https://github.com/WaraGe/PadFont/releases/download/v2.0.0/PadFont-9.9.9.apk.sha256".equals(c.shaUrl),
+    check("PadFont-2.0.0.apk.sha256".equals(c.shaName)
+            && "https://github.com/WaraGe/PadFont/releases/download/v2.0.0/PadFont-2.0.0.apk.sha256".equals(c.shaUrl),
         "sha asset matched to the chosen apk");
 
     String noAssets = "{\"tag_name\":\"v3.0.0\",\"assets\":[]}";
@@ -277,7 +277,7 @@ public final class AppUpdaterTest {
     // ---- 6. Static source checks: timeouts, User-Agent, no cleartext ----
     String updaterSrc = read("src/dev/warage/padfont/AppUpdater.java");
     for (String needle : new String[] {
-      "https://api.github.com/repos/", "PadFont/1.3.4", "setConnectTimeout(connectTimeoutMs)",
+      "https://api.github.com/repos/", "PadFont/1.3.5", "setConnectTimeout(connectTimeoutMs)",
       "setReadTimeout(readTimeoutMs)", "MessageDigest.getInstance(\"SHA-256\")",
       "setRequestProperty(\"User-Agent\", USER_AGENT)", "MAX_NOTES_LINES = 6", "TIMEOUT_MS = 8000"
     }) {
@@ -822,8 +822,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.3.4\""), "manifest versionName 1.3.4");
-    check(manifest.contains("android:versionCode=\"48\""), "manifest versionCode 48");
+    check(manifest.contains("android:versionName=\"1.3.5\""), "manifest versionName 1.3.5");
+    check(manifest.contains("android:versionCode=\"49\""), "manifest versionCode 49");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");
@@ -875,7 +875,7 @@ public final class AppUpdaterTest {
       "{\"tag_name\":\"v1.2.5\",\"name\":\"raw\nnewline\"}",
       "{\"tag_name\":123}",
       "{\"tag_name\":\"v1.2.5\",\"draft\":\"false\"}",
-      "{\"tag_name\":\"v1.2.5\",\"assets\":[{\"name\":\"PadFont-1.2.5.apk\",\"browser_download_url\":\"https://github.com/WaraGe/PadFont/releases/download/v1.2.5/a.apk\",\"size\":\"100\"}]}",
+      "{\"tag_name\":\"v1.2.5\",\"assets\":[{\"name\":\"PadFont-1.2.5.apk\",\"browser_download_url\":\"https://github.com/WaraGe/PadFont/releases/download/v1.2.5/PadFont-1.2.5.apk\",\"size\":\"100\"}]}",
       "{\"tag_name\":\"not-a-version\"}",
       "{\"tag_name\":\"v\"}"
     };
@@ -1365,8 +1365,128 @@ public final class AppUpdaterTest {
             && updaterV134.contains("public static long cleanAssetSize(long size)")
             && updaterV134.contains("this.size = cleanAssetSize(size);")
             && updaterV134.contains("this.apkSize = cleanAssetSize(apkSize);")
-            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.4\";"),
-        "v1.3.4: AppUpdater source applies cleanAssetSize to Asset and Release.apkSize and carries the 1.3.4 User-Agent");
+            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.5\";"),
+        "v1.3.4: AppUpdater source applies cleanAssetSize to Asset and Release.apkSize and carries the current 1.3.5 User-Agent");
+
+    // ---- v1.3.5: release-path asset binding (SmoothOS v0.4.5 · PadRemote v0.1.24 · PadCTS v1.3.6) ----
+    check(AppUpdater.isAllowedDownloadUrl("https://github.com/WaraGe/PadFont/releases/download/v1.3.5/PadFont-1.3.5.apk")
+            && AppUpdater.isAllowedDownloadUrl("https://github.com/WaraGe/PadFont/releases/download/v1.3.5/PadFont-1.3.5.apk.sha256")
+            && AppUpdater.isAllowedDownloadUrl("https://github.com:443/WaraGe/PadFont/releases/download/v1.3.5/PadFont-1.3.5.apk")
+            && AppUpdater.isAllowedDownloadUrl("https://github.com/WaraGe/PadFont/releases/download/v1.3.5-beta.1/PadFont-1.3.5-beta.1.apk")
+            && AppUpdater.isAllowedDownloadUrl("https://api.github.com/repos/WaraGe/PadFont/releases/latest")
+            && AppUpdater.isAllowedDownloadUrl("https://api.github.com/repos/WaraGe/PadFont/releases/assets/123")
+            && AppUpdater.isAllowedDownloadUrl("https://api.github.com/repos/WaraGe/PadFont/releases")
+            && AppUpdater.isAllowedDownloadUrl("https://objects.githubusercontent.com/github-production-release-asset-2e65be/x?X-Amz-Signature=ab%2Fcd"),
+        "v1.3.5: github.com download paths bind exactly <tag>/PadFont-<ver>.apk[.sha256] and api.github.com only allows this repo's releases endpoints");
+    check(!AppUpdater.isAllowedDownloadUrl("https://github.com/WaraGe/PadFont/releases/download/v1.3.5/PadFont-1.3.4.apk")
+            && !AppUpdater.isAllowedDownloadUrl("https://github.com/WaraGe/PadFont/releases/download/v1.3.5/PadFont-1.3.5.apk.sig")
+            && !AppUpdater.isAllowedDownloadUrl("https://github.com/WaraGe/PadFont/releases/download/v1.3.5/extra/PadFont-1.3.5.apk")
+            && !AppUpdater.isAllowedDownloadUrl("https://github.com/WaraGe/PadFont/releases/download/V1.3.5/PadFont-1.3.5.apk")
+            && !AppUpdater.isAllowedDownloadUrl("https://github.com/WaraGe/PadFont/releases/download/PadFont-1.3.5.apk")
+            && !AppUpdater.isAllowedDownloadUrl("https://github.com/WaraGe/PadFont/releases/download/v1.3.5/PadFont-1.3.5.apk/")
+            && !AppUpdater.isAllowedDownloadUrl("https://github.com/WaraGe/PadFont/releases/download/v1.3.5/../v1.3.5/PadFont-1.3.5.apk")
+            && !AppUpdater.isAllowedDownloadUrl("https://github.com/WaraGe/PadFont/releases/download/v1.3.5/PadFont-1.3.5.apk.sha256.sig")
+            && !AppUpdater.isAllowedDownloadUrl("https://api.github.com/repos/WaraGe/PadFont/issues")
+            && !AppUpdater.isAllowedDownloadUrl("https://api.github.com/repos/WaraGe/PadFont")
+            && !AppUpdater.isAllowedDownloadUrl("https://api.github.com/repos/Other/Repo/releases/assets/1"),
+        "v1.3.5: mismatched tags/assets, extra segments, uppercase V, other API paths and other repos are refused as downloads");
+    AppUpdater.Release mismatchedAsset =
+        AppUpdater.parseLatestRelease(
+            "{\"tag_name\":\"v1.3.5\",\"assets\":["
+                + "{\"name\":\"PadFont-1.3.4.apk\",\"size\":100,\"browser_download_url\":\"https://github.com/WaraGe/PadFont/releases/download/v1.3.5/PadFont-1.3.4.apk\"}]}");
+    check(mismatchedAsset.apkName == null && mismatchedAsset.apkUrl == null,
+        "v1.3.5: an asset URL whose tag/asset pair does not match the release version is dropped at parse time");
+    String updaterV135 = read("src/dev/warage/padfont/AppUpdater.java");
+    check(updaterV135.contains("static boolean releaseDownloadPath(String path)")
+            && updaterV135.contains("return releaseDownloadPath(path);")
+            && updaterV135.contains("path.equals(\"/repos/\" + REPO + \"/releases\")")
+            && updaterV135.contains("static Object parseJsonDocument(String json)"
+            ),
+        "v1.3.5: AppUpdater source has releaseDownloadPath, the releases-only api path and parseJsonDocument");
+
+    // ---- v1.3.5: UpdateHistory (three-line check history) ----
+    final long histAt = 1798536000000L;
+    String hist0 = UpdateHistory.append("", true, histAt, "");
+    check(hist0.equals("[{\"ok\":true,\"at\":1798536000000,\"error\":\"\"}]"),
+        "v1.3.5: UpdateHistory.append serialises a success record");
+    String hist1 = UpdateHistory.append(hist0, false, histAt + 1000L, "HTTP 403 rate limited");
+    String hist2 = UpdateHistory.append(hist1, true, histAt + 2000L, "");
+    String hist3 = UpdateHistory.append(hist2, false, histAt + 3000L, "timeout");
+    List<UpdateHistory.Record> parsedHist = UpdateHistory.parse(hist3);
+    check(parsedHist.size() == UpdateHistory.MAX_RECORDS
+            && parsedHist.get(0).atMs == histAt + 3000L && !parsedHist.get(0).ok && "timeout".equals(parsedHist.get(0).error)
+            && parsedHist.get(1).atMs == histAt + 2000L && parsedHist.get(1).ok
+            && parsedHist.get(2).atMs == histAt + 1000L && !parsedHist.get(2).ok && "HTTP 403 rate limited".equals(parsedHist.get(2).error),
+        "v1.3.5: UpdateHistory keeps the newest 3 records newest-first with ok/at/error");
+    check(parsedHist.get(0).hasError() && !parsedHist.get(1).hasError() && parsedHist.get(2).hasError(),
+        "v1.3.5: Record.hasError() is true only for a failure with a reason");
+    String dirtyErr = "\u001b[31mbad\u001b[0m\nline\u202Erev\uD83D\uDE00" + repeat('x', 200);
+    String cleanErr = UpdateHistory.sanitizeError(dirtyErr);
+    check(cleanErr.length() <= UpdateHistory.MAX_ERROR_CHARS
+            && cleanErr.endsWith("\u2026")
+            && !cleanErr.contains("\u001b") && !cleanErr.contains("\u202E") && !cleanErr.contains("\n")
+            && cleanErr.startsWith("bad linerev\uD83D\uDE00"),
+        "v1.3.5: sanitizeError strips ANSI/control/FORMAT, folds newlines, keeps surrogate pairs and clips to 120");
+    StringBuilder giantErr = new StringBuilder();
+    for (int i = 0; i < 200000; i++) giantErr.append('a');
+    long errT0 = System.nanoTime();
+    String cleanGiant = UpdateHistory.sanitizeError(giantErr.toString());
+    long errMs = (System.nanoTime() - errT0) / 1000000L;
+    check(cleanGiant.length() <= UpdateHistory.MAX_ERROR_CHARS && errMs < 2000L,
+        "v1.3.5: sanitizeError caps a huge exception text before cleaning (" + errMs + " ms)");
+    String quoted = UpdateHistory.append("", false, histAt, "say \"hi\" \\ slash");
+    List<UpdateHistory.Record> quotedBack = UpdateHistory.parse(quoted);
+    check(quotedBack.size() == 1 && "say \"hi\" \\ slash".equals(quotedBack.get(0).error),
+        "v1.3.5: quotes and backslashes in a failure reason survive the JSON round trip");
+    check(UpdateHistory.parse(null).isEmpty() && UpdateHistory.parse("").isEmpty()
+            && UpdateHistory.parse("not json").isEmpty()
+            && UpdateHistory.parse("{\"ok\":true}").isEmpty()
+            && UpdateHistory.parse("[" + repeat('x', UpdateHistory.MAX_RAW_CHARS + 1) + "]").isEmpty(),
+        "v1.3.5: a damaged or over-long stored history parses as an empty list, never throws");
+    String tamperedHist =
+        "[{\"ok\":\"true\",\"at\":" + histAt + "},{\"ok\":true,\"at\":0},{\"ok\":true,\"at\":-5},{\"ok\":true,\"at\":1.5},"
+            + "{\"ok\":true,\"at\":99999999999999999},{\"ok\":false,\"at\":" + histAt + ",\"error\":\"\\u001b[31mboom\"},"
+            + "{\"ok\":true,\"at\":" + (histAt + 7L) + "}] ";
+    List<UpdateHistory.Record> tamperedParsed = UpdateHistory.parse(tamperedHist);
+    check(tamperedParsed.size() == 2
+            && !tamperedParsed.get(0).ok && "boom".equals(tamperedParsed.get(0).error)
+            && tamperedParsed.get(1).ok && tamperedParsed.get(1).atMs == histAt + 7L,
+        "v1.3.5: tampered entries (string ok, zero/negative/fractional/huge at) are skipped while valid ones remain");
+    String keepPrev = UpdateHistory.append(hist1, true, 0L, "");
+    check(UpdateHistory.parse(keepPrev).size() == 2 && UpdateHistory.parse(keepPrev).get(0).atMs == histAt + 1000L
+            && UpdateHistory.parse(keepPrev).get(0).ok == false,
+        "v1.3.5: append with a zero/negative time does not store a bogus record and keeps the previous history");
+    check(AppUpdater.parseJsonDocument("not json") == null
+            && AppUpdater.parseJsonDocument("[1,2]") instanceof List,
+        "v1.3.5: parseJsonDocument returns null for invalid JSON and the parsed value otherwise");
+
+    // ---- v1.3.5: update card/popup/compare source checks ----
+    check(mainSrc.contains("UpdateHistory.parse(safeStringPref(p, P_UPDATE_HISTORY, \"\"))")
+            && mainSrc.contains("recordCheckHistory(res.ok, System.currentTimeMillis(), res.ok ? \"\" : res.error);")
+            && mainSrc.contains("Lang.f(\"update_history_title\", checkHistory.size())")
+            && mainSrc.contains("rec.hasError()")
+            && mainSrc.contains("final String releasePage = AppUpdater.releasePageUrl(rel.htmlUrl);")
+            && mainSrc.split("\\(\\) -> openUrl\\(releasePage\\)", -1).length - 1 == 2
+            && mainSrc.split("\\(\\) -> copyReleasePage\\(releasePage\\)", -1).length - 1 == 2
+            && mainSrc.split("\\(\\) -> shareReleasePage\\(releasePage\\)", -1).length - 1 == 2
+            && mainSrc.contains("private static final String P_UPDATE_NOTES_VERSION = \"update_notes_version\";")
+            && mainSrc.contains("private static final String P_UPDATE_SHA_APK = \"update_sha_apk\";")
+            && mainSrc.contains("private static String safeStringPref(SharedPreferences prefs, String key, String def)")
+            && mainSrc.contains("private static boolean safeBoolPref(SharedPreferences prefs, String key, boolean def)")
+            && mainSrc.contains("private static long safeLongPref(SharedPreferences prefs, String key, long def)")
+            && mainSrc.contains("Object v = prefs.getAll().get(key);")
+            && mainSrc.contains("syncNotesVersion(uiPrefs, rel.displayTag());")
+            && mainSrc.contains("notesExpanded = safeBoolPref(uiPrefs, P_UPDATE_NOTES_OPEN, false);")
+            && mainSrc.contains("syncShaApk(uiPrefs, pendingInstall.getName());")
+            && mainSrc.contains("CompareSample.filterInsert(dest, dstart, dend, source, start, end)")
+            && mainSrc.contains("Lang.t(\"compare_limit_note\")")
+            && !mainSrc.contains("uiPrefs.getBoolean(P_UPDATE_NOTES_OPEN") ,
+        "v1.3.5: MainActivity shows the 3-line history, records it for every check, adds popup link rows, uses safe typed prefs and filters the compare field");
+    check(Lang.hasKey("update_history_title") && Lang.hasKey("update_hist_ok") && Lang.hasKey("update_hist_fail")
+            && Lang.hasKey("compare_limit_note"),
+        "v1.3.5: update history and compare limit strings exist in 6 languages");
+    check(UpdateHistory.MAX_RECORDS == 3 && UpdateHistory.MAX_ERROR_CHARS == 120 && UpdateHistory.MAX_RAW_CHARS == 4096,
+        "v1.3.5: UpdateHistory keeps the documented 3-record / 120-char / 4096-raw limits");
 
     System.out.println("PASS: AppUpdater + manifest JVM tests (" + checks + " checks)");
   }
