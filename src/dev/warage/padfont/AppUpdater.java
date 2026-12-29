@@ -10,6 +10,7 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -22,11 +23,17 @@ import java.util.Map;
 
 /**
  * Update checker for PadFont. It asks the public GitHub Releases API for the latest release of
- * {@link #REPO} (8-second connect/read timeout, {@code User-Agent: PadFont/1.3.7}), compares the
+ * {@link #REPO} (8-second connect/read timeout, {@code User-Agent: PadFont/1.3.8}), compares the
  * tag with the installed version, extracts this release's own {@code PadFont-<version>.apk} and
  * its {@code .sha256} asset (or the API {@code digest}) and verifies the downloaded APK before
  * it is handed to the system installer. If the API is rate-limited (403) it falls back to the
  * github.com {@code /releases/latest} redirect and the {@code PadFont-<version>.apk} naming rule.
+ *
+ * <p>v1.3.8: one check runs inside the shared {@link UpdateCheck#TOTAL_MS} (16 s) budget (every
+ * hop takes the smaller of its timeout and the remaining budget; a spent budget throws
+ * {@code timeout} before connecting), and an APK download is retried up to
+ * {@link #DOWNLOAD_MAX_TRIES} times (800 ms / 1,600 ms pauses) with {@code .part} cleanup — an
+ * ENOSPC (storage full) failure stops at once.
  */
 public final class AppUpdater {
   private AppUpdater() {}
@@ -43,10 +50,17 @@ public final class AppUpdater {
   public static final String RELEASES_TAG_BASE = "https://github.com/" + REPO + "/releases/tag/";
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
-  public static final String USER_AGENT = "PadFont/1.3.7";
+  public static final String USER_AGENT = "PadFont/1.3.8";
   public static final int TIMEOUT_MS = 8000;
   public static final int DOWNLOAD_READ_TIMEOUT_MS = 30000;
   public static final long MAX_APK_BYTES = 64L * 1024L * 1024L;
+  /** v1.3.8: maximum download tries (the first attempt + two retries) for one update APK. */
+  public static final int DOWNLOAD_MAX_TRIES = 3;
+  /**
+   * v1.3.8: pause before a retry grows linearly by failed attempt — 800 ms after the first
+   * failure, 1,600 ms after the second (the same backoff as SmoothOS UpdateFeed.downloadWithRetries).
+   */
+  public static final long DOWNLOAD_RETRY_BASE_MS = 800L;
   public static final int MAX_NOTES_LINES = 6;
 
   /**
@@ -296,6 +310,16 @@ public final class AppUpdater {
    * discarded ({@link #tagFromLatestPageBody(String, boolean)}).
    */
   static String readHtmlTagScoped(InputStream in, int maxBytes) throws IOException {
+    return readHtmlTagScoped(in, maxBytes, Long.MAX_VALUE);
+  }
+
+  /**
+   * v1.3.8: same as {@link #readHtmlTagScoped(InputStream, int)} inside one check's time budget —
+   * the deadline is checked between reads, so a slow or trickling page cannot outlast
+   * {@link UpdateCheck#TOTAL_MS}.
+   */
+  static String readHtmlTagScoped(InputStream in, int maxBytes, long deadlineNanos)
+      throws IOException {
     if (in == null) return null;
     int cap = maxBytes <= 0 ? MAX_HTML_BYTES : maxBytes;
     ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -303,6 +327,7 @@ public final class AppUpdater {
     boolean eof = false;
     int zeroReads = 0;
     while (out.size() < cap) {
+      if (UpdateCheck.expired(deadlineNanos, System.nanoTime())) throw new IOException("timeout");
       int n = in.read(buf, 0, Math.min(buf.length, cap - out.size()));
       if (n < 0) {
         eof = true;
@@ -511,16 +536,36 @@ public final class AppUpdater {
    * Test seam that also injects the API-hop URL policy: production passes {@link
    * #isAllowedCheckUrl(String)} (https api.github.com, this repository only); the local HTTP
    * server tests pass a policy that additionally permits their own 127.0.0.1 URL.
+   *
+   * <p>v1.3.8: starts one shared {@link UpdateCheck#TOTAL_MS} (16 s) budget for the API attempt
+   * and the web fallback together (see the deadline overload below).
    */
   static Result checkLatestFromUrls(
       String currentVersion,
       String apiUrl,
       String webLatestUrl,
       java.util.function.Predicate<String> apiAllowed) {
+    return checkLatestFromUrls(
+        currentVersion, apiUrl, webLatestUrl, apiAllowed, UpdateCheck.deadline(System.nanoTime()));
+  }
+
+  /**
+   * v1.3.8 (SmoothOS v0.4.8 · PayCal v0.5.4 cross-patch): the whole check — API attempt plus
+   * web fallback — runs inside one deadline ({@code deadlineNanos}, {@code System.nanoTime()}
+   * scale). Once the API path has spent the budget, the first fallback hop fails with
+   * {@code timeout} before opening a connection instead of waiting another 5 × 8 s.
+   */
+  static Result checkLatestFromUrls(
+      String currentVersion,
+      String apiUrl,
+      String webLatestUrl,
+      java.util.function.Predicate<String> apiAllowed,
+      final long deadlineNanos) {
     String apiError;
     try {
       String json =
-          httpGetFollowing(apiUrl, TIMEOUT_MS, TIMEOUT_MS, apiAllowed, "disallowed check url");
+          httpGetFollowing(
+              apiUrl, TIMEOUT_MS, TIMEOUT_MS, apiAllowed, "disallowed check url", deadlineNanos);
       Release rel = parseLatestRelease(json);
       return isNewer(currentVersion, rel.tagName)
           ? Result.available(rel)
@@ -529,7 +574,7 @@ public final class AppUpdater {
       apiError = t.getMessage() == null ? t.toString() : t.getMessage();
     }
     try {
-      String tag = fetchLatestTag(webLatestUrl, apiAllowed);
+      String tag = fetchLatestTag(webLatestUrl, apiAllowed, deadlineNanos);
       Release rel = fallbackRelease(tag);
       return isNewer(currentVersion, rel.tagName)
           ? Result.available(rel)
@@ -545,7 +590,8 @@ public final class AppUpdater {
    * it. GitHub answers 302 with {@code Location: https://github.com/WaraGe/PadFont/releases/tag/v1.1}.
    */
   static String fetchLatestTag(String webLatestUrl) throws IOException {
-    return fetchLatestTag(webLatestUrl, AppUpdater::isAllowedCheckUrl);
+    return fetchLatestTag(
+        webLatestUrl, AppUpdater::isAllowedCheckUrl, UpdateCheck.deadline(System.nanoTime()));
   }
 
   /**
@@ -559,6 +605,19 @@ public final class AppUpdater {
    */
   static String fetchLatestTag(String webLatestUrl, java.util.function.Predicate<String> hopAllowed)
       throws IOException {
+    return fetchLatestTag(webLatestUrl, hopAllowed, UpdateCheck.deadline(System.nanoTime()));
+  }
+
+  /**
+   * v1.3.8: the web fallback inside the check's shared time budget. Every hop takes the smaller
+   * of {@link #TIMEOUT_MS} and the remaining budget, and a spent budget throws {@code timeout}
+   * before connecting (never {@code setConnectTimeout(0)}).
+   */
+  static String fetchLatestTag(
+      String webLatestUrl,
+      java.util.function.Predicate<String> hopAllowed,
+      final long deadlineNanos)
+      throws IOException {
     String target = webLatestUrl;
     for (int hop = 0; hop < MAX_REDIRECT_HOPS; hop++) {
       // v1.3.3 audit: the first URL is held to the same hop policy as every redirect Location
@@ -567,7 +626,9 @@ public final class AppUpdater {
       if (hopAllowed == null || !hopAllowed.test(target)) {
         throw new IOException("redirect to untrusted tag location");
       }
-      HttpURLConnection c = openNoRedirect(target, TIMEOUT_MS, TIMEOUT_MS);
+      int hopTimeout = UpdateCheck.hopTimeoutMs(TIMEOUT_MS, UpdateCheck.remainingMs(deadlineNanos, System.nanoTime()));
+      if (hopTimeout <= 0) throw new IOException("timeout");
+      HttpURLConnection c = openNoRedirect(target, hopTimeout, hopTimeout);
       try {
         int code = c.getResponseCode();
         String location = c.getHeaderField("Location");
@@ -591,8 +652,12 @@ public final class AppUpdater {
         if (code == 200) {
           // Some networks/proxies already resolve the redirect: look for this repository's
           // /releases/tag/<tag> link in the body (validated: this repo's path + a numeric version).
+          // v1.3.8: re-arm the read timeout with what is left of the budget before reading.
+          int bodyTimeout = UpdateCheck.hopTimeoutMs(TIMEOUT_MS, UpdateCheck.remainingMs(deadlineNanos, System.nanoTime()));
+          if (bodyTimeout <= 0) throw new IOException("timeout");
+          c.setReadTimeout(bodyTimeout);
           try (InputStream in = c.getInputStream()) {
-            String t = readHtmlTagScoped(in, MAX_HTML_BYTES);
+            String t = readHtmlTagScoped(in, MAX_HTML_BYTES, deadlineNanos);
             if (t != null) return t;
           }
           throw new IOException("latest release tag not found in page");
@@ -931,9 +996,16 @@ public final class AppUpdater {
     return String.format(Locale.ROOT, "%.2f %s", v, units[u]);
   }
 
-  /** Opens a connection that does not follow redirects by itself (each hop is validated here). */
+  /**
+   * Opens a connection that does not follow redirects by itself (each hop is validated here).
+   *
+   * <p>v1.3.8: a connect/read timeout of 0 (or below) means "wait forever" in
+   * {@code HttpURLConnection}, so it is refused here — the time-budget code never passes the 0
+   * that {@link UpdateCheck#hopTimeoutMs(int, long)} returns for a spent budget.
+   */
   private static HttpURLConnection openNoRedirect(
       String url, int connectTimeoutMs, int readTimeoutMs) throws IOException {
+    if (connectTimeoutMs <= 0 || readTimeoutMs <= 0) throw new IOException("timeout");
     HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
     c.setConnectTimeout(connectTimeoutMs);
     c.setReadTimeout(readTimeoutMs);
@@ -990,10 +1062,33 @@ public final class AppUpdater {
       java.util.function.Predicate<String> allowed,
       String deniedMessage)
       throws IOException {
+    return httpGetFollowing(
+        url, connectTimeoutMs, readTimeoutMs, allowed, deniedMessage,
+        UpdateCheck.deadline(System.nanoTime()));
+  }
+
+  /**
+   * v1.3.8 (SmoothOS v0.4.8 · PayCal v0.5.4 cross-patch): the same manual-redirect GET inside one
+   * check's time budget. Every hop takes {@code min(configured, remaining)} as its connect/read
+   * timeout; a spent budget throws {@code timeout} before connecting (never
+   * {@code setConnectTimeout(0)}), and the body read checks the deadline between reads.
+   */
+  static String httpGetFollowing(
+      String url,
+      int connectTimeoutMs,
+      int readTimeoutMs,
+      java.util.function.Predicate<String> allowed,
+      String deniedMessage,
+      final long deadlineNanos)
+      throws IOException {
     String target = url;
     for (int hop = 0; hop < MAX_REDIRECT_HOPS; hop++) {
       if (allowed == null || !allowed.test(target)) throw new IOException(deniedMessage);
-      HttpURLConnection c = openNoRedirect(target, connectTimeoutMs, readTimeoutMs);
+      long remaining = UpdateCheck.remainingMs(deadlineNanos, System.nanoTime());
+      int connectTimeout = UpdateCheck.hopTimeoutMs(connectTimeoutMs, remaining);
+      int readTimeout = UpdateCheck.hopTimeoutMs(readTimeoutMs, remaining);
+      if (connectTimeout <= 0 || readTimeout <= 0) throw new IOException("timeout");
+      HttpURLConnection c = openNoRedirect(target, connectTimeout, readTimeout);
       try {
         int code = c.getResponseCode();
         if (isRedirect(code)) {
@@ -1003,14 +1098,107 @@ public final class AppUpdater {
           continue;
         }
         if (code != 200) throw new IOException("HTTP " + code);
+        // v1.3.8: waiting for headers may have used part of the budget — re-arm before reading.
+        int bodyTimeout =
+            UpdateCheck.hopTimeoutMs(
+                readTimeoutMs, UpdateCheck.remainingMs(deadlineNanos, System.nanoTime()));
+        if (bodyTimeout <= 0) throw new IOException("timeout");
+        c.setReadTimeout(bodyTimeout);
         try (InputStream in = c.getInputStream()) {
-          return readUtf8(in, 1024 * 1024);
+          return readUtf8(in, 1024 * 1024, deadlineNanos);
         }
       } finally {
         c.disconnect();
       }
     }
     throw new IOException("too many redirects");
+  }
+
+  /** v1.3.8: the result of one update-APK download (up to {@link #DOWNLOAD_MAX_TRIES} tries). */
+  public static final class DownloadResult {
+    public final boolean ok;
+    public final long bytes;
+    public final int attempts;
+    public final String error;
+
+    DownloadResult(boolean ok, long bytes, int attempts, String error) {
+      this.ok = ok;
+      this.bytes = bytes;
+      this.attempts = attempts;
+      this.error = error == null ? "" : error;
+    }
+
+    /** True when the failure was a full cache volume (ENOSPC / "No space left on device"). */
+    public boolean isSpace() {
+      return !ok && isSpaceFailure(error);
+    }
+  }
+
+  /** v1.3.8: the pause between download tries (tests record the pauses). */
+  interface Sleeper {
+    void sleep(long ms) throws InterruptedException;
+  }
+
+  /** v1.3.8: opens the .part writer (tests inject an ENOSPC / short-write stream). */
+  interface PartOpener {
+    OutputStream open(File part) throws IOException;
+  }
+
+  private static final Sleeper THREAD_SLEEPER = ms -> Thread.sleep(ms);
+  private static final PartOpener FILE_PART_OPENER = FileOutputStream::new;
+
+  /** v1.3.8: pause after failed attempt 1 → 800 ms, after failed attempt 2 → 1,600 ms. */
+  public static long downloadRetryPauseMs(int failedAttempt) {
+    if (failedAttempt < 1) return 0L;
+    long pause = DOWNLOAD_RETRY_BASE_MS * failedAttempt;
+    return pause > 60_000L ? 60_000L : pause;
+  }
+
+  /** v1.3.8: true for a full cache volume (ENOSPC / "No space left on device"). */
+  public static boolean isSpaceFailure(String error) {
+    if (error == null) return false;
+    String lower = error.toLowerCase(Locale.ROOT);
+    return lower.contains("enospc")
+        || lower.contains("no space left")
+        || lower.equals("space")
+        || lower.startsWith("space:");
+  }
+
+  /**
+   * v1.3.8: whether a failed download try is worth repeating. A full volume (ENOSPC), a refused
+   * URL or redirect, an oversized asset, a local filesystem error and a 4xx response other than
+   * 408/429 are final; network errors and HTTP 5xx / 408 / 429 are retried after the pause.
+   */
+  public static boolean isRetryableDownloadError(String error) {
+    if (error == null || error.isEmpty()) return false;
+    if (isSpaceFailure(error)) return false;
+    String lower = error.toLowerCase(Locale.ROOT);
+    if (lower.contains("disallowed")
+        || lower.contains("redirect")
+        || lower.contains("too many redirects")
+        || lower.contains("64 mb")
+        || lower.contains("mkdirs failed")
+        || lower.contains("rename failed")) {
+      return false;
+    }
+    if (lower.startsWith("http ")) {
+      if (lower.startsWith("http 408") || lower.startsWith("http 429")) return true;
+      return !lower.startsWith("http 4") && !lower.startsWith("http 3");
+    }
+    return lower.contains("timed out")
+        || lower.contains("timeout")
+        || lower.contains("connect")
+        || lower.contains("reset")
+        || lower.contains("broken pipe")
+        || lower.contains("short read")
+        || lower.contains("socket")
+        || lower.contains("stream")
+        || lower.contains("unexpected end")
+        || lower.contains("eof")
+        || lower.contains("network")
+        || lower.contains("unreachable")
+        || lower.contains("unknownhost")
+        || lower.contains("host");
   }
 
   /**
@@ -1023,38 +1211,122 @@ public final class AppUpdater {
    * destination (rename(2) replaces it atomically); the old APK is deleted first only when the
    * platform refuses that rename, so a crash mid-replace cannot lose the previously verified
    * download.
-    * <p>v1.2.8 security: the URL and every redirect hop must pass {@link #isAllowedDownloadUrl}
+   * <p>v1.2.8 security: the URL and every redirect hop must pass {@link #isAllowedDownloadUrl}
    * (https on GitHub's release hosts). Redirects are followed manually (at most
    * {@link #MAX_REDIRECT_HOPS} hops) because the platform's automatic redirect following would
    * jump to any host a response named.
+   * <p>v1.3.8: wired to the pure-Java retry core {@link #downloadWithRetries} — up to
+   * {@link #DOWNLOAD_MAX_TRIES} tries with an 800 ms / 1,600 ms pause, a fresh {@code .part} per
+   * try, and an immediate stop on a full volume (ENOSPC) or any non-retryable failure.
    */
   public static long downloadToFile(String url, File dst) throws IOException {
+    DownloadResult r =
+        downloadWithRetries(
+            url,
+            dst,
+            DOWNLOAD_MAX_TRIES,
+            null,
+            TIMEOUT_MS,
+            DOWNLOAD_READ_TIMEOUT_MS,
+            THREAD_SLEEPER,
+            FILE_PART_OPENER);
+    if (r.ok) return r.bytes;
+    throw new IOException(r.error);
+  }
+
+  /**
+   * v1.3.8 (SmoothOS v0.4.5 UpdateFeed.downloadWithRetries parity): the pure-Java download retry
+   * core. Each try calls {@link #downloadAttempt} on a fresh {@code .part}; a failed try deletes
+   * its {@code .part} before a retry, a successful try renames it over {@code dst} (so no
+   * {@code .part} stays behind), and the loop stops at once on ENOSPC or a non-retryable error.
+   * Package-private test seam: {@code allowed == null} means the production
+   * {@link #isAllowedDownloadUrl(String)}, and the sleeper/opener are injectable.
+   */
+  static DownloadResult downloadWithRetries(
+      String url,
+      File dst,
+      int maxTries,
+      java.util.function.Predicate<String> allowed,
+      int connectTimeoutMs,
+      int readTimeoutMs,
+      Sleeper sleeper,
+      PartOpener opener) {
+    final int tries = Math.max(1, maxTries);
+    String lastError = "";
+    for (int attempt = 1; attempt <= tries; attempt++) {
+      File part = new File(dst.getAbsolutePath() + ".part");
+      //noinspection ResultOfMethodCallIgnored
+      part.delete();
+      try {
+        long bytes = downloadAttempt(url, dst, allowed, connectTimeoutMs, readTimeoutMs, opener);
+        return new DownloadResult(true, bytes, attempt, "");
+      } catch (IOException e) {
+        lastError = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+      }
+      //noinspection ResultOfMethodCallIgnored
+      part.delete();
+      if (isSpaceFailure(lastError) || !isRetryableDownloadError(lastError) || attempt >= tries) {
+        return new DownloadResult(false, 0L, attempt, lastError);
+      }
+      try {
+        if (sleeper != null) sleeper.sleep(downloadRetryPauseMs(attempt));
+      } catch (InterruptedException ie) {
+        Thread.currentThread().interrupt();
+        //noinspection ResultOfMethodCallIgnored
+        part.delete();
+        return new DownloadResult(false, 0L, attempt, "interrupted");
+      }
+    }
+    return new DownloadResult(false, 0L, tries, lastError);
+  }
+
+  /**
+   * v1.3.8: one download try — manual redirect hops (every hop validated; {@code allowed == null}
+   * means the production {@link #isAllowedDownloadUrl(String)}), then the atomic .part writer.
+   */
+  static long downloadAttempt(
+      String url,
+      File dst,
+      java.util.function.Predicate<String> allowed,
+      int connectTimeoutMs,
+      int readTimeoutMs,
+      PartOpener opener)
+      throws IOException {
     String target = url;
     for (int hop = 0; hop < MAX_REDIRECT_HOPS; hop++) {
-      if (!isAllowedDownloadUrl(target)) throw new IOException("disallowed download url");
-      HttpURLConnection c = openNoRedirect(target, TIMEOUT_MS, DOWNLOAD_READ_TIMEOUT_MS);
+      if (allowed == null) {
+        if (!isAllowedDownloadUrl(target)) throw new IOException("disallowed download url");
+      } else if (!allowed.test(target)) {
+        throw new IOException("disallowed download url");
+      }
+      HttpURLConnection c = openNoRedirect(target, connectTimeoutMs, readTimeoutMs);
+      boolean handedOff = false;
       try {
         int code = c.getResponseCode();
         if (isRedirect(code)) {
           String loc = c.getHeaderField("Location");
           if (loc == null || loc.isEmpty()) throw new IOException("redirect without location");
           target = new URL(new URL(target), loc).toString();
-          c.disconnect();
           continue;
         }
-      } catch (IOException e) {
-        c.disconnect();
-        throw e;
+        // Not a redirect: the live connection goes to the atomic writer below (getResponseCode()
+        // is cached on the connection, so it reads the same status again).
+        handedOff = true;
+        return downloadToFile(c, dst, opener);
+      } finally {
+        if (!handedOff) c.disconnect();
       }
-      // Not a redirect: the live connection goes to the atomic writer below (getResponseCode()
-      // is cached on the connection, so it reads the same status again).
-      return downloadToFile(c, dst);
     }
     throw new IOException("too many redirects");
   }
 
   /** Same as {@link #downloadToFile(String, File)} with a caller-supplied connection (test seam). */
   static long downloadToFile(HttpURLConnection c, File dst) throws IOException {
+    return downloadToFile(c, dst, FILE_PART_OPENER);
+  }
+
+  /** v1.3.8: single-attempt atomic writer with an injectable .part stream (ENOSPC test seam). */
+  static long downloadToFile(HttpURLConnection c, File dst, PartOpener opener) throws IOException {
     File parent = dst.getParentFile();
     if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
       c.disconnect();
@@ -1065,8 +1337,11 @@ public final class AppUpdater {
     try {
       int code = c.getResponseCode();
       if (code != 200) throw new IOException("HTTP " + code);
+      // v1.3.8: a declared Content-Length beyond the 64 MB cap is refused before reading a byte.
+      long declared = c.getContentLengthLong();
+      if (declared > MAX_APK_BYTES) throw new IOException("APK is larger than 64 MB");
       try (InputStream in = c.getInputStream();
-          FileOutputStream out = new FileOutputStream(part)) {
+          OutputStream out = opener == null ? new FileOutputStream(part) : opener.open(part)) {
         byte[] buf = new byte[64 * 1024];
         int n;
         while ((n = in.read(buf)) != -1) {
@@ -1074,6 +1349,10 @@ public final class AppUpdater {
           if (total > MAX_APK_BYTES) throw new IOException("APK is larger than 64 MB");
           out.write(buf, 0, n);
         }
+      }
+      // v1.3.8: a body cut short of its declared Content-Length is a truncated download (retried).
+      if (declared >= 0L && total != declared) {
+        throw new IOException("short read " + total + "/" + declared);
       }
     } catch (Throwable t) {
       //noinspection ResultOfMethodCallIgnored
@@ -1101,11 +1380,18 @@ public final class AppUpdater {
   }
 
   private static String readUtf8(InputStream in, int cap) throws IOException {
+    return readUtf8(in, cap, Long.MAX_VALUE);
+  }
+
+  /** v1.3.8: bounded UTF-8 read that stops with {@code timeout} once the check budget is spent. */
+  private static String readUtf8(InputStream in, int cap, long deadlineNanos) throws IOException {
     ByteArrayOutputStream out = new ByteArrayOutputStream();
     byte[] buf = new byte[16 * 1024];
-    int n;
     int total = 0;
-    while ((n = in.read(buf)) != -1) {
+    while (true) {
+      if (UpdateCheck.expired(deadlineNanos, System.nanoTime())) throw new IOException("timeout");
+      int n = in.read(buf);
+      if (n == -1) break;
       total += n;
       if (total > cap) throw new IOException("response too large");
       out.write(buf, 0, n);
@@ -1180,15 +1466,10 @@ public final class AppUpdater {
     // v1.3.6 audit: only a SHA-256 digest is accepted here. Before, another algorithm such as
     // "sha512:<128 hex>" had its first 64 hex characters taken as a SHA-256 value, so a perfectly
     // good APK failed verification (or a mismatched digest was compared under the wrong rule).
-    String digestSha = null;
-    if (apk != null && apk.digest != null) {
-      String d = apk.digest.trim();
-      int colon = d.indexOf(':');
-      String algo = colon >= 0 ? d.substring(0, colon).trim().toLowerCase(Locale.ROOT) : "sha256";
-      if ("sha256".equals(algo)) {
-        digestSha = parseSha256File(colon >= 0 ? d.substring(colon + 1) : d);
-      }
-    }
+    // v1.3.8 cross-patch (PadCTS v1.3.9 · PayCal v0.5.4): the API digest now goes through the
+    // strict sha256Digest rule — only "sha256:<64 hex>" (any case) or a bare 64-hex value is
+    // accepted; another algorithm, a malformed digest or a 65-hex run becomes null.
+    String digestSha = apk == null ? null : sha256Digest(apk.digest);
     return new Release(
         tag,
         version,
@@ -1205,25 +1486,105 @@ public final class AppUpdater {
         digestSha);
   }
 
-  /** Extracts the first standalone 64-character hex SHA-256 token, lower-cased. */
-  public static String parseSha256File(String content) {
-    if (content == null) return null;
-    String t = content.trim();
-    int i = 0;
-    int n = t.length();
-    while (i < n) {
-      while (i < n && !isHex(t.charAt(i))) i++;
-      int start = i;
-      while (i < n && isHex(t.charAt(i))) i++;
-      if (i - start == 64) return t.substring(start, i).toLowerCase(Locale.ROOT);
+  /**
+   * v1.3.8 cross-patch (PadCTS v1.3.9 · PayCal v0.5.4): strict SHA-256 digest parsing for the
+   * GitHub API {@code digest} field. Only {@code sha256:<64 hex>} (case-insensitive prefix) or a
+   * bare 64-hex value is accepted and returned lower-cased; another algorithm ({@code
+   * sha512:<128 hex>}, {@code md5:<32 hex>} or {@code md5:<64 hex>}), a malformed value or a
+   * 65-hex run returns null. Before, the digest was cut after the first colon and scanned for any
+   * 64-hex token, so {@code sha256:garbage<64 hex>} was accepted.
+   */
+  public static String sha256Digest(String digest) {
+    if (digest == null) return null;
+    String d = digest.trim();
+    if (d.isEmpty() || d.length() > 128) return null;
+    int colon = d.indexOf(':');
+    if (colon >= 0) {
+      if (!"sha256".equalsIgnoreCase(d.substring(0, colon).trim())) return null;
+      d = d.substring(colon + 1).trim();
     }
-    return null;
+    return isSha256Hex(d) ? d.toLowerCase(Locale.ROOT) : null;
+  }
+
+  /**
+   * v1.3.8 audit: strict line parser for the downloaded {@code .sha256} asset text. Each non-empty
+   * line must start with a 64-hex digest followed by end, whitespace or '*' (the usual
+   * "<hex>  <file>" form); CR/LF/U+2028/U+2029 line breaks and stray BOMs are handled. A line
+   * that embeds another 64-hex run (for example a digest inside a file name), two conflicting
+   * digests, a 65-hex line or any malformed hash line rejects the whole file (null). Before, the
+   * first standalone 64-hex token anywhere in the text was taken, so a crafted line could select
+   * a different digest than the one the file is about, and two conflicting digests were not
+   * refused.
+   */
+  public static String parseSha256File(String content) {
+    if (content == null || content.isEmpty()) return null;
+    String body = content.replace("\uFEFF", "");
+    String normalized =
+        body.replace("\r\n", "\n")
+            .replace('\r', '\n')
+            .replace('\u2028', '\n')
+            .replace('\u2029', '\n');
+    String found = null;
+    boolean bad = false;
+    for (String raw : normalized.split("\n")) {
+      String line = raw.trim();
+      if (line.isEmpty()) continue;
+      boolean startsHex64 = line.length() >= 64 && isSha256Hex(line.substring(0, 64));
+      boolean validLine =
+          startsHex64
+              && (line.length() == 64
+                  || line.charAt(64) == ' '
+                  || line.charAt(64) == '\t'
+                  || line.charAt(64) == '*');
+      if (!validLine) {
+        if (startsHex64 || containsSha256HexRun(line)) bad = true;
+        continue;
+      }
+      String rest = line.length() > 64 ? line.substring(65) : "";
+      if (containsSha256HexRun(rest)) {
+        bad = true;
+        continue;
+      }
+      String hex = line.substring(0, 64).toLowerCase(Locale.ROOT);
+      if (found != null && !found.equals(hex)) return null;
+      found = hex;
+    }
+    return bad ? null : found;
+  }
+
+  /** True when a run of 64 consecutive hex characters appears anywhere in {@code s}. */
+  private static boolean containsSha256HexRun(String s) {
+    if (s == null || s.length() < 64) return false;
+    int run = 0;
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      boolean hex =
+          (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+      run = hex ? run + 1 : 0;
+      if (run >= 64) return true;
+    }
+    return false;
+  }
+
+  /**
+   * v1.3.8: reconciles the two independent SHA-256 sources — the API asset {@code digest} (64-hex
+   * or null) and the text of the release's {@code .sha256} asset — into the digest to verify
+   * against. Returns null when neither source has a usable digest OR when both are present and
+   * disagree, so a swapped asset can never pass (the caller refuses the update).
+   */
+  public static String reconcileSha(String apiDigestHex, String shaFileText) {
+    String fromApi = isSha256Hex(apiDigestHex) ? apiDigestHex.toLowerCase(Locale.ROOT) : null;
+    String fromFile = parseSha256File(shaFileText);
+    if (fromApi != null && fromFile != null) {
+      return fromApi.equals(fromFile) ? fromApi : null;
+    }
+    return fromApi != null ? fromApi : fromFile;
   }
 
   /**
    * v1.2.5 strict form: a run of 64 hex characters that is part of a longer hex run (65+ chars)
-   * is not a SHA-256 and is skipped. The old scanner returned the first 64 characters of such a
-   * run as if it were a valid hash.
+   * is not a SHA-256. The old scanner returned the first 64 characters of such a run as if it
+   * were a valid hash.
    */
   private static boolean isHex(char ch) {
     return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');

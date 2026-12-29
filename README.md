@@ -8,7 +8,7 @@
 
 TTF·OTF 파일로 OPPO Pad Mini의 시스템 글꼴을 바꿉니다. 한글과 영문을 따로 선택하고 예문으로 미리 볼 수 있습니다. **임시 루팅 권한이 필요합니다.**
 
-> **v1.3.7** — **업데이트 팝업 확인 기록 3줄·`[진단 복사]` · 실패별 다음 행동 콜아웃(`오프라인`·`HTTP 403`·`시간 초과`) · 정규 태그 `canonicalReleaseTag` · 아코디언 고아 pref 정리(`AccordionPrefs`) · `snapshotPrefs`** — 업데이트 팝업에도 최근 확인 기록(요약 1줄 + 3줄)과 `[진단 복사]`(성공/실패 토스트 구분)를 넣고, 마지막 확인이 실패면 오프라인·HTTP 403·시간 초과에 한해 다음에 해볼 일을 경고 콜아웃으로 보여 줍니다. `AppUpdater.canonicalReleaseTag`는 정규 소문자 `v<버전>` 태그만 받아 `fallbackRelease`·`releaseDownloadPath`가 같은 규칙을 쓰고, 실패 뒤 묵은 최신 버전 문구 대신 분류된 실패 사유(빈 값은 "알 수 없는 오류")를 표시합니다. `AccordionPrefs` 화이트리스트로 `open.*`/`help.*` 고아·손상 pref를 시작 시 정리하고 모든 pref 읽기를 `snapshotPrefs` 가드로 감쌌습니다. 자세한 변경점: [CHANGELOG.md](CHANGELOG.md) · [v1.3.7 릴리스 노트](docs/releases/v1.3.7.md)
+> **v1.3.8** — **업데이트 확인 16초 시간 예산(`UpdateCheck.TOTAL_MS`) · 다운로드 3회 재시도(800/1,600 ms)·`.part` 정리 · 엄격 `.sha256` 줄 파서·API `digest` 검증(`reconcileSha`) · 저장공간 부족(ENOSPC) 즉시 중단 안내** — 업데이트 확인 한 번(API 시도 + 웹 폴백)을 16초 안으로 묶어 홉마다 남은 예산만큼만 기다리고(`setConnectTimeout(0)` 무한 대기 차단), APK 다운로드는 일시적 오류에 최대 3회 재시도(800/1,600 ms)하며 `.part` 임시 파일을 안전하게 지웁니다. 저장공간이 부족하면(ENOSPC) 재시도 없이 바로 멈추고 전용 문구(`update_download_space`)를 보여 주며, `.sha256` 파일은 줄 형식(`<64 hex>  <파일>`)만 엄격히 받아 다른 해시 2개·파일명 속 해시·65자리 hex를 거부하고 API `digest`와 불일치하면 설치를 막습니다. 업데이트 상태 줄 TalkBack 낭독·작업 거부 시 슬롯 해제·중단된 다운로드 문구 정리도 포함했습니다. 자세한 변경점: [CHANGELOG.md](CHANGELOG.md) · [v1.3.8 릴리스 노트](docs/releases/v1.3.8.md)
 
 ## 어떻게 적용되나요?
 

@@ -19,8 +19,11 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -41,7 +44,7 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.3.7".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.7");
+    check("PadFont/1.3.8".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.8");
     // v1.1.9: only a manual check / check-then-install shows the busy state (busy line +
     // disabled update buttons); the silent daily auto check must not touch the UI state.
     check(!AppUpdater.checkShowsBusy(false, false),
@@ -147,7 +150,8 @@ public final class AppUpdaterTest {
     check(
         abcSha.equals(AppUpdater.parseSha256File(abcSha.toUpperCase() + "\n")),
         "parseSha256File lower-cases hex");
-    check(AppUpdater.parseSha256File("sha256:" + abcSha) != null, "digest prefix ignored");
+    check(AppUpdater.parseSha256File("sha256:" + abcSha) == null,
+        "v1.3.8 strict .sha256 line parser rejects a 'sha256:' prefix in the asset file");
     check(AppUpdater.parseSha256File("not a hash") == null, "garbage -> null");
     check(AppUpdater.parseSha256File(abcSha.substring(0, 63)) == null, "63 hex chars -> null");
     check(AppUpdater.parseSha256File(null) == null, "null -> null");
@@ -277,7 +281,7 @@ public final class AppUpdaterTest {
     // ---- 6. Static source checks: timeouts, User-Agent, no cleartext ----
     String updaterSrc = read("src/dev/warage/padfont/AppUpdater.java");
     for (String needle : new String[] {
-      "https://api.github.com/repos/", "PadFont/1.3.7", "setConnectTimeout(connectTimeoutMs)",
+      "https://api.github.com/repos/", "PadFont/1.3.8", "setConnectTimeout(connectTimeoutMs)",
       "setReadTimeout(readTimeoutMs)", "MessageDigest.getInstance(\"SHA-256\")",
       "setRequestProperty(\"User-Agent\", USER_AGENT)", "MAX_NOTES_LINES = 6", "TIMEOUT_MS = 8000"
     }) {
@@ -822,8 +826,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.3.7\""), "manifest versionName 1.3.7");
-    check(manifest.contains("android:versionCode=\"51\""), "manifest versionCode 51");
+    check(manifest.contains("android:versionName=\"1.3.8\""), "manifest versionName 1.3.8");
+    check(manifest.contains("android:versionCode=\"52\""), "manifest versionCode 52");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");
@@ -927,8 +931,22 @@ public final class AppUpdaterTest {
     // parseSha256File: a 64-hex substring inside a longer hex run is not a SHA-256.
     check(AppUpdater.parseSha256File(abcSha + "a") == null,
         "parseSha256File rejects a 65-hex run (the old scanner returned its first 64 chars)");
-    check(abcSha.equals(AppUpdater.parseSha256File("x " + abcSha + "f  " + abcSha)),
-        "parseSha256File skips a longer hex run and still finds a standalone 64-hex token");
+    check(AppUpdater.parseSha256File("x " + abcSha + "f  " + abcSha) == null,
+        "v1.3.8: parseSha256File refuses a line with a longer hex run / embedded hash (strict line form)");
+    check(abcSha.equals(AppUpdater.parseSha256File(abcSha + "  PadFont-1.0.0.apk\r\n")),
+        "v1.3.8: parseSha256File still accepts the standard '<hex>  <file>' line with CRLF");
+    check(abcSha.equals(AppUpdater.parseSha256File("\uFEFF" + abcSha + "\n")),
+        "v1.3.8: parseSha256File strips a stray BOM before the digest line");
+    check(AppUpdater.parseSha256File(abcSha + "  a\n" + "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789" + "  b") == null,
+        "v1.3.8: parseSha256File refuses two conflicting digests in one file");
+    check(AppUpdater.parseSha256File(abcSha + "  " + "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789") == null,
+        "v1.3.8: parseSha256File refuses a second 64-hex run in the file name part");
+    check(AppUpdater.parseSha256File("PadFont-" + abcSha + ".apk") == null,
+        "v1.3.8: parseSha256File refuses a digest embedded in a file name (no leading digest)");
+    check(AppUpdater.parseSha256File("garbage " + abcSha) == null,
+        "v1.3.8: parseSha256File refuses a digest that does not start the line");
+    check(AppUpdater.parseSha256File(abcSha + "  a\n" + abcSha + "  b").equals(abcSha),
+        "v1.3.8: parseSha256File accepts the same digest repeated on two lines");
     check(AppUpdater.isValidVersion("1.2.5") && AppUpdater.isValidVersion("1.2.5-beta.1")
             && !AppUpdater.isValidVersion("v1.2.5") && !AppUpdater.isValidVersion("1..2")
             && !AppUpdater.isValidVersion("latest") && !AppUpdater.isValidVersion("1.2.")
@@ -1365,8 +1383,8 @@ public final class AppUpdaterTest {
             && updaterV134.contains("public static long cleanAssetSize(long size)")
             && updaterV134.contains("this.size = cleanAssetSize(size);")
             && updaterV134.contains("this.apkSize = cleanAssetSize(apkSize);")
-            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.7\";"),
-        "v1.3.4: AppUpdater source applies cleanAssetSize to Asset and Release.apkSize and carries the current 1.3.7 User-Agent");
+            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.8\";"),
+        "v1.3.4: AppUpdater source applies cleanAssetSize to Asset and Release.apkSize and carries the current 1.3.8 User-Agent");
 
     // ---- v1.3.5: release-path asset binding (SmoothOS v0.4.5 · PadRemote v0.1.24 · PadCTS v1.3.6) ----
     check(AppUpdater.isAllowedDownloadUrl("https://github.com/WaraGe/PadFont/releases/download/v1.3.5/PadFont-1.3.5.apk")
@@ -1862,6 +1880,413 @@ public final class AppUpdaterTest {
             && read("tests/run-tests.sh").contains("AccordionPrefs.java"),
         "v1.3.7: AccordionPrefs is compiled by the JVM test runner");
 
+    // ==================================================================== v1.3.8
+    // ---- v1.3.8 A. UpdateCheck time budget (16 s) unit boundaries ----
+    check(UpdateCheck.TOTAL_MS == 16000, "v1.3.8: UpdateCheck.TOTAL_MS is 16,000 ms (API + web fallback together)");
+    check(UpdateCheck.deadline(1000L) == 1000L + 16_000_000_000L, "v1.3.8: deadline adds 16 s on the nanoTime scale");
+    check(UpdateCheck.deadline(Long.MAX_VALUE - 10L) == Long.MAX_VALUE, "v1.3.8: deadline clamps an overflow to Long.MAX_VALUE");
+    check(UpdateCheck.deadline(-5000L) == -5000L + 16_000_000_000L, "v1.3.8: deadline works with a negative nanoTime origin");
+    check(UpdateCheck.remainingMs(1_000_000_000L, 0L) == 1000L, "v1.3.8: remainingMs converts ns to ms");
+    check(UpdateCheck.remainingMs(500L, 500L) == 0L && UpdateCheck.remainingMs(500L, 900L) == 0L,
+        "v1.3.8: remainingMs is 0 at and after the deadline (never negative)");
+    check(UpdateCheck.remainingMs(Long.MAX_VALUE, 123L) == Long.MAX_VALUE / 4,
+        "v1.3.8: a Long.MAX_VALUE deadline means no time limit");
+    check(UpdateCheck.remainingMs(10L, Long.MIN_VALUE) == Long.MAX_VALUE / 4,
+        "v1.3.8: a subtraction overflow reports a large remaining value instead of a negative one");
+    check(!UpdateCheck.expired(1_000_000_000L, 0L) && UpdateCheck.expired(1_000_000_000L, 1_000_000_000L)
+            && UpdateCheck.expired(1_000_000_000L, 2_000_000_000L) && !UpdateCheck.expired(Long.MAX_VALUE, 0L),
+        "v1.3.8: expired() is true only once the budget is spent");
+    check(UpdateCheck.hopTimeoutMs(8000, 0L) == 0 && UpdateCheck.hopTimeoutMs(8000, -10L) == 0,
+        "v1.3.8: hopTimeoutMs returns 0 for a spent budget (callers must not connect on 0)");
+    check(UpdateCheck.hopTimeoutMs(8000, 5000L) == 5000 && UpdateCheck.hopTimeoutMs(8000, 20000L) == 8000
+            && UpdateCheck.hopTimeoutMs(8000, Long.MAX_VALUE / 4) == 8000,
+        "v1.3.8: hopTimeoutMs is min(configured, remaining)");
+    check(UpdateCheck.hopTimeoutMs(0, 5000L) == 5000 && UpdateCheck.hopTimeoutMs(-1, 5000L) == 5000,
+        "v1.3.8: a 0/unset configured timeout is bounded by the remaining budget (not infinite)");
+    check(UpdateCheck.hopTimeoutMs(0, Long.MAX_VALUE / 4) == Integer.MAX_VALUE,
+        "v1.3.8: hopTimeoutMs caps at Integer.MAX_VALUE");
+
+    // ---- v1.3.8 B. download retry policy unit rules ----
+    check(AppUpdater.DOWNLOAD_MAX_TRIES == 3, "v1.3.8: DOWNLOAD_MAX_TRIES is 3");
+    check(AppUpdater.DOWNLOAD_RETRY_BASE_MS == 800L && AppUpdater.downloadRetryPauseMs(0) == 0L
+            && AppUpdater.downloadRetryPauseMs(1) == 800L && AppUpdater.downloadRetryPauseMs(2) == 1600L
+            && AppUpdater.downloadRetryPauseMs(100) == 60_000L,
+        "v1.3.8: retry pauses grow 800 ms -> 1,600 ms (capped at 60 s)");
+    check(AppUpdater.isSpaceFailure("write failed: ENOSPC (No space left on device)")
+            && AppUpdater.isSpaceFailure("No space left on device") && AppUpdater.isSpaceFailure("space")
+            && AppUpdater.isSpaceFailure("space: 100 > 5") && !AppUpdater.isSpaceFailure("HTTP 503")
+            && !AppUpdater.isSpaceFailure(null),
+        "v1.3.8: ENOSPC / no space left on device are recognised as space failures");
+    check(AppUpdater.isRetryableDownloadError("HTTP 503") && AppUpdater.isRetryableDownloadError("HTTP 500")
+            && AppUpdater.isRetryableDownloadError("HTTP 408") && AppUpdater.isRetryableDownloadError("HTTP 429")
+            && AppUpdater.isRetryableDownloadError("Read timed out") && AppUpdater.isRetryableDownloadError("Connection reset")
+            && AppUpdater.isRetryableDownloadError("short read 5/20")
+            && !AppUpdater.isRetryableDownloadError("HTTP 404") && !AppUpdater.isRetryableDownloadError("HTTP 403")
+            && !AppUpdater.isRetryableDownloadError("disallowed download url")
+            && !AppUpdater.isRetryableDownloadError("APK is larger than 64 MB")
+            && !AppUpdater.isRetryableDownloadError("write failed: ENOSPC (No space left on device)")
+            && !AppUpdater.isRetryableDownloadError("mkdirs failed: /x")
+            && !AppUpdater.isRetryableDownloadError("rename failed: x")
+            && !AppUpdater.isRetryableDownloadError("interrupted")
+            && !AppUpdater.isRetryableDownloadError("") && !AppUpdater.isRetryableDownloadError(null),
+        "v1.3.8: only transient network errors and 5xx/408/429 are retried; 4xx, ENOSPC, policy and size errors are final");
+
+    // ---- v1.3.8 C. strict .sha256 parser, strict API digest and reconcileSha ----
+    String hex2 = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
+    String sha512 = "sha512:" + abcSha + abcSha;
+    String md5 = "md5:" + abcSha.substring(0, 32);
+    check(abcSha.equals(AppUpdater.sha256Digest("sha256:" + abcSha))
+            && abcSha.equals(AppUpdater.sha256Digest(" SHA256: " + abcSha.toUpperCase(Locale.ROOT) + " "))
+            && abcSha.equals(AppUpdater.sha256Digest(abcSha.toUpperCase(Locale.ROOT)))
+            && abcSha.equals(AppUpdater.sha256Digest("  " + abcSha + "  ")),
+        "v1.3.8 digest: sha256:<64 hex> and bare 64-hex accepted and lower-cased");
+    check(AppUpdater.sha256Digest(sha512) == null && AppUpdater.sha256Digest(md5) == null
+            && AppUpdater.sha256Digest("md5:" + abcSha) == null && AppUpdater.sha256Digest("sha512:" + abcSha) == null
+            && AppUpdater.sha256Digest("sha1:" + abcSha) == null && AppUpdater.sha256Digest("sha256:" + abcSha + "0") == null
+            && AppUpdater.sha256Digest("sha256:") == null && AppUpdater.sha256Digest("sha256:garbage" + abcSha) == null
+            && AppUpdater.sha256Digest(abcSha + "zz") == null && AppUpdater.sha256Digest("") == null
+            && AppUpdater.sha256Digest(null) == null,
+        "v1.3.8 digest: sha512:/md5:/other algorithm, malformed, 65-hex, garbage-prefixed and null are refused");
+    String digestJson =
+        "{\"tag_name\":\"v1.3.8\",\"assets\":["
+            + "{\"name\":\"PadFont-1.3.8.apk\",\"size\":123,\"browser_download_url\":\"https://github.com/WaraGe/PadFont/releases/download/v1.3.8/PadFont-1.3.8.apk\",\"digest\":\"%s\"}]}";
+    check(AppUpdater.parseLatestRelease(String.format(digestJson, "sha512:" + abcSha + abcSha)).digestSha256 == null
+            && AppUpdater.parseLatestRelease(String.format(digestJson, "md5:" + abcSha)).digestSha256 == null
+            && AppUpdater.parseLatestRelease(String.format(digestJson, "sha256:garbage" + abcSha)).digestSha256 == null
+            && AppUpdater.parseLatestRelease(String.format(digestJson, "sha256:" + abcSha + "0")).digestSha256 == null
+            && abcSha.equals(AppUpdater.parseLatestRelease(String.format(digestJson, "SHA256:" + abcSha.toUpperCase(Locale.ROOT))).digestSha256)
+            && abcSha.equals(AppUpdater.parseLatestRelease(String.format(digestJson, abcSha)).digestSha256),
+        "v1.3.8 release JSON: a strict sha256Digest is applied to the API digest (bad algorithms/garbage/65-hex refused)");
+    check(abcSha.equals(AppUpdater.parseSha256File(abcSha))
+            && abcSha.equals(AppUpdater.parseSha256File(abcSha + " *PadFont-1.3.8.apk"))
+            && abcSha.equals(AppUpdater.parseSha256File("\n" + abcSha + "\tPadFont-1.3.8.apk"))
+            && abcSha.equals(AppUpdater.parseSha256File(abcSha.toUpperCase(Locale.ROOT))),
+        "v1.3.8 .sha256 file: bare hex, '*file', tab and uppercase forms are accepted");
+    check(AppUpdater.parseSha256File(abcSha + "  a\n" + hex2 + "  b") == null
+            && AppUpdater.parseSha256File(abcSha + "  " + hex2) == null
+            && AppUpdater.parseSha256File(abcSha + "0  PadFont-1.3.8.apk") == null
+            && AppUpdater.parseSha256File("PadFont-" + abcSha + ".apk") == null
+            && AppUpdater.parseSha256File("garbage " + abcSha) == null
+            && AppUpdater.parseSha256File("sha256:" + abcSha) == null
+            && AppUpdater.parseSha256File("garbage") == null
+            && AppUpdater.parseSha256File("") == null && AppUpdater.parseSha256File(null) == null,
+        "v1.3.8 .sha256 file: conflicting digests, a second hash in the file name, a 65-hex line and malformed lines are refused");
+    check(abcSha.equals(AppUpdater.reconcileSha(abcSha, abcSha + "  PadFont-1.3.8.apk"))
+            && AppUpdater.reconcileSha(abcSha, hex2) == null
+            && abcSha.equals(AppUpdater.reconcileSha(abcSha, "garbage " + abcSha))
+            && AppUpdater.reconcileSha(null, "garbage " + abcSha) == null
+            && abcSha.equals(AppUpdater.reconcileSha(null, abcSha))
+            && hex2.equals(AppUpdater.reconcileSha(null, hex2))
+            && AppUpdater.reconcileSha(md5, "garbage " + abcSha) == null
+            && abcSha.equals(AppUpdater.reconcileSha(md5, abcSha + "  PadFont-1.3.8.apk")),
+        "v1.3.8 reconcileSha: agreeing sources kept, disagreeing ones rejected (null), one usable source accepted");
+    check(Lang.hasKey("update_download_space")
+            && !Lang.t("ko", "update_download_space").isEmpty() && !Lang.t("en", "update_download_space").isEmpty()
+            && !Lang.t("zh", "update_download_space").isEmpty() && !Lang.t("ja", "update_download_space").isEmpty()
+            && !Lang.t("ru", "update_download_space").isEmpty() && !Lang.t("th", "update_download_space").isEmpty(),
+        "v1.3.8: update_download_space exists in all six languages");
+
+    // ---- v1.3.8 D. real local HTTP server: time budget + download retries + ENOSPC + .part ----
+    final File dirV138 = new File(System.getProperty("java.io.tmpdir"), "padfont-v138-" + System.nanoTime());
+    check(dirV138.mkdirs() || dirV138.isDirectory(), "v1.3.8 temp dir");
+    final Map<String, AtomicInteger> hits = new ConcurrentHashMap<>();
+    try (ServerSocket ss = new ServerSocket(0)) {
+      final int port = ss.getLocalPort();
+      final String base = "http://127.0.0.1:" + port;
+      final java.util.function.Predicate<String> allowLocal =
+          u -> AppUpdater.isAllowedCheckUrl(u) || u.startsWith("http://127.0.0.1:");
+      Thread server = new Thread(() -> {
+        while (true) {
+          try {
+            final Socket sock = ss.accept();
+            Thread handler = new Thread(() -> {
+              try {
+                InputStream in = sock.getInputStream();
+                byte[] buf = new byte[2048];
+                int n;
+                StringBuilder req = new StringBuilder();
+                while ((n = in.read(buf)) != -1) {
+                  req.append(new String(buf, 0, n, StandardCharsets.ISO_8859_1));
+                  if (req.indexOf("\r\n\r\n") >= 0) break;
+                }
+                String r = req.toString();
+                String path = "/";
+                int sp1 = r.indexOf(' ');
+                int sp2 = sp1 >= 0 ? r.indexOf(' ', sp1 + 1) : -1;
+                if (sp1 >= 0 && sp2 > sp1) path = r.substring(sp1 + 1, sp2);
+                hits.computeIfAbsent(path, k -> new AtomicInteger()).incrementAndGet();
+                OutputStream out = sock.getOutputStream();
+                if (path.equals("/slowapi")) {
+                  Thread.sleep(1500L);
+                  String slowBody = "{\"tag_name\":\"v9.9.9\",\"assets\":[]}";
+                  out.write(("HTTP/1.1 200 OK\r\nContent-Length: " + slowBody.length()
+                      + "\r\nConnection: close\r\n\r\n" + slowBody).getBytes(StandardCharsets.ISO_8859_1));
+                } else if (path.equals("/webfallback")) {
+                  out.write("HTTP/1.1 302 Found\r\nLocation: https://github.com/WaraGe/PadFont/releases/tag/v9.9.9\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                      .getBytes(StandardCharsets.ISO_8859_1));
+                } else if (path.equals("/flaky2")) {
+                  int count = hits.get(path).get();
+                  if (count <= 2) {
+                    out.write("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                        .getBytes(StandardCharsets.ISO_8859_1));
+                  } else {
+                    String flakyBody = "APK-FLAKY-OK";
+                    out.write(("HTTP/1.1 200 OK\r\nContent-Length: " + flakyBody.length()
+                        + "\r\nConnection: close\r\n\r\n" + flakyBody).getBytes(StandardCharsets.ISO_8859_1));
+                  }
+                } else if (path.equals("/always503")) {
+                  out.write("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                      .getBytes(StandardCharsets.ISO_8859_1));
+                } else if (path.equals("/404")) {
+                  out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                      .getBytes(StandardCharsets.ISO_8859_1));
+                } else if (path.equals("/trunc")) {
+                  out.write("HTTP/1.1 200 OK\r\nContent-Length: 20\r\nConnection: close\r\n\r\n"
+                      .getBytes(StandardCharsets.ISO_8859_1));
+                  out.write("short".getBytes(StandardCharsets.ISO_8859_1));
+                } else if (path.equals("/enospc") || path.equals("/okapk")) {
+                  String okBody = "OK-APK";
+                  out.write(("HTTP/1.1 200 OK\r\nContent-Length: " + okBody.length()
+                      + "\r\nConnection: close\r\n\r\n" + okBody).getBytes(StandardCharsets.ISO_8859_1));
+                } else {
+                  out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                      .getBytes(StandardCharsets.ISO_8859_1));
+                }
+                out.flush();
+              } catch (Exception ignored) {
+              } finally {
+                try {
+                  sock.close();
+                } catch (IOException ignored) {
+                }
+              }
+            });
+            handler.setDaemon(true);
+            handler.start();
+          } catch (IOException e) {
+            return;
+          }
+        }
+      });
+      server.setDaemon(true);
+      server.start();
+      java.util.function.Function<String, Integer> hitOf =
+          p -> {
+            AtomicInteger a = hits.get(p);
+            return a == null ? 0 : a.get();
+          };
+
+      // D1. a spent budget throws "timeout" BEFORE opening any connection.
+      AppUpdater.Result expiredRes =
+          AppUpdater.checkLatestFromUrls(
+              "1.3.7", base + "/neverhit", base + "/neverhit", allowLocal,
+              System.nanoTime() - 1_000_000L);
+      check(!expiredRes.ok && expiredRes.error != null && expiredRes.error.contains("timeout")
+              && hitOf.apply("/neverhit") == 0,
+          "v1.3.8 budget: an already-spent deadline fails with timeout without connecting (API or fallback)");
+      boolean expiredGet = false;
+      try {
+        AppUpdater.httpGetFollowing(
+            base + "/neverhit", 3000, 3000, allowLocal, "disallowed check url",
+            System.nanoTime() - 1_000_000L);
+      } catch (IOException e) {
+        expiredGet = e.getMessage() != null && e.getMessage().contains("timeout");
+      }
+      boolean expiredTag = false;
+      try {
+        AppUpdater.fetchLatestTag(base + "/neverhit", allowLocal, System.nanoTime() - 1_000_000L);
+      } catch (IOException e) {
+        expiredTag = e.getMessage() != null && e.getMessage().contains("timeout");
+      }
+      boolean expiredHtml = false;
+      try {
+        AppUpdater.readHtmlTagScoped(
+            new ByteArrayInputStream("<a href=\"/WaraGe/PadFont/releases/tag/v1.3.8\">x</a>".getBytes(StandardCharsets.UTF_8)),
+            1024, System.nanoTime() - 1_000_000L);
+      } catch (IOException e) {
+        expiredHtml = "timeout".equals(e.getMessage());
+      }
+      check(expiredGet && expiredTag && expiredHtml && hitOf.apply("/neverhit") == 0,
+          "v1.3.8 budget: httpGetFollowing, fetchLatestTag and readHtmlTagScoped stop at the deadline without connecting/reading");
+
+      // D2. the API path spends the budget -> the web fallback never connects.
+      long startNanos = System.nanoTime();
+      AppUpdater.Result slowRes =
+          AppUpdater.checkLatestFromUrls(
+              "1.3.7", base + "/slowapi", base + "/webfallback", allowLocal,
+              startNanos + 400_000_000L);
+      long elapsedMs = (System.nanoTime() - startNanos) / 1_000_000L;
+      check(!slowRes.ok && slowRes.error != null
+              && (slowRes.error.toLowerCase(Locale.ROOT).contains("timed out") || slowRes.error.contains("timeout"))
+              && hitOf.apply("/slowapi") == 1 && hitOf.apply("/webfallback") == 0 && elapsedMs < 4000L,
+          "v1.3.8 budget: a slow API attempt spends the 16 s budget and the web fallback throws timeout before connecting (elapsed " + elapsedMs + " ms)");
+
+      // D3. transient 503 + 503 + 200 -> succeeds on try 3 with 800/1600 ms pauses, no .part.
+      File dstFlaky = new File(dirV138, "PadFont-1.3.8-flaky.apk");
+      List<Long> pauses = new ArrayList<>();
+      AppUpdater.DownloadResult flaky =
+          AppUpdater.downloadWithRetries(
+              base + "/flaky2", dstFlaky, AppUpdater.DOWNLOAD_MAX_TRIES, allowLocal, 3000, 3000,
+              ms -> pauses.add(ms), null);
+      check(flaky.ok && flaky.attempts == 3 && flaky.bytes == "APK-FLAKY-OK".length()
+              && "APK-FLAKY-OK".equals(readText(dstFlaky))
+              && pauses.equals(Arrays.asList(800L, 1600L))
+              && !new File(dstFlaky.getAbsolutePath() + ".part").exists()
+              && hitOf.apply("/flaky2") == 3,
+          "v1.3.8 retry: two transient 503s then 200 succeed on try 3 (800/1600 ms pauses), .part renamed away");
+
+      // D4. all 503 -> stops after 3 tries, keeps the old verified APK, leaves no .part.
+      File dstFail = new File(dirV138, "PadFont-1.3.8-fail.apk");
+      writeText(dstFail, "OLD-VERIFIED");
+      List<Long> failPauses = new ArrayList<>();
+      AppUpdater.DownloadResult alwaysFail =
+          AppUpdater.downloadWithRetries(
+              base + "/always503", dstFail, 3, allowLocal, 3000, 3000,
+              ms -> failPauses.add(ms), null);
+      check(!alwaysFail.ok && alwaysFail.attempts == 3 && "HTTP 503".equals(alwaysFail.error)
+              && failPauses.equals(Arrays.asList(800L, 1600L)) && "OLD-VERIFIED".equals(readText(dstFail))
+              && !new File(dstFail.getAbsolutePath() + ".part").exists() && hitOf.apply("/always503") == 3,
+          "v1.3.8 retry: three failed tries give up with the last error, keep the existing APK and remove .part");
+
+      // D5. HTTP 404 is final (1 try, no pause).
+      File dst404 = new File(dirV138, "PadFont-1.3.8-404.apk");
+      List<Long> p404 = new ArrayList<>();
+      AppUpdater.DownloadResult notFound =
+          AppUpdater.downloadWithRetries(
+              base + "/404", dst404, 3, allowLocal, 3000, 3000, ms -> p404.add(ms), null);
+      check(!notFound.ok && notFound.attempts == 1 && "HTTP 404".equals(notFound.error)
+              && p404.isEmpty() && !dst404.exists() && !new File(dst404.getAbsolutePath() + ".part").exists(),
+          "v1.3.8 retry: HTTP 404 is not retried and leaves no file/.part");
+
+      // D6. a disallowed URL is refused in 1 try without connecting (no policy bypass on retry).
+      File dstDeny = new File(dirV138, "PadFont-1.3.8-deny.apk");
+      List<Long> pDeny = new ArrayList<>();
+      AppUpdater.DownloadResult denied =
+          AppUpdater.downloadWithRetries(
+              base + "/okapk", dstDeny, 3, u -> false, 3000, 3000, ms -> pDeny.add(ms), null);
+      check(!denied.ok && denied.attempts == 1 && "disallowed download url".equals(denied.error)
+              && pDeny.isEmpty() && !dstDeny.exists() && hitOf.apply("/okapk") == 0,
+          "v1.3.8 retry: a URL refused by the hop policy is final and never reaches the server");
+
+      // D7. ENOSPC (disk full) stops after the first try and cleans .part.
+      File dstSpace = new File(dirV138, "PadFont-1.3.8-space.apk");
+      List<Long> pSpace = new ArrayList<>();
+      AppUpdater.DownloadResult space =
+          AppUpdater.downloadWithRetries(
+              base + "/enospc", dstSpace, 3, allowLocal, 3000, 3000, ms -> pSpace.add(ms),
+              part -> new FileOutputStream(part) {
+                @Override
+                public void write(byte[] b, int off, int len) throws IOException {
+                  super.write(b, off, Math.min(len, 2));
+                  throw new IOException("write failed: ENOSPC (No space left on device)");
+                }
+              });
+      check(!space.ok && space.attempts == 1 && space.error != null && space.error.contains("ENOSPC")
+              && space.isSpace() && pSpace.isEmpty() && !dstSpace.exists()
+              && !new File(dstSpace.getAbsolutePath() + ".part").exists() && hitOf.apply("/enospc") == 1,
+          "v1.3.8 retry: ENOSPC aborts after 1 try (no pause, no retry) and removes .part");
+
+      // D8. a body cut short of Content-Length is a truncated download and is retried.
+      File dstTrunc = new File(dirV138, "PadFont-1.3.8-trunc.apk");
+      List<Long> pTrunc = new ArrayList<>();
+      AppUpdater.DownloadResult truncated =
+          AppUpdater.downloadWithRetries(
+              base + "/trunc", dstTrunc, 3, allowLocal, 3000, 3000, ms -> pTrunc.add(ms), null);
+      check(!truncated.ok && truncated.attempts == 3 && pTrunc.size() == 2
+              && !dstTrunc.exists() && !new File(dstTrunc.getAbsolutePath() + ".part").exists(),
+          "v1.3.8 retry: a short/truncated body is retried up to 3 tries and leaves no file/.part");
+    }
+
+    // ---- v1.3.8 E. declared Content-Length, truncation and source contracts ----
+    final boolean[] readAttempted = {false};
+    InputStream neverRead = new InputStream() {
+      @Override public int read() {
+        readAttempted[0] = true;
+        return -1;
+      }
+      @Override public int read(byte[] b, int off, int len) {
+        readAttempted[0] = true;
+        return -1;
+      }
+    };
+    File oversizedDeclared = new File(dirV138, "PadFont-9.9.9.apk");
+    boolean declaredRejected = false;
+    try {
+      AppUpdater.downloadToFile(
+          new FakeHttp(200, neverRead, AppUpdater.MAX_APK_BYTES + 1L), oversizedDeclared);
+    } catch (IOException e) {
+      declaredRejected = e.getMessage() != null && e.getMessage().contains("64 MB");
+    }
+    check(declaredRejected && !readAttempted[0] && !oversizedDeclared.exists()
+            && !new File(oversizedDeclared.getAbsolutePath() + ".part").exists(),
+        "v1.3.8 audit: a declared Content-Length over 64 MB is refused before reading a byte (no .part)");
+    File shortDst = new File(dirV138, "PadFont-1.3.8-short.apk");
+    boolean shortRejected = false;
+    try {
+      AppUpdater.downloadToFile(
+          new FakeHttp(200, new ByteArrayInputStream("42".getBytes(StandardCharsets.UTF_8)), 10L),
+          shortDst);
+    } catch (IOException e) {
+      shortRejected = e.getMessage() != null && e.getMessage().contains("short read 2/10");
+    }
+    check(shortRejected && !shortDst.exists() && !new File(shortDst.getAbsolutePath() + ".part").exists(),
+        "v1.3.8 audit: a body shorter than its declared Content-Length fails as a short read and removes .part");
+    for (File f : new File[] {dirV138}) {
+      File[] kids = f.isDirectory() ? f.listFiles() : null;
+      if (kids != null) for (File k : kids) k.delete();
+      f.delete();
+    }
+
+    // ---- v1.3.8 F. source contracts (budget wiring, retry core, strict sha, audit fixes) ----
+    String updaterV138 = read("src/dev/warage/padfont/AppUpdater.java");
+    String updateCheckSrc = read("src/dev/warage/padfont/UpdateCheck.java");
+    check(updateCheckSrc.contains("public static final int TOTAL_MS = 16000;")
+            && updateCheckSrc.contains("public static long deadline(long startNanos)")
+            && updateCheckSrc.contains("public static long remainingMs(long deadlineNanos, long nowNanos)")
+            && updateCheckSrc.contains("public static boolean expired(long deadlineNanos, long nowNanos)")
+            && updateCheckSrc.contains("public static int hopTimeoutMs(int configuredMs, long remainingMs)")
+            && read("tests/run-tests.sh").contains("UpdateCheck.java"),
+        "v1.3.8 UpdateCheck: 16 s budget model is compiled by the JVM test runner");
+    check(updaterV138.contains("DOWNLOAD_MAX_TRIES = 3") && updaterV138.contains("DOWNLOAD_RETRY_BASE_MS = 800L")
+            && updaterV138.contains("UpdateCheck.deadline(System.nanoTime())")
+            && updaterV138.contains("UpdateCheck.hopTimeoutMs(") && updaterV138.contains("UpdateCheck.remainingMs(")
+            && updaterV138.contains("UpdateCheck.expired(")
+            && updaterV138.contains("if (connectTimeoutMs <= 0 || readTimeoutMs <= 0) throw new IOException(\"timeout\");")
+            && updaterV138.contains("if (!isAllowedDownloadUrl(target)) throw new IOException(\"disallowed download url\");"),
+        "v1.3.8 AppUpdater: per-hop budget wiring, setConnectTimeout(0) guard and download policy preserved");
+    check(updaterV138.contains("static DownloadResult downloadWithRetries(")
+            && updaterV138.contains("throw new IOException(r.error);")
+            && updaterV138.contains("part.delete();") && updaterV138.contains("downloadRetryPauseMs(attempt)")
+            && updaterV138.contains("private static final PartOpener FILE_PART_OPENER = FileOutputStream::new;")
+            && updaterV138.contains("if (declared > MAX_APK_BYTES) throw new IOException(\"APK is larger than 64 MB\");")
+            && updaterV138.contains("if (declared >= 0L && total != declared)"),
+        "v1.3.8 AppUpdater: downloadToFile is wired to the pure-Java retry core with .part cleanup and declared-length checks");
+    check(updaterV138.contains("public static String sha256Digest(String digest)")
+            && updaterV138.contains("public static String reconcileSha(String apiDigestHex, String shaFileText)")
+            && updaterV138.contains("private static boolean containsSha256HexRun(String s)")
+            && updaterV138.contains("String digestSha = apk == null ? null : sha256Digest(apk.digest);")
+            && !updaterV138.contains("String algo = colon >= 0"),
+        "v1.3.8 AppUpdater: strict .sha256 line parser, strict API digest and reconcileSha replace the loose scanner");
+    String mainV138 = read("src/dev/warage/padfont/MainActivity.java");
+    check(mainV138.contains("AppUpdater.reconcileSha(digest, shaText)")
+            && mainV138.contains("AppUpdater.isSpaceFailure(msg)")
+            && mainV138.contains("Lang.t(\"update_download_space\")")
+            && mainV138.contains("stateView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);")
+            && mainV138.contains("private void announceUpdateStatus()")
+            && mainV138.contains("root.announceForAccessibility(text)")
+            && mainV138.contains("announceUpdateStatus();")
+            && mainV138.contains("try {\n      UPDATE_CHECK_WORKER.execute(")
+            && mainV138.contains("try {\n      UPDATE_DOWNLOAD_WORKER.execute(")
+            && mainV138.contains("UPDATE_DOWNLOAD.reset();"),
+        "v1.3.8 audit: MainActivity reconciles both SHA sources, maps ENOSPC to its own sentence, announces status changes and releases a rejected worker slot");
+    check(!mainV138.contains("Lang.t(\"update_downloading\").equals(updateMessage)")
+            && !mainV138.contains("Lang.t(\"update_verifying\").equals(updateMessage)")
+            && mainV138.contains("updateDownloading = false;\n      updateMessage = \"\";"),
+        "v1.3.8 audit: the interrupted-download message is cleared unconditionally (a different stored language no longer leaves a stale 'downloading…' line)");
+    check(updaterV138.contains("static String httpGetFollowing(")
+            && updaterV138.contains("static String fetchLatestTag(\n      String webLatestUrl,\n      java.util.function.Predicate<String> hopAllowed,\n      final long deadlineNanos)"),
+        "v1.3.8: budget-aware httpGetFollowing/fetchLatestTag overloads exist alongside the existing seams");
+
     System.out.println("PASS: AppUpdater + manifest JVM tests (" + checks + " checks)");
   }
 
@@ -1885,11 +2310,21 @@ public final class AppUpdaterTest {
   private static final class FakeHttp extends HttpURLConnection {
     private final int code;
     private final InputStream body;
+    private final long declared;
 
     FakeHttp(int code, InputStream body) throws IOException {
+      this(code, body, -1L);
+    }
+
+    FakeHttp(int code, InputStream body, long declared) throws IOException {
       super(new URL("http://127.0.0.1/fake"));
       this.code = code;
       this.body = body;
+      this.declared = declared;
+    }
+
+    @Override public long getContentLengthLong() {
+      return declared;
     }
 
     @Override public void disconnect() {}

@@ -2,6 +2,22 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.3.8 (2026-12-29) — 업데이트 확인 16초 시간 예산 · 다운로드 3회 재시도·`.part` 정리 · 엄격 `.sha256`/`digest`/`reconcileSha` · 감사 수정 (정식)
+
+- **① 업데이트 다운로드 재시도(최대 3회, 800/1,600 ms) + `.part` 정리**: `AppUpdater.downloadToFile`을 순수 Java 다운로드 코어 `downloadWithRetries`/`downloadAttempt`/`DownloadResult`에 연결했습니다. 일시적 오류(네트워크·5xx·408/429·짧은 본문)는 800 ms → 1,600 ms 간격으로 최대 3회 다시 시도하고, 시도마다 `.part`를 새로 시작해 실패 시 지우며 성공 시 한 번의 rename으로 덮어씁니다. **ENOSPC(저장공간 부족)는 재시도 없이 첫 시도에서 즉시 중단**하고 `update_download_space` 문구를 보여 줍니다. 4xx·정책 거부(`disallowed download url`)·64 MB 초과·로컬 파일시스템 오류는 재시도하지 않습니다. 선언된 `Content-Length`가 64 MB를 넘으면 읽기 전에 거부하고, 본문이 선언 길이보다 짧으면 `short read`로 실패 처리합니다.
+- **② 교차 패치 (`SmoothOS v0.4.8` · `PayCal v0.5.4`) — 확인 16초 시간 예산**: 새 순수 Java **`UpdateCheck`** (`TOTAL_MS = 16000`, `deadline`, `remainingMs`, `expired`, `hopTimeoutMs`)를 추가하고 `checkLatestFromUrls`가 API 시도와 웹 폴백을 합쳐 하나의 마감 시각을 넘깁니다. `httpGetFollowing`·`fetchLatestTag`는 홉마다 `min(설정값, 남은 예산)`으로 connect/read 제한 시간을 줄이고, 예산이 없으면 연결을 열기 전에 `timeout`으로 멈춥니다. 본문 읽기(`readUtf8`, `readHtmlTagScoped`)도 읽기 사이에 마감을 확인하며, `openNoRedirect`가 0 제한 시간(=무한 대기인 `setConnectTimeout(0)`)을 거부합니다.
+- **③ 엄격 `.sha256` 줄 파서·API `digest`·`reconcileSha`**: `parseSha256File`을 줄 단위로 엄격하게 바꿔 `<64 hex>  <파일>`(또는 `*파일`·탭·단독 hex)만 받고 **다른 해시 2개·파일명에 박힌 해시·65자리 hex·`sha256:` 접두사·앞에 다른 글자가 붙은 해시**를 거부합니다(같은 해시가 두 줄이면 허용). `sha256Digest`는 `sha256:<64 hex>`(대소문자 무관)와 단독 64 hex만 받아 소문자로 정규화하고 `sha512:`·`md5:`·`sha256:garbage<hex>`·65 hex를 거부합니다. `reconcileSha(apiDigest, shaFileText)`가 두 출처가 모두 있으면 일치할 때만, 불일치하면 null을 돌려주고 `MainActivity.startUpdate`가 이를 사용합니다.
+- **④ 심층 감사 수정**: 
+  - **`loadUpdateState` 중단된 다운로드 문구**: 저장된 진행 문구를 현재 언어의 `update_downloading`/`update_verifying`과 비교하던 방식은 프로세스가 다운로드 중 죽은 뒤 다른 언어로 다시 열면 영원히 "다운로드 중…"이 남았습니다 → `P_UPDATE_ACTIVE`가 참이면 문구를 무조건 비웁니다(살아 남은 다운로드는 `adoptUpdateDownload()`가 다시 설정).
+  - **작업 거부 시 슬롯 잠금**: `UPDATE_CHECK_WORKER.execute`/`UPDATE_DOWNLOAD_WORKER.execute`가 `RuntimeException`을 던지면 `SingleFlight` 슬롯과 `updateChecking`/`updateDownloading`이 영구히 잠겼습니다 → `try/catch`에서 슬롯을 `reset()`하고 상태를 정리해 실패를 표시합니다.
+  - **업데이트 상태 TalkBack**: 상태 줄 `stateView`에 `ACCESSIBILITY_LIVE_REGION_POLITE`를 달고, 확인·다운로드 완료 후 `announceUpdateStatus()`가 결과 문구를 낭독합니다.
+  - **API digest 엄격화**: `parseLatestRelease`가 `sha256Digest`를 쓰도록 바꿔 `sha256:garbage<64 hex>` 같은 값을 받지 않습니다.
+- **⑤ 교차 패치 (`PadCTS v1.3.9` · `PadGuard v0.3.2`)**: 새 문자열 `update_download_space`(6개 언어) · `UpdateCheck.java`를 `tests/run-tests.sh`에 추가.
+- 버전: `v1.3.8` (`versionName="1.3.8"`, `versionCode="52"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.3.7`→`PadFont/1.3.8` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
+- APK: `PadFont-1.3.8.apk` · 593,972 bytes = 593.97 KB = 0.59 MB · SHA-256 `c7342681aba8a3e70cfabace2c36042fffced85a4976f5152b339939bec3ef84`.
+- 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 566 · Lang 4,239 · Guide 733 · AppUpdater+manifest 636 · UI model 1,863 · SliderTouchTest 49 · CompareSample 405 · font.sh 32 · CI 도우미 915 — 합계 9,438체크 (v1.3.7 9,342 → +96).
+- 릴리스 노트: [docs/releases/v1.3.8.md](docs/releases/v1.3.8.md)
+
 ## v1.3.7 (2026-12-29) — 업데이트 팝업 확인 기록·`[진단 복사]`·다음 행동 콜아웃 · 정규 태그 공유 · 아코디언 고아 pref 정리 · `snapshotPrefs` (정식)
 
 - **① 업데이트 팝업 확인 기록·진단**: `showUpdateDialog`에도 설정 카드와 같은 최근 확인 기록 3줄(요약 1줄 `UpdateHistory.summaryLine` + `UpdateHistory.line` 3줄)과 `[진단 복사]`(`update_diag_copy_btn`, 성공/실패 토스트 구분, 전체 폭 열)를 넣었습니다. `UpdateHistory.nextActionKey`/`nextAction`은 **오프라인 → `update_next_offline`**, **HTTP 403 → `update_next_http_403`**, **시간 초과 → `update_next_timeout`** 세 가지에만 다음 행동 한 줄을 주고, 카드·팝업 모두 기록 아래 경고 콜아웃(`update_next_title`)으로 보여 줍니다.

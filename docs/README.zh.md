@@ -10,7 +10,7 @@
 
 在 OPPO Pad Mini 上预览 TTF 或 OTF 字体，单独更换韩文、拉丁文字或同时更换两者。需要临时 root 权限，完全重启后恢复默认字体。
 
-> **v1.3.7** — **更新弹窗中的检查记录（3 行）· `[复制诊断]` · 失败后的下一步提示（离线 / HTTP 403 / 超时）· 规范标签 `canonicalReleaseTag` · 手风琴孤立 pref 清理（`AccordionPrefs`）· `snapshotPrefs`** — 更新弹窗现在也显示最近的检查记录（1 行摘要 + 3 行）和 `[复制诊断]`（成功/失败提示），并在最近一次检查因离线、HTTP 403 或超时失败时用警告提示给出下一步建议。`AppUpdater.canonicalReleaseTag` 只接受规范的小写 `v<版本>` 标签，`fallbackRelease` 与 `releaseDownloadPath` 共用该规则；检查失败后不再显示残留的“已是最新版本”，而是显示分类后的失败原因（空白时为“未知错误”）。`AccordionPrefs` 白名单在启动时清理 17 个手风琴分区之外的 `open.*`/`help.*` 孤立或损坏项，所有 pref 读取都经过 `snapshotPrefs` 保护。详情：[CHANGELOG.md](../CHANGELOG.md) · [v1.3.7 发布说明](releases/v1.3.7.md)
+> **v1.3.8** — **更新检查 16 秒时间预算（`UpdateCheck.TOTAL_MS`）· 下载最多重试 3 次（800/1,600 ms）并清理 `.part` · 严格的 `.sha256` 行解析与 API `digest` 校验（`reconcileSha`）· 存储空间不足（ENOSPC）立即停止** — 一次更新检查（API 尝试 + 网页回退）现共享 16 秒预算：每一跳只等待剩余时间（阻止 `setConnectTimeout(0)` 无限等待），APK 下载对暂时性错误最多重试 3 次（800/1,600 ms）并安全删除 `.part` 临时文件。存储空间不足（ENOSPC）时不重试并立即显示专用提示（`update_download_space`）；`.sha256` 文件严格按行解析（`<64 hex>  <文件>`），拒绝两个冲突哈希、文件名中的哈希及 65 位十六进制，与 API `digest` 不一致时阻止安装。还包括更新状态行的 TalkBack 播报、任务被拒绝时释放单飞槽位，以及无条件清理中断的下载提示。详情：[CHANGELOG.md](../CHANGELOG.md) · [v1.3.8 发布说明](releases/v1.3.8.md)
 
 > 若旧版提示签名不匹配，请先恢复默认字体并软重启，再卸载应用。卸载会清除数据，重新安装后请再次授予 KernelSU 权限。
 

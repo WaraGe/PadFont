@@ -193,10 +193,10 @@ if grep -qF 'android:configChanges="uiMode|orientation|screenSize|screenLayout|s
 else
   fail "configChanges lacks fontScale|density|locale|layoutDirection: a background config change destroys the activity mid-apply and lets a second apply overlap the running su script"
 fi
-if grep -qF 'android:versionName="1.3.7"' AndroidManifest.xml && grep -qF 'android:versionCode="51"' AndroidManifest.xml; then
-  ok "manifest version 1.3.7 / code 51"
+if grep -qF 'android:versionName="1.3.8"' AndroidManifest.xml && grep -qF 'android:versionCode="52"' AndroidManifest.xml; then
+  ok "manifest version 1.3.8 / code 52"
 else
-  fail "manifest version is not 1.3.7 / code 51"
+  fail "manifest version is not 1.3.8 / code 52"
 fi
 if command -v python3 >/dev/null 2>&1; then
   PERM_OUT=$(python3 - <<'PYEOF'
@@ -823,7 +823,7 @@ for needle in \
   'https://api.github.com/repos/' \
   'REPO = "WaraGe/PadFont"' \
   'RELEASES_LATEST_API' \
-  'USER_AGENT = "PadFont/1.3.7"' \
+  'USER_AGENT = "PadFont/1.3.8"' \
   'RELEASES_LATEST_WEB' \
   'fetchLatestTag(' \
   'fallbackRelease(' \
@@ -955,10 +955,10 @@ else
 fi
 for code in en zh ja ru th; do
   f="docs/README.$code.md"
-  if [ -f "$f" ] && grep -qF 'v1.3.7' "$f" && grep -qF 'CHANGELOG.md' "$f" && grep -qF 'releases/v1.3.7.md' "$f" && grep -qF 'INTERNET' "$f" && grep -qF 'OPD2515' "$f"; then
-    ok "docs/README.$code.md presents v1.3.7, the INTERNET update note, OPD2515 and the CHANGELOG / v1.3.7 notes links"
+  if [ -f "$f" ] && grep -qF 'v1.3.8' "$f" && grep -qF 'CHANGELOG.md' "$f" && grep -qF 'releases/v1.3.8.md' "$f" && grep -qF 'INTERNET' "$f" && grep -qF 'OPD2515' "$f"; then
+    ok "docs/README.$code.md presents v1.3.8, the INTERNET update note, OPD2515 and the CHANGELOG / v1.3.8 notes links"
   else
-    fail "docs/README.$code.md is missing v1.3.7 presentation pieces"
+    fail "docs/README.$code.md is missing v1.3.8 presentation pieces"
   fi
 done
 if grep -qF 'v1.0.0' docs/releases/v1.0.0.md && grep -qF 'SHA-256' docs/releases/v1.0.0.md && grep -qF 'OPD2515' docs/releases/v1.0.0.md && grep -qF 'Liquid Glass' docs/releases/v1.0.0.md && grep -qF 'REQUEST_INSTALL_PACKAGES' docs/releases/v1.0.0.md; then
@@ -986,7 +986,7 @@ done
 for needle in 'LiquidGlassTabBarModel.isTapWithin(' 'case MotionEvent.ACTION_POINTER_UP:' 'if (Float.isNaN(dx) || Float.isNaN(dy) || Float.isInfinite(dx) || Float.isInfinite(dy)) {'; do
   if grep -qF -- "$needle" src/dev/warage/padfont/LiquidGlassTabBar.java; then ok "v1.2.9 tab bar has: $needle"; else fail "v1.2.9 tab bar missing: $needle"; fi
 done
-for needle in 'public static String tagFromLatestPageBody(String body)' 'static boolean isAllowedTagLocation(String location)' 'public static String releasePageUrl(String checkedHtmlUrl)' 'public static String shortSha(String sha)' 'public static String signerSummaryKey(int signerState)' 'if (!isAllowedDownloadUrl(au)) continue;' 'String t = readHtmlTagScoped(in, MAX_HTML_BYTES);'; do
+for needle in 'public static String tagFromLatestPageBody(String body)' 'static boolean isAllowedTagLocation(String location)' 'public static String releasePageUrl(String checkedHtmlUrl)' 'public static String shortSha(String sha)' 'public static String signerSummaryKey(int signerState)' 'if (!isAllowedDownloadUrl(au)) continue;' 'String t = readHtmlTagScoped(in, MAX_HTML_BYTES, deadlineNanos);'; do
   if grep -qF -- "$needle" "$UPD"; then ok "v1.2.9 AppUpdater has: $needle"; else fail "v1.2.9 AppUpdater missing: $needle"; fi
 done
 for needle in 'static LinearLayout clamped(Context c)' 'static EditText numberPickerInput(View root)' 'label.setMaxLines(3);' 'helpView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);' 'helpView.announceForAccessibility(help);'; do
@@ -1083,7 +1083,7 @@ done
 if [ -f docs/releases/v1.3.3.md ] && grep -qF 'PadFont v1.3.3' docs/releases/v1.3.3.md && grep -qF 'PadFont-1.3.3.apk' docs/releases/v1.3.3.md && grep -qF 'versionCode 47' docs/releases/v1.3.3.md && grep -qF 'isSha256Hex' docs/releases/v1.3.3.md && grep -qF 'update_sha_open' docs/releases/v1.3.3.md && grep -qF 'PendingMeta' docs/releases/v1.3.3.md && grep -qF 'v1.3.4' docs/releases/v1.3.3.md; then ok "docs/releases/v1.3.3.md exists with the APK, versionCode 47, audit fixes and v1.3.4 candidates"; else fail "docs/releases/v1.3.3.md is missing or incomplete"; fi
 
 echo "[17] v1.3.4: asset-size bounds, honest clipboard, pref hygiene, 600 dp columns, a11y, atomic rollback"
-for needle in 'public static boolean isValidAssetSize(long size)' 'public static long cleanAssetSize(long size)' 'this.size = cleanAssetSize(size);' 'this.apkSize = cleanAssetSize(apkSize);' 'USER_AGENT = "PadFont/1.3.7";'; do
+for needle in 'public static boolean isValidAssetSize(long size)' 'public static long cleanAssetSize(long size)' 'this.size = cleanAssetSize(size);' 'this.apkSize = cleanAssetSize(apkSize);' 'USER_AGENT = "PadFont/1.3.8";'; do
   if grep -qF -- "$needle" "$UPD"; then ok "v1.3.4 AppUpdater has: $needle"; else fail "v1.3.4 AppUpdater missing: $needle"; fi
 done
 if [ -f src/dev/warage/padfont/PickedCache.java ] && grep -qF 'public static boolean cacheUsable(long fileLength, long savedSize)' src/dev/warage/padfont/PickedCache.java && grep -qF 'PickedCache.java' tests/run-tests.sh; then ok "v1.3.4 PickedCache model wired into run-tests.sh"; else fail "v1.3.4 PickedCache missing or not wired"; fi
@@ -1105,7 +1105,7 @@ done
 if [ -f docs/releases/v1.3.4.md ] && grep -qF 'PadFont v1.3.4' docs/releases/v1.3.4.md && grep -qF 'PadFont-1.3.4.apk' docs/releases/v1.3.4.md && grep -qF 'versionCode 48' docs/releases/v1.3.4.md && grep -qF 'isValidAssetSize' docs/releases/v1.3.4.md && grep -qF 'copyToClipboard' docs/releases/v1.3.4.md && grep -qF 'PickedCache' docs/releases/v1.3.4.md && grep -qF 'v1.3.5' docs/releases/v1.3.4.md; then ok "docs/releases/v1.3.4.md exists with the APK, versionCode 48, audit fixes and v1.3.5 candidates"; else fail "docs/releases/v1.3.4.md is missing or incomplete"; fi
 
 echo "[18] v1.3.5: popup link rows, 3-line check history, release-path binding, typed prefs, compare filter"
-for needle in 'static boolean releaseDownloadPath(String path)' 'return releaseDownloadPath(path);' 'path.equals("/repos/" + REPO + "/releases")' 'static Object parseJsonDocument(String json)' 'USER_AGENT = "PadFont/1.3.7";'; do
+for needle in 'static boolean releaseDownloadPath(String path)' 'return releaseDownloadPath(path);' 'path.equals("/repos/" + REPO + "/releases")' 'static Object parseJsonDocument(String json)' 'USER_AGENT = "PadFont/1.3.8";'; do
   if grep -qF -- "$needle" "$UPD"; then ok "v1.3.5 AppUpdater has: $needle"; else fail "v1.3.5 AppUpdater missing: $needle"; fi
 done
 if [ -f src/dev/warage/padfont/UpdateHistory.java ] && grep -qF 'public static final int MAX_RECORDS = 3;' src/dev/warage/padfont/UpdateHistory.java && grep -qF 'public static final int MAX_ERROR_CHARS = 120;' src/dev/warage/padfont/UpdateHistory.java && grep -qF 'UpdateHistory.java' tests/run-tests.sh; then ok "v1.3.5 UpdateHistory model wired into run-tests.sh"; else fail "v1.3.5 UpdateHistory missing or not wired"; fi
@@ -1119,14 +1119,14 @@ for needle in '"update_history_title"' '"update_hist_ok"' '"update_hist_fail"' '
 done
 if grep -qF 'AccordionPrefs.bool(prefMap, pref, openByDefault)' "$VIEWS"; then ok "v1.3.5/v1.3.7 Views accordion reads prefs type-safely via AccordionPrefs"; else fail "v1.3.5/v1.3.7 Views accordion safe read missing"; fi
 if [ -f docs/releases/v1.3.5.md ] && grep -qF 'PadFont v1.3.5' docs/releases/v1.3.5.md && grep -qF 'PadFont-1.3.5.apk' docs/releases/v1.3.5.md && grep -qF 'versionCode 49' docs/releases/v1.3.5.md && grep -qF 'releaseDownloadPath' docs/releases/v1.3.5.md && grep -qF 'UpdateHistory' docs/releases/v1.3.5.md && grep -qF 'filterInsert' docs/releases/v1.3.5.md && grep -qF 'v1.3.6' docs/releases/v1.3.5.md; then ok "docs/releases/v1.3.5.md exists with the APK, versionCode 49, the new features, audit fixes and v1.3.6 candidates"; else fail "docs/releases/v1.3.5.md is missing or incomplete"; fi
-if grep -qF 'v1.3.7' README.md && grep -qF 'releases/v1.3.7.md' README.md && grep -qF 'v1.3.7' GUIDE-v1.0.md; then ok "README.md and GUIDE-v1.0.md present v1.3.7"; else fail "README/GUIDE missing v1.3.7"; fi
+if grep -qF 'v1.3.8' README.md && grep -qF 'releases/v1.3.8.md' README.md && grep -qF 'v1.3.8' GUIDE-v1.0.md; then ok "README.md and GUIDE-v1.0.md present v1.3.8"; else fail "README/GUIDE missing v1.3.8"; fi
 
 echo "[19] v1.3.6: check-history clear, classified failure reasons, diagnostics copy/share, audit"
 HIST=src/dev/warage/padfont/UpdateHistory.java
 for needle in 'public static final long MAX_AT_MS = 4_102_444_800_000L;' 'public static String failureReasonKey(String rawError)' 'public static String reasonLabel(String rawError)' 'public static int httpStatus(String rawError)' 'public static String line(Record rec, String timeText)' 'Lang.t(rec.ok ? "update_hist_ok" : "update_hist_fail")' 'public static String diagnostics(' 'public static String shareFallbackMessage(boolean copied)' 'public static final int MAX_REPORT_CHARS = 2000;' 'public static long cleanAt(long atMs)'; do
   if grep -qF -- "$needle" "$HIST"; then ok "v1.3.6 UpdateHistory has: $needle"; else fail "v1.3.6 UpdateHistory missing: $needle"; fi
 done
-for needle in 'private static final int MAX_DEPTH = 64;' 'JSON nesting too deep' 'String algo = colon >= 0 ? d.substring(0, colon).trim().toLowerCase(Locale.ROOT) : "sha256";' 'if ("sha256".equals(algo)) {' 'String desired = "PadFont-" + version + ".apk";'; do
+for needle in 'private static final int MAX_DEPTH = 64;' 'JSON nesting too deep' 'public static String sha256Digest(String digest)' 'String digestSha = apk == null ? null : sha256Digest(apk.digest);' 'String desired = "PadFont-" + version + ".apk";'; do
   if grep -qF -- "$needle" "$UPD"; then ok "v1.3.6 AppUpdater has: $needle"; else fail "v1.3.6 AppUpdater missing: $needle"; fi
 done
 if [ "$(grep -cF 'safeApkName(a.name)' src/dev/warage/padfont/AppUpdater.java)" -eq 1 ] && grep -qF 'if (a.name.equals(desired) && safeApkName(a.name)) {' src/dev/warage/padfont/AppUpdater.java; then ok "v1.3.6 AppUpdater parseLatestRelease binds only PadFont-<version>.apk (no other-version fallback)"; else fail "v1.3.6 AppUpdater still falls back to another version asset"; fi
@@ -1157,6 +1157,20 @@ for needle in '"update_next_title"' '"update_next_offline"' '"update_next_http_4
   if grep -qF -- "$needle" "$LANG"; then ok "v1.3.7 Lang has: $needle"; else fail "v1.3.7 Lang missing: $needle"; fi
 done
 if [ -f docs/releases/v1.3.7.md ] && grep -qF 'PadFont v1.3.7' docs/releases/v1.3.7.md && grep -qF 'PadFont-1.3.7.apk' docs/releases/v1.3.7.md && grep -qF 'versionCode 51' docs/releases/v1.3.7.md && grep -qF 'canonicalReleaseTag' docs/releases/v1.3.7.md && grep -qF 'update_next_http_403' docs/releases/v1.3.7.md && grep -qF 'update_diag_copy_btn' docs/releases/v1.3.7.md && grep -qF 'AccordionPrefs' docs/releases/v1.3.7.md && grep -qF 'snapshotPrefs' docs/releases/v1.3.7.md && grep -qF 'v1.3.8' docs/releases/v1.3.7.md; then ok "docs/releases/v1.3.7.md exists with the APK, versionCode 51, the new features, audit fixes and v1.3.8 candidates"; else fail "docs/releases/v1.3.7.md is missing or incomplete"; fi
+
+echo "[21] v1.3.8: 16 s check budget, download retries + .part, strict sha256/digest/reconcileSha, audit"
+UPDCHECK=src/dev/warage/padfont/UpdateCheck.java
+if [ -f "$UPDCHECK" ] && grep -qF 'public static final int TOTAL_MS = 16000;' "$UPDCHECK" && grep -qF 'public static long deadline(long startNanos)' "$UPDCHECK" && grep -qF 'public static long remainingMs(long deadlineNanos, long nowNanos)' "$UPDCHECK" && grep -qF 'public static boolean expired(long deadlineNanos, long nowNanos)' "$UPDCHECK" && grep -qF 'public static int hopTimeoutMs(int configuredMs, long remainingMs)' "$UPDCHECK" && grep -qF 'UpdateCheck.java' tests/run-tests.sh; then ok "v1.3.8 UpdateCheck 16 s budget model wired into run-tests.sh"; else fail "v1.3.8 UpdateCheck missing or not wired"; fi
+for needle in 'public static final int DOWNLOAD_MAX_TRIES = 3;' 'public static final long DOWNLOAD_RETRY_BASE_MS = 800L;' 'public static final class DownloadResult' 'static DownloadResult downloadWithRetries(' 'static long downloadAttempt(' 'public static long downloadRetryPauseMs(int failedAttempt)' 'public static boolean isSpaceFailure(String error)' 'public static boolean isRetryableDownloadError(String error)' 'if (connectTimeoutMs <= 0 || readTimeoutMs <= 0) throw new IOException("timeout");' 'UpdateCheck.deadline(System.nanoTime())' 'UpdateCheck.hopTimeoutMs(' 'UpdateCheck.remainingMs(' 'UpdateCheck.expired(' 'public static String sha256Digest(String digest)' 'public static String reconcileSha(String apiDigestHex, String shaFileText)' 'private static boolean containsSha256HexRun(String s)' 'String digestSha = apk == null ? null : sha256Digest(apk.digest);' 'if (declared > MAX_APK_BYTES) throw new IOException("APK is larger than 64 MB");' 'if (declared >= 0L && total != declared)'; do
+  if grep -qF -- "$needle" "$UPD"; then ok "v1.3.8 AppUpdater has: $needle"; else fail "v1.3.8 AppUpdater missing: $needle"; fi
+done
+if [ "$(grep -cF 'throw new IOException(r.error);' "$UPD")" -ge 1 ] && grep -qF 'downloadWithRetries(' "$UPD" && grep -qF 'DOWNLOAD_MAX_TRIES,' "$UPD" && grep -qF 'part.delete();' "$UPD"; then ok "v1.3.8 downloadToFile is wired to the pure-Java retry core with .part cleanup"; else fail "v1.3.8 downloadToFile retry wiring missing"; fi
+for needle in 'UPDATE_CHECK_WORKER.execute(' 'UPDATE_DOWNLOAD_WORKER.execute(' 'UPDATE_CHECK.reset();' 'UPDATE_DOWNLOAD.reset();' 'AppUpdater.reconcileSha(digest, shaText)' 'AppUpdater.isSpaceFailure(msg)' 'Lang.t("update_download_space")' 'stateView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);' 'private void announceUpdateStatus()' 'root.announceForAccessibility(text)' 'announceUpdateStatus();'; do
+  if grep -qF -- "$needle" "$MAIN"; then ok "v1.3.8 MainActivity has: $needle"; else fail "v1.3.8 MainActivity missing: $needle"; fi
+done
+if ! grep -qF 'Lang.t("update_downloading").equals(updateMessage)' "$MAIN" && ! grep -qF 'Lang.t("update_verifying").equals(updateMessage)' "$MAIN"; then ok "v1.3.8 audit: the interrupted-download message is cleared unconditionally (no stale message across languages)"; else fail "v1.3.8 audit: old language-dependent download message comparison is still present"; fi
+if grep -qF '"update_download_space"' "$LANG"; then ok "v1.3.8 Lang has: update_download_space (6 languages)"; else fail "v1.3.8 Lang missing: update_download_space"; fi
+if [ -f docs/releases/v1.3.8.md ] && grep -qF 'PadFont v1.3.8' docs/releases/v1.3.8.md && grep -qF 'PadFont-1.3.8.apk' docs/releases/v1.3.8.md && grep -qF 'versionCode 52' docs/releases/v1.3.8.md && grep -qF 'TOTAL_MS' docs/releases/v1.3.8.md && grep -qF 'downloadWithRetries' docs/releases/v1.3.8.md && grep -qF 'reconcileSha' docs/releases/v1.3.8.md && grep -qF 'update_download_space' docs/releases/v1.3.8.md && grep -qF 'v1.3.9' docs/releases/v1.3.8.md; then ok "docs/releases/v1.3.8.md exists with the APK, versionCode 52, the new features, audit fixes and v1.3.9 candidates"; else fail "docs/releases/v1.3.8.md is missing or incomplete"; fi
 
 echo ""
 if [ "$fails" -gt 0 ]; then

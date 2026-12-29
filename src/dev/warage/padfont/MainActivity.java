@@ -1986,6 +1986,8 @@ public final class MainActivity extends Activity {
     stateView.setTextColor(ink(R.color.op_text_secondary));
     stateView.setLineSpacing(0, 1.15f);
     stateView.setPadding(0, Views.dp(this, UiSpec.GROUP_GAP), 0, 0);
+    // v1.3.8 accessibility: the status line changes asynchronously (checking → result).
+    stateView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
     body.addView(stateView);
 
     // v1.3.5 (SmoothOS v0.4.5 · PadRemote v0.1.24 cross-patch): the last three check results
@@ -4122,16 +4124,15 @@ public final class MainActivity extends Activity {
     } else {
       syncShaApk(p, pendingInstall.getName());
     }
-    // v1.1.4/v1.1.7: a theme/language switch or a system dark-mode change recreates the activity.
-    // The persisted "downloading…"/"verifying…" message means nothing when the process was killed
-    // mid-download, so clear the stale flag once; adoptUpdateDownload() right after restores the
-    // state when the download really survived the recreate in UPDATE_DOWNLOAD.
+    // v1.3.8 audit: P_UPDATE_ACTIVE is only saved while a download runs, so the stored message
+    // is always a progress line (in the language active at that moment). Clear it
+    // unconditionally — comparing against the current language's string left a stale
+    // "downloading…" line forever when the process died mid-download and the app was reopened
+    // in another language. adoptUpdateDownload() sets the progress line again when the download
+    // really survived the recreate.
     if (safeBoolPref(p, P_UPDATE_ACTIVE, false)) {
       updateDownloading = false;
-      if (Lang.t("update_downloading").equals(updateMessage)
-          || Lang.t("update_verifying").equals(updateMessage)) {
-        updateMessage = "";
-      }
+      updateMessage = "";
       p.edit().putBoolean(P_UPDATE_ACTIVE, false).apply();
     }
   }
@@ -4260,8 +4261,9 @@ public final class MainActivity extends Activity {
       return;
     }
     final String current = versionLabel();
-    UPDATE_CHECK_WORKER.execute(
-        () -> {
+    try {
+      UPDATE_CHECK_WORKER.execute(
+          () -> {
           AppUpdater.Result res;
           try {
             try {
@@ -4303,6 +4305,21 @@ public final class MainActivity extends Activity {
             UPDATE_CHECK.reset();
           }
         });
+    } catch (RuntimeException e) {
+      // v1.3.8 audit: the same release on the other side — a rejected execute() (shutdown or
+      // exhausted worker) used to leave UPDATE_CHECK RUNNING and the busy state stuck forever.
+      UPDATE_CHECK.reset();
+      if (AppUpdater.checkShowsBusy(manual, installAfter)) {
+        updateChecking = false;
+        lastUpdateCheckMs = System.currentTimeMillis();
+        lastUpdateOk = false;
+        final String err = e.getMessage() == null ? e.toString() : e.getMessage();
+        lastUpdateError = Diagnostics.clip(err, 220);
+        updateMessage = Lang.f("update_failed", cleanUpdateError(err));
+        saveUpdateState();
+        if (Tabs.SETTINGS.equals(tab)) render();
+      }
+    }
   }
 
   /**
@@ -4361,6 +4378,9 @@ public final class MainActivity extends Activity {
           }
           saveUpdateState();
           if (Tabs.SETTINGS.equals(tab)) render();
+          // v1.3.8 accessibility: the status line changed asynchronously, so TalkBack users hear
+          // the result (up to date / failed / new version) right away.
+          announceUpdateStatus();
           return;
         }
         if (res.ok) {
@@ -4380,6 +4400,8 @@ public final class MainActivity extends Activity {
         }
         saveUpdateState();
         if (Tabs.SETTINGS.equals(tab)) render();
+        // v1.3.8 accessibility: announce the finished check's status line to TalkBack.
+        announceUpdateStatus();
         // Auto checks announce a version once (until "Later"), but a manual "check now"
         // always reopens the install dialog — v1.1.1: "Later" used to hide the dialog for
         // that version forever, which made in-app updates look broken.
@@ -4610,8 +4632,9 @@ public final class MainActivity extends Activity {
     saveUpdateState();
     if (Tabs.SETTINGS.equals(tab)) render();
     final Context app = getApplicationContext();
-    UPDATE_DOWNLOAD_WORKER.execute(
-        () -> {
+    try {
+      UPDATE_DOWNLOAD_WORKER.execute(
+          () -> {
           final File dir = new File(app.getCacheDir(), "updates");
           File apk = new File(dir, apkName);
           boolean ok = false;
@@ -4623,20 +4646,22 @@ public final class MainActivity extends Activity {
             }
             // SHA-256 comes from the .sha256 asset when present, else from the API asset digest;
             // when both are known, both must agree so a swapped asset cannot slip through.
-            String assetSha = null;
+            // v1.3.8: the strict .sha256 line parser and the strict API digest rule feed
+            // reconcileSha, which refuses disagreeing sources.
+            String shaText = null;
             if (rel.shaUrl != null) {
               try {
-                String shaText =
+                shaText =
                     AppUpdater.httpGetAllowedString(
                         rel.shaUrl, AppUpdater.TIMEOUT_MS, AppUpdater.TIMEOUT_MS);
-                assetSha = AppUpdater.parseSha256File(shaText);
               } catch (IOException ignored) {
               }
             }
+            String assetSha = AppUpdater.parseSha256File(shaText);
             if (assetSha != null && digest != null && !assetSha.equals(digest)) {
               throw new IOException("SHA-256 asset and API digest disagree");
             }
-            String expected = assetSha != null ? assetSha : digest;
+            String expected = AppUpdater.reconcileSha(digest, shaText);
             if (expected == null) throw new IOException(Lang.t("update_no_asset"));
 
             AppUpdater.downloadToFile(rel.apkUrl, apk);
@@ -4662,7 +4687,13 @@ public final class MainActivity extends Activity {
             }
           } catch (Throwable t) {
             final String msg = t.getMessage() == null ? t.toString() : t.getMessage();
-            message = Lang.f("update_download_failed", msg);
+            // v1.3.8: a full cache volume (ENOSPC) is reported with its own sentence — the retry
+            // loop stops at once, and the raw OS error ("write failed: ENOSPC ...") never reaches
+            // the card.
+            message =
+                AppUpdater.isSpaceFailure(msg)
+                    ? Lang.t("update_download_space")
+                    : Lang.f("update_download_failed", msg);
             apk = null;
             ok = false;
           }
@@ -4679,6 +4710,17 @@ public final class MainActivity extends Activity {
                 if (target != null) target.onDownloaded(fOk, fApk, fMessage, fToast);
               });
         });
+    } catch (RuntimeException e) {
+      // v1.3.8 audit: a rejected execute() used to leave UPDATE_DOWNLOAD RUNNING and
+      // updateDownloading true, so every later tap was ignored. Release both and report it.
+      UPDATE_DOWNLOAD.reset();
+      updateDownloading = false;
+      final String err = e.getMessage() == null ? e.toString() : e.getMessage();
+      updateMessage = Lang.f("update_download_failed", err);
+      saveUpdateState();
+      if (Tabs.SETTINGS.equals(tab)) render();
+      announceUpdateStatus();
+    }
   }
 
   /**
@@ -4711,6 +4753,8 @@ public final class MainActivity extends Activity {
         updateMessage = message == null ? "" : message;
         saveUpdateState();
         if (Tabs.SETTINGS.equals(tab)) render();
+        // v1.3.8 accessibility: announce the finished download's status line to TalkBack.
+        announceUpdateStatus();
         if (ok && apk != null) {
           beginInstall(apk);
         } else if (toast && !updateMessage.isEmpty()) {
@@ -4945,6 +4989,17 @@ public final class MainActivity extends Activity {
     } catch (RuntimeException e) {
       return String.valueOf(safe);
     }
+  }
+
+  /**
+   * v1.3.8 accessibility: reads the update status line to TalkBack after an async change (a
+   * finished check or download). Does nothing when the screen is not attached or the line is empty.
+   */
+  private void announceUpdateStatus() {
+    FrameLayout root = frame;
+    if (root == null) return;
+    String text = updateStatusText();
+    if (!text.isEmpty()) root.announceForAccessibility(text);
   }
 
   /**

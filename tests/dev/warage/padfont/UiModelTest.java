@@ -575,11 +575,11 @@ public final class UiModelTest {
         "saveUpdateState persists whether a download is active");
     check(loadState.contains("if (safeBoolPref(p, P_UPDATE_ACTIVE, false))")
             && loadState.contains("updateDownloading = false;")
-            && loadState.contains("Lang.t(\"update_downloading\").equals(updateMessage)")
-            && loadState.contains("Lang.t(\"update_verifying\").equals(updateMessage)")
             && loadState.contains("updateMessage = \"\";")
-            && loadState.contains("p.edit().putBoolean(P_UPDATE_ACTIVE, false).apply();"),
-        "loadUpdateState clears the interrupted download message once after a recreate (v1.1.4)");
+            && loadState.contains("p.edit().putBoolean(P_UPDATE_ACTIVE, false).apply();")
+            && !loadState.contains("Lang.t(\"update_downloading\").equals(updateMessage)")
+            && !loadState.contains("Lang.t(\"update_verifying\").equals(updateMessage)"),
+        "v1.3.8 audit: loadUpdateState clears the interrupted download message unconditionally (works even when the stored message is in another language)");
     check(workingBody.contains("updateDownloading"),
         "working() includes updateDownloading so theme/language/icon switches cannot recreate mid-download");
     check(main.contains("updateChecking = true;") && main.contains("UPDATE_CHECK_WORKER.execute("),
@@ -838,11 +838,11 @@ public final class UiModelTest {
 
     // ---- 9. v1.2.8 version + documentation coherence (v1.2.7 history kept) ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.3.7\"")
-            && manifest.contains("android:versionCode=\"51\""),
-        "manifest is v1.3.7 / versionCode 51");
+    check(manifest.contains("android:versionName=\"1.3.8\"")
+            && manifest.contains("android:versionCode=\"52\""),
+        "manifest is v1.3.8 / versionCode 52");
     String changelog = read("CHANGELOG.md");
-    check(changelog.contains("## v1.3.7") && changelog.contains("## v1.3.6") && changelog.contains("## v1.3.5") && changelog.contains("## v1.3.4") && changelog.contains("## v1.3.3") && changelog.contains("## v1.3.2") && changelog.contains("## v1.3.1") && changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
+    check(changelog.contains("## v1.3.8") && changelog.contains("## v1.3.7") && changelog.contains("## v1.3.6") && changelog.contains("## v1.3.5") && changelog.contains("## v1.3.4") && changelog.contains("## v1.3.3") && changelog.contains("## v1.3.2") && changelog.contains("## v1.3.1") && changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
             && changelog.contains("## v1.2.5") && changelog.contains("## v1.2.4")
             && changelog.contains("## v1.2.3") && changelog.contains("## v1.2.2")
             && changelog.contains("## v1.2.1") && changelog.contains("## v1.2")
@@ -917,16 +917,16 @@ public final class UiModelTest {
     boolean readmesOk = true;
     for (String path : readmePaths) {
       String r = read(path);
-      if (!r.contains("v1.3.7") || !r.contains("CHANGELOG.md")
-          || !r.contains("releases/v1.3.7.md") || !r.contains("OPD2515"))
+      if (!r.contains("v1.3.8") || !r.contains("CHANGELOG.md")
+          || !r.contains("releases/v1.3.8.md") || !r.contains("OPD2515"))
         readmesOk = false;
     }
-    check(readmesOk, "all six READMEs + GUIDE carry the v1.3.7 summary, the CHANGELOG link and the v1.3.7 release notes link");
+    check(readmesOk, "all six READMEs + GUIDE carry the v1.3.8 summary, the CHANGELOG link and the v1.3.8 release notes link");
     String readmeKo = read("README.md");
     check(readmeKo.contains("한국어") && readmeKo.contains("English") && readmeKo.contains("简体中文")
             && readmeKo.contains("繁體中文") && readmeKo.contains("日本語") && readmeKo.contains("ไทย")
-            && readmeKo.contains("v1.3.7"),
-        "README.md keeps the 6-language switch links and carries v1.3.7");
+            && readmeKo.contains("v1.3.8"),
+        "README.md keeps the 6-language switch links and carries v1.3.8");
 
     // ---- 10. v1.2: launch popup ON/OFF + snooze + re-create guard, transparency slider ----
     // The old v1.1 behaviour (daily-only check, silent check showing the dialog however it was
@@ -2643,6 +2643,32 @@ public final class UiModelTest {
         "docs/releases/v1.3.7.md exists and records the popup history/diagnostics, next action, accordion cleanup, cross-patch, audit and v1.3.8 candidates");
     check(read("docs/releases/v1.3.6.md").contains("v1.3.7"),
         "docs/releases/v1.3.6.md still records its v1.3.7 candidates");
+
+    // ---- v1.3.8: 16 s budget wiring, download retries, strict sha, accessibility/audit fixes ----
+    check(mainV137.contains("stateView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);")
+            && mainV137.contains("private void announceUpdateStatus()")
+            && mainV137.contains("root.announceForAccessibility(text)")
+            && mainV137.contains("announceUpdateStatus();"),
+        "v1.3.8 accessibility: the update status line is a polite live region and finished checks/downloads are announced to TalkBack");
+    String checkStartV138 = methodBody(mainV137, "private void startCheck(final boolean manual, final boolean installAfter)");
+    String startUpdateV138 = methodBody(mainV137, "private void startUpdate(final AppUpdater.Release rel)");
+    check(checkStartV138.contains("try {\n      UPDATE_CHECK_WORKER.execute(")
+            && checkStartV138.contains("UPDATE_CHECK.reset();")
+            && startUpdateV138.contains("try {\n      UPDATE_DOWNLOAD_WORKER.execute(")
+            && startUpdateV138.contains("UPDATE_DOWNLOAD.reset();")
+            && startUpdateV138.contains("AppUpdater.reconcileSha(digest, shaText)")
+            && startUpdateV138.contains("AppUpdater.isSpaceFailure(msg)")
+            && startUpdateV138.contains("Lang.t(\"update_download_space\")"),
+        "v1.3.8 audit: a rejected check/download worker releases its SingleFlight slot, and downloads reconcile both SHA sources and report ENOSPC");
+    check(Lang.hasKey("update_download_space")
+            && !Lang.t("ko", "update_download_space").equals("update_download_space"),
+        "v1.3.8: Lang has the 6-language ENOSPC sentence update_download_space");
+    String notes138 = read("docs/releases/v1.3.8.md");
+    check(notes138.contains("PadFont v1.3.8") && notes138.contains("PadFont-1.3.8.apk")
+            && notes138.contains("versionCode 52") && notes138.contains("TOTAL_MS")
+            && notes138.contains("downloadWithRetries") && notes138.contains("reconcileSha")
+            && notes138.contains("update_download_space") && notes138.contains("v1.3.9"),
+        "docs/releases/v1.3.8.md exists and records the 16 s budget, download retries, strict sha, audit fixes, the APK and v1.3.9 candidates");
 
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
   }
