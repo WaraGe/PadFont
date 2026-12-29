@@ -2,6 +2,17 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.3.13 (2026-12-29) — 다운로드 실패 상세 다이얼로그 · `[다시 다운로드]` · 소요 ms · TalkBack 진행 라이브 안내 · 감사 수정 (정식)
+
+- **① 다운로드 실패 기록 상세 다이얼로그 + `[다시 다운로드]` + 소요 ms (`DownloadHistory`, `UpdateProgress`, `MainActivity`, `Views`, `Lang`) — `PadCTS v1.3.15` · `SmoothOS v0.5.4` 패리티**: 실패 다운로드 기록 줄(`space`/`sha`/`failed`)을 48 dp · TalkBack 줄로 만들어 탭하면 `다운로드 실패 상세`(분류되면 `· HTTP 503`) 다이얼로그에 토큰 마스킹된 전체 사유(최대 200자) · 시각 · 소요 `ms` · 다음 행동을 보여 줍니다. 재시도 가능한 실패(`sha`·오프라인·시간 초과·5xx/408/429·일반)이면서 새 버전이 알려져 있으면 `[다시 다운로드]` 바로가기(`checkThenInstall()` 공유)를 붙이고, 공간 부족·4xx·차단·형식 오류는 `[닫기]`만 둡니다. 다운로드 코어 주변을 단조 시계 `System.nanoTime()`으로 재어 `UpdateProgress.elapsedMs`(서브 ms 1 ms 올림 · `MAX_ELAPSED_MS` 600,000 ms 상한 · 랩어라운드 안전)로 계산하고 기록 JSON `"ms"`와 줄(`성공 · 12-29 21:40 · 275 ms · PadFont-1.3.13.apk`) · 진단 보고서에 넣습니다(v1.3.12 기록은 ms 없이 그대로 표시).
+- **② 진행 줄 TalkBack 라이브 안내 스로틀 + 재시도 0% 초기화 (`UpdateProgress.announceBucket`, `MainActivity`) — `PadCTS v1.3.15` 패리티**: `ACCESSIBILITY_LIVE_REGION_POLITE` 진행 줄의 `contentDescription`을 10%(총량 알 때 0..10) / 1 MB(모를 때 0..64) 버킷이 바뀔 때만 갱신해 64 KB·1%마다의 낭독을 내려받기당 ~11회 이하로 줄이고, 초기 글자로 `contentDescription`을 고정합니다. `noteDownloadRetry`가 스냅샷을 `(0, -1)`으로 0% 초기화해 막대가 실패한 시도의 %를 버리고 새 시도의 0%부터 다시 차며, `onRetry`·`onVerifying`·취소는 `updateAnnounceBucket = -1`로 강제 낭독해 `다시 시도 1/2` 안내가 항상 들립니다.
+- **③ 심층 감사 수정**: 진행 줄 첫 구간 TalkBack 스로틀 누수(`stateView.setContentDescription(stateView.getText())` 고정), 검증 문구 낭독 누락(`onVerifying` 강제 낭독), 이전 워커 `finally`가 새 다운로드의 조기 취소 요청을 지우던 경합(`UPDATE_DOWNLOAD_THREAD == self` 가드 안으로), 다운로드 완료 시각 두 번 읽기(단일 `finishedAt`).
+- **④ 문서·다국어**: README 6개 언어 + `GUIDE-v1.0.md` v1.3.13, `CHANGELOG.md`, `docs/releases/v1.3.13.md`, 신규 문자열 17개 × 6개 언어(`update_detail_*` 8개 · `update_dl_*` 9개).
+- 버전: `v1.3.13` (`versionName="1.3.13"`, `versionCode="57"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.3.12`→`PadFont/1.3.13` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
+- APK: `PadFont-1.3.13.apk` · 618,622 bytes = 618.62 KB = 0.62 MB · SHA-256 `356460893593908b2726b81ba24664b813a588209b3ee23085c9003e5495b34a`.
+- 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 566 · Lang 4,729 · Guide 733 · AppUpdater+manifest 854 · UI model 1,981 · SliderTouchTest 49 · CompareSample 405 · PrefsBackup 20 · font.sh 32 · CI 도우미 1,227 = 10,596체크 (v1.3.12 10,352 → +244).
+- 릴리스 노트: [docs/releases/v1.3.13.md](docs/releases/v1.3.13.md)
+
 ## v1.3.12 (2026-12-29) — 아코디언 ⓘ 아이콘 · 헤더 전체 탭 · 가로 진행 막대 · 다운로드 기록 최근 3건 · 감사 수정 (정식)
 
 - **① 사용자 UI 지시 — 아코디언 도움말 `?` → 둥근 선형 `ⓘ` 아이콘 (`Views`, `res/drawable/op_ic_info.xml`, `op_ic_close.xml`)**: 섹션/아코디언 헤더의 맨 글자 `"?"` 텍스트 버튼을 24 dp 선형 원형 `ⓘ` 벡터 아이콘(`ImageButton`, 48 dp 터치 영역, `op_text_secondary` 색, 0% 그라데이션)으로 교체했습니다. 도움말이 열려 있으면 어두운 `×`(`op_ic_close`) + `op_primary` 색 + 선택 강조 원(`op_primary_container`)으로 바뀌어 열림/닫힘이 분명합니다. TalkBack `contentDescription`·툴팁(`a11y_help_show`/`a11y_help_hide`)과 도움말 본문 polite live region은 그대로 유지합니다.

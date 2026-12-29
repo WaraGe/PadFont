@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PadFont v1.3.11 → v1.3.12 — in-app update download progress formatting, the horizontal progress
-// bar state and the cancel-outcome model (pure Java, no Android imports). PadCTS v1.3.14 parity.
+// PadFont v1.3.11 → v1.3.13 — in-app update download progress formatting, the horizontal progress
+// bar state, the cancel-outcome model, the monotonic elapsed ms and the TalkBack announcement
+// bucket (pure Java, no Android imports). PadCTS v1.3.14 / v1.3.15 parity.
 package dev.warage.padfont;
 
 /**
@@ -115,5 +116,41 @@ public final class UpdateProgress {
     if (!cancelRequested) return CANCEL_NONE;
     if (ok) return CANCEL_TOO_LATE;
     return interrupted ? CANCEL_DONE : CANCEL_NONE;
+  }
+
+  // ---- v1.3.13: monotonic download elapsed ms + TalkBack announcement bucket
+
+  /**
+   * v1.3.13 (PadCTS v1.3.15 parity): download elapsed time in ms from two {@link
+   * System#nanoTime()} readings (monotonic, so a wall-clock change cannot make the duration
+   * negative or huge). A zero/non-positive delta returns 0, a sub-millisecond delta rounds up to
+   * 1 ms, and the result is clamped to {@link DownloadHistory#MAX_ELAPSED_MS}. The subtraction
+   * stays correct across a nanoTime wrap-around (two's-complement difference of the elapsed
+   * span).
+   */
+  public static long elapsedMs(long startNanos, long endNanos) {
+    long delta = endNanos - startNanos;
+    if (delta <= 0L) return 0L;
+    long ms = delta / 1_000_000L;
+    if (ms <= 0L) ms = 1L;
+    return Math.min(ms, DownloadHistory.MAX_ELAPSED_MS);
+  }
+
+  /**
+   * v1.3.13 (PadCTS v1.3.15 parity): TalkBack announcement bucket for the streaming progress
+   * row, so the screen does not read out every 64 KB step. With a known total a new bucket
+   * starts every 10% (0..10, 100% = 10); without a total the bucket advances once per decimal
+   * megabyte (0..64, the APK cap). A negative count counts as 0. The UI announces only when
+   * this value changes (or when a retry / verify notice forces an announcement).
+   */
+  public static int announceBucket(long done, long total) {
+    long d = Math.max(0L, done);
+    if (isDeterminate(total)) {
+      int p = percent(d, total);
+      if (p < 0) p = 0;
+      return Math.min(10, p / 10);
+    }
+    long mb = d / 1_000_000L;
+    return (int) Math.max(0L, Math.min(64L, mb));
   }
 }

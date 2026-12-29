@@ -838,9 +838,9 @@ public final class UiModelTest {
 
     // ---- 9. v1.2.8 version + documentation coherence (v1.2.7 history kept) ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.3.12\"")
-            && manifest.contains("android:versionCode=\"56\""),
-        "manifest is v1.3.12 / versionCode 56");
+    check(manifest.contains("android:versionName=\"1.3.13\"")
+            && manifest.contains("android:versionCode=\"57\""),
+        "manifest is v1.3.13 / versionCode 57");
     String changelog = read("CHANGELOG.md");
     check(changelog.contains("## v1.3.8") && changelog.contains("## v1.3.7") && changelog.contains("## v1.3.6") && changelog.contains("## v1.3.5") && changelog.contains("## v1.3.4") && changelog.contains("## v1.3.3") && changelog.contains("## v1.3.2") && changelog.contains("## v1.3.1") && changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
             && changelog.contains("## v1.2.5") && changelog.contains("## v1.2.4")
@@ -1454,7 +1454,7 @@ public final class UiModelTest {
     // option buttons (scope / theme / language) use selectedButton instead.
     int primaryCallsMain = countOf(main, "Views.primaryButton(");
     int selectedCallsMain = countOf(main, "Views.selectedButton(");
-    check(primaryCallsMain == 4, "v1.2.9: MainActivity keeps primaryButton for update install, the update/blocked dialogs and the numeric picker [OK] dialog positive only (Home's core CTA is Views.ctaButton): " + primaryCallsMain);
+    check(primaryCallsMain == 5, "v1.2.9/v1.3.13: MainActivity keeps primaryButton for update install, the update/blocked/download-detail dialogs and the numeric picker [OK] dialog positive only (Home's core CTA is Views.ctaButton): " + primaryCallsMain);
     check(selectedCallsMain >= 4 && main.contains("Views.selectedButton(scopeRow")
             && countOf(main, "Views.selectedButton(") >= 4,
         "v1.2.7: scope / theme / language selected options use Views.selectedButton");
@@ -2734,7 +2734,8 @@ public final class UiModelTest {
             && startUpdateV139.contains("if (AppUpdater.isInterruptError(msg)) {")
             && startUpdateV139.contains("message = Lang.t(\"update_download_canceled\");")
             && startUpdateV139.contains("Thread.interrupted();")
-            && startUpdateV139.contains("if (UPDATE_DOWNLOAD_THREAD == self) UPDATE_DOWNLOAD_THREAD = null;")
+            && startUpdateV139.contains("if (UPDATE_DOWNLOAD_THREAD == self) {")
+            && startUpdateV139.contains("UPDATE_DOWNLOAD_THREAD = null;")
             && mainV139.contains("private void cancelUpdateDownload()")
             && mainV139.contains("updateMessage = Lang.t(\"update_download_canceling\");")
             && mainV139.contains("if (t != null) t.interrupt();")
@@ -2931,7 +2932,8 @@ public final class UiModelTest {
             && mainV1311.contains("private static final String P_UPDATE_LAST_DL_RESULT = \"update_last_download_result\";")
             && mainV1311.contains("private static final String P_UPDATE_LAST_DL_FILE = \"update_last_download_file\";")
             && mainV1311.contains("private static final String P_UPDATE_LAST_DL_DETAIL = \"update_last_download_detail\";")
-            && startV1311.contains(".putLong(P_UPDATE_LAST_DL_AT, System.currentTimeMillis())")
+            && startV1311.contains("final long finishedAt = System.currentTimeMillis();")
+            && startV1311.contains(".putLong(P_UPDATE_LAST_DL_AT, finishedAt)")
             && startV1311.contains(".putString(P_UPDATE_LAST_DL_RESULT, resultCode)")
             && startV1311.contains(".putString(P_UPDATE_LAST_DL_FILE, ok ? apkName : \"\")")
             && startV1311.contains(".putString(\n                    P_UPDATE_LAST_DL_DETAIL,\n                    Diagnostics.clip(detail == null ? \"\" : detail, 200))")
@@ -3180,7 +3182,8 @@ public final class UiModelTest {
     check(startV1312.contains("DownloadHistory.append(")
             && startV1312.contains("safeStringPref(sp, P_UPDATE_DOWNLOAD_HISTORY, \"\")")
             && startV1312.contains(".putString(\n                    P_UPDATE_DOWNLOAD_HISTORY,")
-            && startV1312.contains(".putLong(P_UPDATE_LAST_DL_AT, System.currentTimeMillis())"),
+            && startV1312.contains("final long finishedAt = System.currentTimeMillis();")
+            && startV1312.contains(".putLong(P_UPDATE_LAST_DL_AT, finishedAt)"),
         "v1.3.12 storage: the worker's guarded prefs edit appends the outcome to the structured download history next to the legacy single keys");
     check(diagV1312.contains("java.util.List<String> downloadLines = new java.util.ArrayList<>();")
             && diagV1312.contains("downloadLines.add(DownloadHistory.line(dlRec, formatHistoryTime(dlRec.atMs)));")
@@ -3241,6 +3244,155 @@ public final class UiModelTest {
             && read("docs/releases/v1.3.11.md").contains("v1.3.12"),
         "CHANGELOG.md records v1.3.12 above v1.3.11 and the v1.3.11 notes keep their v1.3.12 candidates");
 
+    // ---- v1.3.13: failed download detail dialog + [다시 다운로드] + elapsed ms + TalkBack live region ----
+    String mainV1313 = read("src/dev/warage/padfont/MainActivity.java");
+    String viewsV1313 = read("src/dev/warage/padfont/Views.java");
+    String cardV1313 = methodBody(mainV1313, "private void buildUpdateCard(LinearLayout body)");
+    String startV1313 = methodBody(mainV1313, "private void startUpdate(final AppUpdater.Release rel)");
+    String deliveryV1313 = methodBody(mainV1313, "private UpdateDelivery updateDelivery()");
+    String applyV1313 = methodBody(mainV1313, "private void applyUpdateStateText()");
+    String cancelV1313 = methodBody(mainV1313, "private void cancelUpdateDownload()");
+    String renderV1313 = methodBody(mainV1313, "private void render()");
+    String detailV1313 = methodBody(mainV1313, "private void showDownloadHistoryDetail(");
+    String redownloadV1313 = methodBody(mainV1313, "private void startRedownload()");
+
+    check(cardV1313.contains(
+                "final String dlLine =\n            \"\\u2022 \" + DownloadHistory.line(dlRec, formatHistoryTime(dlRec.atMs));")
+            && cardV1313.contains("if (DownloadHistory.isFailure(dlRec)) {")
+            && cardV1313.contains(
+                "Views.detailRow(\n              body,\n              dlLine,\n              DownloadHistory.detailA11y(dlRec, dlTime),\n              () -> showDownloadHistoryDetail(dlRec, dlTime));")
+            && cardV1313.contains("} else {\n          Views.caption(body, dlLine);\n        }"),
+        "v1.3.13 card: failed download rows are 48 dp tappable detail rows with TalkBack descriptions; ok/canceled stay captions");
+    check(viewsV1313.contains(
+                "static LinearLayout detailRow(\n      LinearLayout parent, String value, String contentDesc, Runnable action) {")
+            && viewsV1313.contains("row.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));")
+            && viewsV1313.contains("row.setContentDescription(contentDesc);")
+            && viewsV1313.contains("row.setClickable(true);")
+            && viewsV1313.contains("row.setFocusable(true);")
+            && viewsV1313.contains("label.setMaxLines(4);")
+            && viewsV1313.contains("label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);"),
+        "v1.3.13 row: Views.detailRow is a 48 dp clickable/focusable row with a ripple, 4-line wrap and a TalkBack description (label hidden from a11y)");
+    check(detailV1313.contains("if (isDestroyed() || isFinishing() || rec == null || !DownloadHistory.isFailure(rec)) return;")
+            && detailV1313.contains("DownloadHistory.detailTitle(rec)")
+            && detailV1313.contains("DownloadHistory.detailMessage(rec, timeText)")
+            && detailV1313.contains("DownloadHistory.retryable(rec) && lastUpdateHadNewer && !lastUpdateTag.isEmpty();")
+            && detailV1313.contains("Lang.t(\"update_detail_close\")")
+            && detailV1313.contains("Lang.t(\"update_dl_retry_btn\")")
+            && detailV1313.contains("startRedownload();")
+            && detailV1313.contains("Views.buttonColumn(box);")
+            && detailV1313.contains("Views.primaryButton("),
+        "v1.3.13 detail: a retryable failure with a known newer release offers [다시 다운로드] + [닫기] in a stacked column; other failures show [닫기] only");
+    check(redownloadV1313.contains("if (isDestroyed() || isFinishing() || updateChecking || updateDownloading) return;")
+            && redownloadV1313.contains("checkThenInstall();")
+            && countOf(mainV1313, "checkThenInstall();") == 2,
+        "v1.3.13 detail: [다시 다운로드] shares the re-check-then-download path with [업데이트 설치] and guards busy states");
+    check(mainV1313.contains("private int updateAnnounceBucket = -1;")
+            && renderV1313.contains("updateStateView = null;\n    updateProgressBar = null;\n    updateAnnounceBucket = -1;")
+            && cardV1313.contains("stateView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);")
+            && cardV1313.contains("stateView.setContentDescription(stateView.getText());")
+            && cardV1313.contains("updateAnnounceBucket = downloadAnnounceBucket();")
+            && mainV1313.contains("static int downloadAnnounceBucket() {")
+            && mainV1313.contains("return UpdateProgress.announceBucket(p.done, p.total);")
+            && applyV1313.contains("boolean announce = updateAnnounceBucket < 0;")
+            && applyV1313.contains("int bucket = downloadAnnounceBucket();")
+            && applyV1313.contains("if (bucket != updateAnnounceBucket) {")
+            && applyV1313.contains("if (announce) updateStateView.setContentDescription(text);")
+            && deliveryV1313.contains(
+                "updateMessage = Lang.f(\"update_download_retry\", retry, totalRetries);\n        // v1.3.13: the retry notice is always announced, and the next percentage announces again.\n        updateAnnounceBucket = -1;\n        applyUpdateStateText();")
+            && deliveryV1313.contains(
+                "updateMessage = Lang.t(\"update_verifying\");\n        // v1.3.13: the verifying sentence replaces the last percentage, so it is announced too.\n        updateAnnounceBucket = -1;\n        applyUpdateStateText();")
+            && cancelV1313.contains("updateAnnounceBucket = -1;\n        applyUpdateStateText();"),
+        "v1.3.13 a11y: the progress row stays a polite live region and TalkBack reads only new 10% / 1 MB buckets (retry · verify · canceling notices are always announced)");
+    check(mainV1313.contains("private static void noteDownloadRetry(int retry, int retryMax) {\n    downloadProgress = new DownloadProgress(0L, -1L, retry, retryMax);\n  }")
+            && mainV1313.contains("downloadProgress = new DownloadProgress(d, t, p.retry, p.retryMax);"),
+        "v1.3.13 retry: noteDownloadRetry zeroes bytes/total (the bar leaves the failed try's %) and the following progress keeps the retry counters so 다시 시도 1/2 stays consistent");
+    check(startV1313.contains("long elapsedMs = 0L;")
+            && startV1313.contains("long dlStartNanos = 0L;")
+            && startV1313.contains("dlStartNanos = System.nanoTime();")
+            && startV1313.indexOf("dlStartNanos = System.nanoTime();") < startV1313.indexOf("AppUpdater.downloadToFile(")
+            && startV1313.contains("if (dlStartNanos != 0L) {\n              elapsedMs = UpdateProgress.elapsedMs(dlStartNanos, System.nanoTime());\n            }")
+            && startV1313.indexOf("elapsedMs = UpdateProgress.elapsedMs(dlStartNanos, System.nanoTime());")
+                < startV1313.indexOf("final long finishedAt = System.currentTimeMillis();")
+            && startV1313.contains("final long finishedAt = System.currentTimeMillis();")
+            && startV1313.contains(".putLong(P_UPDATE_LAST_DL_AT, finishedAt)")
+            && !startV1313.contains("System.currentTimeMillis(),")
+            && startV1313.contains("finishedAt,\n                        elapsedMs,\n                        ok ? apkName : \"\","),
+        "v1.3.13 worker: the download is timed with System.nanoTime (elapsedMs computed in finally on every exit) and one finishedAt stamps both the single last-download keys and the history record");
+    check(startV1313.contains("if (UPDATE_DOWNLOAD_THREAD == self) {\n              updateDownloadCancelRequested = false;\n              UPDATE_DOWNLOAD_THREAD = null;\n            }"),
+        "v1.3.13 audit: only the worker that still owns UPDATE_DOWNLOAD_THREAD clears the early-cancel request (an older worker can no longer erase a newer download's cancel)");
+    String infoXml1313 = read("res/drawable/op_ic_info.xml");
+    String closeXml1313 = read("res/drawable/op_ic_close.xml");
+    String accordion1313 =
+        viewsV1313.substring(
+            viewsV1313.indexOf("static LinearLayout sectionAccordion("),
+            viewsV1313.indexOf("static final int PROGRESS_TRACK_DP"));
+    check(infoXml1313.contains("android:strokeWidth=\"2\"")
+            && closeXml1313.contains("M7,7 L17,17 M17,7 L7,17")
+            && accordion1313.contains("helpBtn.setMinimumWidth(dp(c, UiSpec.TOUCH_MIN));")
+            && accordion1313.contains("helpBtn.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));")
+            && accordion1313.contains("header.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));")
+            && accordion1313.contains("header.setClickable(true);")
+            && accordion1313.contains("chevron.setClickable(false);")
+            && accordion1313.contains("helpBtn.setImageResource(helpOpen ? R.drawable.op_ic_close : R.drawable.op_ic_info);"),
+        "v1.3.13 UI kept: round ⓘ / × icons, 48 dp help button and the whole 48 dp accordion header row stay tappable");
+    for (String key : new String[] {"update_dl_detail_title_plain", "update_dl_detail_title_fail",
+        "update_dl_retry_btn", "update_dl_next_offline", "update_dl_next_timeout", "update_dl_next_http",
+        "update_dl_next_space", "update_dl_next_verify", "update_dl_next_failed",
+        "update_detail_time", "update_detail_result", "update_detail_reason",
+        "update_detail_no_reason", "update_detail_unknown_time", "update_detail_open_a11y",
+        "update_detail_open_a11y_next", "update_detail_close"}) {
+      double widest = 0;
+      String widestName = "";
+      for (String code : Lang.CODES) {
+        String text = sampleForBudget(code, key);
+        double w = estWidthDp(text, 14f) * 1.15;
+        if (w > widest) {
+          widest = w;
+          widestName = code;
+        }
+      }
+      int lines = (int) Math.ceil(widest / Math.max(1.0, NarrowLayout.cardContentWidthDp(360)));
+      int maxLines = 4;
+      check(lines <= maxLines,
+          "v1.3.13 budget: " + key + " wraps within " + maxLines + " lines at 360 dp 1.15× ("
+              + widestName + " " + Math.round(widest) + "dp → " + lines + " lines)");
+    }
+    double maxDlBtn1313 = 0;
+    double maxDlNext1313 = 0;
+    for (String code : Lang.CODES) {
+      maxDlBtn1313 = Math.max(maxDlBtn1313, estWidthDp(Lang.t(code, "update_dl_retry_btn"), 15f) * 1.15);
+      for (String k : new String[] {"update_dl_next_offline", "update_dl_next_timeout",
+          "update_dl_next_http", "update_dl_next_space", "update_dl_next_verify",
+          "update_dl_next_failed"}) {
+        maxDlNext1313 = Math.max(maxDlNext1313, estWidthDp(Lang.t(code, k), 14f) * 1.15);
+      }
+    }
+    check(maxDlBtn1313 <= 292f && maxDlBtn1313 <= 488f,
+        "v1.3.13 budget: the [다시 다운로드] label fits one line in the 292 dp / 488 dp dialog column at 1.15× ("
+            + Math.round(maxDlBtn1313) + "dp)");
+    check(maxDlNext1313 <= 4 * 292f && maxDlNext1313 <= 3 * 488f,
+        "v1.3.13 budget: every next-step line fits within 4 dialog lines at 360 dp and 3 at the 600 dp dialog width at 1.15× ("
+            + Math.round(maxDlNext1313) + "dp)");
+    String notes1313 = read("docs/releases/v1.3.13.md");
+    check(notes1313.contains("PadFont v1.3.13") && notes1313.contains("PadFont-1.3.13.apk")
+            && notes1313.contains("versionCode 57") && notes1313.contains("elapsedMs")
+            && notes1313.contains("announceBucket") && notes1313.contains("다시 다운로드")
+            && notes1313.contains("v1.3.14") && notes1313.contains("302")
+            && !notes1313.contains("PLACEHOLDER"),
+        "docs/releases/v1.3.13.md exists and records the download detail dialog, elapsed ms, TalkBack bucket, audit fixes, the APK and v1.3.14 candidates");
+    check(read("CHANGELOG.md").contains("## v1.3.13")
+            && read("CHANGELOG.md").indexOf("## v1.3.13") < read("CHANGELOG.md").indexOf("## v1.3.12")
+            && read("docs/releases/v1.3.12.md").contains("v1.3.13"),
+        "CHANGELOG.md records v1.3.13 above v1.3.12 and the v1.3.12 notes keep their v1.3.13 candidates");
+    boolean readmes1313 = true;
+    for (String path : new String[] {"README.md", "GUIDE-v1.0.md", "docs/README.en.md",
+        "docs/README.zh.md", "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
+      String r = read(path);
+      if (!r.contains("v1.3.13") || !r.contains("releases/v1.3.13.md")) readmes1313 = false;
+    }
+    check(readmes1313,
+        "all six READMEs + GUIDE carry the v1.3.13 summary and the v1.3.13 release notes link");
+
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
   }
 
@@ -3277,6 +3429,8 @@ public final class UiModelTest {
         return Lang.format(code, key, 3);
       case "update_dl_history_clear_body":
         return Lang.format(code, key, 3);
+      case "update_dl_detail_title_fail":
+        return Lang.format(code, key, Lang.t(code, "update_reason_http_403"));
       default:
         return Lang.t(code, key);
     }
