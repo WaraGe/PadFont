@@ -12,7 +12,7 @@ PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다�
 - 버전: `v1.3.14` (`versionName="1.3.14"`, `versionCode="58"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.3.13`→`PadFont/1.3.14` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
 - APK: `PadFont-1.3.14.apk` · 622,718 bytes = 622.72 KB = 0.62 MB · SHA-256 `f143b8e059ef43bdb9cf801b7c32b3b5068018a01bc7f50ff6aa5c964d831146`.
 - 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 566 · Lang 4,792 · Guide 733 · AppUpdater+manifest 883 · UI model 2,004 · SliderTouchTest 49 · CompareSample 405 · PrefsBackup 20 · font.sh 32 · CI 도우미 1,273 = 10,757체크 (v1.3.13 10,596 → +161).
-- 릴리스 노트: [docs/releases/v1.3.14.md](docs/releases/v1.3.14.md).
+- 릴리스 노트: [docs/releases/v1.3.14.md](docs/releases/v1.3.14.md) · GitHub `Latest` 릴리스 id `502539616`, 라이브 검증: 실제 302 `Location` 947자·다운로드 622,718 B·334 ms·재시도 0회·SHA 일치(`f143b8e0…`)·TalkBack 버킷 11단계(0~10)·통계 줄 `최근 3건 중 성공 1건 (33%) · 평균 449 ms`·SHA 요약 `SHA 기대 f143b8e0… · 실제 c3d7f12d…`(본문 151자)·12인자 진단 보고서 575자.
 
 ## v1.3.13 (2026-12-29) — 다운로드 실패 상세 다이얼로그 · `[다시 다운로드]` · 소요 ms · TalkBack 진행 라이브 안내 · 감사 수정 (정식)
 
