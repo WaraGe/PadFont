@@ -193,10 +193,10 @@ if grep -qF 'android:configChanges="uiMode|orientation|screenSize|screenLayout|s
 else
   fail "configChanges lacks fontScale|density|locale|layoutDirection: a background config change destroys the activity mid-apply and lets a second apply overlap the running su script"
 fi
-if grep -qF 'android:versionName="1.3.3"' AndroidManifest.xml && grep -qF 'android:versionCode="47"' AndroidManifest.xml; then
-  ok "manifest version 1.3.3 / code 47"
+if grep -qF 'android:versionName="1.3.4"' AndroidManifest.xml && grep -qF 'android:versionCode="48"' AndroidManifest.xml; then
+  ok "manifest version 1.3.4 / code 48"
 else
-  fail "manifest version is not 1.3.3 / code 47"
+  fail "manifest version is not 1.3.4 / code 48"
 fi
 if command -v python3 >/dev/null 2>&1; then
   PERM_OUT=$(python3 - <<'PYEOF'
@@ -619,15 +619,15 @@ for needle in \
   'Views.subheading(stepsPanel' \
   'Views.output(pcPanel, Guide.SETUP_COMMAND);' \
   'Views.output(pcPanel, Guide.SETUP_COMMAND_CMD);' \
-  'Views.actions(linksPanel)' \
+  'Views.buttonColumn(linksPanel)' \
   'Intent.ACTION_VIEW' \
   'Uri.parse(link.url)' \
   'Intent.CATEGORY_BROWSABLE' \
   'ClipboardManager' \
   'ClipData.newPlainText("PadFont", text)' \
   'getSystemService(CLIPBOARD_SERVICE)' \
-  'Lang.t("guide_link_copied")' \
-  'Lang.t("guide_pc_copied")' \
+  '"guide_link_copied"' \
+  '"guide_pc_copied"' \
   'this::copySetupCommand' \
   'this::copyCmdCommand' \
   'private void copyCmdCommand() {'; do
@@ -638,7 +638,7 @@ if awk '/private void openGuideLink\(Guide.Link link\)/{f=1} f&&/Intent.ACTION_V
 else
   fail "openGuideLink is missing the browser intent or its copy fallback"
 fi
-if awk '/private void copyToClipboard\(String text\)/{f=1} f&&/ClipboardManager/{c=1} f&&/setPrimaryClip/{s=1} f&&/^  }/{f=0} END{exit c&&s?0:1}' "$MAIN"; then
+if awk '/private boolean copyToClipboard\(String text\)/{f=1} f&&/ClipboardManager/{c=1} f&&/setPrimaryClip/{s=1} f&&/^  }/{f=0} END{exit c&&s?0:1}' "$MAIN"; then
   ok "copyToClipboard writes to the clipboard"
 else
   fail "copyToClipboard does not use ClipboardManager.setPrimaryClip"
@@ -823,7 +823,7 @@ for needle in \
   'https://api.github.com/repos/' \
   'REPO = "WaraGe/PadFont"' \
   'RELEASES_LATEST_API' \
-  'USER_AGENT = "PadFont/1.3.3"' \
+  'USER_AGENT = "PadFont/1.3.4"' \
   'RELEASES_LATEST_WEB' \
   'fetchLatestTag(' \
   'fallbackRelease(' \
@@ -955,10 +955,10 @@ else
 fi
 for code in en zh ja ru th; do
   f="docs/README.$code.md"
-  if [ -f "$f" ] && grep -qF 'v1.3.3' "$f" && grep -qF 'CHANGELOG.md' "$f" && grep -qF 'releases/v1.3.3.md' "$f" && grep -qF 'INTERNET' "$f" && grep -qF 'OPD2515' "$f"; then
-    ok "docs/README.$code.md presents v1.3.3, the INTERNET update note, OPD2515 and the CHANGELOG / v1.3.3 notes links"
+  if [ -f "$f" ] && grep -qF 'v1.3.4' "$f" && grep -qF 'CHANGELOG.md' "$f" && grep -qF 'releases/v1.3.4.md' "$f" && grep -qF 'INTERNET' "$f" && grep -qF 'OPD2515' "$f"; then
+    ok "docs/README.$code.md presents v1.3.4, the INTERNET update note, OPD2515 and the CHANGELOG / v1.3.4 notes links"
   else
-    fail "docs/README.$code.md is missing v1.3.3 presentation pieces"
+    fail "docs/README.$code.md is missing v1.3.4 presentation pieces"
   fi
 done
 if grep -qF 'v1.0.0' docs/releases/v1.0.0.md && grep -qF 'SHA-256' docs/releases/v1.0.0.md && grep -qF 'OPD2515' docs/releases/v1.0.0.md && grep -qF 'Liquid Glass' docs/releases/v1.0.0.md && grep -qF 'REQUEST_INSTALL_PACKAGES' docs/releases/v1.0.0.md; then
@@ -1011,7 +1011,7 @@ for needle in 'public static boolean isAllowedCheckUrl(String url)' 'static Stri
 done
 if grep -qF 'setInstanceFollowRedirects(true)' "$UPD"; then fail "v1.3.0: an automatic-redirect connection helper remains in AppUpdater"; else ok "v1.3.0: no automatic setInstanceFollowRedirects(true) helper remains in AppUpdater"; fi
 if grep -qF 'private static HttpURLConnection open(' "$UPD"; then fail "v1.3.0: old auto-redirect open() helper remains"; else ok "v1.3.0: old auto-redirect open() helper removed"; fi
-for needle in 'private void buildPreviewSizeCard(LinearLayout body)' 'private void buildNumberFieldCard(LinearLayout body, final NumberField spec)' '"settings.preview_size"' 'field.min = PreviewSize.MIN_SP;' 'field.max = PreviewSize.MAX_SP;' 'PreviewSize::validateInput' 'private int previewSp()' 'Views.heroSample(page, CompareSample.normalize(compareSentence), tf, previewSp());' 'final int compareSizeSp = previewSp();' 'final String displayName = Diagnostics.clip(queryDisplayName(uri), 80);' 'String name = Diagnostics.clip(p.getString(P_PICKED_NAME, ""), 80);' 'File leftover = new File(getCacheDir(), "picked-font.ttf.tmp");'; do
+for needle in 'private void buildPreviewSizeCard(LinearLayout body)' 'private void buildNumberFieldCard(LinearLayout body, final NumberField spec)' '"settings.preview_size"' 'field.min = PreviewSize.MIN_SP;' 'field.max = PreviewSize.MAX_SP;' 'PreviewSize::validateInput' 'private int previewSp()' 'Views.heroSample(page, CompareSample.normalize(compareSentence), tf, previewSp());' 'final int compareSizeSp = previewSp();' 'final String displayName = Diagnostics.clip(queryDisplayName(uri), 80);' 'String name = PickedCache.cleanName(storedName);' 'File leftover = new File(getCacheDir(), "picked-font.ttf.tmp");'; do
   if grep -qF -- "$needle" "$MAIN"; then ok "v1.3.0 MainActivity has: $needle"; else fail "v1.3.0 MainActivity missing: $needle"; fi
 done
 for needle in '"preview_size_title"' '"preview_size_summary"' '"preview_size_scope"' '"preview_size_slider_desc"' '"preview_size_hint"' '"preview_size_caption"' '"num_range_sp"' '"a11y_num_dec_sp"' '"a11y_num_inc_sp"'; do
@@ -1044,7 +1044,7 @@ for needle in 'boolean wasDragging = dragging;' 'if (wasDragging) {' 'boolean fi
   if grep -qF -- "$needle" src/dev/warage/padfont/LiquidGlassTabBar.java; then ok "v1.3.1 tab bar has: $needle"; else fail "v1.3.1 tab bar missing: $needle"; fi
 done
 if grep -qF 'if [ $? -ne 0 ]; then rm -f ' src/dev/warage/padfont/FontRepository.java && grep -qF "echo 'write failed: " src/dev/warage/padfont/FontRepository.java && grep -qF 'if (Character.isHighSurrogate(s.charAt(end - 1))) end--;' src/dev/warage/padfont/FontRepository.java; then ok "v1.3.1 FontRepository writeHereDoc guards + surrogate-safe name cut present"; else fail "v1.3.1 FontRepository audit fixes missing"; fi
-if grep -qF '|| { rm -f "$POST_FS.new"; return 1; }' assets/padfont/font.sh; then ok "v1.3.1 font.sh boot hook cleans .new on failure"; else fail "v1.3.1 font.sh boot hook guard missing"; fi
+if grep -qF '|| { rm -f "$hook_tmp"; return 1; }' assets/padfont/font.sh; then ok "v1.3.1/v1.3.4 font.sh boot hook cleans its temp on failure"; else fail "v1.3.1 font.sh boot hook guard missing"; fi
 if grep -qF '"update_apk_size"' "$LANG"; then ok "v1.3.1 Lang has update_apk_size"; else fail "v1.3.1 Lang missing update_apk_size"; fi
 if [ -f docs/releases/v1.3.1.md ] && grep -qF 'PadFont v1.3.1' docs/releases/v1.3.1.md && grep -qF 'PadFont-1.3.1.apk' docs/releases/v1.3.1.md && grep -qF 'versionCode 45' docs/releases/v1.3.1.md && grep -qF 'v1.3.2' docs/releases/v1.3.1.md; then ok "docs/releases/v1.3.1.md exists with the APK, versionCode 45 and v1.3.2 candidates"; else fail "docs/releases/v1.3.1.md is missing or incomplete"; fi
 
@@ -1081,6 +1081,28 @@ for needle in '"update_copy_url_btn"' '"update_share_btn"' '"update_url_copied_t
   if grep -qF -- "$needle" "$LANG"; then ok "v1.3.3 Lang has: $needle"; else fail "v1.3.3 Lang missing: $needle"; fi
 done
 if [ -f docs/releases/v1.3.3.md ] && grep -qF 'PadFont v1.3.3' docs/releases/v1.3.3.md && grep -qF 'PadFont-1.3.3.apk' docs/releases/v1.3.3.md && grep -qF 'versionCode 47' docs/releases/v1.3.3.md && grep -qF 'isSha256Hex' docs/releases/v1.3.3.md && grep -qF 'update_sha_open' docs/releases/v1.3.3.md && grep -qF 'PendingMeta' docs/releases/v1.3.3.md && grep -qF 'v1.3.4' docs/releases/v1.3.3.md; then ok "docs/releases/v1.3.3.md exists with the APK, versionCode 47, audit fixes and v1.3.4 candidates"; else fail "docs/releases/v1.3.3.md is missing or incomplete"; fi
+
+echo "[17] v1.3.4: asset-size bounds, honest clipboard, pref hygiene, 600 dp columns, a11y, atomic rollback"
+for needle in 'public static boolean isValidAssetSize(long size)' 'public static long cleanAssetSize(long size)' 'this.size = cleanAssetSize(size);' 'this.apkSize = cleanAssetSize(apkSize);' 'USER_AGENT = "PadFont/1.3.4";'; do
+  if grep -qF -- "$needle" "$UPD"; then ok "v1.3.4 AppUpdater has: $needle"; else fail "v1.3.4 AppUpdater missing: $needle"; fi
+done
+if [ -f src/dev/warage/padfont/PickedCache.java ] && grep -qF 'public static boolean cacheUsable(long fileLength, long savedSize)' src/dev/warage/padfont/PickedCache.java && grep -qF 'PickedCache.java' tests/run-tests.sh; then ok "v1.3.4 PickedCache model wired into run-tests.sh"; else fail "v1.3.4 PickedCache missing or not wired"; fi
+for needle in 'private boolean copyToClipboard(String text)' 'if (text == null || text.isEmpty()) return false;' '"copy_failed_toast"' 'if (!(lastUpdateHadNewer && !lastUpdateTag.isEmpty())' 'uiPrefs.edit().remove(P_UPDATE_NOTES_OPEN).apply();' 'shaPrefs.edit().remove(P_UPDATE_SHA_OPEN).apply();' 'LinearLayout scopeRow = Views.buttonColumn(scopeCard);' 'LinearLayout subRow = Views.buttonColumn(runCard);' 'LinearLayout linkColumn = Views.buttonColumn(linksPanel);' 'for (Guide.Link link : Guide.LINKS)' 'String sizeLabel = PreviewSize.label(sp);' 'ScrollView confirmScroll = new ScrollView(this);' 'PreviewSize.clamp(previewSp())' 'private void discardPickedCache(File cache)' 'PickedCache.cacheUsable(cache.isFile() ? cache.length() : -1L, size)' 'final String fname = PickedCache.displayName(displayName);'; do
+  if grep -qF -- "$needle" "$MAIN"; then ok "v1.3.4 MainActivity has: $needle"; else fail "v1.3.4 MainActivity missing: $needle"; fi
+done
+for needle in 'Lang.t("preview_label") + ", " + PreviewSize.label(size) + ", " + sentence' 'static TextView heroSample(LinearLayout parent, String sentence, Typeface tf, int sp)'; do
+  if grep -qF -- "$needle" "$VIEWS"; then ok "v1.3.4 Views has: $needle"; else fail "v1.3.4 Views missing: $needle"; fi
+done
+for needle in '.append(FONT_FILE).append(".tmp && mv -f ")' '.append("/xml/$b.tmp ")' '.append("/xml/*.tmp ")' 'private static String baseName(String path)'; do
+  if grep -qF -- "$needle" "$REPO"; then ok "v1.3.4 FontRepository has: $needle"; else fail "v1.3.4 FontRepository missing: $needle"; fi
+done
+for needle in 'hook_tmp="$POST_FS.new.$$"' 'cat > "$hook_tmp"' 'mv -f "$hook_tmp" "$POST_FS"'; do
+  if grep -qF -- "$needle" assets/padfont/font.sh; then ok "v1.3.4 font.sh has: $needle"; else fail "v1.3.4 font.sh missing: $needle"; fi
+done
+for needle in '"copy_failed_toast"' 'compare_desc' 'guide_ota_c10_note'; do
+  if grep -qF -- "$needle" "$LANG"; then ok "v1.3.4 Lang has: $needle"; else fail "v1.3.4 Lang missing: $needle"; fi
+done
+if [ -f docs/releases/v1.3.4.md ] && grep -qF 'PadFont v1.3.4' docs/releases/v1.3.4.md && grep -qF 'PadFont-1.3.4.apk' docs/releases/v1.3.4.md && grep -qF 'versionCode 48' docs/releases/v1.3.4.md && grep -qF 'isValidAssetSize' docs/releases/v1.3.4.md && grep -qF 'copyToClipboard' docs/releases/v1.3.4.md && grep -qF 'PickedCache' docs/releases/v1.3.4.md && grep -qF 'v1.3.5' docs/releases/v1.3.4.md; then ok "docs/releases/v1.3.4.md exists with the APK, versionCode 48, audit fixes and v1.3.5 candidates"; else fail "docs/releases/v1.3.4.md is missing or incomplete"; fi
 
 
 echo ""

@@ -19,7 +19,6 @@ public final class CompareTest {
     check(s.indexOf('←') >= 0 && s.indexOf('→') >= 0, "default sentence has arrows");
     check(s.indexOf('9') >= 0 && s.indexOf('0') >= 0, "default sentence has digits");
     check(hasLatin(s) && hasHangul(s), "default sentence mixes Latin and Hangul");
-    check(CompareSample.COMPARE_SP == 18, "both panels use 18 sp");
     check(CompareSample.MAX_CODE_POINTS == 80, "input capped at 80 code points");
     check(CompareSample.MAX_GLYPHS_LISTED == 12, "fallback warning lists at most 12 glyphs");
 
@@ -117,6 +116,68 @@ public final class CompareTest {
             && CompareSample.glyphList(null, 12).isEmpty()
             && CompareSample.glyphList(new int[] {'A'}, 0).isEmpty(),
         "glyphList empty cases");
+
+    // ---- 5. v1.3.4: preview size + picked-font cache boundary cases + compare sentence edges ----
+    check(PreviewSize.MIN_SP == 12 && PreviewSize.MAX_SP == 40 && PreviewSize.DEFAULT_SP == 22
+            && PreviewSize.clamp(-1) == 12 && PreviewSize.clamp(41) == 40
+            && PreviewSize.label(22).equals("22 sp") && PreviewSize.label(99).equals("40 sp"),
+        "v1.3.4: preview size clamps to 12–40 sp and labels in sp");
+    check(PreviewSize.spFromStored(null) == 22 && PreviewSize.spFromStored("  ") == 22
+            && PreviewSize.spFromStored("40 sp") == 40 && PreviewSize.spFromStored("999") == 40
+            && PreviewSize.spFromStored("-1") == 22 && PreviewSize.spFromStored("0") == 12,
+        "v1.3.4: stored preview size: missing/garbage → 22 sp, out-of-range numbers clamp, signed values fall back");
+    // v1.3.4 audit: unpaired UTF-16 surrogates from a damaged paste are dropped (kept as broken
+    // UTF-16 before); complete pairs stay whole.
+    check(CompareSample.sanitizeInput("A\uD83DB").equals("AB")
+            && CompareSample.sanitizeInput("\uDE00A").equals("A")
+            && CompareSample.sanitizeInput("A\uD83D\uDE00B").equals("A\uD83D\uDE00B")
+            && CompareSample.sanitizeInput("\uD83D").equals(""),
+        "v1.3.4 audit: CompareSample.sanitizeInput drops lone surrogate halves and keeps complete pairs");
+    check(CompareSample.normalize("\uD83D").equals(CompareSample.DEFAULT_SENTENCE),
+        "v1.3.4: an all-unpaired-surrogate input falls back to the default sentence");
+    check(CompareSample.normalize("\u202Eevil").equals("\u202Eevil")
+            && CompareSample.normalize("a\uD83Db").equals("ab"),
+        "v1.3.4: sanitizeInput keeps the documented behaviour for normal text");
+    // PickedCache (v1.3.4): boundary rules of the last-picked font preview cache.
+    check(PickedCache.cleanName(null).isEmpty() && PickedCache.cleanName("   ").isEmpty()
+            && PickedCache.cleanName("\u202EPretendard.ttf").equals("Pretendard.ttf")
+            && PickedCache.cleanName("  Bold.ttf  ").equals("Bold.ttf")
+            && PickedCache.cleanName(new String(new char[100]).replace('\0', 'a')).length()
+                == PickedCache.NAME_MAX,
+        "v1.3.4: PickedCache.cleanName strips controls/format chars, trims and clips to 80 chars");
+    StringBuilder emojiName = new StringBuilder();
+    for (int i = 0; i < 50; i++) emojiName.append("\uD83D\uDE00");
+    String cutEmoji = PickedCache.cleanName(emojiName.toString());
+    check(cutEmoji.length() <= PickedCache.NAME_MAX && cutEmoji.endsWith("\u2026")
+            && !Character.isHighSurrogate(cutEmoji.charAt(cutEmoji.length() - 2)),
+        "v1.3.4: PickedCache.cleanName never splits a surrogate pair when clipping");
+    check(PickedCache.displayName(null).equals(PickedCache.FILE_NAME)
+            && PickedCache.displayName("  ").equals(PickedCache.FILE_NAME)
+            && PickedCache.displayName("My Font.otf").equals("My Font.otf"),
+        "v1.3.4: PickedCache.displayName falls back to picked-font.ttf when the provider name is blank");
+    long maxFont = FontInspector.MAX_FONT_BYTES;
+    check(PickedCache.cacheUsable(-1L, -1L) == false
+            && PickedCache.cacheUsable(0L, 0L) == false
+            && PickedCache.cacheUsable(0L, -1L) == false
+            && PickedCache.cacheUsable(1L, 1L)
+            && PickedCache.cacheUsable(1L, -1L)
+            && PickedCache.cacheUsable(1L, 0L)
+            && PickedCache.cacheUsable(1000L, 1000L)
+            && !PickedCache.cacheUsable(1000L, 999L)
+            && PickedCache.cacheUsable(maxFont, maxFont)
+            && !PickedCache.cacheUsable(maxFont + 1L, maxFont + 1L)
+            && !PickedCache.cacheUsable(maxFont + 1L, -1L),
+        "v1.3.4: PickedCache.cacheUsable refuses missing/empty/over-48MB/mismatched cache copies and accepts an unknown (-1/0) saved size");
+    for (String code : Lang.CODES) {
+      String desc = Lang.t(code, "compare_desc");
+      check(desc.contains("sp") && !desc.contains("18sp") && !desc.contains("18 sp"),
+          "v1.3.4: compare_desc (" + code + ") no longer promises a fixed 18 sp size");
+      check(Lang.hasKey("copy_failed_toast") && !Lang.t(code, "copy_failed_toast").equals("copy_failed_toast")
+              && !Lang.t(code, "copy_failed_toast").trim().isEmpty(),
+          "v1.3.4: copy_failed_toast resolves in " + code);
+      check(Lang.t(code, "guide_ota_c10_note").contains("OPD2515 17.0.2.300(CN01)"),
+          "v1.3.4: the C.10 OTA checklist note names the OTA in " + code);
+    }
 
     System.out.println("PASS: CompareSample JVM tests (" + checks + " checks)");
   }

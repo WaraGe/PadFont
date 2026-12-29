@@ -1129,7 +1129,10 @@ public final class MainActivity extends Activity {
 
   /** SCOPE panel inside the "적용 범위" accordion: three scope options + compatibility warnings. */
   private void buildScopePanel(LinearLayout scopeCard, String compatErr) {
-    LinearLayout scopeRow = Views.actions(scopeCard);
+    // v1.3.4 large-font / 600 dp budget: 3 buttons in one 600 dp row leave only ~124 dp of text
+    // each, so English/Russian/Thai scope labels (up to 226 dp at 1.15×) wrapped. A full-width
+    // column fits every scope label on one line from 360 dp to 600 dp and beyond.
+    LinearLayout scopeRow = Views.buttonColumn(scopeCard);
     String[][] scopes = {
       {FontInspector.SCOPE_ALL, Lang.t("scope_all")},
       {FontInspector.SCOPE_KOREAN, Lang.t("scope_korean")},
@@ -1174,7 +1177,10 @@ public final class MainActivity extends Activity {
             && rooted
             && (status.mounted() || status.hasSavedFont || status.lastStatusError());
     boolean canReboot = !working() && status != null && status.rootOk;
-    LinearLayout subRow = Views.actions(runCard);
+    // v1.3.4 large-font / 600 dp budget: [Restore stock] · [Soft reboot] side by side on a 600 dp
+    // screen left ~208 dp per button, so Russian/Thai labels wrapped; full-width column rows keep
+    // both on one line.
+    LinearLayout subRow = Views.buttonColumn(runCard);
     Button restoreBtn = Views.dangerButton(subRow, Lang.t("restore_stock"), this::confirmRestore);
     restoreBtn.setEnabled(canRestore);
     restoreBtn.setAlpha(canRestore ? 1f : 0.45f);
@@ -1183,7 +1189,7 @@ public final class MainActivity extends Activity {
     rebootBtn.setAlpha(canReboot ? 1f : 0.45f);
 
     if (rooted && status.hasSavedFont && !status.mounted()) {
-      LinearLayout reRow = Views.actions(runCard);
+      LinearLayout reRow = Views.buttonColumn(runCard);
       Button reBtn = Views.button(reRow, Lang.t("reapply_saved"), this::confirmReapply);
       reBtn.setEnabled(!working());
       reBtn.setAlpha(working() ? 0.5f : 1f);
@@ -1975,6 +1981,17 @@ public final class MainActivity extends Activity {
     stateView.setPadding(0, Views.dp(this, UiSpec.GROUP_GAP), 0, 0);
     body.addView(stateView);
 
+    // v1.3.4 audit (PadCTS v1.3.5 · NextStop v0.1.25 cross-patch): pref hygiene — the remembered
+    // release-notes toggle only means something while a newer release is known. Once that release
+    // is installed (no newer version), the stale open state is dropped so the next release starts
+    // collapsed again.
+    final SharedPreferences uiPrefs = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
+    if (!(lastUpdateHadNewer && !lastUpdateTag.isEmpty())
+        && uiPrefs.getBoolean(P_UPDATE_NOTES_OPEN, false)) {
+      uiPrefs.edit().remove(P_UPDATE_NOTES_OPEN).apply();
+      notesExpanded = false;
+    }
+
     // v1.3.2: release notes of the known newer release — collapsed to the summary and expanded
     // on request (expanded state is kept in prefs across re-renders, recreates and language
     // switches) + the installed app's short signing-key fingerprint (first 8…last 6 hex).
@@ -2004,6 +2021,16 @@ public final class MainActivity extends Activity {
       }
     }
 
+    // v1.3.4 audit: with no verified pending APK (or no 64-hex digest) there is no SHA-256 toggle
+    // on the card, so a stale open state is removed.
+    final SharedPreferences shaPrefs = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
+    if ((pendingInstall == null
+            || !pendingInstall.isFile()
+            || !AppUpdater.isSha256Hex(pendingApkSha))
+        && shaPrefs.getBoolean(P_UPDATE_SHA_OPEN, false)) {
+      shaPrefs.edit().remove(P_UPDATE_SHA_OPEN).apply();
+    }
+
     // v1.2.9: pending-APK install summary — the verified file's SHA-256 (short) and whether its
     // signing certificate matches the installed app.
     if (pendingInstall != null && pendingInstall.isFile()) {
@@ -2028,7 +2055,6 @@ public final class MainActivity extends Activity {
         // v1.3.3 (PadCTS v1.3.4 · PayCal v0.4.8 · PadRemote v0.1.22 cross-patch): the 64-hex
         // SHA-256 is long, so the caption shows the short form by default and the full digest
         // sits behind [Show full SHA-256]; the open state lives in the ui prefs.
-        final SharedPreferences shaPrefs = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
         final boolean shaOpen = shaPrefs.getBoolean(P_UPDATE_SHA_OPEN, false);
         Views.caption(
             body, Lang.f("update_sha_ok_caption", shaOpen ? pendingApkSha : AppUpdater.shortSha(pendingApkSha)));
@@ -2068,8 +2094,12 @@ public final class MainActivity extends Activity {
   /** v1.3.3: copies the verified release page address; refuses anything the page rule rejects. */
   private void copyReleasePage(String url) {
     if (!AppUpdater.isAllowedReleasePageUrl(url)) return;
-    copyToClipboard(url);
-    Toast.makeText(this, Lang.t("update_url_copied_toast"), Toast.LENGTH_LONG).show();
+    boolean copied = copyToClipboard(url);
+    Toast.makeText(
+            this,
+            Lang.t(copied ? "update_url_copied_toast" : "copy_failed_toast"),
+            Toast.LENGTH_LONG)
+        .show();
   }
 
   /**
@@ -2085,8 +2115,12 @@ public final class MainActivity extends Activity {
       send.putExtra(Intent.EXTRA_TEXT, url);
       startActivity(Intent.createChooser(send, Lang.t("update_share_chooser")));
     } catch (RuntimeException e) {
-      copyToClipboard(url);
-      Toast.makeText(this, Lang.t("update_url_copied_toast"), Toast.LENGTH_LONG).show();
+      boolean copied = copyToClipboard(url);
+      Toast.makeText(
+              this,
+              Lang.t(copied ? "update_url_copied_toast" : "copy_failed_toast"),
+              Toast.LENGTH_LONG)
+          .show();
     }
   }
 
@@ -2162,6 +2196,11 @@ public final class MainActivity extends Activity {
       pendingApkSignerFp = "";
       pendingApkSigner = AppUpdater.SIGNER_UNKNOWN;
       pendingApkMeta = null;
+      // v1.3.4 audit: no pending APK means no full-SHA toggle — drop its remembered open state.
+      SharedPreferences sp = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
+      if (sp.getBoolean(P_UPDATE_SHA_OPEN, false)) {
+        sp.edit().remove(P_UPDATE_SHA_OPEN).apply();
+      }
       return;
     }
     worker.submit(
@@ -2315,19 +2354,16 @@ public final class MainActivity extends Activity {
         Lang.t("guide_warn_text"));
     Views.rowDivider(page);
 
-    // Prepare-item shortcuts: two buttons per row on wide screens, stacked in a narrow window so
-    // long 6-language labels (e.g. Russian "KernelSU v3.3.1 (строго эта версия) ↗") get the full
-    // panel width instead of a half-width cell.
+    // Prepare-item shortcuts: one full-width button per row (v1.3.4 large-font / 600 dp budget:
+    // two buttons side by side on a 600 dp screen left ~208 dp each, less than most Korean/
+    // English/Russian/Thai guide labels at 1.15×, so the one-line labels wrapped).
     LinearLayout linksPanel =
         Views.sectionAccordion(
             page, "guide.links", Lang.t("guide_req_title"), null, false);
-    for (int i = 0; i < Guide.LINKS.length; i += 2) {
-      LinearLayout row = Views.actions(linksPanel);
-      for (int j = i; j < Math.min(i + 2, Guide.LINKS.length); j++) {
-        final Guide.Link link = Guide.LINKS[j];
-        Button b = Views.button(row, Lang.t(link.labelKey) + " ↗", () -> openGuideLink(link));
-        b.setContentDescription(Lang.t(link.labelKey));
-      }
+    LinearLayout linkColumn = Views.buttonColumn(linksPanel);
+    for (Guide.Link link : Guide.LINKS) {
+      Button b = Views.button(linkColumn, Lang.t(link.labelKey) + " ↗", () -> openGuideLink(link));
+      b.setContentDescription(Lang.t(link.labelKey));
     }
     Views.caption(linksPanel, Lang.t("guide_perm_note"));
     Views.rowDivider(page);
@@ -2415,7 +2451,10 @@ public final class MainActivity extends Activity {
     // v1.2.8 security: only https web URLs may reach the browser (no cleartext / intent / format
     // character tricks); a rejected link is copied instead of opened.
     if (link == null || !Guide.isWebUrl(link.url)) {
-      Toast.makeText(this, Lang.t("guide_link_copied"), Toast.LENGTH_LONG).show();
+      boolean copied = link != null && copyToClipboard(link.url);
+      Toast.makeText(
+              this, Lang.t(copied ? "guide_link_copied" : "copy_failed_toast"), Toast.LENGTH_LONG)
+          .show();
       return;
     }
     Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(link.url));
@@ -2424,28 +2463,49 @@ public final class MainActivity extends Activity {
       startActivity(view);
     } catch (RuntimeException e) {
       // ActivityNotFoundException (no browser), or a SecurityException on unusual ROMs.
-      copyToClipboard(link.url);
-      Toast.makeText(this, Lang.t("guide_link_copied"), Toast.LENGTH_LONG).show();
+      boolean copied = copyToClipboard(link.url);
+      Toast.makeText(
+              this, Lang.t(copied ? "guide_link_copied" : "copy_failed_toast"), Toast.LENGTH_LONG)
+          .show();
     }
   }
 
   /** Copies the Windows PowerShell one-line setup command and tells the user what to do next. */
   private void copySetupCommand() {
-    copyToClipboard(Guide.SETUP_COMMAND);
-    Toast.makeText(this, Lang.t("guide_pc_copied"), Toast.LENGTH_LONG).show();
+    boolean copied = copyToClipboard(Guide.SETUP_COMMAND);
+    Toast.makeText(
+            this, Lang.t(copied ? "guide_pc_copied" : "copy_failed_toast"), Toast.LENGTH_LONG)
+        .show();
   }
 
   /** Copies the Windows Command Prompt (CMD) one-line setup command. */
   private void copyCmdCommand() {
-    copyToClipboard(Guide.SETUP_COMMAND_CMD);
-    Toast.makeText(this, Lang.t("guide_pc_copied_cmd"), Toast.LENGTH_LONG).show();
+    boolean copied = copyToClipboard(Guide.SETUP_COMMAND_CMD);
+    Toast.makeText(
+            this, Lang.t(copied ? "guide_pc_copied_cmd" : "copy_failed_toast"), Toast.LENGTH_LONG)
+        .show();
   }
 
-  private void copyToClipboard(String text) {
+  /**
+   * Copies plain text (a guide URL or the PowerShell command) to the system clipboard.
+   *
+   * <p>v1.3.4 audit (PadCTS v1.3.5 · NextStop v0.1.25 cross-patch): a null or empty text is
+   * refused before touching the clipboard (the old void helper let every caller show a "copied"
+   * toast even when nothing usable was copied). A missing ClipboardManager, a null ClipData or any
+   * RuntimeException (e.g. SecurityException on a restricted ROM) returns false, and the caller
+   * shows the honest failure toast instead.
+   */
+  private boolean copyToClipboard(String text) {
+    if (text == null || text.isEmpty()) return false;
     try {
       ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-      if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("PadFont", text));
-    } catch (RuntimeException ignored) {
+      if (cm == null) return false;
+      ClipData clip = ClipData.newPlainText("PadFont", text);
+      if (clip == null) return false;
+      cm.setPrimaryClip(clip);
+      return true;
+    } catch (RuntimeException e) {
+      return false;
     }
   }
 
@@ -2716,8 +2776,9 @@ public final class MainActivity extends Activity {
   /**
    * v1.2.5 (issue #1): the "compare my sentence" block inside the FONT card. The EditText keeps
    * the sentence only in {@link #compareSentence} (memory for this screen; never persisted). The
-   * same text is drawn in two panels with the same sp size ({@link CompareSample#COMPARE_SP}):
-   * the default (currently applied) system typeface and the picked font file. When the picked
+   * same text is drawn in two panels with the same preview font size (v1.3.0+, 12–40 sp default
+   * 22 sp, see {@link PreviewSize}): the default (currently applied) system typeface and the
+   * picked font file. When the picked
    * font's cmap does not map some characters, the system draws them with a fallback typeface —
    * the warning callout lists those characters and says so instead of claiming the font
    * supports them. Example chips fill the field with batchim / ₩ ℃ / arrow / digit / mixed lines.
@@ -2777,7 +2838,9 @@ public final class MainActivity extends Activity {
 
     final FontInspector.Coverage coverage = pickedCoverage;
     final Runnable update =
-        () -> renderCompareState(defaultView, pickedView, warnBox, note, pickedLabel, tf, coverage);
+        () ->
+            renderCompareState(
+                defaultView, pickedView, warnBox, note, pickedLabel, tf, coverage, compareSizeSp);
     input.addTextChangedListener(
         new TextWatcher() {
           @Override
@@ -2877,12 +2940,17 @@ public final class MainActivity extends Activity {
       TextView note,
       String pickedLabel,
       Typeface tf,
-      FontInspector.Coverage coverage) {
+      FontInspector.Coverage coverage,
+      int sp) {
     String sentence = CompareSample.normalize(compareSentence);
     defaultView.setText(sentence);
     pickedView.setText(sentence);
-    defaultView.setContentDescription(Lang.t("compare_default_label") + ", " + sentence);
-    pickedView.setContentDescription(pickedLabel + ", " + sentence);
+    // v1.3.4 TalkBack: read the preview font size with each panel so a screen-reader user knows
+    // that both sides use the same 12–40 sp preview size (the panels are text-replaced, not sized).
+    String sizeLabel = PreviewSize.label(sp);
+    defaultView.setContentDescription(
+        Lang.t("compare_default_label") + ", " + sizeLabel + ", " + sentence);
+    pickedView.setContentDescription(pickedLabel + ", " + sizeLabel + ", " + sentence);
     warnBox.removeAllViews();
     if (tf == null) {
       note.setText(Lang.t("compare_read_failed_note"));
@@ -3105,10 +3173,7 @@ public final class MainActivity extends Activity {
           final FontInspector.Info finfo = info;
           final FontInspector.Coverage fcov = cov;
           final String ferr = err;
-          final String fname =
-              (displayName == null || displayName.trim().isEmpty())
-                  ? "picked-font.ttf"
-                  : displayName.trim();
+          final String fname = PickedCache.displayName(displayName);
           final long fsize = dst.length();
           postUi(
               () -> {
@@ -3140,7 +3205,7 @@ public final class MainActivity extends Activity {
   private void savePickedCache(String name, long size) {
     getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE)
         .edit()
-        .putString(P_PICKED_NAME, name == null ? "" : name)
+        .putString(P_PICKED_NAME, PickedCache.cleanName(name))
         .putLong(P_PICKED_SIZE, size > 0 ? size : -1L)
         .apply();
   }
@@ -3152,6 +3217,19 @@ public final class MainActivity extends Activity {
         .remove(P_PICKED_NAME)
         .remove(P_PICKED_SIZE)
         .apply();
+  }
+
+  /**
+   * v1.3.4 audit: drops the remembered preview AND its stale cache copy. Before, a missing, empty,
+   * size-mismatched or corrupt {@code picked-font.ttf} cleared only the prefs and left the file
+   * (up to 48 MB) in the cache folder for good.
+   */
+  private void discardPickedCache(File cache) {
+    clearPickedCache();
+    if (cache != null && cache.exists()) {
+      //noinspection ResultOfMethodCallIgnored
+      cache.delete();
+    }
   }
 
   /**
@@ -3170,13 +3248,31 @@ public final class MainActivity extends Activity {
     }
     if (pickedFile != null) return;
     SharedPreferences p = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
+    // v1.3.4 audit: prefs are plain XML on disk — a damaged/wrong-typed value must never crash the
+    // start screen (getString/getLong throw ClassCastException on a type mismatch).
+    String storedName;
+    long size;
+    try {
+      storedName = p.getString(P_PICKED_NAME, "");
+      size = p.getLong(P_PICKED_SIZE, -1L);
+    } catch (RuntimeException e) {
+      storedName = "";
+      size = -1L;
+    }
     // v1.3.0 audit: re-sanitize the stored name (controls/bidi, 80 chars) before it reaches the UI.
-    String name = Diagnostics.clip(p.getString(P_PICKED_NAME, ""), 80);
-    long size = p.getLong(P_PICKED_SIZE, -1L);
-    if (name == null || name.trim().isEmpty()) return;
+    String name = PickedCache.cleanName(storedName);
     final File cache = new File(getCacheDir(), "picked-font.ttf");
-    if (!cache.isFile() || cache.length() <= 0 || (size > 0 && cache.length() != size)) {
-      clearPickedCache();
+    if (name.isEmpty()) {
+      // No usable name: drop the remembered entry (and any orphaned cache file).
+      if (!name.equals(storedName == null ? "" : storedName) || cache.exists()) {
+        discardPickedCache(cache);
+      }
+      return;
+    }
+    // v1.3.4 (PickedCache boundary rules): empty/missing file, a file over the 48 MB font cap or
+    // a size that disagrees with the stored size means the cache copy is not the font we remember.
+    if (!PickedCache.cacheUsable(cache.isFile() ? cache.length() : -1L, size)) {
+      discardPickedCache(cache);
       return;
     }
     pickedFile = cache;
@@ -3207,7 +3303,7 @@ public final class MainActivity extends Activity {
                   pickedInfo = null;
                   pickedCoverage = null;
                   pickedError = ferr;
-                  clearPickedCache();
+                  discardPickedCache(cache);
                 } else {
                   pickedInfo = fi;
                   pickedCoverage = fc;
@@ -3329,7 +3425,9 @@ public final class MainActivity extends Activity {
     Views.heading(box, Lang.t("apply_confirm_compare_title"));
     TextView sentenceView = new TextView(this);
     sentenceView.setText(Lang.f("apply_confirm_sentence_label", sentence));
-    sentenceView.setTextSize(CompareSample.COMPARE_SP);
+    // v1.3.4: the confirmation sentence follows the preview font size (12–40 sp, default 22 sp) so
+    // what you tuned in the Home preview and compare panels is what you check before applying.
+    sentenceView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, PreviewSize.clamp(previewSp()));
     sentenceView.setTextColor(ink(R.color.op_text));
     sentenceView.setLineSpacing(0, 1.15f);
     Typeface preview = null;
@@ -3414,9 +3512,13 @@ public final class MainActivity extends Activity {
       toggle.setContentDescription(Lang.t("apply_confirm_breakdown_button"));
     }
 
+    // v1.3.4: at 40 sp preview size (or 1.15× system font) the confirmation content can exceed a
+    // 360 dp split-screen window; a ScrollView keeps [Cancel] / [Apply] reachable.
+    ScrollView confirmScroll = new ScrollView(this);
+    confirmScroll.addView(box);
     new AlertDialog.Builder(this)
         .setTitle(Lang.t("dialog_apply_title"))
-        .setView(box)
+        .setView(confirmScroll)
         .setNegativeButton(Lang.t("btn_cancel"), null)
         .setPositiveButton(Lang.t("btn_apply"), (d, w) -> runApply())
         .show();
@@ -3692,6 +3794,16 @@ public final class MainActivity extends Activity {
       File f = new File(new File(getCacheDir(), "updates"), pendingName);
       if (f.isFile()) pendingInstall = f;
     }
+    // v1.3.4 audit: restart hygiene — a remembered notes-expanded state without a known newer
+    // release, or a SHA-toggle state without a pending APK, is dropped at load time so the next
+    // release / install starts collapsed.
+    if ((!lastUpdateHadNewer || lastUpdateTag.isEmpty()) && notesExpanded) {
+      notesExpanded = false;
+      p.edit().remove(P_UPDATE_NOTES_OPEN).apply();
+    }
+    if (pendingInstall == null && p.getBoolean(P_UPDATE_SHA_OPEN, false)) {
+      p.edit().remove(P_UPDATE_SHA_OPEN).apply();
+    }
     // v1.1.4/v1.1.7: a theme/language switch or a system dark-mode change recreates the activity.
     // The persisted "downloading…"/"verifying…" message means nothing when the process was killed
     // mid-download, so clear the stale flag once; adoptUpdateDownload() right after restores the
@@ -3740,6 +3852,7 @@ public final class MainActivity extends Activity {
     if (!lastUpdateHadNewer || lastUpdateTag.isEmpty()) return;
     if (AppUpdater.isNewer(versionLabel(), lastUpdateTag)) return;
     lastUpdateHadNewer = false;
+    notesExpanded = false;
     pendingInstall = null;
     refreshPendingSummary();
     pendingRelease = null;
@@ -4358,8 +4471,10 @@ public final class MainActivity extends Activity {
       view.addCategory(Intent.CATEGORY_BROWSABLE);
       startActivity(view);
     } catch (RuntimeException e) {
-      copyToClipboard(url);
-      Toast.makeText(this, Lang.t("guide_link_copied"), Toast.LENGTH_LONG).show();
+      boolean copied = copyToClipboard(url);
+      Toast.makeText(
+              this, Lang.t(copied ? "guide_link_copied" : "copy_failed_toast"), Toast.LENGTH_LONG)
+          .show();
     }
   }
 

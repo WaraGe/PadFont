@@ -708,10 +708,29 @@ public final class FontRepository {
     StringBuilder s = new StringBuilder();
     s.append("if [ -s ").append(FONT_FILE).append(" ] && [ -f ").append(LIST_FILE).append(" ]; then\n");
     s.append("if [ -f ").append(DIR).append("/prev/custom.ttf ] && [ -f ").append(DIR).append("/prev/mounts.list ]; then\n");
-    s.append("cp -f ").append(DIR).append("/prev/custom.ttf ").append(FONT_FILE).append(" || true\n");
-    s.append("cp -f ").append(DIR).append("/prev/mounts.list ").append(LIST_FILE).append(" || true\n");
-    s.append("[ -f ").append(DIR).append("/prev/meta ] && cp -f ").append(DIR).append("/prev/meta ").append(META_FILE).append(" || true\n");
-    s.append("rm -rf ").append(DIR).append("/xml && mkdir -p ").append(DIR).append("/xml && cp -f ").append(DIR).append("/prev/xml/*.xml ").append(DIR).append("/xml/ 2>/dev/null || true\n");
+    // v1.3.4 audit (FontMM lesson: never truncate a file in place while it can be read): the old
+    // rollback ran `cp -f prev/... canonical` directly over the live custom.ttf / mounts.list /
+    // meta / xml, so a concurrent boot-hook apply or a process kill mid-copy could bind-mount or
+    // run with a half-written file. Every file is now copied to a sibling .tmp and renamed into
+    // place atomically, and the XML folder is never deleted beforehand (no missing-source window).
+    s.append("cp -f ").append(DIR).append("/prev/custom.ttf ").append(FONT_FILE).append(".tmp && mv -f ")
+        .append(FONT_FILE).append(".tmp ").append(FONT_FILE).append(" || true\n");
+    s.append("cp -f ").append(DIR).append("/prev/mounts.list ").append(LIST_FILE).append(".tmp && mv -f ")
+        .append(LIST_FILE).append(".tmp ").append(LIST_FILE).append(" || true\n");
+    s.append("if [ -f ").append(DIR).append("/prev/meta ]; then cp -f ").append(DIR).append("/prev/meta ")
+        .append(META_FILE).append(".tmp && mv -f ").append(META_FILE).append(".tmp ")
+        .append(META_FILE).append(" || true; fi\n");
+    s.append("mkdir -p ").append(DIR).append("/xml || true\n");
+    s.append("for f in ").append(DIR).append("/prev/xml/*.xml; do [ -f \"$f\" ] || continue; ")
+        .append("b=${f##*/}; cp -f \"$f\" ").append(DIR).append("/xml/$b.tmp && mv -f ")
+        .append(DIR).append("/xml/$b.tmp ").append(DIR).append("/xml/$b || true; done\n");
+    for (String xmlPath : XML_TARGETS) {
+      String key = baseName(xmlPath);
+      s.append("[ -f ").append(DIR).append("/prev/xml/").append(key).append(" ] || rm -f ")
+          .append(DIR).append("/xml/").append(key).append("\n");
+    }
+    s.append("rm -f ").append(DIR).append("/xml/*.tmp ").append(FONT_FILE).append(".tmp ")
+        .append(LIST_FILE).append(".tmp ").append(META_FILE).append(".tmp || true\n");
     s.append("fi\n");
     s.append("rm -rf ").append(DIR).append("/prev ").append(STAGE_DIR).append(" || true\n");
     s.append("rm -f ").append(LIST_FILE).append(".new ").append(META_FILE).append(".new ").append(STAGE_LIST_FILE).append(" || true\n");
@@ -824,6 +843,15 @@ public final class FontRepository {
           .append(".tmp* ")
           .append(DIR)
           .append("/font.sh.new ")
+          // v1.3.4 audit: stale sibling temp files of an interrupted atomic rollback/rename.
+          .append(DIR)
+          .append("/xml/*.tmp ")
+          .append(FONT_FILE)
+          .append(".tmp ")
+          .append(LIST_FILE)
+          .append(".tmp ")
+          .append(META_FILE)
+          .append(".tmp ")
           // v1.3.0 audit: a crashed/failed commit can leave the DIR/prev rollback snapshot
           // (a full copy of the old font, up to 48 MB); deleting the saved font must drop it too.
           .append(DIR)
@@ -852,7 +880,15 @@ public final class FontRepository {
         + META_FILE
         + ".new "
         + DIR
-        + "/font.sh.new || true\n";
+        + "/font.sh.new "
+        + DIR
+        + "/xml/*.tmp "
+        + FONT_FILE
+        + ".tmp "
+        + LIST_FILE
+        + ".tmp "
+        + META_FILE
+        + ".tmp || true\n";
   }
 
   /**

@@ -9,6 +9,7 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 - **Xposed · Vector · Zygisk · Ember 훅 전부 없음** — Ember(`wolfdate25/ember`)에서 발생하던 `system_server`(`oplus.fg`) `DeadObjectException` 소프트 리부트 크래시의 원인이던 훅 계열 코드를 완전히 배제했습니다.
 - **권한은 업데이트용 2개뿐** — `INTERNET` · `REQUEST_INSTALL_PACKAGES`만 요청하며, 둘 다 GitHub 정식 릴리스의 앱 내 업데이트 확인·다운로드·설치에만 씁니다. 루트는 오직 `su -c` 명령 실행에만 사용합니다. 훅은 0개입니다.
 - **`/system` 파티션 무수정** — 글꼴 파일과 패치한 폰트 XML을 임시 `mount --bind`로 덮어쓰기만 합니다. **완전 재부팅하면 항상 순정 폰트로 자동 복귀**하므로 벽돌(bootloop) 위험이 없습니다.
+- **자산 크기 상한·클립보드 정직성·토글 위생 · 600 dp 1열 버튼·적용 확인 미리보기 · PickedCache/롤백/부팅 훅 원자 교체 · C.10 OTA 체크리스트 (v1.3.4)** — `AppUpdater.isValidAssetSize`/`cleanAssetSize`가 0·음수·`1e30`·상한 초과 자산 크기를 0(알 수 없음)으로 정리해 가짜 `TB` 크기를 막고, `copyToClipboard`가 boolean을 반환해 7개 복사/대체 경로가 성공·실패 토스트(`copy_failed_toast` 6개 언어)를 구분합니다. 새 버전·검증된 대기 SHA가 없을 때 `update_notes_open`/`update_sha_open` 펼침 상태를 정리하고, 600 dp에서 1.15× 글꼴에 줄바꿈되던 적용 범위 3버튼·복구 2버튼·가이드 링크 2열을 전체 폭 1열(`Views.buttonColumn`)로 바꿨습니다. 적용 확인 문장이 미리보기 글꼴 크기(12~40 sp)를 따르고 `ScrollView`로 감싸며, 홈 미리보기·비교 패널 TalkBack 낭독에 글꼴 크기를 포함합니다. 감사 수정: 최근 선택 폰트 캐시의 손상/불일치 파일 삭제와 선호값 타입 방어(`PickedCache`), 짝 없는 UTF-16 서로게이트 제거, `compare_desc`의 낡은 18sp 문구 정정, `font.sh` 부팅 훅 PID 임시 파일(`$POST_FS.new.$$`), 롤백의 제자리 `cp`를 `.tmp`→`mv` 원자 교체로, OPD2515 C.10 OTA 체크리스트 6개 언어 보완.
 - **업데이트 팝업 접기/펼치기·서명 지문·대기 APK 메타데이터 · 카드 버튼 2줄 분리 · SHA-256 접이식 · 교차 감사 패치 (v1.3.3)** — 업데이트 팝업(`showUpdateDialog`)도 카드와 같은 릴리스 노트 접기/펼치기(`update_notes_open` 공유)와 설치된 앱·대기 APK 서명 키 지문, 대기 APK 메타데이터(`PendingMeta`: versionName·versionCode·minSdk·십진 크기)를 표시하고 내용을 `ScrollView`에 담았습니다. 업데이트 카드는 `[릴리스 페이지 열기]`를 단독 줄, `[주소 복사]`·`[공유]`(`copyReleasePage`/`shareReleasePage`, 실행 전 `isAllowedReleasePageUrl` 재확인)를 둘째 줄로 분리해 600 dp/360 dp에서 라벨이 잘리지 않게 하고, 대기 APK의 64-hex SHA-256은 `[SHA-256 전문 보기]`/`[접기]`(`update_sha_open`)로 펼칩니다. 교차 감사 패치: `AppUpdater.isSha256Hex`(64-hex만 인정 — 지문·대기 SHA 검증), `buildNotes`의 `#` 제거 단일 인덱스 스캔(200,000개 `#` 선형 처리), `LiquidGlassTabBarModel.boundaryHapticDue` 시계 역행 선검사(`nowMs < lastTickMs`), 설치 서명 지문 프로세스 캐시(성공한 값만), `fetchLatestTag` 첫 URL 정책 검사. 감사 수정: 펼친 `notesFull`이 줄마다 140자에서 잘리던 문제와 4,000자 상한 조기 종료, 팝업 스크롤 누락, `loadUpdateState`의 저장된 대기 APK 파일 이름 미검증(`safeApkName`).
 - **`font.sh` 상태 파일 동시성(`status.tmp.$$`) · 청크 쓰기 실패 정리 · 업데이트 카드 릴리스 노트 접기/펼치기 + 서명 지문 요약 · 다운로드 호스트 정확 일치 (`AppUpdater`, `MainActivity`, `FontRepository`, `font.sh`) (v1.3.2)** — 부팅 훅과 앱이 동시에 `font.sh`를 실행해도 공유 `status.tmp`를 덮거나 rename하지 않도록 PID별 임시 파일(`status.tmp.$$`)로 상태를 쓰고, 실패 시 자기 PID 파일만 지웁니다. `writeFileChunked` 중간 청크 실패 시 부분 파일(`.new` 포함)을 즉시 삭제하며 `restoreScript`/`failAndRollback`이 남은 `status.tmp.*`도 정리합니다. 업데이트 카드는 새 버전의 릴리스 노트를 6줄 요약으로 접고 `[릴리스 노트 더 보기]`/`[접기]`로 펼치며(`update_notes_open` 상태 유지), 설치된 앱과 대기 APK의 서명 키 지문을 앞 8…뒤 6자(`408e290b…fd239d`)로 표시합니다. `AppUpdater` 다운로드 자산 호스트를 `objects.githubusercontent.com`·`release-assets.githubusercontent.com` 정확 일치로 축소하고 `DOWNLOAD_URL_MAX = 2048`로 실제 GitHub 302 서명 `Location`을 통과시켰습니다. `Lang.format` 단일 패스 점검(인자 재치환 차단)과 업데이트 확인 런타임 예외 시 실패 시각·`last_ok=false`·사유 기록을 추가했습니다.
 - **숫자 칸 입력 초안 보존(Draft) · 교차 감사 패치(탭 바 이중 햅틱·업데이트 URL 경로/5홉 리다이렉트·`formatBytes`) · 감사 수정(`font.sh` 원자 쓰기 가드·첫 적용 반쪽 커밋·이모지 이름 절단·저장값 `-0`/`-000` 거부) (v1.3.1)** — 미리보기 글꼴 크기(12~40 sp)와 투명도 % 칸이 입력 중인 글자(빈 칸·범위 밖·`-0`)를 `GlassLevel.Draft`/`PreviewSize.Draft`로 보관해 onPause·재생성·언어/테마 전환·페이지 다시 그리기 뒤에도 입력 중 글자와 인라인 오류를 복원합니다(복원 시 적용 콜백 미호출). 드래그 시작 첫 MOVE의 이중 햅틱을 `wasDragging` 가드로 막고 45 ms 스로틀을 `boundaryHapticDue`로 옮겼으며, 업데이트 확인·다운로드·릴리스 페이지·태그 Location을 이 저장소 GitHub 경로로 한정하고 웹 대체 경로가 중간 리다이렉트를 최대 5홉 추적하며 512 KB 넘는 HTML에서도 태그를 읽습니다. 업데이트 카드/팝업에 십진 `APK 크기: 1.00 MB` 캡션을 추가했습니다.
@@ -34,7 +35,7 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 - **좁은 창 6개 언어 레이아웃 · 설치 화면 직접 실행 (v1.1.6)** — 멀티윈도우/분할화면(360~480 dp)에서 5열 아이콘 라벨(태국어·일본어)·오른쪽 준비 상태 pill·글꼴 정보 칩 줄·가이드 링크 버튼이 잘리던 문제를 고쳤습니다: 560 dp 미만 아이콘 3열, 600 dp 미만 pill 아래 배치, 칩 `Views.chipFlow()` 줄바꿈, 가이드 링크 세로 배치. 설치 화면은 `resolveActivity()` 게이트 없이 `startActivity()`를 바로 실행하고 `ActivityNotFoundException`만 안내합니다.
 - **6개 언어 지원** — 한국어 · English · 中文 · 日本語 · Русский · ไทย (기기 언어 자동 + 직접 선택).
 
-버전: **v1.3.3** (정식 출시 · 업데이트 팝업 접기/펼치기·서명 지문·대기 APK 메타데이터(`PendingMeta`)·카드 버튼 2줄 분리(`[릴리스 페이지 열기]` / `[주소 복사]`·`[공유]`)·대기 APK SHA-256 접이식 토글 ✔ `isSha256Hex` 64-hex 검증·릴리스 노트 `#` 제거 선형화·`boundaryHapticDue` 시계 역행 오버플로 방지·설치 서명 지문 프로세스 캐시·`fetchLatestTag` 첫 홉 정책 검사·팝업 스크롤 ✔ 펼친 노트 140자 줄 절단 수정 · `font.sh` 상태 파일 동시성(`status.tmp.$$`)·청크 쓰기 실패 정리·업데이트 카드 릴리스 노트 접기/펼치기·서명 지문 요약·다운로드 호스트 정확 일치·실제 GitHub 302 Location 통과 · v1.3.1의 숫자 칸 입력 초안 보존·교차 감사 패치·`font.sh`/롤백 감사 수정 · 미리보기 글꼴 크기 12~40 sp · API 확인 요청 수동 5홉 리다이렉트 검증 · 보안/감사 수정 · 숫자 입력 통일·범위 초과 명시 오류·업데이트 카드 릴리스 페이지/설치 요약·최근 선택 폰트 미리보기 · 상태 유지 · 큰 글꼴 히어로 자동 축소 · 경계 틱 햅틱 · 보안/롤백 감사 · 전체 반투명 크리스탈 유리 탭 바 · Nothing OS/애플 설정 전면 리디자인 · Diagnostics 감사 · 네이티브 리퀴드 글래스 탭 바 · leem0gi 공식 9가지 · 문장 비교→적용 확인 · 훅 헤더·실행 권한·마지막 시각 · ColorOS 17 폰트 경로 안내 · 내 문장 비교 · 복구 상태 · 엄격 파서 감사 · 자동 테마 전환 작업 중 연기 · 슬라이더 스크롤·오터치 수정 · **v1.2.2** · 순정 미니멀 화이트/다크 배경 원복 · **v1.2.1** · 100% 맑은 유리 · 하단 바/카드 투명도 분리 · 라이트 모드 대비 수정 · **v1.2** · 실행 시 업데이트 팝업 ON/OFF · Liquid Glass 0~100% 슬라이더 · 고급 유리 질감 · v1.1.9 · **OPD2515 · ColorOS 17 실기기에서 폰트 적용 + 소프트 리부팅 검증 완료** · Liquid Glass UI · 앱 내 업데이트(403 폴백·서명 확인·키 회전 lineage·원자적 저장·다운로드 중 재생성 이어받기) · 인앱 아이콘 연동 · 자동 테마 · 적용 전 구간 부팅 훅 보존 · 권한 2개 · 좁은 창 6개 언어 레이아웃 · 설치 화면 직접 실행)
+버전: **v1.3.4** (정식 출시 · 자산 크기 상한 검증(`isValidAssetSize`/`cleanAssetSize`)·클립보드 복사 정직성(`copyToClipboard` boolean + `copy_failed_toast`)·`update_notes_open`/`update_sha_open` 선호값 위생·600 dp 1열 버튼(적용 범위·복구·가이드 링크)·적용 확인 미리보기 글꼴 크기+ScrollView·`PickedCache` 경계 정리·`font.sh` 부팅 훅 PID 임시 파일·롤백 `.tmp`→`mv` 원자 교체·C.10 OTA 체크리스트 ✔ v1.3.3의 업데이트 팝업 접기/펼치기·서명 지문·대기 APK 메타데이터(`PendingMeta`)·카드 버튼 2줄 분리(`[릴리스 페이지 열기]` / `[주소 복사]`·`[공유]`)·대기 APK SHA-256 접이식 토글 ✔ `isSha256Hex` 64-hex 검증·릴리스 노트 `#` 제거 선형화·`boundaryHapticDue` 시계 역행 오버플로 방지·설치 서명 지문 프로세스 캐시·`fetchLatestTag` 첫 홉 정책 검사·팝업 스크롤 ✔ 펼친 노트 140자 줄 절단 수정 · `font.sh` 상태 파일 동시성(`status.tmp.$$`)·청크 쓰기 실패 정리·업데이트 카드 릴리스 노트 접기/펼치기·서명 지문 요약·다운로드 호스트 정확 일치·실제 GitHub 302 Location 통과 · v1.3.1의 숫자 칸 입력 초안 보존·교차 감사 패치·`font.sh`/롤백 감사 수정 · 미리보기 글꼴 크기 12~40 sp · API 확인 요청 수동 5홉 리다이렉트 검증 · 보안/감사 수정 · 숫자 입력 통일·범위 초과 명시 오류·업데이트 카드 릴리스 페이지/설치 요약·최근 선택 폰트 미리보기 · 상태 유지 · 큰 글꼴 히어로 자동 축소 · 경계 틱 햅틱 · 보안/롤백 감사 · 전체 반투명 크리스탈 유리 탭 바 · Nothing OS/애플 설정 전면 리디자인 · Diagnostics 감사 · 네이티브 리퀴드 글래스 탭 바 · leem0gi 공식 9가지 · 문장 비교→적용 확인 · 훅 헤더·실행 권한·마지막 시각 · ColorOS 17 폰트 경로 안내 · 내 문장 비교 · 복구 상태 · 엄격 파서 감사 · 자동 테마 전환 작업 중 연기 · 슬라이더 스크롤·오터치 수정 · **v1.2.2** · 순정 미니멀 화이트/다크 배경 원복 · **v1.2.1** · 100% 맑은 유리 · 하단 바/카드 투명도 분리 · 라이트 모드 대비 수정 · **v1.2** · 실행 시 업데이트 팝업 ON/OFF · Liquid Glass 0~100% 슬라이더 · 고급 유리 질감 · v1.1.9 · **OPD2515 · ColorOS 17 실기기에서 폰트 적용 + 소프트 리부팅 검증 완료** · Liquid Glass UI · 앱 내 업데이트(403 폴백·서명 확인·키 회전 lineage·원자적 저장·다운로드 중 재생성 이어받기) · 인앱 아이콘 연동 · 자동 테마 · 적용 전 구간 부팅 훅 보존 · 권한 2개 · 좁은 창 6개 언어 레이아웃 · 설치 화면 직접 실행)
 
 > **서명키 · 앱 내 업데이트 안내 (v1.1.1)** · `v1.1.1`은 `v0.1.0`~`v1.1`과 같은 원래 서명키(`408e290b…fd239d`)로 서명했습니다. `v1.0.0`·`v0.2.x`·`v1.1` 사용자는 바로 덮어쓰기 업데이트할 수 있습니다. 새 서명키로 올라갔던 `v1.0`(2026-12-25 01:05 KST)을 설치한 사용자는 순정 복구 → 소프트 리부팅으로 폰트를 되돌린 뒤 기존 PadFont 앱을 삭제하고 새 APK를 설치하세요(재설치 후 KernelSU 권한 재허용). 이제 앱 내 업데이트가 설치 전에 서명키 불일치를 감지해 같은 안내를 보여줍니다.
 
@@ -187,6 +188,15 @@ adb uninstall dev.warage.padcts          # PadCTS (설치한 경우)
 - **Q. PadFont가 Breeno나 기본 어시스턴트, safecenter 설정도 바꾸나요?** — **아니요.** PadFont는 시스템 폰트만 바꿉니다. Breeno 비활성화, 기본 어시스턴트 변경, `safecenter_system_optimization` 수정은 절대 하지 않습니다(그건 PadCTS의 역할).
 - **Q. 준비물 버튼을 눌러도 앱 안에서 다운로드가 안 되나요?** — 준비물 버튼은 브라우저로 공식 페이지를 열기만 합니다(브라우저를 열 수 없으면 링크를 클립보드에 복사). `INTERNET` 권한은 **설정 탭의 앱 내 업데이트**(GitHub 정식 릴리스 확인·APK 다운로드)에만 사용하고, 받은 APK는 **SHA-256**이 일치할 때만 설치 화면으로 넘깁니다.
 
+### OPD2515 17.0.2.300(CN01)(C.10) OTA 후 체크리스트
+
+OTA(시스템 업데이트) 뒤에는 임시 루팅과 폰트 마운트가 초기화됩니다. 아래 순서로 확인하세요.
+
+1. Shizuku를 시작하고 **Shark-en v2.6.1**에서 **Root manager: KernelSU** → **[One-click root]**로 임시 루팅을 다시 켭니다.
+2. **KernelSU v3.3.1** → **슈퍼유저**에서 **PadFont**를 허용합니다.
+3. PadFont 홈에서 **[다시 확인]**을 눌러 상태 카드의 임시 루팅·저장 폴더 쓰기·폰트/백업·복구 상태를 확인합니다.
+4. 저장된 폰트가 있으면 **[저장된 폰트 재적용]** → **[소프트 리부팅]** 순서로 다시 적용합니다.
+
 ---
 
 ## ⑥ PadCTS (짝꿍 앱)
@@ -332,6 +342,15 @@ GitHub Actions(`.github/workflows/build.yml`)가 푸시마다 테스트 → 빌�
 - **Ember 잔여물과 충돌 없음** — PadFont는 `/data/adb/padfont/`와 `/data/adb/post-fs-data.d/padfont.sh`만 사용합니다.
 
 ---
+
+## 변경점 (v1.3.4)
+
+- **자산 크기 상한 검증 + 클립보드 정직성 + 토글 선호값 위생 (`PadCTS v1.3.5` · `SmoothOS v0.4.4` · `PadRemote v0.1.23` · `NextStop v0.1.25` 교차 패치)** — `AppUpdater.isValidAssetSize`/`cleanAssetSize`(1 … 64 MB만 유효, 0·음수·`1e30`·상한 초과 → 0)를 `Asset`·`Release.apkSize`에 적용. `copyToClipboard` boolean 반환 + 7개 경로 성공/실패 토스트(`copy_failed_toast`). `update_notes_open`/`update_sha_open` 선호값을 새 버전·검증된 대기 SHA가 없을 때 카드·시작 로드·설치 정리·대기 초기화에서 제거. `#` 제거 선형 스캔·`boundaryHapticDue` 역행 시계 선검사 유지.
+- **폰트 적용·미리보기 실용성 + 600 dp/360 dp·큰 글꼴 예산** — 적용 확인 문장이 `previewSp()`(12~40 sp)를 따르고 `ScrollView`에 담김. 적용 범위 3버튼·복구 2버튼·가이드 링크 2버튼을 전체 폭 1열(`Views.buttonColumn`)로. TalkBack 홈 미리보기·비교 패널 낭독에 `PreviewSize.label(sp)` 포함. `CompareSample.sanitizeInput`이 짝 없는 서로게이트를 버리고, `compare_desc` 6개 언어의 18sp 문구를 정정.
+- **최근 선택 폰트 캐시 경계 (`PickedCache`)** — `cleanName`/`displayName`/`cacheUsable`(없음/0바이트/48 MB 초과/크기 불일치 거부, -1·0은 알 수 없음)와 `discardPickedCache`(손상 캐시 파일까지 삭제), 선호값 타입 손상 try/catch.
+- **`font.sh` 원자 교체·롤백 + C.10 OTA 체크리스트** — `failAndRollback`이 `.tmp` 복사 후 `mv -f`로 원자 교체하고 `xml` 폴더를 먼저 지우지 않음. `install_boot_hook`이 `$POST_FS.new.$$` PID별 임시 파일 사용. `guide_ota_c10_note`를 ① 임시 루팅 재활성화 → ② KernelSU 권한 → ③ [저장된 폰트 재적용] → [소프트 리부팅] 체크리스트로 6개 언어 확장.
+- 자산: `PadFont-1.3.4.apk` + `PadFont-1.3.4.apk.sha256` · versionName `1.3.4` · versionCode `48`.
+- 상세 릴리스 노트: [docs/releases/v1.3.4.md](docs/releases/v1.3.4.md).
 
 ## 변경점 (v1.3.3)
 

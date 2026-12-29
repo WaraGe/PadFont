@@ -20,9 +20,6 @@ public final class CompareSample {
   /** Default comparison sentence used while the input is empty. */
   public static final String DEFAULT_SENTENCE = "밝은 한글 ₩9,800 23℃ ← → Aa";
 
-  /** Both sides of the comparison are drawn with exactly this size (sp). */
-  public static final int COMPARE_SP = 18;
-
   /** Maximum code points kept from the input (one line, bounded). */
   public static final int MAX_CODE_POINTS = 80;
 
@@ -52,18 +49,37 @@ public final class CompareSample {
 
   /**
    * Sanitizes the raw EditText value into the stored-in-memory field: line breaks/tabs become a
-   * space, ISO control characters are dropped and the text is capped at
-   * {@link #MAX_CODE_POINTS} code points without splitting a surrogate pair. Surrounding spaces
-   * are kept while the user types (so a space after a word is not swallowed); display uses
+   * space, ISO control characters and unpaired UTF-16 surrogates are dropped, and the text is
+   * capped at {@link #MAX_CODE_POINTS} code points without splitting a surrogate pair. Surrounding
+   * spaces are kept while the user types (so a space after a word is not swallowed); display uses
    * {@link #normalize(String)}.
+   *
+   * <p>v1.3.4 audit: a lone surrogate half from a damaged paste used to be kept as a broken UTF-16
+   * code unit (rendered as a replacement glyph and listed as a missing cmap character). Well-formed
+   * surrogate pairs are kept whole.
    */
   public static String sanitizeInput(String raw) {
     if (raw == null) return "";
     StringBuilder sb = new StringBuilder();
     int count = 0;
     for (int i = 0; i < raw.length(); ) {
-      int cp = raw.codePointAt(i);
-      i += Character.charCount(cp);
+      char c = raw.charAt(i);
+      int cp;
+      if (Character.isHighSurrogate(c)) {
+        if (i + 1 < raw.length() && Character.isLowSurrogate(raw.charAt(i + 1))) {
+          cp = Character.toCodePoint(c, raw.charAt(i + 1));
+          i += 2;
+        } else {
+          i++;
+          continue;
+        }
+      } else if (Character.isLowSurrogate(c)) {
+        i++;
+        continue;
+      } else {
+        cp = c;
+        i++;
+      }
       if (cp == '\n' || cp == '\r' || cp == '\t') cp = ' ';
       if (Character.isISOControl(cp)) continue;
       if (count >= MAX_CODE_POINTS) break;

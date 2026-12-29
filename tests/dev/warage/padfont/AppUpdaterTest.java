@@ -41,7 +41,7 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.3.3".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.3");
+    check("PadFont/1.3.4".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.4");
     // v1.1.9: only a manual check / check-then-install shows the busy state (busy line +
     // disabled update buttons); the silent daily auto check must not touch the UI state.
     check(!AppUpdater.checkShowsBusy(false, false),
@@ -277,7 +277,7 @@ public final class AppUpdaterTest {
     // ---- 6. Static source checks: timeouts, User-Agent, no cleartext ----
     String updaterSrc = read("src/dev/warage/padfont/AppUpdater.java");
     for (String needle : new String[] {
-      "https://api.github.com/repos/", "PadFont/1.3.3", "setConnectTimeout(connectTimeoutMs)",
+      "https://api.github.com/repos/", "PadFont/1.3.4", "setConnectTimeout(connectTimeoutMs)",
       "setReadTimeout(readTimeoutMs)", "MessageDigest.getInstance(\"SHA-256\")",
       "setRequestProperty(\"User-Agent\", USER_AGENT)", "MAX_NOTES_LINES = 6", "TIMEOUT_MS = 8000"
     }) {
@@ -822,8 +822,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.3.3\""), "manifest versionName 1.3.3");
-    check(manifest.contains("android:versionCode=\"47\""), "manifest versionCode 47");
+    check(manifest.contains("android:versionName=\"1.3.4\""), "manifest versionName 1.3.4");
+    check(manifest.contains("android:versionCode=\"48\""), "manifest versionCode 48");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");
@@ -1329,9 +1329,44 @@ public final class AppUpdaterTest {
             && updaterV133.contains("if (!isSha256Hex(sha256)) return \"\";")
             && updaterV133.contains("while (i < n && (line.charAt(i) == '#' || line.charAt(i) == ' ')) i++;")
             && !updaterV133.contains("while (line.startsWith(\"#\")) line = line.substring(1).trim();")
-            && updaterV133.contains("final int lineCap = maxChars > 0 ? maxChars : 140;")
-            && updaterV133.contains("USER_AGENT = \"PadFont/1.3.3\";"),
-        "v1.3.3: AppUpdater has isSha256Hex, the linear heading scan, the full-notes line cap and the 1.3.3 User-Agent");
+            && updaterV133.contains("final int lineCap = maxChars > 0 ? maxChars : 140;"),
+        "v1.3.3: AppUpdater has isSha256Hex, the linear heading scan and the full-notes line cap");
+
+    // ---- v1.3.4: asset size bounds (PadCTS v1.3.5 / NextStop v0.1.25 cross-patch) ----
+    check(AppUpdater.isValidAssetSize(1L) && AppUpdater.isValidAssetSize(573492L)
+            && AppUpdater.isValidAssetSize(AppUpdater.MAX_APK_BYTES)
+            && !AppUpdater.isValidAssetSize(0L) && !AppUpdater.isValidAssetSize(-1L)
+            && !AppUpdater.isValidAssetSize(AppUpdater.MAX_APK_BYTES + 1L)
+            && !AppUpdater.isValidAssetSize(Long.MAX_VALUE)
+            && !AppUpdater.isValidAssetSize(Long.MIN_VALUE)
+            && AppUpdater.cleanAssetSize(573492L) == 573492L
+            && AppUpdater.cleanAssetSize(0L) == 0L && AppUpdater.cleanAssetSize(-1L) == 0L
+            && AppUpdater.cleanAssetSize(AppUpdater.MAX_APK_BYTES + 1L) == 0L
+            && AppUpdater.cleanAssetSize(Long.MAX_VALUE) == 0L,
+        "v1.3.4: isValidAssetSize accepts 1…MAX_APK_BYTES; cleanAssetSize refuses 0, negative and overflowing sizes");
+    String sizeJsonTemplate =
+        "{\"tag_name\":\"v9.9.9\",\"name\":\"size\",\"body\":\"\",\"html_url\":\"https://github.com/WaraGe/PadFont/releases/tag/v9.9.9\",\"assets\":[{\"name\":\"PadFont-9.9.9.apk\",\"browser_download_url\":\"https://github.com/WaraGe/PadFont/releases/download/v9.9.9/PadFont-9.9.9.apk\",\"size\":%s}]}";
+    check(AppUpdater.parseLatestRelease(String.format(sizeJsonTemplate, "-1")).apkSize == 0L
+            && AppUpdater.parseLatestRelease(String.format(sizeJsonTemplate, "0")).apkSize == 0L
+            && AppUpdater.parseLatestRelease(String.format(sizeJsonTemplate, "999999999999999999")).apkSize == 0L
+            && AppUpdater.parseLatestRelease(String.format(sizeJsonTemplate, "1e30")).apkSize == 0L
+            && AppUpdater.parseLatestRelease(String.format(sizeJsonTemplate, "" + (AppUpdater.MAX_APK_BYTES + 1L))).apkSize == 0L
+            && AppUpdater.parseLatestRelease(String.format(sizeJsonTemplate, "" + AppUpdater.MAX_APK_BYTES)).apkSize == AppUpdater.MAX_APK_BYTES
+            && AppUpdater.parseLatestRelease(String.format(sizeJsonTemplate, "573492")).apkSize == 573492L,
+        "v1.3.4: parsed release JSON refuses negative/zero/overflowing/1e30/over-cap asset sizes (apkSize 0) while keeping valid sizes");
+    check(new AppUpdater.Asset("PadFont-9.9.9.apk", "https://x", null, -5L).size == 0L
+            && new AppUpdater.Asset("PadFont-9.9.9.apk", "https://x", null, 0L).size == 0L
+            && new AppUpdater.Asset("PadFont-9.9.9.apk", "https://x", null, AppUpdater.MAX_APK_BYTES + 1L).size == 0L
+            && new AppUpdater.Asset("PadFont-9.9.9.apk", "https://x", null, Long.MAX_VALUE).size == 0L
+            && new AppUpdater.Asset("PadFont-9.9.9.apk", "https://x", null, 573492L).size == 573492L,
+        "v1.3.4: the Asset constructor sanitizes size to 0 for negative/zero/over-cap/overflow values");
+    String updaterV134 = read("src/dev/warage/padfont/AppUpdater.java");
+    check(updaterV134.contains("public static boolean isValidAssetSize(long size)")
+            && updaterV134.contains("public static long cleanAssetSize(long size)")
+            && updaterV134.contains("this.size = cleanAssetSize(size);")
+            && updaterV134.contains("this.apkSize = cleanAssetSize(apkSize);")
+            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.4\";"),
+        "v1.3.4: AppUpdater source applies cleanAssetSize to Asset and Release.apkSize and carries the 1.3.4 User-Agent");
 
     System.out.println("PASS: AppUpdater + manifest JVM tests (" + checks + " checks)");
   }

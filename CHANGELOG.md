@@ -2,6 +2,40 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.3.4 (2026-12-29) — 자산 크기 상한·클립보드 정직성·토글 위생 · 600 dp 1열 버튼·적용 확인 미리보기 · PickedCache/롤백/부팅 훅 원자 교체 · C.10 OTA 체크리스트 (정식)
+
+- **① 교차 패치 (`PadCTS v1.3.5` · `SmoothOS v0.4.4` · `PadRemote v0.1.23` · `NextStop v0.1.25`)**:
+  - `AppUpdater.isValidAssetSize`/`cleanAssetSize`: 자산 `size`는 1 … `MAX_APK_BYTES`(64 MB)만 유효. 0·음수·`1e30`(long 포화)·상한 초과는 0(알 수 없음)으로 정리하고 `Asset` 생성자·`Release.apkSize`에 모두 적용해 `formatBytes`가 가짜 `TB` 크기를 받지 않습니다.
+  - `MainActivity.copyToClipboard` → `boolean` 반환: `null`/빈 문자열 사전 거부, `ClipboardManager` null · `ClipData` null · `RuntimeException` → `false`. 7개 호출처(릴리스 주소 복사·공유 대체·가이드 링크 2경로·PowerShell/CMD 복사·브라우저 대체)가 성공/실패 토스트(`copy_failed_toast` 6개 언어)를 구분합니다.
+  - `update_notes_open`/`update_sha_open` 선호값 위생: 새 버전이 없거나 검증된 대기 APK SHA-256(64-hex)이 없을 때 카드·시작 로드·설치 정리·대기 초기화에서 저장된 펼침 상태를 삭제합니다.
+  - `buildNotes` `#` 제거 선형 스캔과 `LiquidGlassTabBarModel.boundaryHapticDue` 역행 시계 선검사 유지·회귀 테스트 고정.
+- **② 폰트 적용·미리보기 실용성 + 600 dp/360 dp·큰 글꼴 예산**:
+  - 적용 확인(`confirmApply`) 문장이 고정 18 sp(`CompareSample.COMPARE_SP` 삭제) 대신 설정의 미리보기 글꼴 크기(12~40 sp)를 쓰고, 내용을 `ScrollView`에 담아 40 sp/1.15×에서도 `[취소]`/`[적용]`이 밀리지 않습니다.
+  - 적용 범위 3버튼·복구 2버튼·가이드 링크 2버튼을 600 dp에서도 전체 폭 1열(`Views.buttonColumn`)로 바꿔 1.15× 6개 언어 라벨(최대 407 dp)의 줄바꿈을 없앴습니다.
+  - TalkBack: 홈 큰 미리보기와 비교 패널 두 개의 `contentDescription`에 미리보기 글꼴 크기(`PreviewSize.label(sp)`)를 포함.
+  - `CompareSample.sanitizeInput`이 짝 없는 UTF-16 서로게이트 반쪽을 버림(완성 쌍은 보존). `compare_desc` 6개 언어의 “18sp” 안내를 “미리보기 글꼴 크기(12~40 sp)”로 정정.
+- **③ 최근 선택 폰트 캐시 경계 (`PickedCache`)**:
+  - 새 순수 Java `PickedCache`: `cleanName`(제어/양방향 제거 + 80자 서로게이트 안전)·`displayName`·`cacheUsable`(없음/0바이트/48 MB 초과/크기 불일치 거부, 저장 크기 -1·0은 알 수 없음으로 허용).
+  - `restorePickedCache`는 손상·불일치 캐시를 prefs만 지우지 않고 `picked-font.ttf` 파일까지 삭제(`discardPickedCache`). 선호값 타입 손상도 try/catch로 방어.
+- **④ `font.sh` 원자 교체·롤백 보완 + C.10 OTA 체크리스트**:
+  - `FontRepository.failAndRollback`: 롤백의 `cp -f prev/...` 제자리 덮어쓰기를 `.tmp` 복사 후 `mv -f` 원자 교체로 바꾸고, `xml` 폴더를 먼저 지우던 빈틈을 없앴습니다. 이전에 없던 XML은 교체 후 삭제, `.tmp` 잔여물은 복원·정리 스크립트에서 제거.
+  - `assets/padfont/font.sh install_boot_hook`: 공유 `$POST_FS.new` → PID별 `$POST_FS.new.$$` + `mv -f` 교체.
+  - `guide_ota_c10_note` 6개 언어를 ① 임시 루팅 재활성화 → ② KernelSU 권한 → ③ [저장된 폰트 재적용] → [소프트 리부팅] 체크리스트로 확장하고 `GUIDE-v1.0.md`에 같은 절 추가.
+- **⑤ 감사에서 찾은 실제 버그 (파일 / 원인 / 영향 / 테스트)**:
+  - `MainActivity.copyToClipboard`: null/빈 문자열도 성공으로 보고해 “복사했어요” 토스트가 거짓이 되던 문제 → boolean 반환 + 7경로 성공/실패 토스트. 테스트: 소스 검증.
+  - `AppUpdater.Asset`/`Release.apkSize`: 원격 `size`(-1·`1e30`·상한 초과)를 그대로 `formatBytes`에 넘겨 가짜 TB 크기가 나올 수 있던 문제 → `isValidAssetSize`/`cleanAssetSize`. 테스트: 파싱 7종 + Asset 5종 + 소스 검증.
+  - `MainActivity.buildUpdateCard`/`loadUpdateState`: 설치 뒤 남은 `update_notes_open`/`update_sha_open`이 다음 릴리스·설치를 펼친 상태로 여는 문제 → 선호값 위생. 테스트: 소스 검증 2건.
+  - `buildScopePanel`/`buildRecoveryPanel`/`buildGuidePage`: 600 dp 가로 행(124/208 dp 칸)이 1.15× 라벨을 못 담아 줄바꿈되던 문제 → 전체 폭 1열. 테스트: 360/600 dp 폭 예산 + 소스 검증.
+  - `confirmApply`: 고정 18 sp + 스크롤 없음 → `previewSp()` + `ScrollView`. 테스트: 소스 검증.
+  - `restorePickedCache`: 손상 캐시 파일 잔여(최대 48 MB) + 선호값 타입 예외 가능 → `PickedCache` + `discardPickedCache` + try/catch. 테스트: 단위 12종 + 소스 검증.
+  - `CompareSample.sanitizeInput`: 짝 없는 서로게이트 유지 → 쌍 단위 검사. 테스트: 4종.
+  - `FontRepository.failAndRollback`: 롤백 제자리 `cp -f` + `xml` 폴더 선삭제 → `.tmp`→`mv` 원자 교체. 테스트: 샌드박스 롤백 스크립트/잔여물 + `sh -n`.
+  - `font.sh install_boot_hook`: 공유 `$POST_FS.new` 경합 → `$POST_FS.new.$$`. 테스트: 병렬 8회 훅 설치 + 잔여 temp 0.
+  - `Lang.compare_desc`: 낡은 “18sp” 안내 → 미리보기 글꼴 크기(12~40 sp)로 정정.
+- 버전: `v1.3.4` (`versionName="1.3.4"`, `versionCode="48"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.3.3`→`PadFont/1.3.4` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
+- 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 566 · Lang 3,931 · Guide 733 · AppUpdater+manifest 305 · UI model 1,796 · SliderTouchTest 49 · CompareSample 394 · font.sh 32 · CI 도우미 753 — 합계 8,559체크(v1.3.3 8,464 → +95).
+- 릴리스 노트: [docs/releases/v1.3.4.md](docs/releases/v1.3.4.md)
+
 ## v1.3.3 (2026-12-29) — 업데이트 팝업 접기/지문/대기 APK 메타 · 카드 2줄 버튼·SHA-256 접이식 · 교차 감사 패치 (정식)
 
 - **① 업데이트 팝업에도 접기/펼치기 · 서명 지문 요약 · 대기 APK 메타데이터**:

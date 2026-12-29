@@ -125,16 +125,20 @@ install_boot_hook() {
   if [ -f "$POST_FS" ] && ! head -n 3 "$POST_FS" | grep -qF "$HOOK_HEADER"; then
     return 0
   fi
-  cat > "$POST_FS.new" <<'EOF' || { rm -f "$POST_FS.new"; return 1; }
+  # v1.3.4: per-PID temp file like status ($POST_FS.new.$$). The boot hook and the app can run
+  # font.sh at the same time; a shared $POST_FS.new let one run overwrite the other's pending
+  # hook and made the second mv fail under set -e.
+  hook_tmp="$POST_FS.new.$$"
+  cat > "$hook_tmp" <<'EOF' || { rm -f "$hook_tmp"; return 1; }
 #!/system/bin/sh
 # PadFont: system font
 [ -f /data/adb/padfont/font.sh ] && [ -f /data/adb/padfont/mounts.list ] || exit 0
 sh /data/adb/padfont/font.sh apply >/dev/null 2>&1 || true
 EOF
-  chmod 755 "$POST_FS.new" || { rm -f "$POST_FS.new"; return 1; }
+  chmod 755 "$hook_tmp" || { rm -f "$hook_tmp"; return 1; }
   # v1.3.1 audit: a failed rename must not leave a stale half-written boot hook behind; the old
   # hook stays in place and the error is reported to the caller (which only warns).
-  mv -f "$POST_FS.new" "$POST_FS" || { rm -f "$POST_FS.new"; return 1; }
+  mv -f "$hook_tmp" "$POST_FS" || { rm -f "$hook_tmp"; return 1; }
 }
 
 remove_boot_hook() {

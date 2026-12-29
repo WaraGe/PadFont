@@ -838,11 +838,11 @@ public final class UiModelTest {
 
     // ---- 9. v1.2.8 version + documentation coherence (v1.2.7 history kept) ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.3.3\"")
-            && manifest.contains("android:versionCode=\"47\""),
-        "manifest is v1.3.3 / versionCode 47");
+    check(manifest.contains("android:versionName=\"1.3.4\"")
+            && manifest.contains("android:versionCode=\"48\""),
+        "manifest is v1.3.4 / versionCode 48");
     String changelog = read("CHANGELOG.md");
-    check(changelog.contains("## v1.3.3") && changelog.contains("## v1.3.2") && changelog.contains("## v1.3.1") && changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
+    check(changelog.contains("## v1.3.4") && changelog.contains("## v1.3.3") && changelog.contains("## v1.3.2") && changelog.contains("## v1.3.1") && changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
             && changelog.contains("## v1.2.5") && changelog.contains("## v1.2.4")
             && changelog.contains("## v1.2.3") && changelog.contains("## v1.2.2")
             && changelog.contains("## v1.2.1") && changelog.contains("## v1.2")
@@ -917,16 +917,16 @@ public final class UiModelTest {
     boolean readmesOk = true;
     for (String path : readmePaths) {
       String r = read(path);
-      if (!r.contains("v1.3.3") || !r.contains("CHANGELOG.md")
-          || !r.contains("releases/v1.3.3.md") || !r.contains("OPD2515"))
+      if (!r.contains("v1.3.4") || !r.contains("CHANGELOG.md")
+          || !r.contains("releases/v1.3.4.md") || !r.contains("OPD2515"))
         readmesOk = false;
     }
-    check(readmesOk, "all six READMEs + GUIDE carry the v1.3.3 summary, the CHANGELOG link and the v1.3.3 release notes link");
+    check(readmesOk, "all six READMEs + GUIDE carry the v1.3.4 summary, the CHANGELOG link and the v1.3.4 release notes link");
     String readmeKo = read("README.md");
     check(readmeKo.contains("한국어") && readmeKo.contains("English") && readmeKo.contains("简体中文")
             && readmeKo.contains("繁體中文") && readmeKo.contains("日本語") && readmeKo.contains("ไทย")
-            && readmeKo.contains("v1.3.3"),
-        "README.md keeps the 6-language switch links and carries v1.3.3");
+            && readmeKo.contains("v1.3.4"),
+        "README.md keeps the 6-language switch links and carries v1.3.4");
 
     // ---- 10. v1.2: launch popup ON/OFF + snooze + re-create guard, transparency slider ----
     // The old v1.1 behaviour (daily-only check, silent check showing the dialog however it was
@@ -1497,9 +1497,12 @@ public final class UiModelTest {
             && confirmBody.contains("apply_confirm_breakdown_hide")
             && confirmBody.contains("apply_confirm_breakdown_title"),
         "v1.2.6: the missing-character classification breakdown is built from GlyphClass groups");
-    check(confirmBody.contains(".setView(box)") && confirmBody.contains(".setPositiveButton(Lang.t(\"btn_apply\"), (d, w) -> runApply())")
+    check(confirmBody.contains(".setView(confirmScroll)")
+            && confirmBody.contains("ScrollView confirmScroll = new ScrollView(this);")
+            && confirmBody.contains("sentenceView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, PreviewSize.clamp(previewSp()));")
+            && confirmBody.contains(".setPositiveButton(Lang.t(\"btn_apply\"), (d, w) -> runApply())")
             && confirmBody.contains(".setNegativeButton(Lang.t(\"btn_cancel\"), null)"),
-        "v1.2.6: the apply dialog keeps Cancel / Apply with the comparison content as its view");
+        "v1.2.6/v1.3.4: the apply dialog keeps Cancel / Apply with the comparison content in a ScrollView at the preview font size");
     // GlyphClass (pure Java): categories + grouping.
     check(GlyphClass.HANGUL.equals(GlyphClass.categoryKey('뷁')) && GlyphClass.HANGUL.equals(GlyphClass.categoryKey('닭'))
             && GlyphClass.JAMO.equals(GlyphClass.categoryKey(0x1100)) && GlyphClass.JAMO.equals(GlyphClass.categoryKey(0x3131))
@@ -2004,7 +2007,7 @@ public final class UiModelTest {
         "v1.3.0: sanitizeDisplayName cleans controls/bidi and restore(deleteSaved) drops the DIR/prev snapshot");
     String mainV130 = read("src/dev/warage/padfont/MainActivity.java");
     check(mainV130.contains("final String displayName = Diagnostics.clip(queryDisplayName(uri), 80);")
-            && mainV130.contains("String name = Diagnostics.clip(p.getString(P_PICKED_NAME, \"\"), 80);")
+            && mainV130.contains("String name = PickedCache.cleanName(storedName);")
             && mainV130.contains("File leftover = new File(getCacheDir(), \"picked-font.ttf.tmp\");")
             && mainV130.contains("if (leftover.exists()) {")
             && !mainV130.contains("pickedFile = null;\n                  pickedInfo = null;\n                  pickedCoverage = null;\n                  pickedName = null;\n                  pickedError = ferr;"),
@@ -2106,9 +2109,9 @@ public final class UiModelTest {
             && repoV131.contains("if (Character.isHighSurrogate(s.charAt(end - 1))) end--;"),
         "v1.3.1: writeHereDoc aborts without replacing font.sh on a failed write; first-apply rollback drops half-committed canonical files; name cut is surrogate-safe");
     String fontShV131 = read("assets/padfont/font.sh");
-    check(fontShV131.contains("|| { rm -f \"$POST_FS.new\"; return 1; }")
-            && fontShV131.contains("mv -f \"$POST_FS.new\" \"$POST_FS\" || { rm -f \"$POST_FS.new\"; return 1; }"),
-        "v1.3.1: font.sh boot hook cleans .new and keeps the old hook when a write/rename fails");
+    check(fontShV131.contains("|| { rm -f \"$hook_tmp\"; return 1; }")
+            && fontShV131.contains("mv -f \"$hook_tmp\" \"$POST_FS\" || { rm -f \"$hook_tmp\"; return 1; }"),
+        "v1.3.1/v1.3.4: font.sh boot hook cleans its PID temp and keeps the old hook when a write/rename fails");
     // 360 dp / 1.15× large-font budget for the new APK-size caption (caption 12 sp).
     double widestApy = 0;
     for (String code : Lang.CODES) {
@@ -2213,8 +2216,8 @@ public final class UiModelTest {
             && mainV133.contains("if (!AppUpdater.isAllowedReleasePageUrl(url)) return;")
             && mainV133.contains("send.setType(\"text/plain\");")
             && mainV133.contains("startActivity(Intent.createChooser(send, Lang.t(\"update_share_chooser\")));")
-            && mainV133.contains("Toast.makeText(this, Lang.t(\"update_url_copied_toast\"), Toast.LENGTH_LONG).show();"),
-        "v1.3.3: copy/share re-check isAllowedReleasePageUrl and fall back to the clipboard when no share target opens");
+            && mainV133.contains("Lang.t(copied ? \"update_url_copied_toast\" : \"copy_failed_toast\")"),
+        "v1.3.3/v1.3.4: copy/share re-check isAllowedReleasePageUrl and fall back to the clipboard with an honest success/failure toast when no share target opens");
     check(mainV133.contains("private static final class PendingMeta")
             && mainV133.contains("private PendingMeta pendingMeta(File apk)")
             && mainV133.contains("final PendingMeta meta = pendingMeta(apk);")
@@ -2294,6 +2297,135 @@ public final class UiModelTest {
         "docs/releases/v1.3.3.md exists and records the popup/card work, the audit fixes, the APK and v1.3.4 candidates");
     check(read("docs/releases/v1.3.2.md").contains("v1.3.3"),
         "docs/releases/v1.3.2.md still records its v1.3.3 candidates");
+
+    // ---- v1.3.4: asset-size bounds, honest clipboard, pref hygiene, 600 dp budgets, a11y, rollback ----
+    check(AppUpdater.isValidAssetSize(1L) && AppUpdater.isValidAssetSize(573492L)
+            && AppUpdater.isValidAssetSize(AppUpdater.MAX_APK_BYTES)
+            && !AppUpdater.isValidAssetSize(0L) && !AppUpdater.isValidAssetSize(-1L)
+            && !AppUpdater.isValidAssetSize(AppUpdater.MAX_APK_BYTES + 1L)
+            && !AppUpdater.isValidAssetSize(Long.MAX_VALUE)
+            && !AppUpdater.isValidAssetSize(Long.MIN_VALUE)
+            && AppUpdater.cleanAssetSize(573492L) == 573492L
+            && AppUpdater.cleanAssetSize(-1L) == 0L && AppUpdater.cleanAssetSize(0L) == 0L
+            && AppUpdater.cleanAssetSize(Long.MAX_VALUE) == 0L,
+        "v1.3.4: isValidAssetSize accepts 1…MAX_APK_BYTES only; cleanAssetSize turns 0/negative/overflowing values into 0 (unknown)");
+    check(new AppUpdater.Asset("PadFont-9.9.9.apk", "https://x", null, -5L).size == 0L
+            && new AppUpdater.Asset("PadFont-9.9.9.apk", "https://x", null, 0L).size == 0L
+            && new AppUpdater.Asset("PadFont-9.9.9.apk", "https://x", null, AppUpdater.MAX_APK_BYTES + 1L).size == 0L
+            && new AppUpdater.Asset("PadFont-9.9.9.apk", "https://x", null, Long.MAX_VALUE).size == 0L
+            && new AppUpdater.Asset("PadFont-9.9.9.apk", "https://x", null, 573492L).size == 573492L,
+        "v1.3.4: Asset sanitizes its size in the constructor (negative/zero/over-cap/overflow → 0)");
+    String sizeJsonHead = "{\"tag_name\":\"v9.9.9\",\"name\":\"t\",\"body\":\"\",\"html_url\":\"https://github.com/WaraGe/PadFont/releases/tag/v9.9.9\",\"assets\":[{\"name\":\"PadFont-9.9.9.apk\",\"browser_download_url\":\"https://github.com/WaraGe/PadFont/releases/download/v9.9.9/PadFont-9.9.9.apk\",\"size\":";
+    AppUpdater.Release sizeNeg = AppUpdater.parseLatestRelease(sizeJsonHead + "-1}]}");
+    AppUpdater.Release sizeZero = AppUpdater.parseLatestRelease(sizeJsonHead + "0}]}");
+    AppUpdater.Release sizeHuge = AppUpdater.parseLatestRelease(sizeJsonHead + "999999999999999999}]}");
+    AppUpdater.Release sizeExp = AppUpdater.parseLatestRelease(sizeJsonHead + "1e30}]}");
+    AppUpdater.Release sizeMax = AppUpdater.parseLatestRelease(sizeJsonHead + AppUpdater.MAX_APK_BYTES + "}]}");
+    AppUpdater.Release sizeOver = AppUpdater.parseLatestRelease(sizeJsonHead + (AppUpdater.MAX_APK_BYTES + 1L) + "}]}");
+    AppUpdater.Release sizeOk = AppUpdater.parseLatestRelease(sizeJsonHead + "573492}]}");
+    check(sizeNeg.apkSize == 0L && sizeZero.apkSize == 0L && sizeHuge.apkSize == 0L
+            && sizeExp.apkSize == 0L && sizeOver.apkSize == 0L
+            && sizeMax.apkSize == AppUpdater.MAX_APK_BYTES && sizeOk.apkSize == 573492L,
+        "v1.3.4: release JSON with negative/zero/overflowing/1e30/over-cap asset size parses with apkSize 0 (never a bogus TB size)");
+    check(!AppUpdater.formatBytes(sizeExp.apkSize).contains("TB")
+            && AppUpdater.formatBytes(sizeOk.apkSize).equals("573.49 KB"),
+        "v1.3.4: a rejected asset size never reaches formatBytes as TB; a valid 573,492 B shows 573.49 KB");
+
+    String copyMethod = methodBody(mainV133, "private boolean copyToClipboard(String text)");
+    check(copyMethod.contains("if (text == null || text.isEmpty()) return false;")
+            && copyMethod.contains("if (cm == null) return false;")
+            && copyMethod.contains("ClipData clip = ClipData.newPlainText(\"PadFont\", text);")
+            && copyMethod.contains("if (clip == null) return false;")
+            && copyMethod.contains("cm.setPrimaryClip(clip);")
+            && copyMethod.contains("catch (RuntimeException e) {\n      return false;\n    }"),
+        "v1.3.4 clipboard: null/empty text is refused, a null manager/ClipData or exception returns false");
+    check(countOf(mainV133, "Lang.t(copied ?") == 7
+            && countOf(mainV133, "\"copy_failed_toast\"") == 7
+            && !mainV133.contains("private void copyToClipboard") ,
+        "v1.3.4 clipboard: all 7 copy/fallback toasts pick the success or copy_failed_toast string from the boolean result");
+    String buildUpdateV134 = methodBody(mainV133, "private void buildUpdateCard(LinearLayout body)");
+    check(buildUpdateV134.contains("if (!(lastUpdateHadNewer && !lastUpdateTag.isEmpty())")
+            && buildUpdateV134.contains("uiPrefs.edit().remove(P_UPDATE_NOTES_OPEN).apply();")
+            && buildUpdateV134.indexOf("remove(P_UPDATE_NOTES_OPEN)")
+                < buildUpdateV134.indexOf("String notesBody = latestNotesBody;")
+            && buildUpdateV134.contains("if ((pendingInstall == null")
+            && buildUpdateV134.contains("shaPrefs.edit().remove(P_UPDATE_SHA_OPEN).apply();")
+            && buildUpdateV134.indexOf("remove(P_UPDATE_SHA_OPEN)")
+                < buildUpdateV134.indexOf("final boolean shaOpen = shaPrefs.getBoolean(P_UPDATE_SHA_OPEN, false);"),
+        "v1.3.4 pref hygiene: the card drops a stale update_notes_open without a newer release and a stale update_sha_open without a verified pending digest");
+    check(mainV133.contains("if ((!lastUpdateHadNewer || lastUpdateTag.isEmpty()) && notesExpanded) {")
+            && mainV133.contains("if (pendingInstall == null && p.getBoolean(P_UPDATE_SHA_OPEN, false)) {")
+            && mainV133.contains("lastUpdateHadNewer = false;\n    notesExpanded = false;")
+            && mainV133.contains("SharedPreferences sp = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);"),
+        "v1.3.4 pref hygiene: restart load and reconcile also drop stale notes/SHA toggle state");
+
+    // 600 dp boundary button rows: scope (3-up), recovery (2-up) and guide links (2-up) wrapped in
+    // every language at 1.15×; one full-width column (Views.buttonColumn) fits the 600 dp card.
+    String scopeV134 = methodBody(mainV133, "private void buildScopePanel(LinearLayout scopeCard, String compatErr)");
+    String recoveryV134 = methodBody(mainV133, "private void buildRecoveryPanel(LinearLayout runCard)");
+    String guideV134 = methodBody(mainV133, "private void buildGuidePage(LinearLayout page)");
+    check(scopeV134.contains("LinearLayout scopeRow = Views.buttonColumn(scopeCard);")
+            && recoveryV134.contains("LinearLayout subRow = Views.buttonColumn(runCard);")
+            && recoveryV134.contains("LinearLayout reRow = Views.buttonColumn(runCard);")
+            && guideV134.contains("LinearLayout linkColumn = Views.buttonColumn(linksPanel);")
+            && guideV134.contains("for (Guide.Link link : Guide.LINKS)"),
+        "v1.3.4: scope / recovery / guide-link buttons use full-width columns instead of 600 dp horizontal rows that wrapped at 1.15×");
+    double col600 = NarrowLayout.cardContentWidthDp(600) - 36f;
+    double col360 = NarrowLayout.cardContentWidthDp(360) - 36f;
+    double maxScope = 0, maxRecovery = 0, maxLink = 0;
+    for (String code : Lang.CODES) {
+      for (String key : new String[] {"scope_all", "scope_korean", "scope_latin"}) {
+        maxScope = Math.max(maxScope, estWidthDp(Lang.t(code, key), 15f) * 1.15);
+      }
+      for (String key : new String[] {"restore_stock", "soft_reboot", "reapply_saved"}) {
+        maxRecovery = Math.max(maxRecovery, estWidthDp(Lang.t(code, key), 15f) * 1.15);
+      }
+      for (Guide.Link l : Guide.LINKS) {
+        maxLink = Math.max(maxLink, estWidthDp(Lang.t(code, l.labelKey) + " \u2197", 15f) * 1.15);
+      }
+    }
+    check(maxScope <= col360 && maxRecovery <= 2 * col360 && maxLink <= 2 * col360
+            && maxScope <= col600 && maxRecovery <= col600 && maxLink <= col600,
+        "v1.3.4 600 dp budget: scope/recovery/guide-link labels fit the full-width column at 600 dp (" + Math.round(maxScope)+
+            "/" + Math.round(maxRecovery) + "/" + Math.round(maxLink) + "dp ≤ " + Math.round(col600) + "dp); scope fits one line at 360 dp and recovery/links wrap at most 2 lines");
+    check(maxLink > NarrowLayout.buttonTextBudgetDp(600, 2),
+        "v1.3.4 reproduced: the widest guide link label (" + Math.round(maxLink) + "dp) exceeded the old 600 dp 2-up budget "
+            + Math.round(NarrowLayout.buttonTextBudgetDp(600, 2)) + "dp");
+
+    // TalkBack: preview size is part of the hero + compare panel descriptions; apply confirm uses
+    // previewSp() and scrolls.
+    check(read("src/dev/warage/padfont/Views.java")
+            .contains("Lang.t(\"preview_label\") + \", \" + PreviewSize.label(size) + \", \" + sentence")
+            && mainV133.contains("String sizeLabel = PreviewSize.label(sp);")
+            && mainV133.contains("Lang.t(\"compare_default_label\") + \", \" + sizeLabel + \", \" + sentence")
+            && mainV133.contains("pickedView.setContentDescription(pickedLabel + \", \" + sizeLabel + \", \" + sentence)")
+            && mainV133.contains("renderCompareState(\n                defaultView, pickedView, warnBox, note, pickedLabel, tf, coverage, compareSizeSp);"),
+        "v1.3.4 TalkBack: hero sample and both compare panels read the preview size (e.g. 22 sp) with the sentence");
+    check(mainV133.contains("PickedCache.cacheUsable(cache.isFile() ? cache.length() : -1L, size)")
+            && mainV133.contains("private void discardPickedCache(File cache)")
+            && countOf(mainV133, "discardPickedCache(cache)") == 3
+            && mainV133.contains("String name = PickedCache.cleanName(storedName);")
+            && mainV133.contains("final String fname = PickedCache.displayName(displayName);"),
+        "v1.3.4 picked-font cache: size-bounded restore check, guarded prefs read, name clean/fallback and stale-cache file deletion");
+    String repoV134 = read("src/dev/warage/padfont/FontRepository.java");
+    check(repoV134.contains(".append(FONT_FILE).append(\".tmp && mv -f \")")
+            && repoV134.contains(".append(\"/xml/$b.tmp \")")
+            && repoV134.contains(".append(\"/xml/*.tmp \")")
+            && !repoV134.contains(".append(\"/xml && mkdir -p \")"),
+        "v1.3.4 rollback: canonical files are restored through .tmp + mv (never cp -f over a live file) and the xml dir is never deleted beforehand");
+    String fontShV134 = read("assets/padfont/font.sh");
+    check(fontShV134.contains("hook_tmp=\"$POST_FS.new.$$\"")
+            && fontShV134.contains("cat > \"$hook_tmp\" <<'EOF' || { rm -f \"$hook_tmp\"; return 1; }")
+            && fontShV134.contains("mv -f \"$hook_tmp\" \"$POST_FS\" || { rm -f \"$hook_tmp\"; return 1; }"),
+        "v1.3.4 font.sh: the boot hook is written to a per-PID temp (POST_FS.new.$$) and renamed atomically");
+    String notes134 = read("docs/releases/v1.3.4.md");
+    check(notes134.contains("PadFont v1.3.4") && notes134.contains("PadFont-1.3.4.apk")
+            && notes134.contains("versionCode 48") && notes134.contains("isValidAssetSize")
+            && notes134.contains("copyToClipboard") && notes134.contains("PickedCache")
+            && notes134.contains("v1.3.5"),
+        "docs/releases/v1.3.4.md exists and records the audit/cross-patch fixes, the APK and v1.3.5 candidates");
+    check(read("docs/releases/v1.3.3.md").contains("v1.3.4"),
+        "docs/releases/v1.3.3.md still records its v1.3.4 candidates");
 
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
   }

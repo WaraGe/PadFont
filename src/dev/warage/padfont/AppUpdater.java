@@ -22,7 +22,7 @@ import java.util.Map;
 
 /**
  * Update checker for PadFont. It asks the public GitHub Releases API for the latest release of
- * {@link #REPO} (8-second connect/read timeout, {@code User-Agent: PadFont/1.3.3}), compares the
+ * {@link #REPO} (8-second connect/read timeout, {@code User-Agent: PadFont/1.3.4}), compares the
  * tag with the installed version, extracts the {@code PadFont-*.apk} and its {@code .sha256}
  * asset (or the API {@code digest}) and verifies the downloaded APK before it is handed to the
  * system installer. If the API is rate-limited (403) it falls back to the github.com
@@ -43,11 +43,26 @@ public final class AppUpdater {
   public static final String RELEASES_TAG_BASE = "https://github.com/" + REPO + "/releases/tag/";
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
-  public static final String USER_AGENT = "PadFont/1.3.3";
+  public static final String USER_AGENT = "PadFont/1.3.4";
   public static final int TIMEOUT_MS = 8000;
   public static final int DOWNLOAD_READ_TIMEOUT_MS = 30000;
   public static final long MAX_APK_BYTES = 64L * 1024L * 1024L;
   public static final int MAX_NOTES_LINES = 6;
+
+  /**
+   * v1.3.4 (PadCTS v1.3.5 · SmoothOS v0.4.4 cross-patch): true for a plausible APK asset size —
+   * strictly positive and within {@link #MAX_APK_BYTES}. 0 (unknown), negative values and huge or
+   * overflowing numbers from remote release JSON are all rejected so the update card can never
+   * print a bogus size.
+   */
+  public static boolean isValidAssetSize(long size) {
+    return size > 0L && size <= MAX_APK_BYTES;
+  }
+
+  /** v1.3.4: returns {@code size} when {@link #isValidAssetSize(long)} accepts it, else 0 (unknown). */
+  public static long cleanAssetSize(long size) {
+    return isValidAssetSize(size) ? size : 0L;
+  }
   /**
    * v1.3.2 (SmoothOS v0.4.2 / PadCTS v1.3.3 cross-patch): maximum length of any update URL
    * (check, release page, tag Location, download and every redirect hop). GitHub's real
@@ -321,7 +336,10 @@ public final class AppUpdater {
       this.name = name;
       this.url = url;
       this.digest = digest;
-      this.size = size;
+      // v1.3.4 (PadCTS v1.3.5 · NextStop v0.1.25 cross-patch): the asset size comes from remote
+      // release JSON. A 0, negative or overflowing/over-cap value (e.g. 1e30 parses to
+      // Long.MAX_VALUE) is refused and stored as 0 (unknown).
+      this.size = cleanAssetSize(size);
     }
   }
 
@@ -366,7 +384,9 @@ public final class AppUpdater {
       this.draft = draft;
       this.apkName = apkName;
       this.apkUrl = apkUrl;
-      this.apkSize = apkSize;
+      // v1.3.4: the release APK size is always sanitized, so a bogus remote size can never reach
+      // formatBytes() / the update card or dialog.
+      this.apkSize = cleanAssetSize(apkSize);
       this.shaName = shaName;
       this.shaUrl = shaUrl;
       this.digestSha256 = digestSha256;

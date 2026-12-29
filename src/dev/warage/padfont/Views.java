@@ -247,7 +247,8 @@ final class Views {
     sample.setSingleLine(false);
     sample.setMaxLines(size > 28 ? 4 : 3);
     sample.setEllipsize(TextUtils.TruncateAt.END);
-    sample.setContentDescription(Lang.t("preview_label") + ", " + sentence);
+    sample.setContentDescription(
+        Lang.t("preview_label") + ", " + PreviewSize.label(size) + ", " + sentence);
     LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
     p.setMargins(0, 0, 0, dp(c, UiSpec.TWO));
     parent.addView(sample, p);

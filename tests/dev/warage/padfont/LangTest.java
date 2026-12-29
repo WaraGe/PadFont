@@ -521,9 +521,11 @@ public final class LangTest {
             && !mainUi.contains("LinearLayout chips1 = new LinearLayout(this)")
             && !mainUi.contains("LinearLayout chips2 = new LinearLayout(this)"),
         "MainActivity: adaptive 3/5-column icon grid with spacer cells, ellipsized icon labels, both fact chip rows + the v1.2.5 compare chips use chipFlow");
-    int linksAt = mainUi.indexOf("for (int i = 0; i < Guide.LINKS.length; i += 2)");
-    check(linksAt > 0 && mainUi.substring(linksAt, Math.min(mainUi.length(), linksAt + 260)).contains("Views.actions(linksPanel)"),
-        "guide link buttons stack in narrow windows (Views.actions) instead of half-width pair rows");
+    int linksAt = mainUi.indexOf("for (Guide.Link link : Guide.LINKS)");
+    check(linksAt > 0
+            && mainUi.substring(Math.max(0, linksAt - 260), linksAt).contains("Views.buttonColumn(linksPanel)")
+            && !mainUi.contains("for (int i = 0; i < Guide.LINKS.length; i += 2)"),
+        "v1.3.4: guide link buttons use one full-width column (600 dp 2-up rows wrapped in every language at 1.15×)");
 
     // ---- 11. v1.2: 0-100% transparency slider + narrow-window button rows ----
     // v1.1.7 stacked the 3-up Liquid Glass preset row below 600 dp because Russian

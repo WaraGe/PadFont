@@ -10,7 +10,7 @@
 
 在 OPPO Pad Mini 上预览 TTF 或 OTF 字体，单独更换韩文、拉丁文字或同时更换两者。需要临时 root 权限，完全重启后恢复默认字体。
 
-> **v1.3.3** — **更新弹窗的发布说明折叠/展开、签名指纹与待安装 APK 元数据 · 更新卡片按钮两行分离（`[打开版本发布页]` / `[复制地址]`·`[分享]`） · 待安装 APK SHA-256 可折叠全文 · 交叉审计修复（`isSha256Hex` 64 位十六进制校验、发布说明 `#` 去除线性化、`boundaryHapticDue` 时钟回退溢出防护、已安装签名指纹进程缓存、`fetchLatestTag` 首个 URL 策略检查）** — 更新弹窗现在与卡片共享发布说明折叠状态（`update_notes_open`），显示已安装应用与待安装 APK 的签名密钥指纹、待安装 APK 元数据（`PendingMeta`：versionName、versionCode、minSdk、十进制大小），并放入 ScrollView。更新卡片把 `[打开版本发布页]` 单独一行、`[复制地址]`·`[分享]` 放第二行，避免 600 dp/360 dp 下文字被截断，待安装 APK 的 64 位 SHA-256 通过 `[查看完整 SHA-256]`/`[收起 SHA-256]` 展开。审计修复：展开的发布说明每行在 140 字符处被截断、`#` 去除 O(n²)、弹窗缺少滚动、已保存的待安装 APK 名称未校验、`fetchLatestTag` 首个 URL 未做策略检查。详情：[CHANGELOG.md](../CHANGELOG.md) · [v1.3.3 发布说明](releases/v1.3.3.md)
+> **v1.3.4** — **资源大小上限校验（`isValidAssetSize`/`cleanAssetSize`） · 剪贴板复制如实反馈（`copyToClipboard` 布尔返回 + `copy_failed_toast`） · `update_notes_open`/`update_sha_open` 偏好清理 · 600 dp 单列按钮（应用范围、恢复、指南链接） · 应用确认预览字号 + ScrollView · `PickedCache` 边界规则 · `font.sh` 启动钩子按 PID 临时文件 · 回滚 `.tmp`→`mv` 原子替换 · C.10 OTA 检查清单** — 更新卡片和弹窗会把 0、负数、`1e30` 等资源大小当作未知（0），不再显示虚假的 `TB` 大小；所有复制及浏览器/分享回退路径都按实际复制结果显示提示。没有新版本或已验证待安装 SHA 时自动清除折叠状态；在 600 dp 下会换行的应用范围 3 按钮、恢复 2 按钮、指南链接 2 按钮改为整行单列。应用确认句子跟随预览字号（12～40 sp）并可滚动。审计修复：清理损坏的近期字体缓存文件、防御偏好类型异常、TalkBack 读出预览字号、修正过时的 18sp `compare_desc` 文案、移除孤立代理项、启动钩子临时文件按 PID 隔离、回滚改为 `.tmp`→`mv` 原子替换。详情：[CHANGELOG.md](../CHANGELOG.md) · [v1.3.4 发布说明](releases/v1.3.4.md)
 
 > 若旧版提示签名不匹配，请先恢复默认字体并软重启，再卸载应用。卸载会清除数据，重新安装后请再次授予 KernelSU 权限。
 

@@ -769,10 +769,12 @@ public final class FontInspectorTest {
         stageCleanup.equals(
             "rm -rf " + FontRepository.STAGE_DIR + " || true\n"
                 + "rm -f " + FontRepository.STAGE_LIST_FILE + " " + FontRepository.LIST_FILE + ".new "
-                + FontRepository.META_FILE + ".new " + FontRepository.DIR + "/font.sh.new || true\n"),
-        "staging cleanup removes only the stage slot and half-written canonical files");
-    check(!stageCleanup.contains(FontRepository.FONT_FILE), "staging cleanup keeps the saved font copy");
-    check(!stageCleanup.contains(FontRepository.DIR + "/xml"), "staging cleanup keeps the saved xml dir");
+                + FontRepository.META_FILE + ".new " + FontRepository.DIR + "/font.sh.new "
+                + FontRepository.DIR + "/xml/*.tmp " + FontRepository.FONT_FILE + ".tmp "
+                + FontRepository.LIST_FILE + ".tmp " + FontRepository.META_FILE + ".tmp || true\n"),
+        "staging cleanup removes only the stage slot and half-written canonical files (plus .tmp rollback siblings)");
+    check(!stageCleanup.contains(FontRepository.FONT_FILE + " "), "staging cleanup keeps the saved font copy");
+    check(!stageCleanup.contains("rm -rf " + FontRepository.DIR + "/xml"), "staging cleanup keeps the saved xml dir");
     check(!stageCleanup.contains(FontRepository.META_FILE + " "), "staging cleanup keeps canonical meta");
     check(!stageCleanup.contains(FontRepository.LIST_FILE + " "), "staging cleanup keeps canonical mounts list");
     File scf = new File(writeDir, "staging-cleanup.sh");
@@ -816,12 +818,13 @@ public final class FontInspectorTest {
             && fontShSrc.contains("rm -f \"$tmp\" 2>/dev/null || true"),
         "v1.3.2: a failed status write/rename removes only this PID's temp file and never aborts the caller");
     check(
-        fontShSrc.contains("cat > \"$POST_FS.new\"") && fontShSrc.contains("mv -f \"$POST_FS.new\" \"$POST_FS\""),
-        "v1.2.9: font.sh writes the boot hook to .new then renames");
+        fontShSrc.contains("hook_tmp=\"$POST_FS.new.$$\"")
+            && fontShSrc.contains("cat > \"$hook_tmp\"") && fontShSrc.contains("mv -f \"$hook_tmp\" \"$POST_FS\""),
+        "v1.2.9/v1.3.4: font.sh writes the boot hook to a per-PID temp then renames");
     check(
-        fontShSrc.contains("|| { rm -f \"$POST_FS.new\"; return 1; }")
-            && fontShSrc.contains("mv -f \"$POST_FS.new\" \"$POST_FS\" || { rm -f \"$POST_FS.new\"; return 1; }"),
-        "v1.3.1 audit: a failed boot-hook write/chmod/rename removes .new and keeps the old hook");
+        fontShSrc.contains("|| { rm -f \"$hook_tmp\"; return 1; }")
+            && fontShSrc.contains("mv -f \"$hook_tmp\" \"$POST_FS\" || { rm -f \"$hook_tmp\"; return 1; }"),
+        "v1.3.1/v1.3.4 audit: a failed boot-hook write/chmod/rename removes the temp and keeps the old hook");
     // v1.3.1 audit: writeHereDoc no longer falls through to `mv` after a failed/partial cat.
     check(
         restoreFull.contains("if [ $? -ne 0 ]; then rm -f " + FontRepository.DIR + "/font.sh.new; echo 'write failed: ")
@@ -1764,6 +1767,21 @@ public final class FontInspectorTest {
         "v1.2.8: the rollback re-mounts the old canonical files: " + fake7.mountedSources);
     check(fake7.scripts.stream().anyMatch(s -> s.startsWith("rm -rf " + FontRepository.DIR + "/prev.tmp")),
         "v1.2.8: the snapshot script runs before the commit move");
+    // v1.3.4 audit: the rollback restores canonical files via sibling .tmp + atomic mv (never
+    // `cp -f` directly over a live file) and leaves no .tmp sibling behind.
+    String rollbackScript7 =
+        fake7.scripts.stream()
+            .filter(s -> s.contains("/prev/custom.ttf"))
+            .findFirst()
+            .orElse("");
+    check(rollbackScript7.contains("/prev/custom.ttf " + FontRepository.FONT_FILE + ".tmp && mv -f ")
+            && rollbackScript7.contains("/prev/mounts.list " + FontRepository.LIST_FILE + ".tmp && mv -f ")
+            && rollbackScript7.contains("/xml/$b.tmp && mv -f ")
+            && !rollbackScript7.contains("rm -rf " + FontRepository.DIR + "/xml && mkdir -p "),
+        "v1.3.4: the rollback script copies to .tmp siblings and renames each canonical file atomically (no in-place truncate, no xml-dir hole)");
+    check(!new File(pf7, "custom.ttf.tmp").exists() && !new File(pf7, "mounts.list.tmp").exists()
+            && !new File(pf7, "meta.tmp").exists() && !new File(pf7, "xml/fonts.xml.tmp").exists(),
+        "v1.3.4: no .tmp rollback sibling is left after the rollback finishes");
 
     // v1.2.8 rollback safety: a prep failure BEFORE the @@had marker leaves hadSaved=false in
     // Java, but the saved configuration is still on disk. The rollback must decide on-device:
