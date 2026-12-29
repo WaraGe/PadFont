@@ -193,10 +193,10 @@ if grep -qF 'android:configChanges="uiMode|orientation|screenSize|screenLayout|s
 else
   fail "configChanges lacks fontScale|density|locale|layoutDirection: a background config change destroys the activity mid-apply and lets a second apply overlap the running su script"
 fi
-if grep -qF 'android:versionName="1.3.10"' AndroidManifest.xml && grep -qF 'android:versionCode="54"' AndroidManifest.xml; then
-  ok "manifest version 1.3.10 / code 54"
+if grep -qF 'android:versionName="1.3.11"' AndroidManifest.xml && grep -qF 'android:versionCode="55"' AndroidManifest.xml; then
+  ok "manifest version 1.3.11 / code 55"
 else
-  fail "manifest version is not 1.3.10 / code 54"
+  fail "manifest version is not 1.3.11 / code 55"
 fi
 if command -v python3 >/dev/null 2>&1; then
   PERM_OUT=$(python3 - <<'PYEOF'
@@ -823,7 +823,7 @@ for needle in \
   'https://api.github.com/repos/' \
   'REPO = "WaraGe/PadFont"' \
   'RELEASES_LATEST_API' \
-  'USER_AGENT = "PadFont/1.3.10"' \
+  'USER_AGENT = "PadFont/1.3.11"' \
   'RELEASES_LATEST_WEB' \
   'fetchLatestTag(' \
   'fallbackRelease(' \
@@ -955,10 +955,10 @@ else
 fi
 for code in en zh ja ru th; do
   f="docs/README.$code.md"
-  if [ -f "$f" ] && grep -qF 'v1.3.10' "$f" && grep -qF 'CHANGELOG.md' "$f" && grep -qF 'releases/v1.3.10.md' "$f" && grep -qF 'INTERNET' "$f" && grep -qF 'OPD2515' "$f"; then
-    ok "docs/README.$code.md presents v1.3.10, the INTERNET update note, OPD2515 and the CHANGELOG / v1.3.10 notes links"
+  if [ -f "$f" ] && grep -qF 'v1.3.11' "$f" && grep -qF 'CHANGELOG.md' "$f" && grep -qF 'releases/v1.3.11.md' "$f" && grep -qF 'INTERNET' "$f" && grep -qF 'OPD2515' "$f"; then
+    ok "docs/README.$code.md presents v1.3.11, the INTERNET update note, OPD2515 and the CHANGELOG / v1.3.11 notes links"
   else
-    fail "docs/README.$code.md is missing v1.3.10 presentation pieces"
+    fail "docs/README.$code.md is missing v1.3.11 presentation pieces"
   fi
 done
 if grep -qF 'v1.0.0' docs/releases/v1.0.0.md && grep -qF 'SHA-256' docs/releases/v1.0.0.md && grep -qF 'OPD2515' docs/releases/v1.0.0.md && grep -qF 'Liquid Glass' docs/releases/v1.0.0.md && grep -qF 'REQUEST_INSTALL_PACKAGES' docs/releases/v1.0.0.md; then
@@ -1083,7 +1083,7 @@ done
 if [ -f docs/releases/v1.3.3.md ] && grep -qF 'PadFont v1.3.3' docs/releases/v1.3.3.md && grep -qF 'PadFont-1.3.3.apk' docs/releases/v1.3.3.md && grep -qF 'versionCode 47' docs/releases/v1.3.3.md && grep -qF 'isSha256Hex' docs/releases/v1.3.3.md && grep -qF 'update_sha_open' docs/releases/v1.3.3.md && grep -qF 'PendingMeta' docs/releases/v1.3.3.md && grep -qF 'v1.3.4' docs/releases/v1.3.3.md; then ok "docs/releases/v1.3.3.md exists with the APK, versionCode 47, audit fixes and v1.3.4 candidates"; else fail "docs/releases/v1.3.3.md is missing or incomplete"; fi
 
 echo "[17] v1.3.4: asset-size bounds, honest clipboard, pref hygiene, 600 dp columns, a11y, atomic rollback"
-for needle in 'public static boolean isValidAssetSize(long size)' 'public static long cleanAssetSize(long size)' 'this.size = cleanAssetSize(size);' 'this.apkSize = cleanAssetSize(apkSize);' 'USER_AGENT = "PadFont/1.3.10";'; do
+for needle in 'public static boolean isValidAssetSize(long size)' 'public static long cleanAssetSize(long size)' 'this.size = cleanAssetSize(size);' 'this.apkSize = cleanAssetSize(apkSize);' 'USER_AGENT = "PadFont/1.3.11";'; do
   if grep -qF -- "$needle" "$UPD"; then ok "v1.3.4 AppUpdater has: $needle"; else fail "v1.3.4 AppUpdater missing: $needle"; fi
 done
 if [ -f src/dev/warage/padfont/PickedCache.java ] && grep -qF 'public static boolean cacheUsable(long fileLength, long savedSize)' src/dev/warage/padfont/PickedCache.java && grep -qF 'PickedCache.java' tests/run-tests.sh; then ok "v1.3.4 PickedCache model wired into run-tests.sh"; else fail "v1.3.4 PickedCache missing or not wired"; fi
@@ -1105,7 +1105,7 @@ done
 if [ -f docs/releases/v1.3.4.md ] && grep -qF 'PadFont v1.3.4' docs/releases/v1.3.4.md && grep -qF 'PadFont-1.3.4.apk' docs/releases/v1.3.4.md && grep -qF 'versionCode 48' docs/releases/v1.3.4.md && grep -qF 'isValidAssetSize' docs/releases/v1.3.4.md && grep -qF 'copyToClipboard' docs/releases/v1.3.4.md && grep -qF 'PickedCache' docs/releases/v1.3.4.md && grep -qF 'v1.3.5' docs/releases/v1.3.4.md; then ok "docs/releases/v1.3.4.md exists with the APK, versionCode 48, audit fixes and v1.3.5 candidates"; else fail "docs/releases/v1.3.4.md is missing or incomplete"; fi
 
 echo "[18] v1.3.5: popup link rows, 3-line check history, release-path binding, typed prefs, compare filter"
-for needle in 'static boolean releaseDownloadPath(String path)' 'return releaseDownloadPath(path);' 'path.equals("/repos/" + REPO + "/releases")' 'static Object parseJsonDocument(String json)' 'USER_AGENT = "PadFont/1.3.10";'; do
+for needle in 'static boolean releaseDownloadPath(String path)' 'return releaseDownloadPath(path);' 'path.equals("/repos/" + REPO + "/releases")' 'static Object parseJsonDocument(String json)' 'USER_AGENT = "PadFont/1.3.11";'; do
   if grep -qF -- "$needle" "$UPD"; then ok "v1.3.5 AppUpdater has: $needle"; else fail "v1.3.5 AppUpdater missing: $needle"; fi
 done
 if [ -f src/dev/warage/padfont/UpdateHistory.java ] && grep -qF 'public static final int MAX_RECORDS = 5;' src/dev/warage/padfont/UpdateHistory.java && grep -qF 'public static final int MAX_ERROR_CHARS = 120;' src/dev/warage/padfont/UpdateHistory.java && grep -qF 'UpdateHistory.java' tests/run-tests.sh; then ok "v1.3.5 UpdateHistory model wired into run-tests.sh"; else fail "v1.3.5 UpdateHistory missing or not wired"; fi
@@ -1179,10 +1179,10 @@ done
 for needle in 'public static final long NO_DEADLINE = Long.MAX_VALUE;' 'public static int hopTimeout(int configuredMs, long deadlineNanos, long nowNanos)' 'leftNanos % 1_000_000L == 0L' 'return nowNanos >= deadlineNanos;' ; do
   if grep -qF -- "$needle" "$UPDCHECK"; then ok "v1.3.9 UpdateCheck has: $needle"; else fail "v1.3.9 UpdateCheck missing: $needle"; fi
 done
-for needle in 'interface RetryListener' 'void onRetry(int retry, int totalRetries);' 'public static long downloadToFile(String url, File dst, RetryListener listener)' 'RetryListener retryListener,' 'retryListener.onRetry(attempt, totalRetries);' 'public static boolean isInterruptError(String error)' 'if (t instanceof Error) {' 'if (Thread.currentThread().isInterrupted()) throw new IOException("interrupted");' 'if (!handedOff) c.disconnect();' 'USER_AGENT = "PadFont/1.3.10";' ; do
+for needle in 'interface RetryListener' 'void onRetry(int retry, int totalRetries);' 'public static long downloadToFile(String url, File dst, RetryListener listener)' 'RetryListener retryListener,' 'retryListener.onRetry(attempt, totalRetries);' 'public static boolean isInterruptError(String error)' 'if (t instanceof Error) {' 'if (Thread.currentThread().isInterrupted()) throw new IOException("interrupted");' 'if (!handedOff) c.disconnect();' 'USER_AGENT = "PadFont/1.3.11";' ; do
   if grep -qF -- "$needle" "$UPD"; then ok "v1.3.9 AppUpdater has: $needle"; else fail "v1.3.9 AppUpdater missing: $needle"; fi
 done
-for needle in 'P_UPDATE_HISTORY_FILTER = "update_check_history_filter"' 'P_UPDATE_HISTORY_OPEN = "update_history_open"' 'UpdateHistory.rateLine(checkHistory)' 'Views.filterChip(' 'UpdateHistory.chipLabel(f, checkHistory)' 'UpdateHistory.filter(checkHistory, currentFilter)' 'UpdateHistory.emptyFilterText(currentFilter)' 'this::cancelUpdateDownload' 'private void cancelUpdateDownload()' 'if (t != null) t.interrupt();' 'UPDATE_DOWNLOAD_THREAD' '(retry, totalRetries) ->' 'running.onRetry(retry, totalRetries)' 'public void onRetry(int retry, int totalRetries)' 'Lang.f("update_download_retry", retry, totalRetries)' 'AppUpdater.isInterruptError(msg)' 'Lang.t("update_download_canceled")' 'Thread.interrupted();' 'checkStartNanos' 'UpdateHistory.cleanElapsed((System.nanoTime() - checkStartNanos) / 1_000_000L)' 'UpdateHistory.elapsedText(hist.get(0).elapsedMs)' '.remove(P_UPDATE_HISTORY_FILTER)' 'confirmClearCheckHistory(final Runnable onCleared)' 'Lang.t(historyOpen ? "update_history_less" : "update_history_more")' 'Lang.t("update_diag_share_btn"), this::shareUpdateDiagnostics' ; do
+for needle in 'P_UPDATE_HISTORY_FILTER = "update_check_history_filter"' 'P_UPDATE_HISTORY_OPEN = "update_history_open"' 'UpdateHistory.rateLine(checkHistory)' 'Views.filterChip(' 'UpdateHistory.chipLabel(f, checkHistory)' 'UpdateHistory.filter(checkHistory, currentFilter)' 'UpdateHistory.emptyFilterText(currentFilter)' 'this::cancelUpdateDownload' 'private void cancelUpdateDownload()' 'if (t != null) t.interrupt();' 'UPDATE_DOWNLOAD_THREAD' '(retry, totalRetries) ->' 'running.onRetry(retry, totalRetries)' 'public void onRetry(int retry, int totalRetries)' 'Lang.f("update_download_retry", retry, totalRetries)' 'AppUpdater.isInterruptError(msg)' 'Lang.t("update_download_canceled")' 'Thread.interrupted();' 'checkStartNanos' 'UpdateHistory.cleanElapsed((System.nanoTime() - checkStartNanos) / 1_000_000L)' 'UpdateHistory.elapsedText(hist.get(0).elapsedMs)' '.remove(P_UPDATE_HISTORY_FILTER)' 'confirmClearCheckHistory(final Runnable onCleared)' 'UpdateHistory.toggleLabel(historyOpen)' 'UpdateHistory.toggleA11y(dialogShown, historyOpen)' 'Lang.t("update_diag_share_btn"), this::shareUpdateDiagnostics' ; do
   if grep -qF -- "$needle" "$MAIN"; then ok "v1.3.9 MainActivity has: $needle"; else fail "v1.3.9 MainActivity missing: $needle"; fi
 done
 for needle in 'static TextView filterChip(Context c, String label, boolean selected, Runnable onClick)' 'Lang.f("a11y_chip_selected", label)' 't.setSelected(selected);' ; do
@@ -1201,7 +1201,7 @@ done
 for needle in 'public static String maskTokens(String raw)' 'static boolean sensitiveParamName(String name)' 'public static String timeoutBudgetLabel()' 'update_reason_timeout_budget' 'public static String filterStateLine(String filter, List<Record> records)' 'public static String diagShareSubject(String version)' 'public static String diagShareBody(' 'update_diag_summary' 'return Diagnostics.clip(maskTokens(Diagnostics.clean(bounded)), MAX_ERROR_CHARS);' ; do
   if grep -qF -- "$needle" "$HIST"; then ok "v1.3.10 UpdateHistory has: $needle"; else fail "v1.3.10 UpdateHistory missing: $needle"; fi
 done
-for needle in 'public static final int DOWNLOAD_TOTAL_MS = 180_000;' 'public static long downloadDeadline(long startNanos)' 'startNanos > Long.MAX_VALUE - add ? Long.MAX_VALUE : startNanos + add;' 'int hopConnect = UpdateCheck.hopTimeout(connectTimeoutMs, deadlineNanos, System.nanoTime());' 'UpdateCheck.remainingMs(deadlineNanos, System.nanoTime()) <= pause' 'USER_AGENT = "PadFont/1.3.10";' ; do
+for needle in 'public static final int DOWNLOAD_TOTAL_MS = 180_000;' 'public static long downloadDeadline(long startNanos)' 'startNanos > Long.MAX_VALUE - add ? Long.MAX_VALUE : startNanos + add;' 'int hopConnect = UpdateCheck.hopTimeout(connectTimeoutMs, deadlineNanos, System.nanoTime());' 'UpdateCheck.remainingMs(deadlineNanos, System.nanoTime()) <= pause' 'USER_AGENT = "PadFont/1.3.11";' ; do
   if grep -qF -- "$needle" "$UPD"; then ok "v1.3.10 AppUpdater has: $needle"; else fail "v1.3.10 AppUpdater missing: $needle"; fi
 done
 for needle in 'private void buildPrefsBackupSection(LinearLayout page)' 'buildPrefsBackupSection(page);' 'private void copyPrefsBackup()' 'private void showRestorePrefsDialog()' 'private int applyPrefsBackup(PrefsBackup.Restore r)' 'PrefsBackup.export(snapshotPrefs(p))' 'PrefsBackup.parse(text)' 'for (String key : PrefsBackup.allKeys()) {' 'UpdateHistory.diagShareBody(version, report, currentFilter, checkHistory())' 'UpdateHistory.diagShareSubject(version)' 'this::copyPrefsBackup' 'this::showRestorePrefsDialog' ; do
@@ -1213,6 +1213,28 @@ for needle in '"update_reason_timeout_budget"' '"update_diag_subject"' '"update_
 done
 if [ -f docs/releases/v1.3.10.md ] && grep -qF 'PadFont v1.3.10' docs/releases/v1.3.10.md && grep -qF 'PadFont-1.3.10.apk' docs/releases/v1.3.10.md && grep -qF 'versionCode 54' docs/releases/v1.3.10.md && grep -qF 'PrefsBackup' docs/releases/v1.3.10.md && grep -qF 'maskTokens' docs/releases/v1.3.10.md && grep -qF 'DOWNLOAD_TOTAL_MS' docs/releases/v1.3.10.md && grep -qF 'update_reason_timeout_budget' docs/releases/v1.3.10.md && grep -qF 'update_diag_subject' docs/releases/v1.3.10.md && grep -qF 'v1.3.11' docs/releases/v1.3.10.md; then ok "docs/releases/v1.3.10.md exists with the APK, versionCode 54, the new features, audit fixes and v1.3.11 candidates"; else fail "docs/releases/v1.3.10.md is missing or incomplete"; fi
 if grep -qF 'v1.3.10' README.md && grep -qF 'releases/v1.3.10.md' README.md && grep -qF 'v1.3.10' GUIDE-v1.0.md && grep -qF '## v1.3.10' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.10"; else fail "README/GUIDE/CHANGELOG missing v1.3.10"; fi
+
+echo "[24] v1.3.11: download progress % (UpdateProgress), filter stats line, diagnostics extension (last download · filter stats · collapse), collapse parity, audit"
+PROG=src/dev/warage/padfont/UpdateProgress.java
+if [ -f "$PROG" ] && grep -qF 'public final class UpdateProgress' "$PROG" && grep -qF 'UpdateProgress.java' tests/run-tests.sh; then ok "v1.3.11 UpdateProgress model wired into run-tests.sh"; else fail "v1.3.11 UpdateProgress missing or not wired"; fi
+for needle in 'public static boolean isDeterminate(long total)' 'public static int percent(long done, long total)' 'public static String size(long bytes)' 'public static String format(long done, long total)'; do
+  if grep -qF -- "$needle" "$PROG"; then ok "v1.3.11 UpdateProgress has: $needle"; else fail "v1.3.11 UpdateProgress missing: $needle"; fi
+done
+for needle in 'public static final long PROGRESS_MIN_STEP_BYTES = 64L * 1024L;' 'interface ProgressListener' 'void onProgress(long bytesRead, long totalBytes);' 'static boolean shouldNotifyProgress(' 'notifyProgress(progress, 0L, -1L);' 'final long progressTotal = declared > 0L ? declared : -1L;' 'shouldNotifyProgress(notified, lastNotifiedDone, total, progressTotal)' 'if (lastNotifiedDone != total) {' 'String url, File dst, RetryListener listener, ProgressListener progress)' 'notifyProgress(progress, 0L, progressTotal);'; do
+  if grep -qF -- "$needle" "$UPD"; then ok "v1.3.11 AppUpdater has: $needle"; else fail "v1.3.11 AppUpdater missing: $needle"; fi
+done
+for needle in 'public static final int MIN_COLLAPSE_RECORDS = 3;' 'public static boolean collapsible(List<Record> shown)' 'public static List<Record> visibleRecords(List<Record> shown, boolean expanded)' 'public static String toggleLabel(boolean expanded)' 'public static String toggleA11y(List<Record> shown, boolean expanded)' 'public static String filterStatsLine(String filter, List<Record> records)' 'public static String collapseStateLine(String filter, List<Record> records, boolean open)' 'public static String lastDownloadLine(' 'update_diag_last_download' 'update_diag_filter_stats' 'update_diag_collapse' 'update_collapse_closed'; do
+  if grep -qF -- "$needle" "$HIST"; then ok "v1.3.11 UpdateHistory has: $needle"; else fail "v1.3.11 UpdateHistory missing: $needle"; fi
+done
+for needle in 'P_UPDATE_LAST_DL_AT = "update_last_download_at"' 'P_UPDATE_LAST_DL_RESULT = "update_last_download_result"' 'P_UPDATE_LAST_DL_FILE = "update_last_download_file"' 'P_UPDATE_LAST_DL_DETAIL = "update_last_download_detail"' 'private static final class DownloadProgress {' 'private static volatile DownloadProgress downloadProgress =' 'static String downloadProgressText()' 'private void applyUpdateStateText()' 'updateStateView = stateView;' 'private static volatile boolean updateDownloadCancelRequested;' 'private static volatile boolean updateDownloadCanceling;' 'updateDownloadCancelRequested = true;' 'updateDownloadCanceling = true;' 'noteDownloadProgress(bytesRead, totalBytes);' 'noteDownloadRetry(retry, totalRetries);' 'public void onDownloadProgress(long bytesRead, long totalBytes)' 'updateMessage = downloadProgressText();' 'UpdateHistory.filterStatsLine(currentFilter, checkHistory)' 'UpdateHistory.filterStatsLine(dialogFilter, dialogHistory)' 'UpdateHistory.collapseStateLine(' 'UpdateHistory.lastDownloadLine(' 'UpdateHistory.toggleLabel(historyOpen)' 'UpdateHistory.toggleA11y(dialogShown, historyOpen)' 'UpdateHistory.visibleRecords(dialogShown, !historyCollapsible || historyOpen)' '.remove(P_UPDATE_HISTORY_OPEN)' 'if (updateDownloadCancelRequested) {' 'UpdateDelivery target = UPDATE_DOWNLOAD.peek();' 'UpdateDelivery running = UPDATE_DOWNLOAD.peek();' 'String live = downloadProgressText();' 'applyUpdateStateText();' 'resetDownloadProgress();'; do
+  if grep -qF -- "$needle" "$MAIN"; then ok "v1.3.11 MainActivity has: $needle"; else fail "v1.3.11 MainActivity missing: $needle"; fi
+done
+if ! grep -qF 'final UpdateDelivery running = UPDATE_DOWNLOAD.peek();' "$MAIN"; then ok "v1.3.11 audit: retry/verify callbacks are peeked inside the main-thread runnable (no stale worker-thread capture)"; else fail "v1.3.11 audit: stale worker-thread peek capture is back"; fi
+for needle in '"update_history_toggle_a11y"' '"update_download_progress"' '"update_download_retry_prefix"' '"update_filter_stats"' '"update_filter_stats_rate"' '"update_collapse_flat"' '"update_collapse_open"' '"update_collapse_closed"' '"update_last_dl_ok"' '"update_last_dl_canceled"' '"update_last_dl_space"' '"update_last_dl_failed"' '"update_diag_last_download"' '"update_diag_filter_stats"' '"update_diag_collapse"'; do
+  if grep -qF -- "$needle" "$LANG"; then ok "v1.3.11 Lang has: $needle"; else fail "v1.3.11 Lang missing: $needle"; fi
+done
+if [ -f docs/releases/v1.3.11.md ] && grep -qF 'PadFont v1.3.11' docs/releases/v1.3.11.md && grep -qF 'PadFont-1.3.11.apk' docs/releases/v1.3.11.md && grep -qF 'versionCode 55' docs/releases/v1.3.11.md && grep -qF 'UpdateProgress' docs/releases/v1.3.11.md && grep -qF 'filterStatsLine' docs/releases/v1.3.11.md && grep -qF 'collapseStateLine' docs/releases/v1.3.11.md && grep -qF 'lastDownloadLine' docs/releases/v1.3.11.md && grep -qF 'update_download_progress' docs/releases/v1.3.11.md && grep -qF 'v1.3.12' docs/releases/v1.3.11.md; then ok "docs/releases/v1.3.11.md exists with the APK, versionCode 55, the new features, audit fixes and v1.3.12 candidates"; else fail "docs/releases/v1.3.11.md is missing or incomplete"; fi
+if grep -qF 'v1.3.11' README.md && grep -qF 'releases/v1.3.11.md' README.md && grep -qF 'v1.3.11' GUIDE-v1.0.md && grep -qF '## v1.3.11' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.11"; else fail "README/GUIDE/CHANGELOG missing v1.3.11"; fi
 
 echo ""
 if [ "$fails" -gt 0 ]; then

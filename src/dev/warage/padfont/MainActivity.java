@@ -115,8 +115,44 @@ public final class MainActivity extends Activity {
   private static final String P_UPDATE_HISTORY_FILTER = "update_check_history_filter";
   /** v1.3.9: whether the update popup's "확인 기록 자세히" section is expanded (ui prefs). */
   private static final String P_UPDATE_HISTORY_OPEN = "update_history_open";
+  /** v1.3.11: the last download outcome (time, result code, file, cleaned reason) for diagnostics. */
+  private static final String P_UPDATE_LAST_DL_AT = "update_last_download_at";
+  private static final String P_UPDATE_LAST_DL_RESULT = "update_last_download_result";
+  private static final String P_UPDATE_LAST_DL_FILE = "update_last_download_file";
+  private static final String P_UPDATE_LAST_DL_DETAIL = "update_last_download_detail";
   /** v1.3.9: the thread running the in-flight update download; [다운로드 취소] interrupts it. */
   private static volatile Thread UPDATE_DOWNLOAD_THREAD;
+  /**
+   * v1.3.11 audit: set by cancelUpdateDownload() before the worker starts so an early cancel is
+   * never lost (the worker checks it before its first hop and interrupts itself).
+   */
+  private static volatile boolean updateDownloadCancelRequested;
+  /**
+   * v1.3.11 audit: true from [다운로드 취소] until the download result is delivered. The progress
+   * line shows the "취소하는 중…" sentence instead of the last percentage, even after a re-render.
+   */
+  private static volatile boolean updateDownloadCanceling;
+  /**
+   * v1.3.11: immutable download-progress snapshot (the worker replaces it, the UI reads it). One
+   * volatile reference means the screen never sees a mixed state like retry=1 with the previous
+   * try's byte count — retry, bytes and total always change together (PadCTS v1.3.13 parity).
+   */
+  private static final class DownloadProgress {
+    final long done;
+    final long total;
+    final int retry;
+    final int retryMax;
+
+    DownloadProgress(long done, long total, int retry, int retryMax) {
+      this.done = done;
+      this.total = total;
+      this.retry = retry;
+      this.retryMax = retryMax;
+    }
+  }
+
+  private static volatile DownloadProgress downloadProgress =
+      new DownloadProgress(0L, -1L, 0, 0);
   private static final long UPDATE_INTERVAL_MS = 24L * 60L * 60L * 1000L;
 
   private final RootRunner root = new RootRunner();
@@ -161,6 +197,12 @@ public final class MainActivity extends Activity {
   private interface UpdateDelivery {
     /** v1.3.9: the download failed a try and will retry — retry 1..totalRetries ("다시 시도 1/2"). */
     void onRetry(int retry, int totalRetries);
+
+    /**
+     * v1.3.11: called on the main thread with throttled download progress — bytes written so far
+     * and the Content-Length total (-1 when the response declared none).
+     */
+    void onDownloadProgress(long bytesRead, long totalBytes);
 
     /** The download finished and SHA-256 verification is starting (progress line). */
     void onVerifying();
@@ -209,6 +251,12 @@ public final class MainActivity extends Activity {
   private boolean updateChecking;
   private boolean updateDownloading;
   private String updateMessage = "";
+  /**
+   * v1.3.11: the UPDATE card's status line view while it is drawn — throttled download progress
+   * and retry updates change its text in place instead of rebuilding the whole page. Cleared on
+   * every render.
+   */
+  private TextView updateStateView;
   private long lastUpdateCheckMs;
   private String lastUpdateTag = "";
   private boolean lastUpdateHadNewer;
@@ -669,6 +717,7 @@ public final class MainActivity extends Activity {
     // commit, so the focus-loss handler must leave drafts alone.
     rebuildingPage = true;
     frame.removeAllViews();
+    updateStateView = null;
 
     // v1.2.2: flat neutral backdrop behind the transparent cards and dock (clean off-white in
     // light mode, deep neutral dark in dark mode). No gradient and no coloured orbs.
@@ -758,6 +807,7 @@ public final class MainActivity extends Activity {
       return;
     }
     rebuildingPage = true;
+    updateStateView = null;
     try {
       LinearLayout page = Views.page(this, UiSpec.PAGE_BOTTOM_PADDING);
       buildPage(page);
@@ -2037,6 +2087,8 @@ public final class MainActivity extends Activity {
     // v1.3.8 accessibility: the status line changes asynchronously (checking → result).
     stateView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
     body.addView(stateView);
+    // v1.3.11: throttled progress / retry updates write into this view instead of re-rendering.
+    updateStateView = stateView;
 
     // v1.3.5 (SmoothOS v0.4.5 · PadRemote v0.1.24 cross-patch): the last three check results
     // (success/failure · time — cleaned reason) so a flaky connection is visible at a glance.
@@ -2082,6 +2134,10 @@ public final class MainActivity extends Activity {
       LinearLayout.LayoutParams filterParams = new LinearLayout.LayoutParams(-1, -2);
       filterParams.setMargins(0, Views.dp(this, UiSpec.GROUP_GAP), 0, 0);
       body.addView(filterRow, filterParams);
+      // v1.3.11 (PadCTS v1.3.13 parity): one line of the selected filter's own statistics —
+      // success rate and average check time in ms (성공률 67% · 평균 412 ms).
+      String filterStats = UpdateHistory.filterStatsLine(currentFilter, checkHistory);
+      if (!filterStats.isEmpty()) Views.caption(body, filterStats);
       java.util.List<UpdateHistory.Record> shownHistory =
           UpdateHistory.filter(checkHistory, currentFilter);
       if (shownHistory.isEmpty()) {
@@ -2444,6 +2500,8 @@ public final class MainActivity extends Activity {
           .remove(P_UPDATE_HISTORY)
           // v1.3.9: clearing the history also resets the 전체/성공/실패 filter chip.
           .remove(P_UPDATE_HISTORY_FILTER)
+          // v1.3.11: and the popup's history collapse state (the next history starts collapsed).
+          .remove(P_UPDATE_HISTORY_OPEN)
           .apply();
     } catch (RuntimeException ignored) {
     }
@@ -2528,6 +2586,22 @@ public final class MainActivity extends Activity {
     for (UpdateHistory.Record rec : checkHistory()) {
       histLines.add(UpdateHistory.line(rec, formatHistoryTime(rec.atMs)));
     }
+    // v1.3.11 (PadCTS v1.3.13 parity): the selected filter's statistics (success rate ·
+    // average ms), the collapse state of the shown history and the last download result are
+    // added to the report.
+    SharedPreferences uiPrefs = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
+    String currentFilter =
+        UpdateHistory.normalizeFilter(safeStringPref(uiPrefs, P_UPDATE_HISTORY_FILTER, ""));
+    String filterStats = UpdateHistory.filterStatsLine(currentFilter, hist);
+    String collapseLine =
+        UpdateHistory.collapseStateLine(
+            currentFilter, hist, safeBoolPref(uiPrefs, P_UPDATE_HISTORY_OPEN, false));
+    String lastDlLine =
+        UpdateHistory.lastDownloadLine(
+            safeStringPref(uiPrefs, P_UPDATE_LAST_DL_RESULT, ""),
+            safeStringPref(uiPrefs, P_UPDATE_LAST_DL_FILE, ""),
+            safeStringPref(uiPrefs, P_UPDATE_LAST_DL_DETAIL, ""),
+            formatHistoryTime(safeLongPref(uiPrefs, P_UPDATE_LAST_DL_AT, 0L)));
     return UpdateHistory.diagnostics(
         versionLabel(),
         lastLine,
@@ -2535,7 +2609,10 @@ public final class MainActivity extends Activity {
         apkSizeLine,
         pendingLine,
         installedSignerFingerprint(),
-        histLines);
+        histLines,
+        filterStats,
+        collapseLine,
+        lastDlLine);
   }
 
   /** v1.3.6: honest toast — the success sentence only when the clipboard really took the text. */
@@ -4356,6 +4433,13 @@ public final class MainActivity extends Activity {
     if (safeBoolPref(p, P_UPDATE_ACTIVE, false)) {
       updateDownloading = false;
       updateMessage = "";
+      // v1.3.11: no download flight survived (the process died mid-download) — drop any stale
+      // progress/cancel snapshot so the next download starts clean.
+      if (!UPDATE_DOWNLOAD.isBusy()) {
+        updateDownloadCancelRequested = false;
+        updateDownloadCanceling = false;
+        resetDownloadProgress();
+      }
       p.edit().putBoolean(P_UPDATE_ACTIVE, false).apply();
     }
   }
@@ -4772,25 +4856,42 @@ public final class MainActivity extends Activity {
     // v1.3.9: the history sits behind a collapsible "확인 기록 자세히" toggle (state kept in
     // update_history_open) and the popup offers the same [진단 공유] · [기록 비우기](확인 창)
     // actions as the card, full-width column like [진단 복사].
+    // v1.3.11 (PadCTS v1.3.13 parity): the shown (filtered) history collapses to its newest row
+    // once it has 3+ records; 1–2 records show every line without a toggle. The selected filter's
+    // statistics line and the same filter/empty text as the card are shown here too.
     final java.util.List<UpdateHistory.Record> dialogHistory = checkHistory();
-    final boolean historyOpen = safeBoolPref(uiPrefs, P_UPDATE_HISTORY_OPEN, false);
-    if (!dialogHistory.isEmpty()) {
-      Views.button(
-          Views.buttonColumn(box),
-          Lang.t(historyOpen ? "update_history_less" : "update_history_more"),
-          () -> {
-            uiPrefs.edit().putBoolean(P_UPDATE_HISTORY_OPEN, !historyOpen).apply();
-            if (holder[0] != null) holder[0].dismiss();
-            showUpdateDialog(rel, currentVersion);
-          });
+    final String dialogFilter =
+        UpdateHistory.normalizeFilter(safeStringPref(uiPrefs, P_UPDATE_HISTORY_FILTER, ""));
+    final java.util.List<UpdateHistory.Record> dialogShown =
+        UpdateHistory.filter(dialogHistory, dialogFilter);
+    final boolean historyCollapsible = UpdateHistory.collapsible(dialogShown);
+    final boolean historyOpen =
+        historyCollapsible && safeBoolPref(uiPrefs, P_UPDATE_HISTORY_OPEN, false);
+    if (historyCollapsible) {
+      Button historyToggle =
+          Views.button(
+              Views.buttonColumn(box),
+              UpdateHistory.toggleLabel(historyOpen),
+              () -> {
+                uiPrefs.edit().putBoolean(P_UPDATE_HISTORY_OPEN, !historyOpen).apply();
+                if (holder[0] != null) holder[0].dismiss();
+                showUpdateDialog(rel, currentVersion);
+              });
+      historyToggle.setContentDescription(UpdateHistory.toggleA11y(dialogShown, historyOpen));
     }
-    if (!dialogHistory.isEmpty() && historyOpen) {
+    if (!dialogHistory.isEmpty()) {
       Views.caption(box, Lang.f("update_history_title", dialogHistory.size()));
       String dialogRate = UpdateHistory.rateLine(dialogHistory);
       if (!dialogRate.isEmpty()) Views.caption(box, dialogRate);
       String dialogSummary = UpdateHistory.summaryLine(dialogHistory);
       if (!dialogSummary.isEmpty()) Views.caption(box, dialogSummary);
-      for (UpdateHistory.Record rec : dialogHistory) {
+      String dialogFilterStats = UpdateHistory.filterStatsLine(dialogFilter, dialogHistory);
+      if (!dialogFilterStats.isEmpty()) Views.caption(box, dialogFilterStats);
+      if (dialogShown.isEmpty()) {
+        Views.caption(box, UpdateHistory.emptyFilterText(dialogFilter));
+      }
+      for (UpdateHistory.Record rec :
+          UpdateHistory.visibleRecords(dialogShown, !historyCollapsible || historyOpen)) {
         Views.caption(box, "\u2022 " + UpdateHistory.line(rec, formatHistoryTime(rec.atMs)));
       }
       String dialogNext = UpdateHistory.nextAction(dialogHistory.get(0));
@@ -4887,7 +4988,8 @@ public final class MainActivity extends Activity {
     if (!UPDATE_DOWNLOAD.begin(updateDelivery())) {
       // Another screen instance already started this download: take its result over.
       updateDownloading = true;
-      updateMessage = Lang.t("update_downloading");
+      String live = downloadProgressText();
+      updateMessage = live.isEmpty() ? Lang.t("update_downloading") : live;
       saveUpdateState();
       UPDATE_DOWNLOAD.adopt(updateDelivery());
       if (Tabs.SETTINGS.equals(tab)) render();
@@ -4897,6 +4999,10 @@ public final class MainActivity extends Activity {
     final String digest = rel.digestSha256;
     final String apkName = rel.apkName;
     updateDownloading = true;
+    // v1.3.11: a new download starts with clean cancel flags and a zeroed progress snapshot.
+    updateDownloadCancelRequested = false;
+    updateDownloadCanceling = false;
+    resetDownloadProgress();
     updateMessage = Lang.t("update_downloading");
     saveUpdateState();
     if (Tabs.SETTINGS.equals(tab)) render();
@@ -4906,11 +5012,20 @@ public final class MainActivity extends Activity {
           () -> {
           final Thread self = Thread.currentThread();
           UPDATE_DOWNLOAD_THREAD = self;
+          if (updateDownloadCancelRequested) {
+            // v1.3.11 audit: a cancel that landed before this worker started is honoured here.
+            updateDownloadCancelRequested = false;
+            self.interrupt();
+          }
           final File dir = new File(app.getCacheDir(), "updates");
           File apk = new File(dir, apkName);
           boolean ok = false;
           String message;
           boolean toast = false;
+          // v1.3.11: the last download outcome for the diagnostics report (ok · canceled ·
+          // space · sha · failed) and its cleaned reason.
+          String resultCode = "failed";
+          String detail = "";
           try {
             if (!dir.isDirectory() && !dir.mkdirs()) {
               throw new IOException("cache/updates mkdirs failed");
@@ -4937,38 +5052,54 @@ public final class MainActivity extends Activity {
 
             // v1.3.9: retry progress ("다시 시도 1/2") goes to whichever screen owns the callback
             // right now; the same worker thread can be interrupted by [다운로드 취소].
+            // v1.3.11: throttled download progress (bytes / Content-Length) uses the same path;
+            // the callback is peeked inside the main-thread runnable so a recreated screen gets
+            // it (never a stale callback captured on the worker thread).
             AppUpdater.downloadToFile(
                 rel.apkUrl,
                 apk,
                 (retry, totalRetries) -> {
-                  final UpdateDelivery running = UPDATE_DOWNLOAD.peek();
+                  noteDownloadRetry(retry, totalRetries);
                   UPDATE_MAIN.post(
                       () -> {
+                        UpdateDelivery running = UPDATE_DOWNLOAD.peek();
                         if (running != null) running.onRetry(retry, totalRetries);
+                      });
+                },
+                (bytesRead, totalBytes) -> {
+                  noteDownloadProgress(bytesRead, totalBytes);
+                  UPDATE_MAIN.post(
+                      () -> {
+                        UpdateDelivery target = UPDATE_DOWNLOAD.peek();
+                        if (target != null) target.onDownloadProgress(bytesRead, totalBytes);
                       });
                 });
             // Progress goes to whichever screen owns the callback right now (nil when the
             // screen is gone and nobody adopted the flight yet).
-            final UpdateDelivery running = UPDATE_DOWNLOAD.peek();
             UPDATE_MAIN.post(
                 () -> {
-                  if (running != null) running.onVerifying();
+                  UpdateDelivery target = UPDATE_DOWNLOAD.peek();
+                  if (target != null) target.onVerifying();
                 });
             if (!AppUpdater.verifySha256(apk, expected)) {
               //noinspection ResultOfMethodCallIgnored
               apk.delete();
               apk = null;
               message = Lang.t("update_verify_failed");
+              resultCode = "sha";
+              detail = "SHA-256 verification failed";
               toast = true;
             } else {
               // v1.1.5: a verified new APK is in place — remove older PadFont-*.apk files and
               // stale *.part files from cache/updates (after the commit, never before).
               AppUpdater.pruneUpdateDownloads(dir, apk.getName());
               message = Lang.t("update_install_ready");
+              resultCode = "ok";
               ok = true;
             }
           } catch (Throwable t) {
             final String msg = t.getMessage() == null ? t.toString() : t.getMessage();
+            detail = msg;
             // v1.3.8: a full cache volume (ENOSPC) is reported with its own sentence — the retry
             // loop stops at once, and the raw OS error ("write failed: ENOSPC ...") never reaches
             // the card.
@@ -4976,11 +5107,13 @@ public final class MainActivity extends Activity {
             // error — show the canceled sentence instead of the internal "interrupted".
             if (AppUpdater.isInterruptError(msg)) {
               message = Lang.t("update_download_canceled");
+              resultCode = "canceled";
+            } else if (AppUpdater.isSpaceFailure(msg)) {
+              message = Lang.t("update_download_space");
+              resultCode = "space";
             } else {
-              message =
-                  AppUpdater.isSpaceFailure(msg)
-                      ? Lang.t("update_download_space")
-                      : Lang.f("update_download_failed", msg);
+              message = Lang.f("update_download_failed", msg);
+              resultCode = "failed";
             }
             apk = null;
             ok = false;
@@ -4988,7 +5121,23 @@ public final class MainActivity extends Activity {
             // v1.3.9: clear the interrupt flag so the pooled worker thread stays reusable, and
             // forget this thread reference unless a newer download already took it over.
             Thread.interrupted();
+            updateDownloadCancelRequested = false;
             if (UPDATE_DOWNLOAD_THREAD == self) UPDATE_DOWNLOAD_THREAD = null;
+          }
+          // v1.3.11: remember the last download outcome for the diagnostics report (time,
+          // result code, file, cleaned reason). A damaged prefs file must not turn the
+          // already-decided result into a failure — the write is guarded.
+          try {
+            getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putLong(P_UPDATE_LAST_DL_AT, System.currentTimeMillis())
+                .putString(P_UPDATE_LAST_DL_RESULT, resultCode)
+                .putString(P_UPDATE_LAST_DL_FILE, ok ? apkName : "")
+                .putString(
+                    P_UPDATE_LAST_DL_DETAIL,
+                    Diagnostics.clip(detail == null ? "" : detail, 200))
+                .apply();
+          } catch (RuntimeException ignored) {
           }
           // v1.1.7: mark the flight deliverable first, then take the callback on the main
           // thread. A screen recreated in between still adopts and receives this result.
@@ -5001,6 +5150,11 @@ public final class MainActivity extends Activity {
               () -> {
                 UpdateDelivery target = UPDATE_DOWNLOAD.take();
                 if (target != null) target.onDownloaded(fOk, fApk, fMessage, fToast);
+                else {
+                  // v1.3.11: nobody to deliver to (screen gone) — clear the live progress state.
+                  updateDownloadCanceling = false;
+                  resetDownloadProgress();
+                }
               });
         });
     } catch (RuntimeException e) {
@@ -5008,6 +5162,9 @@ public final class MainActivity extends Activity {
       // updateDownloading true, so every later tap was ignored. Release both and report it.
       UPDATE_DOWNLOAD.reset();
       updateDownloading = false;
+      updateDownloadCancelRequested = false;
+      updateDownloadCanceling = false;
+      resetDownloadProgress();
       final String err = e.getMessage() == null ? e.toString() : e.getMessage();
       updateMessage = Lang.f("update_download_failed", err);
       saveUpdateState();
@@ -5025,7 +5182,10 @@ public final class MainActivity extends Activity {
   private void adoptUpdateDownload() {
     if (!UPDATE_DOWNLOAD.isBusy()) return;
     updateDownloading = true;
-    updateMessage = Lang.t("update_downloading");
+    // v1.3.11: restore the live progress / retry snapshot after a recreate instead of a stale
+    // "downloading…" line (fell back when no bytes/retry arrived yet).
+    String live = downloadProgressText();
+    updateMessage = live.isEmpty() ? Lang.t("update_downloading") : live;
     saveUpdateState();
     UPDATE_DOWNLOAD.adopt(updateDelivery());
   }
@@ -5034,12 +5194,21 @@ public final class MainActivity extends Activity {
    * v1.3.9: [다운로드 취소] — interrupts the download worker. The retry pause wakes up with
    * InterruptedException (and the body/redirect loops notice the flag at the next step), so the
    * download ends as "interrupted" with its .part removed and any earlier verified APK untouched.
+   *
+   * <p>v1.3.11 audit: the cancel is recorded first ({@link #updateDownloadCancelRequested} for a
+   * worker that has not started yet, {@link #updateDownloadCanceling} so a re-render or a late
+   * progress callback never brings the percentage back).
    */
   private void cancelUpdateDownload() {
     if (!updateDownloading) return;
+    updateDownloadCancelRequested = true;
+    updateDownloadCanceling = true;
     updateMessage = Lang.t("update_download_canceling");
     saveUpdateState();
-    if (Tabs.SETTINGS.equals(tab)) render();
+    if (Tabs.SETTINGS.equals(tab)) {
+      if (updateStateView != null) applyUpdateStateText();
+      else render();
+    }
     final Thread t = UPDATE_DOWNLOAD_THREAD;
     if (t != null) t.interrupt();
   }
@@ -5051,18 +5220,31 @@ public final class MainActivity extends Activity {
         if (isDestroyed() || isFinishing()) return;
         // v1.3.9: the retry pause is running — show "다시 시도 1/2" (6 languages).
         updateMessage = Lang.f("update_download_retry", retry, totalRetries);
-        if (Tabs.SETTINGS.equals(tab)) render();
+        applyUpdateStateText();
+      }
+
+      @Override
+      public void onDownloadProgress(long bytesRead, long totalBytes) {
+        if (isDestroyed() || isFinishing()) return;
+        // v1.3.11: the throttled progress line (45% · 273 KB / 606 KB) — once the user asked to
+        // cancel, downloadProgressText() keeps the "취소하는 중…" sentence instead of the %.
+        updateMessage = downloadProgressText();
+        applyUpdateStateText();
       }
 
       @Override
       public void onVerifying() {
         if (isDestroyed() || isFinishing()) return;
         updateMessage = Lang.t("update_verifying");
-        if (Tabs.SETTINGS.equals(tab)) render();
+        applyUpdateStateText();
       }
 
       @Override
       public void onDownloaded(boolean ok, File apk, String message, boolean toast) {
+        // v1.3.11: the flight is over (even when this old screen is already gone) — clear the
+        // cancel flag and the progress snapshot before anything else.
+        updateDownloadCanceling = false;
+        resetDownloadProgress();
         if (isDestroyed() || isFinishing()) return;
         updateDownloading = false;
         updateMessage = message == null ? "" : message;
@@ -5077,6 +5259,64 @@ public final class MainActivity extends Activity {
         }
       }
     };
+  }
+
+  // ---------------------------------------------------------------- v1.3.11 download progress snapshot
+
+  /** v1.3.11: clears the progress snapshot (a new download starts from 0 of unknown size). */
+  private static void resetDownloadProgress() {
+    downloadProgress = new DownloadProgress(0L, -1L, 0, 0);
+  }
+
+  /** v1.3.11: records the bytes received so far; keeps the current retry counters. */
+  private static void noteDownloadProgress(long done, long total) {
+    DownloadProgress p = downloadProgress;
+    long d = Math.max(0L, done);
+    long t = total > 0L ? total : -1L;
+    downloadProgress = new DownloadProgress(d, t, p.retry, p.retryMax);
+  }
+
+  /** v1.3.11: starts a retry attempt — zeroes the byte progress and remembers retry/max. */
+  private static void noteDownloadRetry(int retry, int retryMax) {
+    downloadProgress = new DownloadProgress(0L, -1L, retry, retryMax);
+  }
+
+  /**
+   * v1.3.11 (PadCTS v1.3.13 parity): the UPDATE card's progress line —
+   * {@code 내려받는 중 45% · 273 KB / 606 KB} when the Content-Length was declared,
+   * {@code 내려받는 중 273 KB} (bytes only) without one, and the retry sentence while a retry
+   * is about to start (with the progress after its first bytes: {@code 다시 시도 1/2 · 내려받는 중 …}).
+   */
+  static String downloadProgressText() {
+    // v1.3.11 audit: once the user asked to cancel, the row says so instead of the last %
+    // (a re-render or a late progress callback must not bring the percentage back).
+    if (updateDownloadCanceling) return Lang.t("update_download_canceling");
+    DownloadProgress p = downloadProgress;
+    String body;
+    if (UpdateProgress.isDeterminate(p.total)) {
+      body = Lang.f("update_download_progress", UpdateProgress.format(p.done, p.total));
+    } else if (p.done > 0L) {
+      body = Lang.f("update_download_progress", UpdateProgress.size(p.done));
+    } else {
+      return p.retry > 0
+          ? Lang.f("update_download_retry", p.retry, p.retryMax)
+          : Lang.t("update_downloading");
+    }
+    if (p.retry > 0) {
+      body = Lang.f("update_download_retry_prefix", p.retry, p.retryMax, body);
+    }
+    return body;
+  }
+
+  /**
+   * v1.3.11 (PadCTS v1.3.13 applyUpdateBusyText parity): writes the current status text into the
+   * UPDATE card's status line without re-rendering the page (a render would rebuild every card
+   * for each progress update). When the card is not on screen the text is picked up on the next
+   * render from {@link #updateMessage}.
+   */
+  private void applyUpdateStateText() {
+    if (updateStateView == null) return;
+    updateStateView.setText(updateStatusText());
   }
 
   /**

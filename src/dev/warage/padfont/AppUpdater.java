@@ -50,7 +50,7 @@ public final class AppUpdater {
   public static final String RELEASES_TAG_BASE = "https://github.com/" + REPO + "/releases/tag/";
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
-  public static final String USER_AGENT = "PadFont/1.3.10";
+  public static final String USER_AGENT = "PadFont/1.3.11";
   public static final int TIMEOUT_MS = 8000;
   public static final int DOWNLOAD_READ_TIMEOUT_MS = 30000;
   public static final long MAX_APK_BYTES = 64L * 1024L * 1024L;
@@ -61,6 +61,13 @@ public final class AppUpdater {
    * failure, 1,600 ms after the second (the same backoff as SmoothOS UpdateFeed.downloadWithRetries).
    */
   public static final long DOWNLOAD_RETRY_BASE_MS = 800L;
+  /**
+   * v1.3.11 (PadCTS v1.3.13 parity): progress throttle — after the first (0, total) call, the
+   * next update is posted only once at least this many bytes arrived AND (with a known total)
+   * the whole percent changed, or on the final byte (100%). A 606 KB file therefore reports about
+   * ten times instead of once per 64 KB chunk.
+   */
+  public static final long PROGRESS_MIN_STEP_BYTES = 64L * 1024L;
   /**
    * v1.3.10 (PadCTS v1.3.12 · SmoothOS v0.5.1 · PadRemote v0.1.29 · PayCal v0.5.6 cross-patch):
    * whole-download wall-clock budget (3 minutes) shared by every try, retry pause and body read
@@ -1156,6 +1163,19 @@ public final class AppUpdater {
   }
 
   /**
+   * v1.3.11 (PadCTS v1.3.13 parity): download progress — called on the worker thread with the
+   * bytes written to the {@code .part} so far and the total declared by {@code Content-Length}
+   * (-1 when the response did not declare one, so the UI shows bytes only and never invents a
+   * percentage). Throttled by {@link AppUpdater#shouldNotifyProgress}: the first call is
+   * (0, total), then only when the whole percent changes and at least
+   * {@link #PROGRESS_MIN_STEP_BYTES} arrived, or on the final byte. A listener exception is
+   * ignored (it must never fail the download).
+   */
+  interface ProgressListener {
+    void onProgress(long bytesRead, long totalBytes);
+  }
+
+  /**
    * v1.3.9: true when a download failure is an interrupted (user-cancelled) download — the
    * worker thread was interrupted while pausing between retries or while reading the body.
    */
@@ -1177,6 +1197,32 @@ public final class AppUpdater {
     if (failedAttempt < 1) return 0L;
     long pause = DOWNLOAD_RETRY_BASE_MS * failedAttempt;
     return pause > 60_000L ? 60_000L : pause;
+  }
+
+  /**
+   * v1.3.11 (PadCTS v1.3.13 parity): progress throttle — true when a new progress value is worth
+   * posting. The first call is always sent; after that a post needs at least
+   * {@link #PROGRESS_MIN_STEP_BYTES} new bytes and, when the total is known (positive), a changed
+   * whole percent. The final byte (done reached the total) always goes out so 100% is never
+   * skipped. Values are clamped to >= 0.
+   */
+  static boolean shouldNotifyProgress(boolean hasLast, long lastDone, long done, long total) {
+    if (!hasLast) return true;
+    long d = Math.max(0L, done);
+    long prev = Math.max(0L, lastDone);
+    if (total > 0L && d >= total) return true;
+    if (d - prev < PROGRESS_MIN_STEP_BYTES) return false;
+    if (total > 0L) return UpdateProgress.percent(d, total) != UpdateProgress.percent(prev, total);
+    return true;
+  }
+
+  /** v1.3.11: calls the progress listener, swallowing any RuntimeException it throws. */
+  private static void notifyProgress(ProgressListener listener, long done, long total) {
+    if (listener == null) return;
+    try {
+      listener.onProgress(done, total);
+    } catch (RuntimeException ignored) {
+    }
   }
 
   /**
@@ -1268,6 +1314,15 @@ public final class AppUpdater {
    */
   public static long downloadToFile(String url, File dst, RetryListener listener)
       throws IOException {
+    return downloadToFile(url, dst, listener, null);
+  }
+
+  /**
+   * v1.3.11 (PadCTS v1.3.13 parity): the production download with a retry listener and a throttled
+   * progress listener (bytes written · Content-Length total, -1 when the response declared none).
+   */
+  public static long downloadToFile(
+      String url, File dst, RetryListener listener, ProgressListener progress) throws IOException {
     DownloadResult r =
         downloadWithRetries(
             url,
@@ -1278,7 +1333,9 @@ public final class AppUpdater {
             DOWNLOAD_READ_TIMEOUT_MS,
             THREAD_SLEEPER,
             FILE_PART_OPENER,
-            listener);
+            listener,
+            downloadDeadline(System.nanoTime()),
+            progress);
     if (r.ok) return r.bytes;
     throw new IOException(r.error);
   }
@@ -1350,6 +1407,37 @@ public final class AppUpdater {
       PartOpener opener,
       RetryListener retryListener,
       long deadlineNanos) {
+    return downloadWithRetries(
+        url,
+        dst,
+        maxTries,
+        allowed,
+        connectTimeoutMs,
+        readTimeoutMs,
+        sleeper,
+        opener,
+        retryListener,
+        deadlineNanos,
+        null);
+  }
+
+  /**
+   * v1.3.11 (PadCTS v1.3.13 parity): the retry core with the optional progress listener. Before a
+   * retry starts the progress is reset to (0, -1) so the row never keeps the failed try's
+   * percentage.
+   */
+  static DownloadResult downloadWithRetries(
+      String url,
+      File dst,
+      int maxTries,
+      java.util.function.Predicate<String> allowed,
+      int connectTimeoutMs,
+      int readTimeoutMs,
+      Sleeper sleeper,
+      PartOpener opener,
+      RetryListener retryListener,
+      long deadlineNanos,
+      ProgressListener progress) {
     final int tries = Math.max(1, maxTries);
     final int totalRetries = Math.max(0, tries - 1);
     String lastError = "";
@@ -1369,7 +1457,7 @@ public final class AppUpdater {
       try {
         long bytes =
             downloadAttempt(
-                url, dst, allowed, connectTimeoutMs, readTimeoutMs, opener, deadlineNanos);
+                url, dst, allowed, connectTimeoutMs, readTimeoutMs, opener, deadlineNanos, progress);
         return new DownloadResult(true, bytes, attempt, "");
       } catch (Throwable t) {
         if (t instanceof Error) {
@@ -1397,6 +1485,8 @@ public final class AppUpdater {
         } catch (RuntimeException ignored) {
         }
       }
+      // v1.3.11: reset the progress row to (0, -1) — the failed try's percentage must not stay.
+      notifyProgress(progress, 0L, -1L);
       try {
         if (sleeper != null) sleeper.sleep(pause);
       } catch (InterruptedException ie) {
@@ -1441,6 +1531,21 @@ public final class AppUpdater {
       PartOpener opener,
       long deadlineNanos)
       throws IOException {
+    return downloadAttempt(
+        url, dst, allowed, connectTimeoutMs, readTimeoutMs, opener, deadlineNanos, null);
+  }
+
+  /** v1.3.11: one download try that also reports throttled byte progress (optional listener). */
+  static long downloadAttempt(
+      String url,
+      File dst,
+      java.util.function.Predicate<String> allowed,
+      int connectTimeoutMs,
+      int readTimeoutMs,
+      PartOpener opener,
+      long deadlineNanos,
+      ProgressListener progress)
+      throws IOException {
     String target = url;
     for (int hop = 0; hop < MAX_REDIRECT_HOPS; hop++) {
       // v1.3.9: a cancelled download stops between redirect hops (no further connection).
@@ -1467,7 +1572,7 @@ public final class AppUpdater {
         // Not a redirect: the live connection goes to the atomic writer below (getResponseCode()
         // is cached on the connection, so it reads the same status again).
         handedOff = true;
-        return downloadToFile(c, dst, opener, deadlineNanos);
+        return downloadToFile(c, dst, opener, deadlineNanos, progress);
       } finally {
         // v1.3.9 audit (NextStop v0.1.30 openFollowingRedirects parity): every non-return path
         // (redirect hop, error status, exception while reading status/headers) disconnects here;
@@ -1494,6 +1599,21 @@ public final class AppUpdater {
    */
   static long downloadToFile(HttpURLConnection c, File dst, PartOpener opener, long deadlineNanos)
       throws IOException {
+    return downloadToFile(c, dst, opener, deadlineNanos, null);
+  }
+
+  /**
+   * v1.3.11 (PadCTS v1.3.13 parity): the same writer with throttled progress — the total comes
+   * from the declared Content-Length only (else -1 so the UI shows bytes only) and the final
+   * byte is always reported once the stream ends.
+   */
+  static long downloadToFile(
+      HttpURLConnection c,
+      File dst,
+      PartOpener opener,
+      long deadlineNanos,
+      ProgressListener progress)
+      throws IOException {
     File parent = dst.getParentFile();
     if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
       c.disconnect();
@@ -1507,6 +1627,12 @@ public final class AppUpdater {
       // v1.3.8: a declared Content-Length beyond the 64 MB cap is refused before reading a byte.
       long declared = c.getContentLengthLong();
       if (declared > MAX_APK_BYTES) throw new IOException("APK is larger than 64 MB");
+      // v1.3.11: progress total comes from the declared Content-Length only; when the response
+      // declares none, the total stays -1 so the UI shows bytes only (never an invented %).
+      final long progressTotal = declared > 0L ? declared : -1L;
+      notifyProgress(progress, 0L, progressTotal);
+      long lastNotifiedDone = 0L;
+      boolean notified = true;
       try (InputStream in = c.getInputStream();
           OutputStream out = opener == null ? new FileOutputStream(part) : opener.open(part)) {
         byte[] buf = new byte[64 * 1024];
@@ -1521,6 +1647,20 @@ public final class AppUpdater {
           total += n;
           if (total > MAX_APK_BYTES) throw new IOException("APK is larger than 64 MB");
           out.write(buf, 0, n);
+          // v1.3.11: throttled progress (first 0 bytes, whole percent changes of >= 64 KB, and
+          // the final byte). A slow listener cannot stall the transfer — exceptions are
+          // swallowed by notifyProgress.
+          if (shouldNotifyProgress(notified, lastNotifiedDone, total, progressTotal)) {
+            lastNotifiedDone = total;
+            notified = true;
+            notifyProgress(progress, total, progressTotal);
+          }
+        }
+        // v1.3.11 audit: with an unknown total (or a file smaller than one 64 KB step) the last
+        // bytes may be shorter than the step, so the stream's end is reported once more — the
+        // row ends on the final byte count instead of stopping at the last throttled step.
+        if (lastNotifiedDone != total) {
+          notifyProgress(progress, total, progressTotal);
         }
       }
       // v1.3.8: a body cut short of its declared Content-Length is a truncated download (retried).

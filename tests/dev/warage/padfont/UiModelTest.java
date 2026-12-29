@@ -838,9 +838,9 @@ public final class UiModelTest {
 
     // ---- 9. v1.2.8 version + documentation coherence (v1.2.7 history kept) ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.3.10\"")
-            && manifest.contains("android:versionCode=\"54\""),
-        "manifest is v1.3.10 / versionCode 54");
+    check(manifest.contains("android:versionName=\"1.3.11\"")
+            && manifest.contains("android:versionCode=\"55\""),
+        "manifest is v1.3.11 / versionCode 55");
     String changelog = read("CHANGELOG.md");
     check(changelog.contains("## v1.3.8") && changelog.contains("## v1.3.7") && changelog.contains("## v1.3.6") && changelog.contains("## v1.3.5") && changelog.contains("## v1.3.4") && changelog.contains("## v1.3.3") && changelog.contains("## v1.3.2") && changelog.contains("## v1.3.1") && changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
             && changelog.contains("## v1.2.5") && changelog.contains("## v1.2.4")
@@ -917,16 +917,16 @@ public final class UiModelTest {
     boolean readmesOk = true;
     for (String path : readmePaths) {
       String r = read(path);
-      if (!r.contains("v1.3.10") || !r.contains("CHANGELOG.md")
-          || !r.contains("releases/v1.3.10.md") || !r.contains("OPD2515"))
+      if (!r.contains("v1.3.11") || !r.contains("CHANGELOG.md")
+          || !r.contains("releases/v1.3.11.md") || !r.contains("OPD2515"))
         readmesOk = false;
     }
-    check(readmesOk, "all six READMEs + GUIDE carry the v1.3.10 summary, the CHANGELOG link and the v1.3.10 release notes link");
+    check(readmesOk, "all six READMEs + GUIDE carry the v1.3.11 summary, the CHANGELOG link and the v1.3.11 release notes link");
     String readmeKo = read("README.md");
     check(readmeKo.contains("한국어") && readmeKo.contains("English") && readmeKo.contains("简体中文")
             && readmeKo.contains("繁體中文") && readmeKo.contains("日本語") && readmeKo.contains("ไทย")
-            && readmeKo.contains("v1.3.10"),
-        "README.md keeps the 6-language switch links and carries v1.3.10");
+            && readmeKo.contains("v1.3.11"),
+        "README.md keeps the 6-language switch links and carries v1.3.11");
 
     // ---- 10. v1.2: launch popup ON/OFF + snooze + re-create guard, transparency slider ----
     // The old v1.1 behaviour (daily-only check, silent check showing the dialog however it was
@@ -2705,10 +2705,11 @@ public final class UiModelTest {
             && mainV139.contains("if (!hist.isEmpty() && hist.get(0) != null && hist.get(0).atMs == lastUpdateCheckMs) {"),
         "v1.3.9 elapsed ms: the check worker measures it on success/failure, stores it in the record and the diagnostics last-check line shows it; clearing the history resets the filter");
     String dialogV139 = methodBody(mainV139, "private void showUpdateDialog(final AppUpdater.Release rel, String currentVersion)");
-    check(dialogV139.contains("final boolean historyOpen = safeBoolPref(uiPrefs, P_UPDATE_HISTORY_OPEN, false);")
-            && dialogV139.contains("Lang.t(historyOpen ? \"update_history_less\" : \"update_history_more\")")
+    check(dialogV139.contains("final boolean historyCollapsible = UpdateHistory.collapsible(dialogShown);")
+            && dialogV139.contains("historyCollapsible && safeBoolPref(uiPrefs, P_UPDATE_HISTORY_OPEN, false);")
+            && dialogV139.contains("UpdateHistory.toggleLabel(historyOpen)")
             && dialogV139.contains("uiPrefs.edit().putBoolean(P_UPDATE_HISTORY_OPEN, !historyOpen).apply();")
-            && dialogV139.contains("if (!dialogHistory.isEmpty() && historyOpen) {")
+            && dialogV139.contains("UpdateHistory.visibleRecords(dialogShown, !historyCollapsible || historyOpen)")
             && dialogV139.contains("String dialogRate = UpdateHistory.rateLine(dialogHistory);")
             && dialogV139.contains("if (dialogNext.isEmpty() && lastUpdateCheckMs > 0L && !lastUpdateOk) {")
             && dialogV139.contains("Lang.t(\"update_diag_share_btn\"), this::shareUpdateDiagnostics")
@@ -2716,7 +2717,7 @@ public final class UiModelTest {
             && dialogV139.contains("Lang.t(\"update_history_clear_btn\")")
             && dialogV139.contains("confirmClearCheckHistory(\n                      () -> {")
             && dialogV139.contains("dialogClearHistory.setContentDescription(\n          Lang.f(\"update_history_clear_a11y\", dialogHistory.size()));"),
-        "v1.3.9 popup: collapsible '확인 기록 자세히' section (update_history_open), [진단 공유] and [기록 비우기](확인 창) with the card's a11y descriptions");
+        "v1.3.9 popup: collapsible '확인 기록 자세히' section (update_history_open, v1.3.11 collapse parity), [진단 공유] and [기록 비우기](확인 창) with the card's a11y descriptions");
     String startUpdateV139 = methodBody(mainV139, "private void startUpdate(final AppUpdater.Release rel)");
     String deliveryV139 = methodBody(mainV139, "private UpdateDelivery updateDelivery()");
     check(startUpdateV139.contains("final Thread self = Thread.currentThread();")
@@ -2885,7 +2886,194 @@ public final class UiModelTest {
     check(read("CHANGELOG.md").contains("## v1.3.10") && read("docs/releases/v1.3.9.md").contains("v1.3.10"),
         "CHANGELOG.md records v1.3.10 above v1.3.9 and the v1.3.9 notes keep their v1.3.10 candidates");
 
+    // ---- v1.3.11: download progress %, filter stats line, diagnostics extension, collapse parity, audit ----
+    String mainV1311 = read("src/dev/warage/padfont/MainActivity.java");
+    String cardV1311 = methodBody(mainV1311, "private void buildUpdateCard(LinearLayout body)");
+    String dialogV1311 = methodBody(mainV1311, "private void showUpdateDialog(final AppUpdater.Release rel, String currentVersion)");
+    String startV1311 = methodBody(mainV1311, "private void startUpdate(final AppUpdater.Release rel)");
+    String deliveryV1311 = methodBody(mainV1311, "private UpdateDelivery updateDelivery()");
+    String diagV1311 = methodBody(mainV1311, "private String buildUpdateDiagnostics()");
+    String cancelV1311 = methodBody(mainV1311, "private void cancelUpdateDownload()");
+    String adoptV1311 = methodBody(mainV1311, "private void adoptUpdateDownload()");
+    String renderV1311 = methodBody(mainV1311, "private void render()");
+    String clearV1311 = methodBody(mainV1311, "private void clearCheckHistory()");
+    check(cardV1311.contains("String filterStats = UpdateHistory.filterStatsLine(currentFilter, checkHistory);")
+            && cardV1311.contains("if (!filterStats.isEmpty()) Views.caption(body, filterStats);")
+            && cardV1311.indexOf("UpdateHistory.chipLabel(f, checkHistory)")
+                < cardV1311.indexOf("UpdateHistory.filterStatsLine(currentFilter, checkHistory)")
+            && cardV1311.indexOf("UpdateHistory.filterStatsLine(currentFilter, checkHistory)")
+                < cardV1311.indexOf("UpdateHistory.filter(checkHistory, currentFilter)"),
+        "v1.3.11 card: the selected filter's stats line (성공률 · 평균 ms) sits between the filter chips and the filtered lines");
+    check(dialogV1311.contains("final String dialogFilter =\n        UpdateHistory.normalizeFilter(safeStringPref(uiPrefs, P_UPDATE_HISTORY_FILTER, \"\"));")
+            && dialogV1311.contains("UpdateHistory.filter(dialogHistory, dialogFilter)")
+            && dialogV1311.contains("final boolean historyCollapsible = UpdateHistory.collapsible(dialogShown);")
+            && dialogV1311.contains("historyCollapsible && safeBoolPref(uiPrefs, P_UPDATE_HISTORY_OPEN, false);")
+            && dialogV1311.contains("UpdateHistory.toggleLabel(historyOpen)")
+            && dialogV1311.contains("historyToggle.setContentDescription(UpdateHistory.toggleA11y(dialogShown, historyOpen));")
+            && dialogV1311.contains("String dialogFilterStats = UpdateHistory.filterStatsLine(dialogFilter, dialogHistory);")
+            && dialogV1311.contains("Views.caption(box, UpdateHistory.emptyFilterText(dialogFilter));")
+            && dialogV1311.contains("UpdateHistory.visibleRecords(dialogShown, !historyCollapsible || historyOpen)"),
+        "v1.3.11 popup: filtered history, 3+ collapse to newest 1 with an a11y toggle, filter stats line and empty-filter text");
+    check(diagV1311.contains("String filterStats = UpdateHistory.filterStatsLine(currentFilter, hist);")
+            && diagV1311.contains("UpdateHistory.collapseStateLine(")
+            && diagV1311.contains("safeBoolPref(uiPrefs, P_UPDATE_HISTORY_OPEN, false)")
+            && diagV1311.contains("UpdateHistory.lastDownloadLine(")
+            && diagV1311.contains("safeStringPref(uiPrefs, P_UPDATE_LAST_DL_RESULT, \"\")")
+            && diagV1311.contains("safeStringPref(uiPrefs, P_UPDATE_LAST_DL_FILE, \"\")")
+            && diagV1311.contains("safeStringPref(uiPrefs, P_UPDATE_LAST_DL_DETAIL, \"\")")
+            && diagV1311.contains("formatHistoryTime(safeLongPref(uiPrefs, P_UPDATE_LAST_DL_AT, 0L))")
+            && diagV1311.contains("histLines,\n        filterStats,\n        collapseLine,\n        lastDlLine);"),
+        "v1.3.11 diagnostics: [진단 복사]/[진단 공유] add the filter stats, collapse state and the stored last download result");
+    check(mainV1311.contains("private static final String P_UPDATE_LAST_DL_AT = \"update_last_download_at\";")
+            && mainV1311.contains("private static final String P_UPDATE_LAST_DL_RESULT = \"update_last_download_result\";")
+            && mainV1311.contains("private static final String P_UPDATE_LAST_DL_FILE = \"update_last_download_file\";")
+            && mainV1311.contains("private static final String P_UPDATE_LAST_DL_DETAIL = \"update_last_download_detail\";")
+            && startV1311.contains(".putLong(P_UPDATE_LAST_DL_AT, System.currentTimeMillis())")
+            && startV1311.contains(".putString(P_UPDATE_LAST_DL_RESULT, resultCode)")
+            && startV1311.contains(".putString(P_UPDATE_LAST_DL_FILE, ok ? apkName : \"\")")
+            && startV1311.contains(".putString(\n                    P_UPDATE_LAST_DL_DETAIL,\n                    Diagnostics.clip(detail == null ? \"\" : detail, 200))")
+            && startV1311.contains("resultCode = \"ok\";")
+            && startV1311.contains("resultCode = \"canceled\";")
+            && startV1311.contains("resultCode = \"space\";")
+            && startV1311.contains("resultCode = \"sha\";")
+            && startV1311.contains("try {\n            getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE)"),
+        "v1.3.11 last download outcome: the worker stores time, result code (ok/canceled/space/sha/failed), file and cleaned detail in guarded prefs");
+    check(startV1311.contains("noteDownloadRetry(retry, totalRetries);")
+            && startV1311.contains("noteDownloadProgress(bytesRead, totalBytes);")
+            && startV1311.contains("(bytesRead, totalBytes) ->")
+            && startV1311.contains("UpdateDelivery target = UPDATE_DOWNLOAD.peek();")
+            && startV1311.contains("if (target != null) target.onDownloadProgress(bytesRead, totalBytes);")
+            && !startV1311.contains("final UpdateDelivery running = UPDATE_DOWNLOAD.peek();")
+            && startV1311.indexOf("UPDATE_MAIN.post(") > 0,
+        "v1.3.11 download: progress/retry/verify callbacks peek the current callback inside the main-thread runnable (a recreated screen receives them, never a stale one captured on the worker)");
+    check(deliveryV1311.contains("public void onDownloadProgress(long bytesRead, long totalBytes)")
+            && deliveryV1311.contains("updateMessage = downloadProgressText();")
+            && deliveryV1311.contains("public void onRetry(int retry, int totalRetries)")
+            && deliveryV1311.contains("applyUpdateStateText();")
+            && deliveryV1311.contains("public void onVerifying()")
+            && deliveryV1311.contains("updateDownloadCanceling = false;")
+            && deliveryV1311.contains("resetDownloadProgress();")
+            && mainV1311.contains("void onDownloadProgress(long bytesRead, long totalBytes);"),
+        "v1.3.11 delivery: throttled progress ('내려받는 중 …') updates the status in place, and the final callback clears the cancel/progress snapshot");
+    check(mainV1311.contains("private static volatile boolean updateDownloadCancelRequested;")
+            && mainV1311.contains("private static volatile boolean updateDownloadCanceling;")
+            && mainV1311.contains("private static final class DownloadProgress {")
+            && mainV1311.contains("private static volatile DownloadProgress downloadProgress =")
+            && startV1311.contains("if (updateDownloadCancelRequested) {\n            // v1.3.11 audit: a cancel that landed before this worker started is honoured here.\n            updateDownloadCancelRequested = false;\n            self.interrupt();\n          }")
+            && startV1311.contains("updateDownloadCancelRequested = false;\n    updateDownloadCanceling = false;\n    resetDownloadProgress();")
+            && cancelV1311.contains("updateDownloadCancelRequested = true;")
+            && cancelV1311.contains("updateDownloadCanceling = true;")
+            && cancelV1311.indexOf("updateDownloadCanceling = true;") < cancelV1311.indexOf("t.interrupt();")
+            && mainV1311.contains("static String downloadProgressText()")
+            && mainV1311.contains("if (updateDownloadCanceling) return Lang.t(\"update_download_canceling\");")
+            && mainV1311.contains("noteDownloadRetry(int retry, int retryMax)")
+            && mainV1311.contains("noteDownloadProgress(long done, long total)")
+            && mainV1311.contains("resetDownloadProgress()") ,
+        "v1.3.11 audit: an early cancel before the worker starts is honoured, canceling wins over the %, and the progress snapshot is one immutable volatile object");
+    check(mainV1311.contains("private void applyUpdateStateText()")
+            && mainV1311.contains("if (updateStateView == null) return;")
+            && mainV1311.contains("updateStateView.setText(updateStatusText());")
+            && cardV1311.contains("updateStateView = stateView;")
+            && renderV1311.contains("frame.removeAllViews();\n    updateStateView = null;")
+            && mainV1311.contains("private TextView updateStateView;"),
+        "v1.3.11: progress/retry updates write only the status TextView (updateStateView) and a render clears the stale reference");
+    check(adoptV1311.contains("String live = downloadProgressText();")
+            && adoptV1311.contains("updateMessage = live.isEmpty() ? Lang.t(\"update_downloading\") : live;")
+            && clearV1311.contains(".remove(P_UPDATE_HISTORY_OPEN)")
+            && clearV1311.contains(".remove(P_UPDATE_HISTORY_FILTER)"),
+        "v1.3.11 audit: a recreated screen restores live progress/retry state and [기록 비우기] resets the collapse pref too");
+    // On-screen lines (progress · retry prefix · filter stats) at 360 dp · 1.15×; the other new
+    // strings only appear inside the copied/shared diagnostics report, not in a card.
+    for (String key : new String[] {"update_download_progress", "update_download_retry_prefix",
+        "update_filter_stats", "update_filter_stats_rate"}) {
+      double widest = 0;
+      String widestName = "";
+      for (String code : Lang.CODES) {
+        String text = sampleForBudget(code, key);
+        double w = estWidthDp(text, 13f) * 1.15;
+        if (w > widest) {
+          widest = w;
+          widestName = code;
+        }
+      }
+      int lines = (int) Math.ceil(widest / Math.max(1.0, NarrowLayout.cardContentWidthDp(360)));
+      check(lines <= 2,
+          "v1.3.11 budget: " + key + " wraps to at most 2 caption lines at 360 dp 1.15× ("
+              + widestName + " " + Math.round(widest) + "dp → " + lines + " lines)");
+    }
+    for (String key : new String[] {"update_history_toggle_a11y", "update_collapse_flat",
+        "update_collapse_open", "update_collapse_closed", "update_last_dl_ok", "update_last_dl_canceled",
+        "update_last_dl_space", "update_last_dl_failed"}) {
+      double widest = 0;
+      String widestName = "";
+      for (String code : Lang.CODES) {
+        String text = sampleForBudget(code, key);
+        double w = estWidthDp(text, 13f) * 1.15;
+        if (w > widest) {
+          widest = w;
+          widestName = code;
+        }
+      }
+      int lines = (int) Math.ceil(widest / Math.max(1.0, NarrowLayout.cardContentWidthDp(360)));
+      check(lines <= 3,
+          "v1.3.11 budget: diagnostic line " + key + " stays within 3 report lines at 360 dp 1.15× ("
+              + widestName + " " + Math.round(widest) + "dp → " + lines + " lines)");
+    }
+    check("내려받는 중 45% · 273 KB / 606 KB".equals(
+                Lang.format("ko", "update_download_progress", UpdateProgress.format(273_000L, 606_260L)))
+            && "다시 시도 1/2 · 내려받는 중 45% · 273 KB / 606 KB".equals(
+                Lang.format(
+                    "ko", "update_download_retry_prefix", 1, 2,
+                    Lang.format("ko", "update_download_progress", UpdateProgress.format(273_000L, 606_260L))))
+            && "성공률 67% · 평균 412 ms".equals(Lang.format("ko", "update_filter_stats", 67, "412"))
+            && "접힘 · 1건 표시".equals(Lang.format("ko", "update_collapse_closed", 1))
+            && "펼침 · 5건 표시".equals(Lang.format("ko", "update_collapse_open", 5))
+            && "전체 표시 · 2건".equals(Lang.format("ko", "update_collapse_flat", 2))
+            && "마지막 다운로드 결과".equals(Lang.t("ko", "update_diag_last_download")),
+        "v1.3.11: the Korean strings match the brief (내려받는 중 45% · 273 KB / 606 KB · 성공률 67% · 평균 412 ms)");
+    String notes1311 = read("docs/releases/v1.3.11.md");
+    check(notes1311.contains("PadFont v1.3.11") && notes1311.contains("PadFont-1.3.11.apk")
+            && notes1311.contains("versionCode 55") && notes1311.contains("UpdateProgress")
+            && notes1311.contains("filterStatsLine") && notes1311.contains("collapseStateLine")
+            && notes1311.contains("lastDownloadLine") && notes1311.contains("update_download_progress")
+            && notes1311.contains("v1.3.12"),
+        "docs/releases/v1.3.11.md exists and records the progress %, filter stats, collapse/last-download report, audit fixes, the APK and v1.3.12 candidates");
+    check(read("CHANGELOG.md").contains("## v1.3.11") && read("docs/releases/v1.3.10.md").contains("v1.3.11"),
+        "CHANGELOG.md records v1.3.11 above v1.3.10 and the v1.3.10 notes keep their v1.3.11 candidates");
+
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
+  }
+
+  /** v1.3.11: a realistic worst-case sample for the new caption budget checks. */
+  private static String sampleForBudget(String code, String key) {
+    switch (key) {
+      case "update_download_progress":
+        return Lang.format(code, key, "100% · 64.00 MB / 64.00 MB");
+      case "update_download_retry_prefix":
+        return Lang.format(code, key, 1, 2, Lang.format(code, "update_download_progress", "100% · 64.00 MB / 64.00 MB"));
+      case "update_filter_stats":
+        return Lang.format(code, key, 100, "60,000");
+      case "update_filter_stats_rate":
+        return Lang.format(code, key, 100);
+      case "update_collapse_flat":
+        return Lang.format(code, key, 5);
+      case "update_collapse_open":
+        return Lang.format(code, key, 5);
+      case "update_collapse_closed":
+        return Lang.format(code, key, 1);
+      case "update_last_dl_ok":
+        return Lang.format(code, key, "12-29 21:40", "PadFont-1.3.11.apk");
+      case "update_last_dl_canceled":
+        return Lang.format(code, key, "12-29 21:40");
+      case "update_last_dl_space":
+        return Lang.format(code, key, "12-29 21:40");
+      case "update_last_dl_failed":
+        return Lang.format(code, key, "12-29 21:40", Lang.t(code, "update_reason_http_403"));
+      case "update_history_toggle_a11y":
+        return Lang.format(code, key, 5, Lang.t(code, "update_history_less"));
+      default:
+        return Lang.t(code, key);
+    }
   }
 
   private static String methodBody(String source, String signature) {

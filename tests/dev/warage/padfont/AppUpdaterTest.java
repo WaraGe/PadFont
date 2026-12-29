@@ -44,7 +44,7 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.3.10".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.10");
+    check("PadFont/1.3.11".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.11");
     // v1.1.9: only a manual check / check-then-install shows the busy state (busy line +
     // disabled update buttons); the silent daily auto check must not touch the UI state.
     check(!AppUpdater.checkShowsBusy(false, false),
@@ -281,7 +281,7 @@ public final class AppUpdaterTest {
     // ---- 6. Static source checks: timeouts, User-Agent, no cleartext ----
     String updaterSrc = read("src/dev/warage/padfont/AppUpdater.java");
     for (String needle : new String[] {
-      "https://api.github.com/repos/", "PadFont/1.3.10", "setConnectTimeout(connectTimeoutMs)",
+      "https://api.github.com/repos/", "PadFont/1.3.11", "setConnectTimeout(connectTimeoutMs)",
       "setReadTimeout(readTimeoutMs)", "MessageDigest.getInstance(\"SHA-256\")",
       "setRequestProperty(\"User-Agent\", USER_AGENT)", "MAX_NOTES_LINES = 6", "TIMEOUT_MS = 8000"
     }) {
@@ -826,8 +826,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.3.10\""), "manifest versionName 1.3.10");
-    check(manifest.contains("android:versionCode=\"54\""), "manifest versionCode 54");
+    check(manifest.contains("android:versionName=\"1.3.11\""), "manifest versionName 1.3.11");
+    check(manifest.contains("android:versionCode=\"55\""), "manifest versionCode 55");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");
@@ -1383,8 +1383,8 @@ public final class AppUpdaterTest {
             && updaterV134.contains("public static long cleanAssetSize(long size)")
             && updaterV134.contains("this.size = cleanAssetSize(size);")
             && updaterV134.contains("this.apkSize = cleanAssetSize(apkSize);")
-            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.10\";"),
-        "v1.3.4: AppUpdater source applies cleanAssetSize to Asset and Release.apkSize and carries the current 1.3.10 User-Agent");
+            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.11\";"),
+        "v1.3.4: AppUpdater source applies cleanAssetSize to Asset and Release.apkSize and carries the current 1.3.11 User-Agent");
 
     // ---- v1.3.5: release-path asset binding (SmoothOS v0.4.5 · PadRemote v0.1.24 · PadCTS v1.3.6) ----
     check(AppUpdater.isAllowedDownloadUrl("https://github.com/WaraGe/PadFont/releases/download/v1.3.5/PadFont-1.3.5.apk")
@@ -2632,7 +2632,7 @@ public final class AppUpdaterTest {
     String updaterV139 = read("src/dev/warage/padfont/AppUpdater.java");
     String updateCheckV139 = read("src/dev/warage/padfont/UpdateCheck.java");
     String historyV139 = read("src/dev/warage/padfont/UpdateHistory.java");
-    check(updaterV139.contains("USER_AGENT = \"PadFont/1.3.10\";")
+    check(updaterV139.contains("USER_AGENT = \"PadFont/1.3.11\";")
             && updaterV139.contains("interface RetryListener {")
             && updaterV139.contains("void onRetry(int retry, int totalRetries);")
             && updaterV139.contains("public static long downloadToFile(String url, File dst, RetryListener listener)")
@@ -2961,6 +2961,438 @@ public final class AppUpdaterTest {
     check("PadFont v1.3.10 업데이트 진단 · 필터 선택: 성공 2 · 확인 요약: 성공 2 · 실패 1 · 시간 초과 (16초 예산) ×1"
             .equals(shareBody.substring(0, shareBody.indexOf("\n\n"))),
         "v1.3.10: the exact Korean share header matches the brief's 필터 선택 · 확인 요약 wording");
+
+    // ==================================================================== v1.3.11
+    // ---- v1.3.11 A. UpdateProgress: percent · decimal size · format ----
+    check(!UpdateProgress.isDeterminate(0L) && !UpdateProgress.isDeterminate(-1L)
+            && UpdateProgress.isDeterminate(1L),
+        "v1.3.11: UpdateProgress.isDeterminate is true only for a positive Content-Length");
+    check(UpdateProgress.percent(0L, 100L) == 0 && UpdateProgress.percent(50L, 100L) == 50
+            && UpdateProgress.percent(99L, 100L) == 99 && UpdateProgress.percent(100L, 100L) == 100
+            && UpdateProgress.percent(150L, 100L) == 100 && UpdateProgress.percent(-5L, 100L) == 0
+            && UpdateProgress.percent(5L, 0L) == -1 && UpdateProgress.percent(5L, -1L) == -1,
+        "v1.3.11: UpdateProgress.percent clamps to 0..100 and returns -1 for an unknown total");
+    check(UpdateProgress.percent(Long.MAX_VALUE / 2L, Long.MAX_VALUE) >= 49
+            && UpdateProgress.percent(Long.MAX_VALUE / 2L, Long.MAX_VALUE) <= 50
+            && UpdateProgress.percent(Long.MAX_VALUE, Long.MAX_VALUE) == 100
+            && UpdateProgress.percent(Long.MAX_VALUE - 1L, Long.MAX_VALUE) == 99,
+        "v1.3.11: UpdateProgress.percent is overflow-safe for very large byte counts");
+    check("".equals(UpdateProgress.size(-1L)) && "0 B".equals(UpdateProgress.size(0L))
+            && "999 B".equals(UpdateProgress.size(999L)) && "1 KB".equals(UpdateProgress.size(1000L))
+            && "273 KB".equals(UpdateProgress.size(273_400L))
+            && "606 KB".equals(UpdateProgress.size(606_260L))
+            && "999 KB".equals(UpdateProgress.size(999_499L))
+            && "999.50 KB".equals(UpdateProgress.size(999_500L))
+            && "1.00 MB".equals(UpdateProgress.size(999_999L))
+            && "1.39 MB".equals(UpdateProgress.size(1_394_842L))
+            && "1.50 GB".equals(UpdateProgress.size(1_500_000_000L))
+            && "2.00 TB".equals(UpdateProgress.size(2_000_000_000_000L)),
+        "v1.3.11: UpdateProgress.size uses decimal KB/MB/GB/TB only (no KiB/MiB, no 1000 KB)");
+    check("45% · 273 KB / 606 KB".equals(UpdateProgress.format(273_000L, 606_260L))
+            && "100% · 606 KB / 606 KB".equals(UpdateProgress.format(700_000L, 606_260L))
+            && "0% · 0 B / 606 KB".equals(UpdateProgress.format(-10L, 606_260L))
+            && "".equals(UpdateProgress.format(100L, -1L)) && "".equals(UpdateProgress.format(0L, 0L)),
+        "v1.3.11: UpdateProgress.format shows '45% · 273 KB / 606 KB', clamps over-total and hides without a total");
+    check(!UpdateProgress.format(273_000L, 606_260L).contains("KiB")
+            && !UpdateProgress.format(273_000L, 606_260L).contains("MiB"),
+        "v1.3.11: the progress text never contains binary units");
+
+    // ---- v1.3.11 B. progress throttle rules ----
+    check(AppUpdater.shouldNotifyProgress(false, 0L, 0L, 1000L),
+        "v1.3.11: the first progress call is always posted");
+    check(!AppUpdater.shouldNotifyProgress(true, 0L, 65_535L, 606_260L),
+        "v1.3.11: a step smaller than 64 KB is not posted");
+    check(AppUpdater.shouldNotifyProgress(true, 0L, 65_536L, 606_260L),
+        "v1.3.11: 64 KB with a changed whole percent is posted");
+    check(!AppUpdater.shouldNotifyProgress(true, 0L, 65_536L, 100_000_000L),
+        "v1.3.11: 64 KB with the same whole percent is not posted");
+    check(AppUpdater.shouldNotifyProgress(true, 606_250L, 606_260L, 606_260L),
+        "v1.3.11: the final byte is always posted so 100% is never skipped");
+    check(AppUpdater.shouldNotifyProgress(true, 100L, 65_636L, -1L)
+            && !AppUpdater.shouldNotifyProgress(true, 100L, 65_635L, -1L),
+        "v1.3.11: with an unknown total a 64 KB step is posted regardless of percent");
+    check(AppUpdater.shouldNotifyProgress(true, 0L, 65_536L, 10L),
+        "v1.3.11: a done value past the total is posted (final byte rule)");
+
+    // ---- v1.3.11 C. real local server: progress events (known total, unknown total, retry reset, small, listener exception) ----
+    final File dirV1311 = new File(System.getProperty("java.io.tmpdir"), "padfont-v1311-" + System.nanoTime());
+    check(dirV1311.mkdirs() || dirV1311.isDirectory(), "v1.3.11 temp dir");
+    final Map<String, AtomicInteger> hits1311 = new ConcurrentHashMap<>();
+    try (ServerSocket ss = new ServerSocket(0)) {
+      final int port = ss.getLocalPort();
+      final String base = "http://127.0.0.1:" + port;
+      final java.util.function.Predicate<String> allowLocal =
+          u -> AppUpdater.isAllowedCheckUrl(u) || u.startsWith("http://127.0.0.1:");
+      Thread server = new Thread(() -> {
+        while (true) {
+          try {
+            final Socket sock = ss.accept();
+            Thread handler = new Thread(() -> {
+              try {
+                InputStream in = sock.getInputStream();
+                byte[] buf = new byte[2048];
+                int n;
+                StringBuilder req = new StringBuilder();
+                while ((n = in.read(buf)) != -1) {
+                  req.append(new String(buf, 0, n, StandardCharsets.ISO_8859_1));
+                  if (req.indexOf("\r\n\r\n") >= 0) break;
+                }
+                String r = req.toString();
+                String path = "/";
+                int sp1 = r.indexOf(' ');
+                int sp2 = sp1 >= 0 ? r.indexOf(' ', sp1 + 1) : -1;
+                if (sp1 >= 0 && sp2 > sp1) path = r.substring(sp1 + 1, sp2);
+                int hit = hits1311.computeIfAbsent(path, k -> new AtomicInteger()).incrementAndGet();
+                OutputStream out = sock.getOutputStream();
+                if (path.equals("/known")) {
+                  out.write("HTTP/1.1 200 OK\r\nContent-Length: 400000\r\nConnection: close\r\n\r\n"
+                      .getBytes(StandardCharsets.ISO_8859_1));
+                  byte[] chunk = repeat('A', 65536).getBytes(StandardCharsets.ISO_8859_1);
+                  for (int sent = 0; sent < 400000; sent += chunk.length) {
+                    out.write(chunk, 0, Math.min(chunk.length, 400000 - sent));
+                  }
+                } else if (path.equals("/unknown")) {
+                  // No Content-Length: the client reads until the server closes the connection.
+                  out.write("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n"
+                      .getBytes(StandardCharsets.ISO_8859_1));
+                  byte[] chunk = repeat('B', 65536).getBytes(StandardCharsets.ISO_8859_1);
+                  for (int sent = 0; sent < 150000; sent += chunk.length) {
+                    out.write(chunk, 0, Math.min(chunk.length, 150000 - sent));
+                  }
+                } else if (path.equals("/small")) {
+                  byte[] payload1311 = repeat('C', 1000).getBytes(StandardCharsets.ISO_8859_1);
+                  out.write(("HTTP/1.1 200 OK\r\nContent-Length: " + payload1311.length
+                      + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
+                  out.write(payload1311);
+                } else if (path.equals("/flaky")) {
+                  if (hit == 1) {
+                    out.write("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                        .getBytes(StandardCharsets.ISO_8859_1));
+                  } else {
+                    out.write("HTTP/1.1 200 OK\r\nContent-Length: 200000\r\nConnection: close\r\n\r\n"
+                        .getBytes(StandardCharsets.ISO_8859_1));
+                    byte[] chunk = repeat('D', 65536).getBytes(StandardCharsets.ISO_8859_1);
+                    for (int sent = 0; sent < 200000; sent += chunk.length) {
+                      out.write(chunk, 0, Math.min(chunk.length, 200000 - sent));
+                    }
+                  }
+                } else if (path.equals("/throws")) {
+                  byte[] payload1311B = repeat('E', 5000).getBytes(StandardCharsets.ISO_8859_1);
+                  out.write(("HTTP/1.1 200 OK\r\nContent-Length: " + payload1311B.length
+                      + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
+                  out.write(payload1311B);
+                } else {
+                  out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                      .getBytes(StandardCharsets.ISO_8859_1));
+                }
+                out.flush();
+              } catch (Exception ignored) {
+              } finally {
+                try {
+                  sock.close();
+                } catch (IOException ignored) {
+                }
+              }
+            });
+            handler.setDaemon(true);
+            handler.start();
+          } catch (IOException e) {
+            return;
+          }
+        }
+      });
+      server.setDaemon(true);
+      server.start();
+
+      // C1. known Content-Length: (0,total) first, throttled steps, final (total,total).
+      final List<String> evKnown = new ArrayList<>();
+      File dstKnown = new File(dirV1311, "PadFont-1.3.11-known.apk");
+      AppUpdater.DownloadResult knownRes =
+          AppUpdater.downloadWithRetries(
+              base + "/known", dstKnown, 3, allowLocal, 2000, 2000, ms -> {
+              }, null, null, AppUpdater.downloadDeadline(System.nanoTime()),
+              (done, total) -> evKnown.add(done + "/" + total));
+      boolean knownMonotonic = true;
+      long prevDone = -1L;
+      for (int i = 0; i < evKnown.size(); i++) {
+        String[] parts = evKnown.get(i).split("/");
+        long d = Long.parseLong(parts[0]);
+        long t = Long.parseLong(parts[1]);
+        if (t != 400000L || d <= prevDone) knownMonotonic = false;
+        if (i > 0 && i < evKnown.size() - 1) {
+          long p = Long.parseLong(evKnown.get(i - 1).split("/")[0]);
+          if (d - p < AppUpdater.PROGRESS_MIN_STEP_BYTES) knownMonotonic = false;
+        }
+        prevDone = d;
+      }
+      check(knownRes.ok && knownRes.bytes == 400000L && dstKnown.length() == 400000L
+              && evKnown.size() >= 3 && evKnown.size() <= 15
+              && "0/400000".equals(evKnown.get(0))
+              && "400000/400000".equals(evKnown.get(evKnown.size() - 1))
+              && knownMonotonic,
+          "v1.3.11: a download with Content-Length reports (0,total) … throttled >=64 KB / percent steps … (total,total) (" + evKnown.size() + " events)");
+
+      // C2. unknown Content-Length: total stays -1 (bytes only), final byte is reported.
+      final List<String> evUnknown = new ArrayList<>();
+      File dstUnknown = new File(dirV1311, "PadFont-1.3.11-unknown.apk");
+      AppUpdater.DownloadResult unknownRes =
+          AppUpdater.downloadWithRetries(
+              base + "/unknown", dstUnknown, 3, allowLocal, 2000, 2000, ms -> {
+              }, null, null, AppUpdater.downloadDeadline(System.nanoTime()),
+              (done, total) -> evUnknown.add(done + "/" + total));
+      boolean unknownOk = !evUnknown.isEmpty() && "0/-1".equals(evUnknown.get(0))
+          && "150000/-1".equals(evUnknown.get(evUnknown.size() - 1));
+      long prevUnknown = -1L;
+      for (int i = 0; i < evUnknown.size(); i++) {
+        String[] parts = evUnknown.get(i).split("/");
+        long d = Long.parseLong(parts[0]);
+        if (!"-1".equals(parts[1]) || d <= prevUnknown) unknownOk = false;
+        prevUnknown = d;
+      }
+      check(unknownRes.ok && unknownRes.bytes == 150000L && dstUnknown.length() == 150000L && unknownOk,
+          "v1.3.11: without Content-Length every event carries total -1 (bytes only) and the final byte is reported ("
+              + evUnknown.size() + " events)");
+
+      // C3. a small file (below one 64 KB step) still reports its final byte.
+      final List<String> evSmall = new ArrayList<>();
+      File dstSmall = new File(dirV1311, "PadFont-1.3.11-small.apk");
+      AppUpdater.DownloadResult smallRes =
+          AppUpdater.downloadWithRetries(
+              base + "/small", dstSmall, 3, allowLocal, 2000, 2000, ms -> {
+              }, null, null, AppUpdater.downloadDeadline(System.nanoTime()),
+              (done, total) -> evSmall.add(done + "/" + total));
+      check(smallRes.ok && smallRes.bytes == 1000L && evSmall.size() == 2
+              && "0/1000".equals(evSmall.get(0)) && "1000/1000".equals(evSmall.get(1)),
+          "v1.3.11: a 1000-byte file reports exactly (0,1000) then the final (1000,1000)");
+
+      // C4. a failed try resets progress to (0,-1) after the retry notice; the new try starts at (0,total).
+      final List<String> evFlaky = new ArrayList<>();
+      File dstFlaky = new File(dirV1311, "PadFont-1.3.11-flaky.apk");
+      AppUpdater.DownloadResult flakyRes =
+          AppUpdater.downloadWithRetries(
+              base + "/flaky", dstFlaky, 3, allowLocal, 2000, 2000, ms -> {
+              }, null, (r1, t1) -> evFlaky.add("r:" + r1 + "/" + t1),
+              AppUpdater.downloadDeadline(System.nanoTime()),
+              (done, total) -> evFlaky.add("p:" + done + "/" + total));
+      int iRetry = evFlaky.indexOf("r:1/2");
+      int iReset = evFlaky.indexOf("p:0/-1");
+      int iSecond = evFlaky.indexOf("p:0/200000");
+      check(flakyRes.ok && flakyRes.attempts == 2 && flakyRes.bytes == 200000L
+              && iRetry >= 0 && iReset > iRetry && iSecond > iReset
+              && ("p:200000/200000".equals(evFlaky.get(evFlaky.size() - 1))),
+          "v1.3.11: a retry resets progress to (0,-1) after '다시 시도 1/2' and the next try restarts at (0,total)");
+
+      // C5. a listener that throws must never fail the download.
+      File dstThrows = new File(dirV1311, "PadFont-1.3.11-throws.apk");
+      AppUpdater.DownloadResult throwsRes =
+          AppUpdater.downloadWithRetries(
+              base + "/throws", dstThrows, 3, allowLocal, 2000, 2000, ms -> {
+              }, null, null, AppUpdater.downloadDeadline(System.nanoTime()),
+              (done, total) -> {
+                throw new IllegalStateException("listener boom");
+              });
+      check(throwsRes.ok && throwsRes.bytes == 5000L && dstThrows.length() == 5000L,
+          "v1.3.11: a progress listener throwing RuntimeException does not fail the download");
+
+      // C6. the public 4-argument downloadToFile exists (production wiring point).
+      boolean publicProgressOverload = false;
+      try {
+        publicProgressOverload =
+            AppUpdater.class.getDeclaredMethod(
+                    "downloadToFile", String.class, File.class, AppUpdater.RetryListener.class,
+                    AppUpdater.ProgressListener.class)
+                != null;
+      } catch (NoSuchMethodException ignored) {
+      }
+      check(publicProgressOverload,
+          "v1.3.11: downloadToFile(url, dst, retryListener, progressListener) public overload exists");
+    }
+    File[] kids1311 = dirV1311.listFiles();
+    if (kids1311 != null) for (File k : kids1311) k.delete();
+    dirV1311.delete();
+
+    // ---- v1.3.11 D. UpdateHistory filter stats / collapse / last download / extended diagnostics ----
+    long tBase = 1_800_000_000_000L;
+    UpdateHistory.Record ok400 = new UpdateHistory.Record(true, tBase - 4000L, "", 400L);
+    UpdateHistory.Record fail2000 =
+        new UpdateHistory.Record(false, tBase - 3000L, "HTTP 503", 2000L);
+    UpdateHistory.Record ok800 = new UpdateHistory.Record(true, tBase - 2000L, "", 800L);
+    UpdateHistory.Record ok0 = new UpdateHistory.Record(true, tBase - 1000L, "", 0L);
+    UpdateHistory.Record fail1600 =
+        new UpdateHistory.Record(false, tBase, "timed out", 1600L);
+    List<UpdateHistory.Record> recs1311 =
+        Arrays.asList(ok400, fail2000, ok800, ok0, fail1600);
+    check("성공률 60% · 평균 1,200 ms".equals(UpdateHistory.filterStatsLine("all", recs1311))
+            && "성공률 100% · 평균 600 ms".equals(UpdateHistory.filterStatsLine("success", recs1311))
+            && "성공률 0% · 평균 1,800 ms".equals(UpdateHistory.filterStatsLine("failure", recs1311))
+            && "성공률 60% · 평균 1,200 ms".equals(UpdateHistory.filterStatsLine("bogus", recs1311)),
+        "v1.3.11: filterStatsLine gives 성공률·평균 ms per selected filter (전체/성공/실패, unknown = 전체)");
+    check("".equals(UpdateHistory.filterStatsLine("all", null))
+            && "".equals(UpdateHistory.filterStatsLine("all", new ArrayList<>()))
+            && "".equals(UpdateHistory.filterStatsLine("success", Arrays.asList(fail2000, null)))
+            && "성공률 50%".equals(
+                UpdateHistory.filterStatsLine(
+                    "all",
+                    Arrays.asList(
+                        new UpdateHistory.Record(true, tBase, "", 0L),
+                        new UpdateHistory.Record(false, tBase, "offline", 0L)))),
+        "v1.3.11: filterStatsLine is empty for no matching records and keeps the rate only without elapsed ms");
+    List<UpdateHistory.Record> many1311 = new ArrayList<>();
+    for (int i = 0; i < 6; i++) many1311.add(new UpdateHistory.Record(true, tBase - i, "", 100L));
+    many1311.add(new UpdateHistory.Record(false, tBase - 9, "HTTP 503", 100L));
+    check("성공률 100% · 평균 100 ms".equals(UpdateHistory.filterStatsLine("all", many1311)),
+        "v1.3.11: filterStatsLine counts at most MAX_RECORDS (5) records");
+
+    check(UpdateHistory.collapsible(recs1311) && !UpdateHistory.collapsible(recs1311.subList(1, 3))
+            && UpdateHistory.collapsible(recs1311.subList(0, 3))
+            && !UpdateHistory.collapsible(null) && !UpdateHistory.collapsible(Arrays.asList((UpdateHistory.Record) null, null)),
+        "v1.3.11: collapsible is true only for 3+ valid records");
+    check(UpdateHistory.visibleRecords(recs1311, false).size() == 1
+            && UpdateHistory.visibleRecords(recs1311, false).get(0) == ok400
+            && UpdateHistory.visibleRecords(recs1311, true).size() == 5
+            && UpdateHistory.visibleRecords(null, true).isEmpty(),
+        "v1.3.11: visibleRecords shows only the newest row collapsed and all (up to 5) expanded");
+    check("확인 기록 자세히".equals(UpdateHistory.toggleLabel(false))
+            && "확인 기록 접기".equals(UpdateHistory.toggleLabel(true))
+            && "확인 기록 5건 확인 기록 자세히".equals(UpdateHistory.toggleA11y(recs1311, false))
+            && "확인 기록 5건 확인 기록 접기".equals(UpdateHistory.toggleA11y(recs1311, true)),
+        "v1.3.11: toggleLabel/toggleA11y name the collapse toggle (확인 기록 5건 확인 기록 자세히)");
+    check("접힘 · 1건 표시".equals(UpdateHistory.collapseStateLine("all", recs1311, false))
+            && "펼침 · 5건 표시".equals(UpdateHistory.collapseStateLine("all", recs1311, true))
+            && "전체 표시 · 2건".equals(UpdateHistory.collapseStateLine("all", recs1311.subList(0, 2), false))
+            && "접힘 · 1건 표시".equals(UpdateHistory.collapseStateLine("success", recs1311, false))
+            && "전체 표시 · 2건".equals(UpdateHistory.collapseStateLine("failure", recs1311, true))
+            && "".equals(UpdateHistory.collapseStateLine("all", new ArrayList<>(), false))
+            && "펼침 · 5건 표시".equals(UpdateHistory.collapseStateLine("bogus", recs1311, true)),
+        "v1.3.11: collapseStateLine reports 접힘·펼침·전체 표시 with the shown count for the selected filter");
+
+    check("성공 · 12-29 21:40 · PadFont-1.3.11.apk".equals(
+                UpdateHistory.lastDownloadLine("ok", "PadFont-1.3.11.apk", "", "12-29 21:40"))
+            && "성공 · 12-29 21:40 · ?".equals(UpdateHistory.lastDownloadLine(" OK ", "", "", "12-29 21:40"))
+            && "성공 · 12-29 21:40 · ghp_***".equals(
+                UpdateHistory.lastDownloadLine("ok", "ghp_1234567890ab", "", "12-29 21:40"))
+            && "성공 · 12-29 21:40 · PadFont-1.3.11.apk".equals(
+                UpdateHistory.lastDownloadLine(
+                    "ok", "PadFont-\u001b[31m1.3.11.apk", "", "12-29 21:40")),
+        "v1.3.11: lastDownloadLine formats ok results, cleans escapes and masks tokens in the file name");
+    check("취소 · 12-29 21:40".equals(UpdateHistory.lastDownloadLine("canceled", "x.apk", "", "12-29 21:40"))
+            && "실패 · 12-29 21:40 · 저장 공간 부족".equals(
+                UpdateHistory.lastDownloadLine("space", "", "ENOSPC", "12-29 21:40"))
+            && "실패 · 12-29 21:40 · HTTP 503".equals(
+                UpdateHistory.lastDownloadLine("failed", "", "HTTP 503", "12-29 21:40"))
+            && "실패 · 12-29 21:40 · 시간 초과 (16초 예산)".equals(
+                UpdateHistory.lastDownloadLine("failed", "", "timed out", "12-29 21:40"))
+            && "실패 · 12-29 21:40 · HTTP 401".equals(
+                UpdateHistory.lastDownloadLine(
+                    "failed", "", "HTTP 401 Authorization: Bearer ghp_1234567890ab", "12-29 21:40"))
+            && "실패 · 12-29 21:40 · Authorization: Bearer ***".equals(
+                UpdateHistory.lastDownloadLine(
+                    "failed", "", "Authorization: Bearer ghp_1234567890ab", "12-29 21:40"))
+            && "Authorization: Bearer ***".equals(
+                UpdateHistory.maskTokens("Authorization: Bearer ghp_1234567890ab"))
+            && "Authorization: Bearer ***".equals(
+                UpdateHistory.maskTokens("Authorization: Bearer ghp_***"))
+            && "Authorization: Bearer ***".equals(
+                UpdateHistory.maskTokens(UpdateHistory.maskTokens("Authorization: Bearer ghp_1234567890ab")))
+            && "실패 · 12-29 21:40 · 알 수 없는 오류".equals(
+                UpdateHistory.lastDownloadLine("sha", "", "", "12-29 21:40"))
+            && "실패 · 12-29 21:40 · 알 수 없는 오류".equals(
+                UpdateHistory.lastDownloadLine("failed", "", null, "12-29 21:40")),
+        "v1.3.11: lastDownloadLine formats canceled/space/failed/sha outcomes and classifies+masks the reason (a GitHub token inside an Authorization header masks to one Bearer ***)");
+    check("".equals(UpdateHistory.lastDownloadLine("bogus", "a.apk", "HTTP 503", "12-29 21:40"))
+            && "".equals(UpdateHistory.lastDownloadLine("ok", "a.apk", "", ""))
+            && "".equals(UpdateHistory.lastDownloadLine(null, null, null, null))
+            && "실패 · 12-29 21:40 · HTTP 503".equals(
+                UpdateHistory.lastDownloadLine("failed", "", "HTTP 503", " 12-29 21:40 \u001b[31m")),
+        "v1.3.11: lastDownloadLine returns '' for unknown result codes or an empty time and cleans the time");
+
+    List<String> histLines1311 = new ArrayList<>();
+    histLines1311.add("성공 · 12-29 21:45 · 300 ms");
+    histLines1311.add("실패 · 12-29 21:44 · 2,500 ms — 시간 초과 (16초 예산)");
+    String diag1311 =
+        UpdateHistory.diagnostics(
+            "v1.3.11",
+            "12-29 21:45 · 성공 · 300 ms",
+            "v1.3.11 · 최신",
+            "606 KB",
+            "PadFont-1.3.11.apk",
+            "408e290b…fd239d",
+            histLines1311,
+            "성공률 60% · 평균 1,200 ms",
+            "접힘 · 1건 표시",
+            "성공 · 12-29 21:40 · PadFont-1.3.11.apk");
+    int pPending = diag1311.indexOf("받아 둔 업데이트: PadFont-1.3.11.apk");
+    int pLastDl = diag1311.indexOf("마지막 다운로드 결과: 성공 · 12-29 21:40 · PadFont-1.3.11.apk");
+    int pSigner = diag1311.indexOf("설치 서명 키: 408e290b…fd239d");
+    int pStats = diag1311.indexOf("필터 통계: 성공률 60% · 평균 1,200 ms");
+    int pCollapse = diag1311.indexOf("접힘 상태: 접힘 · 1건 표시");
+    int pHist = diag1311.indexOf("확인 기록 (최근 2건):");
+    check(pPending >= 0 && pLastDl > pPending && pSigner > pLastDl && pStats > pSigner
+            && pCollapse > pStats && pHist > pCollapse,
+        "v1.3.11: the diagnostics report adds 마지막 다운로드 결과 → 설치 서명 키 → 필터 통계 → 접힘 상태 → 확인 기록 in order");
+    String diagPlain =
+        UpdateHistory.diagnostics(
+            "v1.3.11", "12-29 21:45 · 성공 · 300 ms", "v1.3.11 · 최신", "606 KB",
+            "PadFont-1.3.11.apk", "408e290b…fd239d", histLines1311);
+    check(diagPlain.equals(
+            UpdateHistory.diagnostics(
+                "v1.3.11", "12-29 21:45 · 성공 · 300 ms", "v1.3.11 · 최신", "606 KB",
+                "PadFont-1.3.11.apk", "408e290b…fd239d", histLines1311, "", "", ""))
+            && !diagPlain.contains("마지막 다운로드 결과") && !diagPlain.contains("필터 통계")
+            && !diagPlain.contains("접힘 상태"),
+        "v1.3.11: the 7-argument diagnostics report is unchanged and skips the three new labelled lines");
+    StringBuilder bigVal1311 = new StringBuilder();
+    for (int i = 0; i < 500; i++) bigVal1311.append("가");
+    List<String> bigHist1311 = new ArrayList<>();
+    for (int i = 0; i < 5; i++) bigHist1311.add(bigVal1311.toString());
+    String longDiag1311 =
+        UpdateHistory.diagnostics(
+            "v1.3.11", bigVal1311.toString(), bigVal1311.toString(), bigVal1311.toString(),
+            bigVal1311.toString(), bigVal1311.toString(), bigHist1311,
+            bigVal1311.toString(), bigVal1311.toString(), bigVal1311.toString());
+    check(longDiag1311.length() <= UpdateHistory.MAX_REPORT_CHARS
+            && longDiag1311.endsWith("…"),
+        "v1.3.11: the extended diagnostics report stays capped at MAX_REPORT_CHARS (2000)");
+
+    // ---- v1.3.11 E. source contracts + 6-language strings ----
+    String updaterV1311 = read("src/dev/warage/padfont/AppUpdater.java");
+    check(updaterV1311.contains("public static final long PROGRESS_MIN_STEP_BYTES = 64L * 1024L;")
+            && updaterV1311.contains("interface ProgressListener {")
+            && updaterV1311.contains("void onProgress(long bytesRead, long totalBytes);")
+            && updaterV1311.contains("static boolean shouldNotifyProgress(")
+            && updaterV1311.contains("notifyProgress(progress, 0L, -1L);")
+            && updaterV1311.contains("final long progressTotal = declared > 0L ? declared : -1L;")
+            && updaterV1311.contains("notifyProgress(progress, 0L, progressTotal);")
+            && updaterV1311.contains("shouldNotifyProgress(notified, lastNotifiedDone, total, progressTotal)")
+            && updaterV1311.contains("if (lastNotifiedDone != total) {")
+            && updaterV1311.contains("String url, File dst, RetryListener listener, ProgressListener progress)"),
+        "v1.3.11 AppUpdater: ProgressListener, 64 KB + percent throttle, (0,-1) retry reset, final byte and the 4-arg downloadToFile are wired");
+    check(read("src/dev/warage/padfont/UpdateProgress.java").contains("public final class UpdateProgress")
+            && read("tests/run-tests.sh").contains("UpdateProgress.java"),
+        "v1.3.11: UpdateProgress exists and is compiled by tests/run-tests.sh");
+    check(UpdateProgress.format(273_000L, 606_260L).matches("[0-9]{1,3}% · [0-9.]+ (B|KB|MB) / [0-9.]+ (B|KB|MB)"),
+        "v1.3.11: the progress format is '<percent>% · <done> / <total>'");
+    for (String key : new String[] {"update_history_toggle_a11y", "update_download_progress",
+        "update_download_retry_prefix", "update_filter_stats", "update_filter_stats_rate",
+        "update_collapse_flat", "update_collapse_open", "update_collapse_closed", "update_last_dl_ok",
+        "update_last_dl_canceled", "update_last_dl_space", "update_last_dl_failed",
+        "update_diag_last_download", "update_diag_filter_stats", "update_diag_collapse"}) {
+      check(Lang.hasKey(key) && !Lang.t("ko", key).equals(key) && !Lang.t("en", key).equals(key)
+              && !Lang.t("zh", key).equals(key) && !Lang.t("ja", key).equals(key)
+              && !Lang.t("ru", key).equals(key) && !Lang.t("th", key).equals(key),
+          "v1.3.11: Lang has the 6-language string " + key);
+    }
+    check("내려받는 중 45% · 273 KB / 606 KB".equals(
+                Lang.format("ko", "update_download_progress", UpdateProgress.format(273_000L, 606_260L)))
+            && "다시 시도 1/2 · 내려받는 중 45% · 273 KB / 606 KB".equals(
+                Lang.format(
+                    "ko", "update_download_retry_prefix", 1, 2,
+                    Lang.format("ko", "update_download_progress", UpdateProgress.format(273_000L, 606_260L))))
+            && "성공률 67% · 평균 412 ms".equals(Lang.format("ko", "update_filter_stats", 67, "412"))
+            && "접힘 · 1건 표시".equals(Lang.format("ko", "update_collapse_closed", 1))
+            && "성공 · 12-29 21:40 · PadFont-1.3.11.apk".equals(
+                Lang.format("ko", "update_last_dl_ok", "12-29 21:40", "PadFont-1.3.11.apk")),
+        "v1.3.11: the Korean strings match the brief (내려받는 중 45% · 273 KB / 606 KB · 다시 시도 1/2 · 성공률 67% · 평균 412 ms)");
 
     System.out.println("PASS: AppUpdater + manifest JVM tests (" + checks + " checks)");
   }

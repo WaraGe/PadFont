@@ -2,6 +2,24 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.3.11 (2026-12-29) — 다운로드 진행률(%) 표시 · 필터별 통계 한 줄 · 진단 보고서 확장(마지막 다운로드 결과·필터 통계·접힘 상태) · 감사 수정 (정식)
+
+- **① 다운로드 진행률(%) 표시 (`UpdateProgress` · `AppUpdater` · `MainActivity` · `Lang`)**: `PadCTS v1.3.13` 패리티. 새 `UpdateProgress`(`isDeterminate`·`percent`·`size`·`format`)가 `Content-Length`와 `.part`에 쓴 바이트로 퍼센트를 계산(0..100 클램프·큰 값 오버플로 방지)하고 십진 `KB`/`MB`/`GB`/`TB`만 씁니다. 진행 줄은 **`내려받는 중 45% · 273 KB / 606 KB`** 형태(6개 언어 `update_download_progress`). `Content-Length`가 없으면 퍼센트를 지어내지 않고 `내려받는 중 273 KB`(받은 바이트만, 진행 총량 `-1`). `AppUpdater.ProgressListener`(첫 `(0, total)` 뒤 **64 KB 이상 + 정수 퍼센트 변화**, 마지막 바이트는 항상 게시; 스트림 끝에서 마지막 바이트 한 번 더; 리스너 예외 삼킴), 재시도 시 `(0, -1)` 초기화, `다시 시도 1/2 · 내려받는 중 …`(`update_download_retry_prefix`), 취소 중에는 `다운로드를 취소하는 중…` 우선. `MainActivity`는 페이지를 다시 그리지 않고 상태 줄 `TextView`만 바꿉니다(`updateStateView`·`applyUpdateStateText`).
+- **② 확인 기록 필터별 통계 + 진단 보고서 확장 (`UpdateHistory` · `MainActivity` · `Lang`)**: 선택한 필터 기준 **`성공률 67% · 평균 412 ms`**(`filterStatsLine`, 소요 시간이 없으면 `성공률 67%`만) 한 줄을 카드·팝업·진단 보고서에 추가. 진단 보고서는 10인자 `diagnostics(..., filterStatsLine, collapseLine, lastDownloadLine)`로 **`마지막 다운로드 결과`**(작업 스레드가 prefs에 저장한 시각·결과 코드 `ok`/`canceled`/`space`/`sha`/`failed`·파일명·정제 사유 → `lastDownloadLine`), **`필터 통계`**, **`접힘 상태`**(`collapseStateLine`: `접힘 · 1건 표시` / `펼침 · 5건 표시` / `전체 표시 · 2건`)를 포함합니다. 7인자 호출은 빈 값으로 기존과 같은 보고서를 냅니다.
+- **③ 업데이트 팝업 기록 접힘 패리티**: 보이는(필터 적용) 기록이 3건 이상이면 최신 1건으로 접히고 `확인 기록 자세히`/`확인 기록 접기` 토글(48 dp, TalkBack `update_history_toggle_a11y`)로 펼칩니다. 1~2건은 토글 없이 전체를 보여 줍니다. 팝업도 선택 필터의 통계 줄과 빈 필터 문구(`emptyFilterText`)를 카드와 같이 표시합니다.
+- **④ 심층 감사 수정**:
+  - **워커 시작 전 [다운로드 취소] 유실 경합**: 워커가 아직 `UPDATE_DOWNLOAD_THREAD`를 잡기 전에 취소하면 `t == null`로 인터럽트가 빠져 취소 문구만 뜨고 다운로드는 끝까지 진행됐습니다 → `updateDownloadCancelRequested` 플래그를 두어 워커 시작 시 자신을 인터럽트합니다.
+  - **재시도·검증 콜백의 재생성 전 화면 전달 경합**: 워커 스레드에서 `UPDATE_DOWNLOAD.peek()`를 미리 잡아 두어 그 사이 화면이 재생성되면 옛(파괴된) 콜백으로 전달돼 새 화면이 안내를 놓쳤습니다 → 메인 스레드 Runnable 안에서 `peek()`하도록 고쳤습니다(진행 콜백 포함).
+  - **취소 중 재렌더·늦은 진행 콜백이 퍼센트를 되살리는 경로**: `updateDownloadCanceling`을 두어 `downloadProgressText()`가 취소 문구를 우선 반환하고, 최종 결과 콜백(`onDownloaded`)까지 취소 상태를 유지합니다.
+  - **진행 스냅샷 경합 제거**: 바이트·총량·재시도 번호를 불변 `DownloadProgress` 객체 하나로 통째 교체합니다.
+  - **재생성 시 진행/재시도 상태 유실**: `adoptUpdateDownload`가 `downloadProgressText()`로 살아 있는 진행·재시도 줄을 복원합니다.
+  - **[기록 비우기] 뒤 접힘 상태 잔존**: `clearCheckHistory`가 `update_history_open`도 지워 다음 기록이 접힌 상태로 시작합니다.
+- **⑤ 문서·다국어**: README 6개 언어 + `GUIDE-v1.0.md` v1.3.11, 신규 문자열 15개 × 6개 언어.
+- 버전: `v1.3.11` (`versionName="1.3.11"`, `versionCode="55"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.3.10`→`PadFont/1.3.11` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
+- APK: `PadFont-1.3.11.apk` · 610,356 bytes = 610.36 KB = 0.61 MB · SHA-256 `f53071455b72095d07a65525d0e56c82bc2176b1ed863a459eededf58824a6a9`.
+- 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 566 · Lang 4,568 · Guide 733 · AppUpdater+manifest 789 · UI model 1,926 · SliderTouchTest 49 · CompareSample 405 · PrefsBackup 20 · font.sh 32 · CI 도우미 1,120 = 10,208체크 (v1.3.10 9,950 → +258).
+- 릴리스 노트: [docs/releases/v1.3.11.md](docs/releases/v1.3.11.md)
+
 ## v1.3.10 (2026-12-29) — 화면(아코디언) 상태 백업/복원 JSON · 다운로드 3분 예산 · 토큰 마스킹 · 시간 초과 예산 라벨 · [진단 공유] 템플릿 · 감사 수정 (정식)
 
 - **① 화면 상태 백업/복원 (`PrefsBackup`)**: `AccordionPrefs.KEYS` 17개 섹션의 `open.*`/`help.*`(34개) + `update_history_open` + `update_check_history_filter` = 36키를 엄격한 JSON(`{"app":"PadFont","schema":1,"prefs":{…}}`, 정렬·공백 없음, 8,192자 상한)으로 복사·복원합니다. 설정 맨 아래 크리스탈 유리 카드(아코디언 추가 없음)의 `[백업 복사]`는 올바른 타입의 화이트리스트 값만 내보내고(`lang`·테마·업데이트 pref 제외), `[백업 복원]`은 붙여넣기 창에서 `PrefsBackup.parse`로 검증한 뒤에만 화이트리스트 키를 한 번의 prefs 커밋으로 적용합니다(스냅샷에 없는 화이트리스트 키는 지우고, 알 수 없는 키·잘못된 타입·잘못된 필터 값은 버리며 개수를 토스트로 표시).

@@ -169,11 +169,16 @@ public final class UpdateHistory {
   /** GitHub tokens (ghp_/gho_/ghu_/ghs_/ghr_/github_pat_) — the whole token after the prefix is masked. */
   private static final Pattern GITHUB_TOKEN =
       Pattern.compile("(?i)\\b(gh[pousr]_|github_pat_)[A-Za-z0-9_]{8,}");
-  /** "Authorization: Bearer x" / "authorization=token x" / "X-Api-Key: x" header values. */
+  /**
+   * "Authorization: Bearer x" / "authorization=token x" / "X-Api-Key: x" header values.
+   * v1.3.11 audit: a value that already ends in a masked token ({@code ghp_***}, produced by the
+   * GitHub-token rule above) is consumed as ONE value, so the header reads {@code Bearer ***}
+   * instead of the double-masked {@code Bearer ******}. An already-masked "***" stays "***".
+   */
   private static final Pattern AUTH_HEADER =
       Pattern.compile(
           "(?i)\\b((?:proxy-)?authorization\\s*[:=]\\s*|(?:x-api-key|x-auth-token)\\s*[:=]\\s*)"
-              + "(?:(bearer|token|basic)\\s+)?(?:[A-Za-z0-9._~+/=-]{1,}|\\*{3})");
+              + "(?:(bearer|token|basic)\\s+)?(?:[A-Za-z0-9._~+/=-]+(?:\\*{3})?|\\*{3})");
   /** A bare "Bearer <token>" anywhere in the text (an already-masked "Bearer ***" is left as is). */
   private static final Pattern BEARER =
       Pattern.compile("(?i)\\b(bearer)\\s+(?:[A-Za-z0-9._~+/=-]{8,}|\\*{3})");
@@ -497,6 +502,134 @@ public final class UpdateHistory {
     return filterLabel(f) + " " + count(history, f);
   }
 
+  // ---------------------------------------------------------------- v1.3.11 filter stats · collapse · last download
+
+  /**
+   * v1.3.11 (PadCTS v1.3.13 parity): the shown (filtered) history collapses to its newest row
+   * once it has at least this many (3) valid records.
+   */
+  public static final int MIN_COLLAPSE_RECORDS = 3;
+
+  /** v1.3.11: true when the shown history has at least {@link #MIN_COLLAPSE_RECORDS} (3) valid records. */
+  public static boolean collapsible(List<Record> shown) {
+    if (shown == null) return false;
+    int n = 0;
+    for (Record r : shown) {
+      if (r != null && ++n >= MIN_COLLAPSE_RECORDS) return true;
+    }
+    return false;
+  }
+
+  /**
+   * v1.3.11: the rows to draw — collapsed ({@code expanded=false}) keeps only the newest valid
+   * record, expanded returns every valid record (at most {@link #MAX_RECORDS}). Null lists and
+   * null records are skipped.
+   */
+  public static List<Record> visibleRecords(List<Record> shown, boolean expanded) {
+    List<Record> out = new ArrayList<>();
+    if (shown == null) return Collections.unmodifiableList(out);
+    for (Record r : shown) {
+      if (r == null) continue;
+      out.add(r);
+      if (!expanded || out.size() >= MAX_RECORDS) break;
+    }
+    return Collections.unmodifiableList(out);
+  }
+
+  /** v1.3.11: the collapse toggle label — 확인 기록 자세히 when collapsed, 확인 기록 접기 when expanded. */
+  public static String toggleLabel(boolean expanded) {
+    return Lang.t(expanded ? "update_history_less" : "update_history_more");
+  }
+
+  /** v1.3.11: TalkBack description of the collapse toggle — {@code 확인 기록 5건 확인 기록 자세히}. */
+  public static String toggleA11y(List<Record> shown, boolean expanded) {
+    int n = 0;
+    if (shown != null) {
+      for (Record r : shown) {
+        if (r != null) n++;
+      }
+    }
+    return Lang.f("update_history_toggle_a11y", n, toggleLabel(expanded));
+  }
+
+  /**
+   * v1.3.11 (PadCTS v1.3.13 parity): one localized line for the selected filter — the success
+   * rate of the matching records and their average check time in ms: {@code 성공률 67% · 평균 412 ms}.
+   * Only records with a sane elapsed time (> 0) count toward the average; when none carry one the
+   * line keeps the rate only ({@code 성공률 67%}). Null lists, null records and an unknown filter
+   * (treated as 전체) are safe; an empty selection returns "". At most MAX_RECORDS records are
+   * counted.
+   */
+  public static String filterStatsLine(String filter, List<Record> records) {
+    List<Record> picked = filter(records, filter);
+    int total = 0;
+    int ok = 0;
+    long elapsedSum = 0L;
+    int elapsedCount = 0;
+    for (Record r : picked) {
+      if (r == null) continue;
+      if (total >= MAX_RECORDS) break;
+      total++;
+      if (r.ok) ok++;
+      long e = cleanElapsed(r.elapsedMs);
+      if (e > 0L) {
+        elapsedSum += e;
+        elapsedCount++;
+      }
+    }
+    if (total == 0) return "";
+    int pct = (int) Math.round(ok * 100.0 / total);
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+    if (elapsedCount == 0) return Lang.f("update_filter_stats_rate", pct);
+    long avg = Math.round((double) elapsedSum / elapsedCount);
+    if (avg < 0L) avg = 0L;
+    return Lang.f("update_filter_stats", pct, String.format(Locale.ROOT, "%,d", avg));
+  }
+
+  /**
+   * v1.3.11 (PadCTS v1.3.13 parity): collapse state of the shown (filtered) history for the
+   * diagnostics report — {@code 접힘 · 1건 표시} or {@code 펼침 · 5건 표시} when the shown list can
+   * collapse (3+ valid records), or {@code 전체 표시 · 2건} when it is too short to collapse. An
+   * unknown filter is treated as 전체; a filter that matches nothing returns "".
+   */
+  public static String collapseStateLine(String filter, List<Record> records, boolean open) {
+    List<Record> shown = filter(records, filter);
+    int n = 0;
+    for (Record r : shown) {
+      if (r != null) n++;
+    }
+    if (n == 0) return "";
+    if (!collapsible(shown)) return Lang.f("update_collapse_flat", n);
+    if (open) return Lang.f("update_collapse_open", visibleRecords(shown, true).size());
+    return Lang.f("update_collapse_closed", visibleRecords(shown, false).size());
+  }
+
+  /**
+   * v1.3.11 (PadCTS v1.3.13 parity): one localized line of the last download outcome for the
+   * diagnostics report — {@code 성공 · 12-29 21:40 · PadFont-1.3.11.apk}, {@code 취소 · 12-29 21:40},
+   * {@code 실패 · 12-29 21:40 · HTTP 503} or {@code 실패 · 12-29 21:40 · 저장 공간 부족}. An unknown
+   * result code or an empty time returns "". Every value is cleaned and clipped before it is
+   * formatted; a failure reason is classified through {@link #reasonLabel(String)} (which cleans
+   * and token-masks the detail).
+   */
+  public static String lastDownloadLine(
+      String result, String fileName, String detail, String timeText) {
+    String r = result == null ? "" : result.trim().toLowerCase(Locale.ROOT);
+    String time = cleanLine(timeText);
+    if (r.isEmpty() || time.isEmpty()) return "";
+    if ("ok".equals(r)) {
+      String file = sanitizeError(fileName);
+      return Lang.f("update_last_dl_ok", time, file.isEmpty() ? "?" : file);
+    }
+    if ("canceled".equals(r)) return Lang.f("update_last_dl_canceled", time);
+    if ("space".equals(r)) return Lang.f("update_last_dl_space", time);
+    if (!"sha".equals(r) && !"failed".equals(r)) return "";
+    String why = reasonLabel(sanitizeError(detail));
+    if (why.isEmpty()) why = Lang.t("update_error_unknown");
+    return Lang.f("update_last_dl_failed", time, why);
+  }
+
   /**
    * v1.3.9: one-line recent success rate over the stored records (newest first, at most
    * {@link #MAX_RECORDS}) — {@code 최근 5건 중 성공 3건 (60%)}. Null records are skipped; the
@@ -603,6 +736,38 @@ public final class UpdateHistory {
       String pendingLine,
       String installedFp,
       List<String> historyLines) {
+    return diagnostics(
+        appVersion,
+        lastLine,
+        latestLine,
+        apkSizeLine,
+        pendingLine,
+        installedFp,
+        historyLines,
+        "",
+        "",
+        "");
+  }
+
+  /**
+   * v1.3.11 (PadCTS v1.3.13 parity): the same report with the selected-filter statistics
+   * (success rate · average ms), the history collapse state and the last download result. Each
+   * extra value is appended as its own labelled line (after "받아 둔 업데이트" for the download
+   * result, before the history for the filter stats and collapse state) and skipped when empty,
+   * so the 7-argument report used by older callers is unchanged. Every value is cleaned to one
+   * line and the whole report stays capped at {@link #MAX_REPORT_CHARS}.
+   */
+  public static String diagnostics(
+      String appVersion,
+      String lastLine,
+      String latestLine,
+      String apkSizeLine,
+      String pendingLine,
+      String installedFp,
+      List<String> historyLines,
+      String filterStatsLine,
+      String collapseLine,
+      String lastDownloadLine) {
     StringBuilder sb = new StringBuilder();
     sb.append(Lang.t("update_diag_title"));
     appendReportLine(sb, "update_diag_app", appVersion);
@@ -610,7 +775,10 @@ public final class UpdateHistory {
     appendReportLine(sb, "update_diag_latest", latestLine);
     appendReportLine(sb, "update_diag_apk_size", apkSizeLine);
     appendReportLine(sb, "update_diag_pending", pendingLine);
+    appendReportLine(sb, "update_diag_last_download", lastDownloadLine);
     appendReportLine(sb, "update_diag_signer", installedFp);
+    appendReportLine(sb, "update_diag_filter_stats", filterStatsLine);
+    appendReportLine(sb, "update_diag_collapse", collapseLine);
     if (historyLines != null && !historyLines.isEmpty()) {
       int shown = 0;
       StringBuilder hist = new StringBuilder();
