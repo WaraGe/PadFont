@@ -2,6 +2,28 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.3.0 (2026-12-29) — 미리보기 글꼴 크기(12~40 sp) · API 확인 요청 수동 5홉 리다이렉트 검증 · 감사 수정 (정식)
+
+- **① 미리보기 글꼴 크기 (12~40 sp, 기본 22 sp)** (`PreviewSize`, `GlassLevel`, `MainActivity`, `Views`):
+  - 설정 탭에 **미리보기 글꼴 크기** 아코디언(`settings.preview_size`)을 추가했습니다. v1.2.9 투명도 칸의 숫자 필드를 공용 `buildNumberFieldCard`로 뽑아 그대로 재사용합니다: 값 배지(숫자 탭 → 숫자 키패드 직접 편집, 4자 제한, `FOCUS_BLOCK_DESCENDANTS` 없음) + `sp` 단위, `GlassSeekBar`(12~40 sp 구간), 끝 캡션 `12 sp`/`40 sp`, `[−]`/`[고르기]`/`[+]` 스텝퍼(1 sp), 12~40 `NumberPicker` 휠 다이얼로그(휠 내부 입력·`[확인]` 재검증).
+  - 범위 밖(11·41·150·1000)·비숫자(`12.5`, `-5`, `abc`)·빈 값은 즉시 **"잘못된 값입니다 (허용 범위: 12~40 sp)."** 인라인 오류(polite 라이브 리전) + 토스트로 안내하고 적용·저장을 막습니다. `GlassLevel.validateRangedInput` / `rangedInputValue`가 0~100 %와 12~40 sp의 공용 규칙이 되었고 `PreviewSize.validateInput` / `inputValue` / `step` / `label` / `spFromStored` / `fromStore` / `save`가 그 위에 동작합니다(`preview_sp` 저장, 잘못된 저장값은 22 sp).
+  - 홈의 큰 미리보기(`Views.heroSample(page, sentence, tf, previewSp())`, 28 sp 초과 시 4줄 허용)와 **내 문장 비교**의 두 패널(`comparePanel(..., compareSizeSp)`)이 같은 크기를 씁니다. `PreviewSize.label(22)` = `"22 sp"`.
+- **② API 확인 요청 수동 5홉 리다이렉트 검증** (`AppUpdater`):
+  - 마지막 플랫폼 자동 리다이렉트 지점이던 `httpGetString`을 `httpGetFollowing(url, …, allowed, deniedMessage)`으로 통합했습니다. 첫 URL과 모든 리다이렉트 홉을 `isAllowedCheckUrl`(https `api.github.com`의 `/repos/WaraGe/PadFont/...` 경로만 — userinfo·비표준 포트·`..`/`.` 경로 구간·제어/포맷 문자·공백 거부)로 검증하고, 최대 `MAX_REDIRECT_HOPS`(5회 요청 = 4회 리다이렉트)까지 상대 `Location`을 해석해 따라갑니다. 초과 시 "too many redirects". `httpGetAllowedString`(`.sha256`)도 같은 함수를 씁니다.
+  - `checkLatestFromUrls`에 테스트용 허용 정책 오버로드를 추가하고(프로덕션 3-인자 API는 `AppUpdater::isAllowedCheckUrl`), 자동 리다이렉트 `open()` 헬퍼·`setInstanceFollowRedirects(true)`를 삭제했습니다. `fetchLatestTag`는 `openNoRedirect`를 직접 씁니다.
+- **③ 감사 수정 (실제 버그)**:
+  - `LiquidGlassTabBarModel.crossedBoundary`: 같은 탭 칸 안을 움직일 때(예: 1.1 → 1.9)도 경계 인덱스를 반환해 드래그 내내 `CLOCK_TICK` 햅틱이 울리던 버그. 이제 `floor`가 바뀔 때만 처리를 반환합니다.
+  - `AppUpdater.isAllowedTagLocation`: `/`로 시작하면 무조건 허용해 `//evil.example/WaraGe/PadFont/releases/tag/v9.9.9`(protocol-relative)와 `/Other/Repo/releases/tag/v9.9.9` 같은 다른 경로가 통과하고 그 태그 문자열이 최신 버전으로 채택되던 문제. 이 저장소의 `/<REPO>/releases/tag/` 경로 + 안전한 문자·구간만 허용합니다.
+  - `FontRepository.restoreScript(deleteSaved=true)`: 실패/중단된 커밋이 남긴 `/data/adb/padfont/prev`·`prev.tmp` 스냅숏(구 폰트 사본 최대 48 MB)을 지우지 않던 누수. `rm -rf` 목록에 추가.
+  - `FontRepository.sanitizeDisplayName`: 문서 제공자 표시 이름의 `
+=`만 바꾸던 것을 `Diagnostics.clean`으로 ANSI·양방향·라인 구분자·제어 문자까지 정제(빈 결과는 `custom.ttf`).
+  - `MainActivity.onActivityResult`: 실패한 폰트 선택이 디스크 캐시는 지키면서도 화면의 `pickedFile`/`pickedName`/`pickedInfo`를 모두 null로 지워 이전 미리보기가 사라지던 문제. 이제 `pickedError`만 설정하고 이전 미리보기를 유지합니다.
+  - `MainActivity.restorePickedCache`: 프로세스가 복사 도중 종료돼 남은 `picked-font.ttf.tmp`(최대 48 MB)를 시작 시 삭제. 저장된/선택된 표시 이름을 `Diagnostics.clip(…, 80)`으로 정제.
+- **④ 문자열 9키 × 6개 언어** — `num_range_sp`, `preview_size_title`, `preview_size_summary`, `preview_size_scope`, `preview_size_slider_desc`, `preview_size_hint`, `preview_size_caption`, `a11y_num_dec_sp`, `a11y_num_inc_sp`.
+- 버전: `v1.3.0` (`versionName="1.3.0"`, `versionCode="44"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.3.0` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
+- 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 548 · Lang 3,830 · Guide 733 · AppUpdater+manifest 264 · UI model 1,735 · SliderTouchTest 49 · CompareSample 368 · font.sh 23 · CI 도우미 598 — 합계 8,148체크(v1.2.9 7,996 → +152).
+- 릴리스 노트: [docs/releases/v1.3.0.md](docs/releases/v1.3.0.md)
+
 ## v1.2.9 (2026-12-29) — 숫자 입력 통일(키패드·±1·휠) · 범위 초과 명시 오류 · 업데이트 카드 릴리스 페이지/설치 요약 · 최근 선택 폰트 미리보기 · 탭 바 교차 패치 (정식)
 
 - **① 숫자 입력 통일 — 키패드 직접 편집 + 1% 스텝 + 0~100 휠 + 명시적 범위 오류** (`GlassLevel`, `MainActivity`, `Views`):

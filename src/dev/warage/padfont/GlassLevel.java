@@ -250,7 +250,19 @@ public final class GlassLevel {
    * #INPUT_OUT_OF_RANGE} — it is never clamped silently, so the caller can show an error instead.
    */
   public static int validateInput(String raw) {
-    String s = digitsOf(raw);
+    return validateRangedInput(digitsOf(raw), MIN_PERCENT, MAX_PERCENT);
+  }
+
+  /**
+   * v1.3.0: the same typed-number rule for any integer range {@code min..max} (the transparency
+   * % fields 0–100 and the preview font size sp field 12–40 share it). {@code raw} is the
+   * already unit-stripped text (callers such as PreviewSize strip their own "sp" suffix first).
+   * Only ASCII digits are accepted; leading zeros are ignored; a value outside the range — or
+   * more than 9 significant digits, which can never fit and would overflow parseInt — is
+   * {@link #INPUT_OUT_OF_RANGE}, never clamped silently.
+   */
+  public static int validateRangedInput(String raw, int min, int max) {
+    String s = raw == null ? "" : raw.trim();
     if (s.isEmpty()) return INPUT_EMPTY;
     for (int i = 0; i < s.length(); i++) {
       char c = s.charAt(i);
@@ -259,16 +271,25 @@ public final class GlassLevel {
     int i = 0;
     while (i < s.length() - 1 && s.charAt(i) == '0') i++;
     String digits = s.substring(i);
-    // 4+ significant digits can never be inside 0–100 (avoids Integer.parseInt overflow too).
-    if (digits.length() > 3) return INPUT_OUT_OF_RANGE;
-    int v = Integer.parseInt(digits);
-    return v >= MIN_PERCENT && v <= MAX_PERCENT ? INPUT_OK : INPUT_OUT_OF_RANGE;
+    if (digits.length() > 9) return INPUT_OUT_OF_RANGE;
+    long v;
+    try {
+      v = Long.parseLong(digits);
+    } catch (NumberFormatException e) {
+      return INPUT_OUT_OF_RANGE;
+    }
+    return v >= min && v <= max ? INPUT_OK : INPUT_OUT_OF_RANGE;
   }
 
   /** The typed value when {@link #validateInput} says {@link #INPUT_OK}, else −1. */
   public static int inputValue(String raw) {
-    if (validateInput(raw) != INPUT_OK) return -1;
-    String s = digitsOf(raw);
+    return rangedInputValue(digitsOf(raw), MIN_PERCENT, MAX_PERCENT);
+  }
+
+  /** v1.3.0: parsed value for a {@code min..max} field when {@link #validateRangedInput} is OK, else −1. */
+  public static int rangedInputValue(String raw, int min, int max) {
+    if (validateRangedInput(raw, min, max) != INPUT_OK) return -1;
+    String s = raw.trim();
     int i = 0;
     while (i < s.length() - 1 && s.charAt(i) == '0') i++;
     return Integer.parseInt(s.substring(i));

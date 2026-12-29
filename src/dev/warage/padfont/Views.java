@@ -223,19 +223,29 @@ final class Views {
   }
 
   /**
-   * Large sample sentence preview under the hero: 22 sp, drawn with the picked font when one is
-   * loaded ({@code tf == null} → system default). Max 3 lines, ellipsized.
+   * Large sample sentence preview under the hero: the default 22 sp, drawn with the picked font
+   * when one is loaded ({@code tf == null} → system default). Max 3 lines, ellipsized.
    */
   static TextView heroSample(LinearLayout parent, String sentence, Typeface tf) {
+    return heroSample(parent, sentence, tf, PreviewSize.DEFAULT_SP);
+  }
+
+  /**
+   * v1.3.0: the same hero sample at the user's preview font size (12–40 sp, default 22 sp; the
+   * value is clamped so a corrupt caller can never pass 0 or a huge size). Larger sizes get one
+   * extra line before ellipsis so the sample stays readable at 30–40 sp.
+   */
+  static TextView heroSample(LinearLayout parent, String sentence, Typeface tf, int sp) {
     Context c = parent.getContext();
+    int size = PreviewSize.clamp(sp);
     TextView sample = new TextView(c);
     sample.setText(sentence);
-    sample.setTextSize(TypedValue.COMPLEX_UNIT_SP, UiTokens.HERO_SAMPLE_SP);
+    sample.setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
     sample.setTypeface(tf == null ? Typeface.DEFAULT : tf);
     sample.setTextColor(color(c, R.color.op_text));
     sample.setLineSpacing(0, 1.15f);
     sample.setSingleLine(false);
-    sample.setMaxLines(3);
+    sample.setMaxLines(size > 28 ? 4 : 3);
     sample.setEllipsize(TextUtils.TruncateAt.END);
     sample.setContentDescription(Lang.t("preview_label") + ", " + sentence);
     LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);

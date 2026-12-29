@@ -814,7 +814,13 @@ public final class FontRepository {
           .append(STATUS_FILE)
           .append(".tmp ")
           .append(DIR)
-          .append("/font.sh.new")
+          .append("/font.sh.new ")
+          // v1.3.0 audit: a crashed/failed commit can leave the DIR/prev rollback snapshot
+          // (a full copy of the old font, up to 48 MB); deleting the saved font must drop it too.
+          .append(DIR)
+          .append("/prev ")
+          .append(DIR)
+          .append("/prev.tmp")
           .append(" || exit 14\n");
     }
     return s.toString();
@@ -965,8 +971,13 @@ public final class FontRepository {
 
   public static String sanitizeDisplayName(String raw) {
     if (raw == null || raw.trim().isEmpty()) return "custom.ttf";
-    String s = raw.trim().replaceAll("[\\r\\n=]", " ");
-    return s.length() > 80 ? s.substring(0, 80) : s;
+    // v1.3.0 audit: the display name comes from the document provider; clean controls, ANSI
+    // escapes, bidi/format characters and line separators (same rule as every other untrusted
+    // string, Diagnostics.clean) before it is written into the line-based meta file, and keep "="
+    // out of the value so "name=..." stays unambiguous.
+    String s = Diagnostics.clean(raw).replace('=', ' ').trim();
+    if (s.isEmpty()) return "custom.ttf";
+    return s.length() > 80 ? s.substring(0, 80).trim() : s;
   }
 
   private static String baseName(String path) {

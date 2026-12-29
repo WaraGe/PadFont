@@ -193,10 +193,10 @@ if grep -qF 'android:configChanges="uiMode|orientation|screenSize|screenLayout|s
 else
   fail "configChanges lacks fontScale|density|locale|layoutDirection: a background config change destroys the activity mid-apply and lets a second apply overlap the running su script"
 fi
-if grep -qF 'android:versionName="1.2.9"' AndroidManifest.xml && grep -qF 'android:versionCode="43"' AndroidManifest.xml; then
-  ok "manifest version 1.2.9 / code 43"
+if grep -qF 'android:versionName="1.3.0"' AndroidManifest.xml && grep -qF 'android:versionCode="44"' AndroidManifest.xml; then
+  ok "manifest version 1.3.0 / code 44"
 else
-  fail "manifest version is not 1.2.9 / code 43"
+  fail "manifest version is not 1.3.0 / code 44"
 fi
 if command -v python3 >/dev/null 2>&1; then
   PERM_OUT=$(python3 - <<'PYEOF'
@@ -823,7 +823,7 @@ for needle in \
   'https://api.github.com/repos/' \
   'REPO = "WaraGe/PadFont"' \
   'RELEASES_LATEST_API' \
-  'USER_AGENT = "PadFont/1.2.9"' \
+  'USER_AGENT = "PadFont/1.3.0"' \
   'RELEASES_LATEST_WEB' \
   'fetchLatestTag(' \
   'fallbackRelease(' \
@@ -900,7 +900,7 @@ for needle in \
   'private void applyCardPercentLive(int percent)' \
   'private void buildGlassSliderCard(LinearLayout body, final boolean dock)' \
   'final GlassSeekBar seek = new GlassSeekBar(this);' \
-  'seek.setMax(GlassLevel.MAX_PERCENT);' \
+  'seek.setMax(span);' \
   'new GlassSeekBar.OnChangeListener()' \
   'GlassLevel.saveDock(store, p)' \
   'GlassLevel.saveCard(store, p)' \
@@ -955,10 +955,10 @@ else
 fi
 for code in en zh ja ru th; do
   f="docs/README.$code.md"
-  if [ -f "$f" ] && grep -qF 'v1.2.9' "$f" && grep -qF 'CHANGELOG.md' "$f" && grep -qF 'releases/v1.2.9.md' "$f" && grep -qF 'INTERNET' "$f" && grep -qF 'OPD2515' "$f"; then
-    ok "docs/README.$code.md presents v1.2.9, the INTERNET update note, OPD2515 and the CHANGELOG / v1.2.9 notes links"
+  if [ -f "$f" ] && grep -qF 'v1.3.0' "$f" && grep -qF 'CHANGELOG.md' "$f" && grep -qF 'releases/v1.3.0.md' "$f" && grep -qF 'INTERNET' "$f" && grep -qF 'OPD2515' "$f"; then
+    ok "docs/README.$code.md presents v1.3.0, the INTERNET update note, OPD2515 and the CHANGELOG / v1.3.0 notes links"
   else
-    fail "docs/README.$code.md is missing v1.2.9 presentation pieces"
+    fail "docs/README.$code.md is missing v1.3.0 presentation pieces"
   fi
 done
 if grep -qF 'v1.0.0' docs/releases/v1.0.0.md && grep -qF 'SHA-256' docs/releases/v1.0.0.md && grep -qF 'OPD2515' docs/releases/v1.0.0.md && grep -qF 'Liquid Glass' docs/releases/v1.0.0.md && grep -qF 'REQUEST_INSTALL_PACKAGES' docs/releases/v1.0.0.md; then
@@ -977,7 +977,7 @@ if grep -qF 'FOCUS_BLOCK_DESCENDANTS' "$MAIN"; then
 else
   ok "v1.2.9: no FOCUS_BLOCK_DESCENDANTS (the number field is keypad-editable)"
 fi
-for needle in 'final EditText value = new EditText(this);' 'value.setInputType(InputType.TYPE_CLASS_NUMBER);' 'final NumberPicker picker = new NumberPicker(this);' 'Views.numberPickerInput(picker)' 'private void openPercentPicker(' 'private boolean showPickerValidation(' 'GlassLevel.validateInput(raw)' 'GlassLevel.step(' 'GlassLevel.inputValue(raw)' 'GlassLevel.inputErrorKey(result)' 'error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);' 'Toast.makeText(MainActivity.this, error.getText(), Toast.LENGTH_SHORT).show();' 'private void restorePickedCache()' 'savePickedCache(fname, fsize);' 'picked-font.ttf.tmp' 'private void refreshPendingSummary()' 'private int signerStateFor(File apk)' 'AppUpdater.releasePageUrl(lastUpdatePageUrl)' 'AppUpdater.shortSha(pendingApkSha)' 'P_UPDATE_PAGE = "update_page"' 'LinearLayout bar = Views.clamped(this);' 'topLp.gravity = Gravity.CENTER_HORIZONTAL;'; do
+for needle in 'final EditText value = new EditText(this);' 'value.setInputType(InputType.TYPE_CLASS_NUMBER);' 'final NumberPicker picker = new NumberPicker(this);' 'Views.numberPickerInput(picker)' 'private void openNumberPicker(' 'private boolean showPickerValidation(' 'spec.validate.applyAsInt(raw)' 'spec.step.applyAsInt(applied[0], delta)' 'spec.valueOf.applyAsInt(raw)' 'GlassLevel.inputErrorKey(result)' 'error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);' 'Toast.makeText(MainActivity.this, error.getText(), Toast.LENGTH_SHORT).show();' 'private void restorePickedCache()' 'savePickedCache(fname, fsize);' 'picked-font.ttf.tmp' 'private void refreshPendingSummary()' 'private int signerStateFor(File apk)' 'AppUpdater.releasePageUrl(lastUpdatePageUrl)' 'AppUpdater.shortSha(pendingApkSha)' 'P_UPDATE_PAGE = "update_page"' 'LinearLayout bar = Views.clamped(this);' 'topLp.gravity = Gravity.CENTER_HORIZONTAL;'; do
   if grep -qF -- "$needle" "$MAIN"; then ok "v1.2.9 MainActivity has: $needle"; else fail "v1.2.9 MainActivity missing: $needle"; fi
 done
 for needle in 'public static boolean isTapWithin(' 'public static void scaleRectInside(' 'if (Float.isNaN(position)) return 0f;' 'if (Float.isNaN(xPx)) return -1;' 'if (Float.isNaN(dist)) return 1f;'; do
@@ -996,6 +996,33 @@ if grep -qF 'cat > "' "$REPO" 2>/dev/null; then :; fi
 if grep -qF 'mv -f ' "$REPO" && grep -qF '.new <<' "$REPO"; then ok "v1.2.9 FontRepository writes script to .new and renames atomically"; else fail "v1.2.9 FontRepository writeHereDoc is not atomic"; fi
 if grep -qF '"guide_ota_c10_note"' src/dev/warage/padfont/Guide.java && grep -qF '"guide_ota_c10_note", "• OPD2515 17.0.2.300(CN01)(C.10) OTA' "$LANG"; then ok "v1.2.9 GUIDE 6-language OPD2515 17.0.2.300(CN01) OTA note present"; else fail "v1.2.9 OPD2515 C.10 OTA guide note is missing"; fi
 if [ -f docs/releases/v1.2.9.md ] && grep -qF 'PadFont v1.2.9' docs/releases/v1.2.9.md && grep -qF 'v1.3.0' docs/releases/v1.2.9.md; then ok "docs/releases/v1.2.9.md exists with the v1.3.0 candidates"; else fail "docs/releases/v1.2.9.md is missing"; fi
+
+echo "[13] v1.3.0: preview font size, manual API redirects, audit fixes"
+PS=src/dev/warage/padfont/PreviewSize.java
+if [ -f "$PS" ] && grep -qF 'src/dev/warage/padfont/PreviewSize.java' tests/run-tests.sh; then ok "v1.3.0 PreviewSize.java exists and is wired into run-tests.sh"; else fail "v1.3.0 PreviewSize.java missing or not wired into run-tests.sh"; fi
+for needle in 'public static final int MIN_SP = 12;' 'public static final int MAX_SP = 40;' 'public static final int DEFAULT_SP = 22;' 'public static final String KEY = "preview_sp";' 'public static int validateInput(String raw)' 'public static int inputValue(String raw)' 'public static int step(int current, int delta)' 'public static String label(int sp)' 'public static int spFromStored(String raw)' 'public static int fromStore(Lang.Store store)' 'public static void save(Lang.Store store, int sp)' 'GlassLevel.validateRangedInput('; do
+  if grep -qF -- "$needle" "$PS"; then ok "v1.3.0 PreviewSize has: $needle"; else fail "v1.3.0 PreviewSize missing: $needle"; fi
+done
+for needle in 'public static int validateRangedInput(String raw, int min, int max)' 'public static int rangedInputValue(String raw, int min, int max)' 'return validateRangedInput(digitsOf(raw), MIN_PERCENT, MAX_PERCENT);' 'return rangedInputValue(digitsOf(raw), MIN_PERCENT, MAX_PERCENT);'; do
+  if grep -qF -- "$needle" "$GL"; then ok "v1.3.0 GlassLevel has: $needle"; else fail "v1.3.0 GlassLevel missing: $needle"; fi
+done
+for needle in 'public static boolean isAllowedCheckUrl(String url)' 'static String httpGetFollowing(' 'if (allowed == null || !allowed.test(target)) throw new IOException(deniedMessage);' 'AppUpdater::isAllowedCheckUrl' 'static boolean hasSafePath(String path)' 'private static HttpURLConnection openNoRedirect('; do
+  if grep -qF -- "$needle" "$UPD"; then ok "v1.3.0 AppUpdater has: $needle"; else fail "v1.3.0 AppUpdater missing: $needle"; fi
+done
+if grep -qF 'setInstanceFollowRedirects(true)' "$UPD"; then fail "v1.3.0: an automatic-redirect connection helper remains in AppUpdater"; else ok "v1.3.0: no automatic setInstanceFollowRedirects(true) helper remains in AppUpdater"; fi
+if grep -qF 'private static HttpURLConnection open(' "$UPD"; then fail "v1.3.0: old auto-redirect open() helper remains"; else ok "v1.3.0: old auto-redirect open() helper removed"; fi
+for needle in 'private void buildPreviewSizeCard(LinearLayout body)' 'private void buildNumberFieldCard(LinearLayout body, final NumberField spec)' '"settings.preview_size"' 'field.min = PreviewSize.MIN_SP;' 'field.max = PreviewSize.MAX_SP;' 'PreviewSize::validateInput' 'private int previewSp()' 'Views.heroSample(page, CompareSample.normalize(compareSentence), tf, previewSp());' 'final int compareSizeSp = previewSp();' 'final String displayName = Diagnostics.clip(queryDisplayName(uri), 80);' 'String name = Diagnostics.clip(p.getString(P_PICKED_NAME, ""), 80);' 'File leftover = new File(getCacheDir(), "picked-font.ttf.tmp");'; do
+  if grep -qF -- "$needle" "$MAIN"; then ok "v1.3.0 MainActivity has: $needle"; else fail "v1.3.0 MainActivity missing: $needle"; fi
+done
+for needle in '"preview_size_title"' '"preview_size_summary"' '"preview_size_scope"' '"preview_size_slider_desc"' '"preview_size_hint"' '"preview_size_caption"' '"num_range_sp"' '"a11y_num_dec_sp"' '"a11y_num_inc_sp"'; do
+  if grep -qF -- "$needle" "$LANG"; then ok "v1.3.0 Lang has: $needle"; else fail "v1.3.0 Lang missing: $needle"; fi
+done
+for needle in 'static TextView heroSample(LinearLayout parent, String sentence, Typeface tf, int sp)' 'sample.setTextSize(TypedValue.COMPLEX_UNIT_SP, size);' 'PreviewSize.clamp(sp)'; do
+  if grep -qF -- "$needle" "$VIEWS"; then ok "v1.3.0 Views has: $needle"; else fail "v1.3.0 Views missing: $needle"; fi
+done
+if grep -qF 'if (a == b) return -1;' src/dev/warage/padfont/LiquidGlassTabBarModel.java; then ok "v1.3.0 crossedBoundary same-slot fix present"; else fail "v1.3.0 crossedBoundary same-slot fix missing"; fi
+if grep -qF 'String s = Diagnostics.clean(raw).replace(' src/dev/warage/padfont/FontRepository.java && grep -qF 'append("/prev.tmp")' src/dev/warage/padfont/FontRepository.java; then ok "v1.3.0 FontRepository sanitizeDisplayName + prev cleanup present"; else fail "v1.3.0 FontRepository audit fixes missing"; fi
+if [ -f docs/releases/v1.3.0.md ] && grep -qF 'PadFont v1.3.0' docs/releases/v1.3.0.md && grep -qF 'v1.3.1' docs/releases/v1.3.0.md; then ok "docs/releases/v1.3.0.md exists with the v1.3.1 candidates"; else fail "docs/releases/v1.3.0.md is missing"; fi
 
 echo ""
 if [ "$fails" -gt 0 ]; then

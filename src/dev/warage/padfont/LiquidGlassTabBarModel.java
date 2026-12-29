@@ -204,6 +204,10 @@ public final class LiquidGlassTabBarModel {
     if (Float.isNaN(prevPos) || Float.isNaN(nextPos) || prevPos == nextPos) return -1;
     int a = (int) Math.floor(prevPos);
     int b = (int) Math.floor(nextPos);
+    // v1.3.0 audit fix: only an actual slot change crosses a boundary. Before, any move inside
+    // the same slot k (k >= 1) — e.g. 1.1 → 1.9 — returned k and fired a CLOCK_TICK haptic on
+    // every move, even though no tab boundary was crossed.
+    if (a == b) return -1;
     int boundary = Math.max(a, b);
     return boundary >= 1 ? boundary : -1;
   }

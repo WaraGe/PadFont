@@ -465,9 +465,11 @@ public final class UiModelTest {
       "private void applyCardPercentLive(int percent)",
       "private void buildGlassSliderCard(LinearLayout body, final boolean dock)",
       "final GlassSeekBar seek = new GlassSeekBar(this);",
-      "seek.setMax(GlassLevel.MAX_PERCENT);",
+      "seek.setMax(span);",
+      "field.max = GlassLevel.MAX_PERCENT;",
       "new GlassSeekBar.OnChangeListener()",
-      "GlassLevel.validateInput(raw)",
+      "spec.validate.applyAsInt(raw)",
+      "GlassLevel::validateInput",
       "GlassLevel.saveDock(store, p)",
       "GlassLevel.saveCard(store, p)",
       "applyDockPercentLive(p)",
@@ -832,16 +834,22 @@ public final class UiModelTest {
 
     // ---- 9. v1.2.8 version + documentation coherence (v1.2.7 history kept) ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.2.9\"")
-            && manifest.contains("android:versionCode=\"43\""),
-        "manifest is v1.2.9 / versionCode 43");
+    check(manifest.contains("android:versionName=\"1.3.0\"")
+            && manifest.contains("android:versionCode=\"44\""),
+        "manifest is v1.3.0 / versionCode 44");
     String changelog = read("CHANGELOG.md");
-    check(changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
+    check(changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
             && changelog.contains("## v1.2.5") && changelog.contains("## v1.2.4")
             && changelog.contains("## v1.2.3") && changelog.contains("## v1.2.2")
             && changelog.contains("## v1.2.1") && changelog.contains("## v1.2")
             && changelog.contains("## v1.1.9"),
         "CHANGELOG.md records v1.2.8 above v1.2.7 .. v1.1.9");
+    String notes130 = read("docs/releases/v1.3.0.md");
+    check(notes130.contains("PadFont v1.3.0") && notes130.contains("PadFont-1.3.0.apk")
+            && notes130.contains("versionCode 44") && notes130.contains("isAllowedCheckUrl")
+            && notes130.contains("PreviewSize") && notes130.contains("crossedBoundary")
+            && notes130.contains("picked-font.ttf.tmp") && notes130.contains("v1.3.1"),
+        "docs/releases/v1.3.0.md exists and records the API redirect validation, preview size, audit fixes, the APK and v1.3.1 candidates");
     String notes129 = read("docs/releases/v1.2.9.md");
     check(notes129.contains("PadFont v1.2.9") && notes129.contains("PadFont-1.2.9.apk")
             && notes129.contains("versionCode 43") && notes129.contains("GlassLevel.validateInput")
@@ -905,16 +913,16 @@ public final class UiModelTest {
     boolean readmesOk = true;
     for (String path : readmePaths) {
       String r = read(path);
-      if (!r.contains("v1.2.9") || !r.contains("CHANGELOG.md")
-          || !r.contains("releases/v1.2.9.md") || !r.contains("OPD2515"))
+      if (!r.contains("v1.3.0") || !r.contains("CHANGELOG.md")
+          || !r.contains("releases/v1.3.0.md") || !r.contains("OPD2515"))
         readmesOk = false;
     }
-    check(readmesOk, "all six READMEs + GUIDE carry the v1.2.9 summary, the CHANGELOG link and the v1.2.9 release notes link");
+    check(readmesOk, "all six READMEs + GUIDE carry the v1.3.0 summary, the CHANGELOG link and the v1.3.0 release notes link");
     String readmeKo = read("README.md");
     check(readmeKo.contains("한국어") && readmeKo.contains("English") && readmeKo.contains("简体中文")
             && readmeKo.contains("繁體中文") && readmeKo.contains("日本語") && readmeKo.contains("ไทย")
-            && readmeKo.contains("v1.2.9"),
-        "README.md keeps the 6-language switch links and carries v1.2.9");
+            && readmeKo.contains("v1.3.0"),
+        "README.md keeps the 6-language switch links and carries v1.3.0");
 
     // ---- 10. v1.2: launch popup ON/OFF + snooze + re-create guard, transparency slider ----
     // The old v1.1 behaviour (daily-only check, silent check showing the dialog however it was
@@ -986,23 +994,47 @@ public final class UiModelTest {
             && !main.contains("chooseGlass("),
         "v1.2.7: the settings page builds two independent glass transparency accordions (dock, card)");
     String sliderCard = methodBody(main, "private void buildGlassSliderCard(LinearLayout body, final boolean dock)");
-    check(sliderCard.contains("final GlassSeekBar seek = new GlassSeekBar(this);")
-            && sliderCard.contains("seek.setMax(GlassLevel.MAX_PERCENT);")
-            && sliderCard.contains("seek.setProgress(GlassLevel.clamp(startPercent));")
-            && sliderCard.contains("new GlassSeekBar.OnChangeListener()")
-            && sliderCard.contains("GlassLevel.validateInput(raw)")
+    String numberCard =
+        methodBody(main, "private void buildNumberFieldCard(LinearLayout body, final NumberField spec)");
+    check(sliderCard.contains("field.max = GlassLevel.MAX_PERCENT;")
+            && sliderCard.contains("field.rangeText = Lang.t(\"num_range_percent\");")
+            && sliderCard.contains("field.validate = GlassLevel::validateInput;")
+            && sliderCard.contains("field.step = GlassLevel::step;")
             && sliderCard.contains("GlassLevel.saveDock(store, p)")
             && sliderCard.contains("GlassLevel.saveCard(store, p)")
             && sliderCard.contains("applyDockPercentLive(p)")
             && sliderCard.contains("applyCardPercentLive(p)")
-            && sliderCard.contains("value.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);")
-            && sliderCard.contains("seek.setColors(")
             && sliderCard.contains("Lang.t(dock ? \"glass_dock_hint\" : \"glass_card_hint\")")
-            && sliderCard.contains("final EditText value = new EditText(this);")
-            && sliderCard.contains("openPercentPicker(")
-            && sliderCard.contains("GlassLevel.step(applied[0], delta)")
-            && !sliderCard.contains("new SeekBar(this)"),
-        "v1.2.9: each card has the custom GlassSeekBar, an editable XX% pill (keypad edit), the −/+ stepper, the 0–100 picker and its own save/live call");
+            && sliderCard.contains("buildNumberFieldCard(body, field);")
+            && numberCard.contains("final GlassSeekBar seek = new GlassSeekBar(this);")
+            && numberCard.contains("seek.setMax(span);")
+            && numberCard.contains("seek.setProgress(spec.start - spec.min);")
+            && numberCard.contains("new GlassSeekBar.OnChangeListener()")
+            && numberCard.contains("spec.validate.applyAsInt(raw)")
+            && numberCard.contains("value.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);")
+            && numberCard.contains("seek.setColors(")
+            && numberCard.contains("final EditText value = new EditText(this);")
+            && numberCard.contains("openNumberPicker(")
+            && numberCard.contains("spec.step.applyAsInt(applied[0], delta)")
+            && !numberCard.contains("new SeekBar(this)"),
+        "v1.2.9/v1.3.0: the shared numeric card has the custom GlassSeekBar, an editable value pill (keypad edit), the −/+ stepper, the ranged picker and the card-specific save/live call");
+    // v1.3.0: preview font size accordion reuses the shared numeric card and feeds Home previews.
+    String previewCard = methodBody(main, "private void buildPreviewSizeCard(LinearLayout body)");
+    check(settingsV121.contains("\"settings.preview_size\"")
+            && settingsV121.contains("buildPreviewSizeCard(")
+            && previewCard.contains("field.min = PreviewSize.MIN_SP;")
+            && previewCard.contains("field.max = PreviewSize.MAX_SP;")
+            && previewCard.contains("field.start = PreviewSize.fromStore(store);")
+            && previewCard.contains("field.unit = \"sp\";")
+            && previewCard.contains("field.validate = PreviewSize::validateInput;")
+            && previewCard.contains("field.step = PreviewSize::step;")
+            && previewCard.contains("PreviewSize.save(store, sp)")
+            && previewCard.contains("buildNumberFieldCard(body, field);")
+            && previewCard.contains("Lang.t(\"preview_size_hint\")")
+            && main.contains("Views.heroSample(page, CompareSample.normalize(compareSentence), tf, previewSp());")
+            && main.contains("final int compareSizeSp = previewSp();")
+            && main.contains("private int previewSp()"),
+        "v1.3.0: Settings builds the preview font size sp accordion through the shared numeric card and home/comparisons read previewSp()");
     String dockLive = methodBody(main, "private void applyDockPercentLive(int percent)");
     String cardLive = methodBody(main, "private void applyCardPercentLive(int percent)");
     String walkV121 = methodBody(main, "private static void applyGlassPercent(View v, int percent, boolean dockScope)");
@@ -1170,13 +1202,15 @@ public final class UiModelTest {
         "v1.2.5: the user's sentence is never stored in SharedPreferences or the saved-instance Bundle");
     check(compareBody.contains("final boolean sideBySide = Views.wide(this);")
             && compareBody.contains("row.setOrientation(sideBySide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);")
-            && compareBody.contains("final TextView defaultView = comparePanel(row, Lang.t(\"compare_default_label\"), sideBySide, 0, null);")
-            && compareBody.contains("final TextView pickedView = comparePanel(row, pickedLabel, sideBySide, 1, tf);"),
-        "v1.2.5: default (system) and picked font panels sit side by side on wide screens and stack at 360 dp");
+            && compareBody.contains("final int compareSizeSp = previewSp();")
+            && compareBody.contains("final TextView defaultView =")
+            && compareBody.contains("comparePanel(row, Lang.t(\"compare_default_label\"), sideBySide, 0, null, compareSizeSp);")
+            && compareBody.contains("comparePanel(row, pickedLabel, sideBySide, 1, tf, compareSizeSp);"),
+        "v1.2.5/v1.3.0: default (system) and picked font panels sit side by side on wide screens and stack at 360 dp, both at previewSp()");
     String comparePanelBody = methodBody(main, "private TextView comparePanel(");
-    check(comparePanelBody.contains("text.setTextSize(CompareSample.COMPARE_SP);")
+    check(comparePanelBody.contains("text.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, PreviewSize.clamp(sp));")
             && comparePanelBody.contains("text.setTypeface(tf == null ? Typeface.DEFAULT : tf);"),
-        "v1.2.5: both sides use the same CompareSample.COMPARE_SP size; default panel passes tf=null (Typeface.DEFAULT)");
+        "v1.3.0: both sides use the same clamped preview size (sp); default panel passes tf=null (Typeface.DEFAULT)");
     String compareState = methodBody(main, "private void renderCompareState(");
     check(compareState.contains("String sentence = CompareSample.normalize(compareSentence);")
             && compareState.contains("defaultView.setText(sentence);")
@@ -1890,6 +1924,94 @@ public final class UiModelTest {
             && drawableV129.contains("((borderColorArgb >>> 24) & 0xFF) * alpha / 255")
             && drawableV129.contains("rimPaint.setAlpha(alpha);"),
         "v1.2.9: Drawable alpha is a multiplier over the translucent fill/border alpha (never overwrites it)");
+
+    // ---- v1.3.0: preview font size, ranged numeric validation, tab boundary fix, audit fixes ----
+    check(PreviewSize.MIN_SP == 12 && PreviewSize.MAX_SP == 40 && PreviewSize.DEFAULT_SP == 22
+            && PreviewSize.STEP == 1 && "preview_sp".equals(PreviewSize.KEY),
+        "v1.3.0: preview font size range is 12–40 sp, default 22 sp, stored under preview_sp");
+    check(PreviewSize.clamp(5) == 12 && PreviewSize.clamp(41) == 40 && PreviewSize.clamp(30) == 30
+            && PreviewSize.step(22, 1) == 23 && PreviewSize.step(22, -1) == 21
+            && PreviewSize.step(40, 1) == 40 && PreviewSize.step(12, -1) == 12
+            && "22 sp".equals(PreviewSize.label(22)) && "40 sp".equals(PreviewSize.label(99)),
+        "v1.3.0: preview size clamps, steps without wrap-around and labels as \"NN sp\"");
+    check(PreviewSize.validateInput("22") == GlassLevel.INPUT_OK
+            && PreviewSize.validateInput("12") == GlassLevel.INPUT_OK
+            && PreviewSize.validateInput("40") == GlassLevel.INPUT_OK
+            && PreviewSize.validateInput(" 28 sp ") == GlassLevel.INPUT_OK
+            && PreviewSize.validateInput("030SP") == GlassLevel.INPUT_OK,
+        "v1.3.0: valid entries (digits, optional sp suffix, leading zeros) are accepted");
+    check(PreviewSize.validateInput("11") == GlassLevel.INPUT_OUT_OF_RANGE
+            && PreviewSize.validateInput("41") == GlassLevel.INPUT_OUT_OF_RANGE
+            && PreviewSize.validateInput("150") == GlassLevel.INPUT_OUT_OF_RANGE
+            && PreviewSize.validateInput("99999999999999999999") == GlassLevel.INPUT_OUT_OF_RANGE
+            && PreviewSize.validateInput("12.5") == GlassLevel.INPUT_NOT_NUMBER
+            && PreviewSize.validateInput("-5") == GlassLevel.INPUT_NOT_NUMBER
+            && PreviewSize.validateInput("abc") == GlassLevel.INPUT_NOT_NUMBER
+            && PreviewSize.validateInput("") == GlassLevel.INPUT_EMPTY
+            && PreviewSize.validateInput("   ") == GlassLevel.INPUT_EMPTY,
+        "v1.3.0: 11 / 41 / 150 are OUT_OF_RANGE (never clamped), decimals/signs/letters NOT_NUMBER, blank EMPTY");
+    check(PreviewSize.inputValue("22") == 22 && PreviewSize.inputValue("40 sp") == 40
+            && PreviewSize.inputValue("041") == -1 && PreviewSize.inputValue("abc") == -1
+            && "num_invalid_range".equals(PreviewSize.inputErrorKey(PreviewSize.validateInput("41")))
+            && "num_err_empty".equals(PreviewSize.inputErrorKey(PreviewSize.validateInput(""))),
+        "v1.3.0: inputValue returns the parsed size only for INPUT_OK and reuses the range error keys");
+    check(PreviewSize.spFromStored("30") == 30 && PreviewSize.spFromStored("50") == 40
+            && PreviewSize.spFromStored("3") == 12 && PreviewSize.spFromStored("30 sp") == 30
+            && PreviewSize.spFromStored("bogus") == 22 && PreviewSize.spFromStored(null) == 22
+            && PreviewSize.spFromStored("") == 22 && PreviewSize.spFromStored("1e3") == 22,
+        "v1.3.0: stored preview size clamps valid numbers and falls back to 22 sp for junk");
+    MapStore uiStore = new MapStore();
+    check(PreviewSize.fromStore(uiStore) == 22, "v1.3.0: empty store gives the 22 sp default");
+    PreviewSize.save(uiStore, 90);
+    check("40".equals(uiStore.data.get(PreviewSize.KEY)) && PreviewSize.fromStore(uiStore) == 40,
+        "v1.3.0: save clamps to 40 sp and fromStore reads it back");
+    PreviewSize.save(uiStore, 16);
+    check(PreviewSize.fromStore(uiStore) == 16, "v1.3.0: a saved 16 sp value is read back");
+    // GlassLevel generalised range rule keeps the 0–100 % behaviour identical.
+    check(GlassLevel.validateInput("150") == GlassLevel.INPUT_OUT_OF_RANGE
+            && GlassLevel.validateInput("100") == GlassLevel.INPUT_OK
+            && GlassLevel.validateInput("050") == GlassLevel.INPUT_OK
+            && GlassLevel.validateRangedInput("40", 12, 40) == GlassLevel.INPUT_OK
+            && GlassLevel.validateRangedInput("41", 12, 40) == GlassLevel.INPUT_OUT_OF_RANGE
+            && GlassLevel.rangedInputValue("040", 12, 40) == 40
+            && GlassLevel.rangedInputValue("41", 12, 40) == -1
+            && GlassLevel.rangedInputValue("1234567890", 0, 100) == -1,
+        "v1.3.0: GlassLevel.validateRangedInput / rangedInputValue serve 0–100 % and 12–40 sp without changing the % rules");
+    // crossedBoundary: a move inside the same slot k >= 1 crosses nothing (v1.3.0 fix).
+    check(LiquidGlassTabBarModel.crossedBoundary(1.1f, 1.9f) == -1
+            && LiquidGlassTabBarModel.crossedBoundary(1.9f, 1.1f) == -1
+            && LiquidGlassTabBarModel.crossedBoundary(2.1f, 2.9f) == -1
+            && LiquidGlassTabBarModel.crossedBoundary(1.95f, 2.05f) == 2
+            && LiquidGlassTabBarModel.crossedBoundary(2.05f, 1.95f) == 2
+            && LiquidGlassTabBarModel.crossedBoundary(0.9f, 1.05f) == 1,
+        "v1.3.0: crossedBoundary only ticks when the dragged pill actually changes slot (1.1→1.9 is not a crossing)");
+    check(LiquidGlassTabBarModel.crossedBoundary(0.9f, 1.1f) == 1
+            && LiquidGlassTabBarModel.crossedBoundary(1.1f, 0.9f) == 1
+            && LiquidGlassTabBarModel.crossedBoundary(1.5f, 2.1f) == 2
+            && LiquidGlassTabBarModel.crossedBoundary(0.2f, 0.7f) == -1
+            && LiquidGlassTabBarModel.crossedBoundary(1f, 1f) == -1
+            && LiquidGlassTabBarModel.crossedBoundary(Float.NaN, 1f) == -1,
+        "v1.2.8: real boundary crossings still report the boundary index (kept after the v1.3.0 fix)");
+    // FontRepository audit fixes + picked-font cache fixes in source.
+    String repoV130 = read("src/dev/warage/padfont/FontRepository.java");
+    check(repoV130.contains("String s = Diagnostics.clean(raw).replace('=', ' ').trim();")
+            && repoV130.contains("/prev.tmp")
+            && repoV130.contains("append(\"/prev \")"),
+        "v1.3.0: sanitizeDisplayName cleans controls/bidi and restore(deleteSaved) drops the DIR/prev snapshot");
+    String mainV130 = read("src/dev/warage/padfont/MainActivity.java");
+    check(mainV130.contains("final String displayName = Diagnostics.clip(queryDisplayName(uri), 80);")
+            && mainV130.contains("String name = Diagnostics.clip(p.getString(P_PICKED_NAME, \"\"), 80);")
+            && mainV130.contains("File leftover = new File(getCacheDir(), \"picked-font.ttf.tmp\");")
+            && mainV130.contains("if (leftover.exists()) {")
+            && !mainV130.contains("pickedFile = null;\n                  pickedInfo = null;\n                  pickedCoverage = null;\n                  pickedName = null;\n                  pickedError = ferr;"),
+        "v1.3.0: a failed pick keeps the previous preview, the picked display name is sanitized and stale picked-font.ttf.tmp is dropped at start");
+    String guidesV130 = read("src/dev/warage/padfont/Lang.java");
+    check(guidesV130.contains("\"preview_size_title\"") && guidesV130.contains("\"preview_size_summary\"")
+            && guidesV130.contains("\"preview_size_scope\"") && guidesV130.contains("\"preview_size_slider_desc\"")
+            && guidesV130.contains("\"preview_size_hint\"") && guidesV130.contains("\"preview_size_caption\"")
+            && guidesV130.contains("\"num_range_sp\"") && guidesV130.contains("\"a11y_num_dec_sp\"")
+            && guidesV130.contains("\"a11y_num_inc_sp\""),
+        "v1.3.0: all 9 preview-size strings exist in Lang.java");
 
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
   }

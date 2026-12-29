@@ -832,9 +832,10 @@ public final class MainActivity extends Activity {
             Readiness.heroSummary(status, pickedLabel, family, statusLoading),
             this::onRefreshClick);
     if (tf != null) headline.setTypeface(tf);
-    // v1.2.7: the hero's large sample sentence (22 sp) in the picked font (or the system font
-    // while nothing is picked). It follows the compare sentence the user typed.
-    Views.heroSample(page, CompareSample.normalize(compareSentence), tf);
+    // v1.2.7: the hero's large sample sentence in the picked font (or the system font while
+    // nothing is picked). It follows the compare sentence the user typed and v1.3.0's preview
+    // font size (12–40 sp, default 22 sp — PreviewSize).
+    Views.heroSample(page, CompareSample.normalize(compareSentence), tf, previewSp());
 
     final String compatErr =
         pickedInfo == null ? null : FontInspector.compatibilityError(pickedInfo, scope);
@@ -1163,6 +1164,14 @@ public final class MainActivity extends Activity {
             false),
         false);
     Views.rowDivider(page);
+    buildPreviewSizeCard(
+        Views.sectionAccordion(
+            page,
+            "settings.preview_size",
+            Lang.t("preview_size_title"),
+            Lang.t("preview_size_summary"),
+            false));
+    Views.rowDivider(page);
     buildLanguageCard(
         Views.sectionAccordion(
             page, "settings.lang", Lang.t("lang_title"), Lang.t("lang_summary"), false));
@@ -1209,12 +1218,33 @@ public final class MainActivity extends Activity {
   }
 
   /**
-   * One Liquid Glass transparency section: {@code dock == true} builds the bottom-bar slider
-   * ({@link GlassLevel#DOCK_KEY}); false builds the card slider ({@link GlassLevel#CARD_KEY}).
-   * Each slider shows a left scope label, the live "XX%" value at the top right, the custom
-   * {@link GlassSeekBar}, 0%/100% end labels and a hint, and updates only its own scope live
-   * while dragging.
+   * v1.3.0: one ranged integer preference rendered with the v1.2.9 unified numeric-field rule
+   * (tap the number → numeric keypad EditText, [−]/[+] 1-unit stepper, [Pick] wheel picker that
+   * validates its own number field, inline polite range error + toast; nothing is applied or saved
+   * outside the range). Shared by the two Liquid Glass transparency % fields (0–100, GlassLevel)
+   * and the preview font size sp field (12–40, PreviewSize).
    */
+  private static final class NumberField {
+    String labelText;
+    String unit;
+    int min;
+    int max;
+    int start;
+    String rangeText;
+    String sliderDesc;
+    String endMin;
+    String endMax;
+    String caption;
+    String hint;
+    String decKey;
+    String incKey;
+    java.util.function.IntFunction<String> label;
+    java.util.function.ToIntFunction<String> validate;
+    java.util.function.ToIntFunction<String> valueOf;
+    java.util.function.IntBinaryOperator step;
+    java.util.function.IntConsumer apply;
+  }
+
   /**
    * One Liquid Glass transparency section: {@code dock == true} builds the bottom-bar field
    * ({@link GlassLevel#DOCK_KEY}); false builds the card field ({@link GlassLevel#CARD_KEY}).
@@ -1223,7 +1253,7 @@ public final class MainActivity extends Activity {
    * editable number pill — tap the number and type it on the numeric keypad; below it the
    * full-width {@link GlassSeekBar} with its 0 % / 100 % endpoint captions; then a stepper row:
    * [−] 1 % down, [고르기] opens a 0–100 wheel picker (NumberPicker), [+] 1 % up. Every control
-   * goes through {@link GlassLevel#validateInput}: a typed value outside 0–100 (e.g. 150) or
+   * goes through {@code GlassLevel.validateInput}: a typed value outside 0–100 (e.g. 150) or
    * non-numeric shows "잘못된 값입니다 (허용 범위: 0~100%)." inline (polite live region) + toast
    * and is never applied or saved until corrected.
    */
@@ -1231,9 +1261,78 @@ public final class MainActivity extends Activity {
     final Lang.Store store = langStore();
     final int startPercent =
         dock ? GlassLevel.dockFromStore(store) : GlassLevel.cardFromStore(store);
-    final String labelText = Lang.t(dock ? "glass_dock_scope" : "glass_card_scope");
-    final String sliderDesc =
-        Lang.t(dock ? "glass_dock_slider_desc" : "glass_card_slider_desc");
+    NumberField field = new NumberField();
+    field.labelText = Lang.t(dock ? "glass_dock_scope" : "glass_card_scope");
+    field.unit = "%";
+    field.min = GlassLevel.MIN_PERCENT;
+    field.max = GlassLevel.MAX_PERCENT;
+    field.start = GlassLevel.clamp(startPercent);
+    field.rangeText = Lang.t("num_range_percent");
+    field.sliderDesc = Lang.t(dock ? "glass_dock_slider_desc" : "glass_card_slider_desc");
+    field.endMin = Lang.t("glass_end_min");
+    field.endMax = Lang.t("glass_end_max");
+    field.caption = Lang.f("num_field_caption", field.rangeText);
+    field.hint = Lang.t(dock ? "glass_dock_hint" : "glass_card_hint");
+    field.decKey = "a11y_num_dec";
+    field.incKey = "a11y_num_inc";
+    field.label = GlassLevel::label;
+    field.validate = GlassLevel::validateInput;
+    field.valueOf = GlassLevel::inputValue;
+    field.step = GlassLevel::step;
+    field.apply =
+        p -> {
+          if (dock) {
+            if (GlassLevel.dockFromStore(store) != p) GlassLevel.saveDock(store, p);
+            applyDockPercentLive(p);
+          } else {
+            if (GlassLevel.cardFromStore(store) != p) GlassLevel.saveCard(store, p);
+            applyCardPercentLive(p);
+          }
+        };
+    buildNumberFieldCard(body, field);
+  }
+
+  /**
+   * v1.3.0: preview font size section (12–40 sp, default 22 sp). The same unified numeric field
+   * as the transparency controls; valid values are saved to {@code preview_sp} and apply to the
+   * Home hero sample and both "compare my sentence" panels ({@link PreviewSize}).
+   */
+  private void buildPreviewSizeCard(LinearLayout body) {
+    final Lang.Store store = langStore();
+    NumberField field = new NumberField();
+    field.labelText = Lang.t("preview_size_scope");
+    field.unit = "sp";
+    field.min = PreviewSize.MIN_SP;
+    field.max = PreviewSize.MAX_SP;
+    field.start = PreviewSize.fromStore(store);
+    field.rangeText = Lang.t("num_range_sp");
+    field.sliderDesc = Lang.t("preview_size_slider_desc");
+    field.endMin = PreviewSize.label(PreviewSize.MIN_SP);
+    field.endMax = PreviewSize.label(PreviewSize.MAX_SP);
+    field.caption = Lang.f("preview_size_caption", field.rangeText);
+    field.hint = Lang.t("preview_size_hint");
+    field.decKey = "a11y_num_dec_sp";
+    field.incKey = "a11y_num_inc_sp";
+    field.label = PreviewSize::label;
+    field.validate = PreviewSize::validateInput;
+    field.valueOf = PreviewSize::inputValue;
+    field.step = PreviewSize::step;
+    field.apply =
+        sp -> {
+          if (PreviewSize.fromStore(store) != sp) PreviewSize.save(store, sp);
+        };
+    buildNumberFieldCard(body, field);
+  }
+
+  /**
+   * v1.2.9/v1.3.0 unified numeric field shared by the transparency % and preview size sp cards:
+   * editable value pill + unit (numeric keypad, max 4 characters, select-all on focus), the
+   * custom {@link GlassSeekBar} mapped to {@code min..max}, endpoint captions, the
+   * [−] [Pick] [+] stepper row, an inline polite range error and a caption + hint. A typed value
+   * outside {@code min..max} or non-numeric is never applied or saved.
+   */
+  private void buildNumberFieldCard(LinearLayout body, final NumberField spec) {
+    final String labelText = spec.labelText;
 
     LinearLayout valueRow = new LinearLayout(this);
     valueRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -1247,14 +1346,14 @@ public final class MainActivity extends Activity {
     scopeLp.setMargins(0, 0, Views.dp(this, UiSpec.GROUP_GAP), 0);
     valueRow.addView(scope, scopeLp);
 
-    // v1.2.9: the live value badge is a pill with an editable number field + "%" (tap → keypad).
+    // v1.2.9: the live value badge is a pill with an editable number field + unit (tap → keypad).
     LinearLayout pill = new LinearLayout(this);
     pill.setOrientation(LinearLayout.HORIZONTAL);
     pill.setGravity(Gravity.CENTER_VERTICAL);
     pill.setBackground(Views.rounded(this, ink(R.color.op_primary_container), UiSpec.PILL_RADIUS));
     pill.setPadding(Views.dp(this, UiSpec.BAR_PADDING), 0, Views.dp(this, 10), 0);
     final EditText value = new EditText(this);
-    value.setText(String.valueOf(GlassLevel.clamp(startPercent)));
+    value.setText(String.valueOf(spec.start));
     value.setInputType(InputType.TYPE_CLASS_NUMBER);
     value.setImeOptions(EditorInfo.IME_ACTION_DONE);
     value.setFilters(new InputFilter[] {new InputFilter.LengthFilter(4)});
@@ -1273,10 +1372,10 @@ public final class MainActivity extends Activity {
         Views.dp(this, 6));
     value.setMinWidth(Views.dp(this, UiSpec.TOUCH_MIN));
     value.setContentDescription(
-        Lang.f("a11y_num_value", labelText, GlassLevel.label(startPercent)));
+        Lang.f("a11y_num_value", labelText, spec.label.apply(spec.start)));
     pill.addView(value, new LinearLayout.LayoutParams(-2, -2));
     TextView unit = new TextView(this);
-    unit.setText("%");
+    unit.setText(spec.unit);
     unit.setTextSize(Views.HEADING);
     unit.setTypeface(Views.medium());
     unit.setTextColor(ink(R.color.op_primary));
@@ -1285,10 +1384,11 @@ public final class MainActivity extends Activity {
     valueRow.addView(pill, new LinearLayout.LayoutParams(-2, -2));
     body.addView(valueRow, new LinearLayout.LayoutParams(-1, -2));
 
+    final int span = spec.max - spec.min;
     final GlassSeekBar seek = new GlassSeekBar(this);
-    seek.setMax(GlassLevel.MAX_PERCENT);
-    seek.setProgress(GlassLevel.clamp(startPercent));
-    seek.setContentDescription(sliderDesc);
+    seek.setMax(span);
+    seek.setProgress(spec.start - spec.min);
+    seek.setContentDescription(spec.sliderDesc);
     seek.setColors(
         ink(R.color.op_track),
         ink(R.color.op_primary),
@@ -1306,12 +1406,12 @@ public final class MainActivity extends Activity {
     ends.setOrientation(LinearLayout.HORIZONTAL);
     ends.setGravity(Gravity.CENTER_VERTICAL);
     TextView endMin = new TextView(this);
-    endMin.setText(Lang.t("glass_end_min"));
+    endMin.setText(spec.endMin);
     endMin.setTextSize(Views.CAPTION);
     endMin.setTextColor(ink(R.color.op_text_muted));
     ends.addView(endMin, new LinearLayout.LayoutParams(0, -2, 1f));
     TextView endMax = new TextView(this);
-    endMax.setText(Lang.t("glass_end_max"));
+    endMax.setText(spec.endMax);
     endMax.setTextSize(Views.CAPTION);
     endMax.setTextColor(ink(R.color.op_text_muted));
     endMax.setGravity(Gravity.END);
@@ -1320,7 +1420,7 @@ public final class MainActivity extends Activity {
 
     // v1.2.9: the last value applied by any control (slider, stepper, keypad, picker) and a
     // re-entry guard so writing the field text from a value does not trigger validation again.
-    final int[] applied = {GlassLevel.clamp(startPercent)};
+    final int[] applied = {spec.start};
     final boolean[] syncing = {false};
 
     // Inline range error under the stepper row (polite live region so TalkBack reads it).
@@ -1330,33 +1430,27 @@ public final class MainActivity extends Activity {
     error.setVisibility(View.GONE);
     error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
 
-    final java.util.function.IntConsumer applyPercent =
+    final java.util.function.IntConsumer applyValue =
         raw -> {
-          int p = GlassLevel.clamp(raw);
-          applied[0] = p;
+          int v = Math.max(spec.min, Math.min(spec.max, raw));
+          applied[0] = v;
           syncing[0] = true;
-          String text = String.valueOf(p);
+          String text = String.valueOf(v);
           if (!value.getText().toString().equals(text)) value.setText(text);
           syncing[0] = false;
-          seek.setProgress(p);
+          seek.setProgress(v - spec.min);
           error.setVisibility(View.GONE);
           value.setTextColor(ink(R.color.op_primary));
-          value.setContentDescription(Lang.f("a11y_num_value", labelText, GlassLevel.label(p)));
+          value.setContentDescription(Lang.f("a11y_num_value", labelText, spec.label.apply(v)));
           // Live reflection while dragging + persist every step (also set via accessibility).
-          if (dock) {
-            if (GlassLevel.dockFromStore(store) != p) GlassLevel.saveDock(store, p);
-            applyDockPercentLive(p);
-          } else {
-            if (GlassLevel.cardFromStore(store) != p) GlassLevel.saveCard(store, p);
-            applyCardPercentLive(p);
-          }
+          spec.apply.accept(v);
         };
 
     seek.setOnChangeListener(
         new GlassSeekBar.OnChangeListener() {
           @Override
           public void onProgressChanged(GlassSeekBar bar, int progress, boolean fromUser) {
-            applyPercent.accept(progress);
+            applyValue.accept(spec.min + progress);
           }
 
           @Override
@@ -1364,11 +1458,11 @@ public final class MainActivity extends Activity {
 
           @Override
           public void onStopTrackingTouch(GlassSeekBar bar) {
-            applyPercent.accept(bar.getProgress());
+            applyValue.accept(spec.min + bar.getProgress());
           }
         });
 
-    // One place that shows the inline range error ("잘못된 값입니다 (허용 범위: 0~100%).").
+    // One place that shows the inline range error (e.g. "잘못된 값입니다 (허용 범위: 0~100%).").
     final java.util.function.Consumer<String> showError =
         message -> {
           error.setText(message);
@@ -1384,16 +1478,16 @@ public final class MainActivity extends Activity {
     final java.util.function.Consumer<Boolean> commitText =
         announceEmpty -> {
           String raw = value.getText().toString();
-          int result = GlassLevel.validateInput(raw);
+          int result = spec.validate.applyAsInt(raw);
           if (result == GlassLevel.INPUT_OK) {
             clearError.run();
-            int pct = GlassLevel.inputValue(raw);
-            if (pct != applied[0]) applyPercent.accept(pct);
+            int next = spec.valueOf.applyAsInt(raw);
+            if (next != applied[0]) applyValue.accept(next);
           } else if (result == GlassLevel.INPUT_EMPTY && !announceEmpty) {
             clearError.run();
           } else {
             showError.accept(
-                Lang.f(GlassLevel.inputErrorKey(result), Lang.t("num_range_percent")));
+                Lang.f(GlassLevel.inputErrorKey(result), spec.rangeText));
           }
         };
 
@@ -1409,18 +1503,18 @@ public final class MainActivity extends Activity {
           public void afterTextChanged(Editable s) {
             if (syncing[0]) return;
             String raw = s == null ? "" : s.toString();
-            int result = GlassLevel.validateInput(raw);
+            int result = spec.validate.applyAsInt(raw);
             if (result == GlassLevel.INPUT_OK) {
               clearError.run();
-              int pct = GlassLevel.inputValue(raw);
-              if (pct != applied[0]) applyPercent.accept(pct);
+              int next = spec.valueOf.applyAsInt(raw);
+              if (next != applied[0]) applyValue.accept(next);
             } else if (result == GlassLevel.INPUT_EMPTY) {
               // Mid-edit: no error while the field is momentarily empty; Done / focus loss checks.
               clearError.run();
             } else {
               // Out of range (e.g. 150) or not a number: show the range error, apply nothing.
               showError.accept(
-                  Lang.f(GlassLevel.inputErrorKey(result), Lang.t("num_range_percent")));
+                  Lang.f(GlassLevel.inputErrorKey(result), spec.rangeText));
             }
           }
         });
@@ -1439,10 +1533,10 @@ public final class MainActivity extends Activity {
         (v, hasFocus) -> {
           if (hasFocus) return;
           String raw = value.getText().toString();
-          int result = GlassLevel.validateInput(raw);
+          int result = spec.validate.applyAsInt(raw);
           if (result == GlassLevel.INPUT_OK) {
-            int pct = GlassLevel.inputValue(raw);
-            if (pct != applied[0]) applyPercent.accept(pct);
+            int next = spec.valueOf.applyAsInt(raw);
+            if (next != applied[0]) applyValue.accept(next);
             clearError.run();
           } else if (result == GlassLevel.INPUT_EMPTY) {
             // Empty on leave: restore the last applied number instead of keeping a blank field.
@@ -1453,12 +1547,12 @@ public final class MainActivity extends Activity {
           } else {
             // Invalid text stays visible with its error (not applied) so it can be corrected.
             showError.accept(
-                Lang.f(GlassLevel.inputErrorKey(result), Lang.t("num_range_percent")));
+                Lang.f(GlassLevel.inputErrorKey(result), spec.rangeText));
             Toast.makeText(MainActivity.this, error.getText(), Toast.LENGTH_SHORT).show();
           }
         });
 
-    // v1.2.9: [−] / [고르기] / [+] stepper row — one horizontal row even in a narrow window.
+    // v1.2.9: [−] / [Pick] / [+] stepper row — one horizontal row even in a narrow window.
     LinearLayout steps = new LinearLayout(this);
     steps.setOrientation(LinearLayout.HORIZONTAL);
     LinearLayout.LayoutParams stp = new LinearLayout.LayoutParams(-1, -2);
@@ -1466,39 +1560,41 @@ public final class MainActivity extends Activity {
     body.addView(steps, stp);
     final java.util.function.IntConsumer stepBy =
         delta -> {
-          int next = GlassLevel.step(applied[0], delta);
-          if (next != applied[0]) applyPercent.accept(next);
+          int next = spec.step.applyAsInt(applied[0], delta);
+          if (next != applied[0]) applyValue.accept(next);
         };
-    Button dec = Views.button(steps, "\u2212", () -> stepBy.accept(-GlassLevel.STEP));
-    dec.setContentDescription(Lang.f("a11y_num_dec", labelText));
+    Button dec = Views.button(steps, "\u2212", () -> stepBy.accept(-1));
+    dec.setContentDescription(Lang.f(spec.decKey, labelText));
     Button pick =
         Views.button(
             steps,
             Lang.t("num_pick_btn"),
             () ->
-                openPercentPicker(
-                    labelText,
+                openNumberPicker(
+                    spec,
                     applied[0],
                     picked -> {
-                      if (picked != applied[0]) applyPercent.accept(picked);
+                      if (picked != applied[0]) applyValue.accept(picked);
                     }));
     pick.setContentDescription(Lang.f("a11y_num_pick", labelText));
-    Button inc = Views.button(steps, "+", () -> stepBy.accept(GlassLevel.STEP));
-    inc.setContentDescription(Lang.f("a11y_num_inc", labelText));
+    Button inc = Views.button(steps, "+", () -> stepBy.accept(1));
+    inc.setContentDescription(Lang.f(spec.incKey, labelText));
 
     body.addView(error, new LinearLayout.LayoutParams(-1, -2));
-    Views.caption(body, Lang.f("num_field_caption", Lang.t("num_range_percent")));
-    Views.caption(body, Lang.t(dock ? "glass_dock_hint" : "glass_card_hint"));
+    Views.caption(body, spec.caption);
+    Views.caption(body, spec.hint);
   }
 
   /**
-   * v1.2.9 unified numeric field: 0–100 % wheel picker for one transparency field. The wheel's
-   * number can be tapped and typed on the keypad (NumberPicker's own editable text); both that
-   * field and [확인] use {@link GlassLevel#validateInput}, so an out-of-range entry (e.g. 150)
-   * shows "잘못된 값입니다 (허용 범위: 0~100%)." at once and [확인] never applies it until fixed.
+   * v1.2.9/v1.3.0 unified numeric field: a {@code min..max} wheel picker dialog for one number
+   * field. The wheel's number can be tapped and typed on the keypad (NumberPicker's own editable
+   * text); both that field and [OK] use the field's validator, so an out-of-range entry (e.g.
+   * 150 for 0–100 %, 41 for 12–40 sp) shows the range error at once and [OK] never applies it
+   * until fixed.
    */
-  private void openPercentPicker(
-      String titleText, int current, java.util.function.IntConsumer onPicked) {
+  private void openNumberPicker(
+      final NumberField spec, int current, java.util.function.IntConsumer onPicked) {
+    final int startValue = Math.max(spec.min, Math.min(spec.max, current));
     final Dialog dialog = new Dialog(this);
     dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
     LinearLayout box = new LinearLayout(this);
@@ -1508,24 +1604,25 @@ public final class MainActivity extends Activity {
     box.setPadding(pad, pad, pad, pad);
 
     TextView title = new TextView(this);
-    title.setText(titleText);
+    title.setText(spec.labelText);
     title.setTextSize(Views.TITLE);
     title.setTypeface(Views.medium());
     title.setTextColor(ink(R.color.op_text));
     box.addView(title);
 
     final NumberPicker picker = new NumberPicker(this);
-    picker.setMinValue(GlassLevel.MIN_PERCENT);
-    picker.setMaxValue(GlassLevel.MAX_PERCENT);
-    picker.setValue(GlassLevel.clamp(current));
+    picker.setMinValue(spec.min);
+    picker.setMaxValue(spec.max);
+    picker.setValue(startValue);
     picker.setWrapSelectorWheel(false);
     picker.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
-    picker.setContentDescription(Lang.f("a11y_num_picker", titleText, GlassLevel.label(current)));
+    picker.setContentDescription(
+        Lang.f("a11y_num_picker", spec.labelText, spec.label.apply(startValue)));
     LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-1, Views.dp(this, 168));
     pp.setMargins(0, Views.dp(this, 10), 0, 0);
     box.addView(picker, pp);
 
-    Views.caption(box, Lang.f("num_picker_hint", Lang.t("num_range_percent")));
+    Views.caption(box, Lang.f("num_picker_hint", spec.rangeText));
 
     final TextView error = new TextView(this);
     error.setTextSize(Views.CAPTION);
@@ -1549,13 +1646,14 @@ public final class MainActivity extends Activity {
             @Override
             public void afterTextChanged(Editable s) {
               String raw = s == null ? "" : s.toString();
-              int result = GlassLevel.validateInput(raw);
+              int result = spec.validate.applyAsInt(raw);
               if (result == GlassLevel.INPUT_EMPTY) {
                 error.setVisibility(View.GONE);
                 input.setTextColor(ink(R.color.op_primary));
                 return;
               }
-              showPickerValidation(result, error, input, result != GlassLevel.INPUT_OK);
+              showPickerValidation(
+                  result, error, input, result != GlassLevel.INPUT_OK, spec.rangeText);
             }
           });
     }
@@ -1569,17 +1667,17 @@ public final class MainActivity extends Activity {
           int picked;
           if (input != null) {
             String raw = input.getText().toString();
-            result = GlassLevel.validateInput(raw);
-            picked = GlassLevel.inputValue(raw);
+            result = spec.validate.applyAsInt(raw);
+            picked = spec.valueOf.applyAsInt(raw);
           } else {
             result = GlassLevel.INPUT_OK;
             picked = picker.getValue();
           }
-          if (!showPickerValidation(result, error, input, true)) {
+          if (!showPickerValidation(result, error, input, true, spec.rangeText)) {
             Toast.makeText(MainActivity.this, error.getText(), Toast.LENGTH_SHORT).show();
             return; // never apply an empty / out-of-range value
           }
-          onPicked.accept(GlassLevel.clamp(picked));
+          onPicked.accept(Math.max(spec.min, Math.min(spec.max, picked)));
           dialog.dismiss();
         });
 
@@ -1598,17 +1696,17 @@ public final class MainActivity extends Activity {
 
   /**
    * Shows or clears the picker dialog's range error; returns true when {@code result} is valid.
-   * Out-of-range / non-numeric text shows "잘못된 값입니다 (허용 범위: 0~100%)." (inline, danger
-   * tone) and is never applied; an empty field asks for a value.
+   * Out-of-range / non-numeric text shows "잘못된 값입니다 (허용 범위: …)." (inline, danger tone)
+   * and is never applied; an empty field asks for a value.
    */
   private boolean showPickerValidation(
-      int result, TextView error, EditText input, boolean announce) {
+      int result, TextView error, EditText input, boolean announce, String rangeText) {
     if (result == GlassLevel.INPUT_OK) {
       error.setVisibility(View.GONE);
       if (input != null) input.setTextColor(ink(R.color.op_primary));
       return true;
     }
-    String msg = Lang.f(GlassLevel.inputErrorKey(result), Lang.t("num_range_percent"));
+    String msg = Lang.f(GlassLevel.inputErrorKey(result), rangeText);
     error.setText(msg);
     error.setVisibility(View.VISIBLE);
     if (input != null) input.setTextColor(ink(R.color.op_danger));
@@ -2275,8 +2373,12 @@ public final class MainActivity extends Activity {
         Lang.f(
             "compare_candidate_label",
             pickedName == null ? Lang.t("picked_font_fallback") : pickedName);
-    final TextView defaultView = comparePanel(row, Lang.t("compare_default_label"), sideBySide, 0, null);
-    final TextView pickedView = comparePanel(row, pickedLabel, sideBySide, 1, tf);
+    // v1.3.0: both compare panels follow the preview font size setting (12–40 sp, default 22 sp).
+    final int compareSizeSp = previewSp();
+    final TextView defaultView =
+        comparePanel(row, Lang.t("compare_default_label"), sideBySide, 0, null, compareSizeSp);
+    final TextView pickedView =
+        comparePanel(row, pickedLabel, sideBySide, 1, tf, compareSizeSp);
 
     final LinearLayout warnBox = new LinearLayout(this);
     warnBox.setOrientation(LinearLayout.VERTICAL);
@@ -2337,9 +2439,17 @@ public final class MainActivity extends Activity {
     update.run();
   }
 
-  /** One comparison panel (label + sentence) drawn with {@code tf} (null = system default). */
+  /** Preview font size (sp) saved in Settings (12–40, default 22). */
+  private int previewSp() {
+    return PreviewSize.fromStore(langStore());
+  }
+
+  /**
+   * One comparison panel (label + sentence) drawn with {@code tf} (null = system default) at the
+   * given preview font size in sp ({@link PreviewSize}; clamped to 12–40).
+   */
   private TextView comparePanel(
-      LinearLayout row, String label, boolean sideBySide, int index, Typeface tf) {
+      LinearLayout row, String label, boolean sideBySide, int index, Typeface tf, int sp) {
     LinearLayout panel = new LinearLayout(this);
     panel.setOrientation(LinearLayout.VERTICAL);
     panel.setBackground(Views.rounded(this, ink(R.color.op_surface_high), UiSpec.INNER_RADIUS));
@@ -2357,7 +2467,7 @@ public final class MainActivity extends Activity {
     cap.setEllipsize(TextUtils.TruncateAt.END);
     panel.addView(cap);
     TextView text = new TextView(this);
-    text.setTextSize(CompareSample.COMPARE_SP);
+    text.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, PreviewSize.clamp(sp));
     text.setLineSpacing(0, 1.15f);
     text.setTextColor(ink(R.color.op_text));
     text.setTypeface(tf == null ? Typeface.DEFAULT : tf);
@@ -2577,7 +2687,9 @@ public final class MainActivity extends Activity {
       return;
     }
     final Uri uri = data.getData();
-    final String displayName = queryDisplayName(uri);
+    // v1.3.0 audit: the document-provider display name is untrusted text shown in the hero,
+    // compare label and apply dialog, so strip controls/bidi and bound it (Diagnostics.clip).
+    final String displayName = Diagnostics.clip(queryDisplayName(uri), 80);
     busy = true;
     busyText = Lang.t("busy_loading_font");
     notice = null;
@@ -2612,16 +2724,15 @@ public final class MainActivity extends Activity {
           final String fname =
               (displayName == null || displayName.trim().isEmpty())
                   ? "picked-font.ttf"
-                  : displayName;
+                  : displayName.trim();
           final long fsize = dst.length();
           postUi(
               () -> {
                 busy = false;
                 if (ferr != null) {
-                  pickedFile = null;
-                  pickedInfo = null;
-                  pickedCoverage = null;
-                  pickedName = null;
+                  // v1.3.0 audit: a failed pick no longer wipes the previous still-valid preview
+                  // (its cache copy picked-font.ttf was left intact by the .tmp rename); only the
+                  // error callout changes, so the hero/compare keep showing the last good font.
                   pickedError = ferr;
                 } else {
                   pickedFile = dst;
@@ -2666,9 +2777,17 @@ public final class MainActivity extends Activity {
    * document URI permission. A missing or size-mismatched copy drops the stale name instead.
    */
   private void restorePickedCache() {
+    // v1.3.0 audit: a process killed mid-copy leaves picked-font.ttf.tmp (up to 48 MB) in the
+    // cache; drop it on every start instead of waiting for the next pick to overwrite it.
+    File leftover = new File(getCacheDir(), "picked-font.ttf.tmp");
+    if (leftover.exists()) {
+      //noinspection ResultOfMethodCallIgnored
+      leftover.delete();
+    }
     if (pickedFile != null) return;
     SharedPreferences p = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
-    String name = p.getString(P_PICKED_NAME, "");
+    // v1.3.0 audit: re-sanitize the stored name (controls/bidi, 80 chars) before it reaches the UI.
+    String name = Diagnostics.clip(p.getString(P_PICKED_NAME, ""), 80);
     long size = p.getLong(P_PICKED_SIZE, -1L);
     if (name == null || name.trim().isEmpty()) return;
     final File cache = new File(getCacheDir(), "picked-font.ttf");

@@ -459,6 +459,10 @@ public final class FontInspectorTest {
     check(!FontRepository.sanitizeDisplayName("a\nb=c").contains("="), "sanitize strips equals");
     check("custom.ttf".equals(FontRepository.sanitizeDisplayName(null)), "sanitize null default");
     check(FontRepository.sanitizeDisplayName(repeat("x", 200)).length() == 80, "sanitize caps length at 80");
+    String dirtyName = FontRepository.sanitizeDisplayName("A\u001b[31m\u202Eevil\u2028B.ttf");
+    check("Aevil B.ttf".equals(dirtyName),
+        "v1.3.0: sanitizeDisplayName removes ANSI escapes, bidi overrides and line separators: " + dirtyName);
+    check("custom.ttf".equals(FontRepository.sanitizeDisplayName("\u202E\u001b[0m")), "v1.3.0: a name that cleans to empty falls back to custom.ttf");
 
     Map<String, String> dump =
         FontRepository.parseXmlDump(
@@ -730,6 +734,8 @@ public final class FontInspectorTest {
     check(rmLine.contains(FontRepository.LIST_FILE + ".new "), "restore removes mounts.list.new");
     check(rmLine.contains(FontRepository.META_FILE + ".new "), "restore removes meta.new");
     check(rmLine.contains(FontRepository.STATUS_FILE + ".tmp"), "restore removes status.tmp");
+    check(rmLine.contains(" " + FontRepository.DIR + "/prev ") && rmLine.contains(" " + FontRepository.DIR + "/prev.tmp"),
+        "v1.3.0: restore(deleteSaved) also removes the DIR/prev rollback snapshot (up to 48 MB) and prev.tmp");
     check(rmLine.endsWith(" || exit 14"), "restore cleanup failure is reported as exit 14");
     check(restoreFull.indexOf("font.sh restore") < restoreFull.indexOf("rm -rf "), "restore unmounts before deleting saved files");
     String restoreKeep = FontRepository.restoreScript("#!/system/bin/sh\necho test-font-sh\n", false);

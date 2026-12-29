@@ -588,33 +588,50 @@ public final class LangTest {
     check(viewsSrc.contains("static LinearLayout buttonColumn(LinearLayout parent)")
             && viewsSrc.contains("static LinearLayout actions(LinearLayout parent)")
             && mainUi.contains("final GlassSeekBar seek = new GlassSeekBar(this);")
-            && mainUi.contains("seek.setMax(GlassLevel.MAX_PERCENT);")
-            && mainUi.contains("seek.setProgress(GlassLevel.clamp(startPercent));")
+            && mainUi.contains("seek.setMax(span);")
+            && mainUi.contains("seek.setProgress(spec.start - spec.min);")
             && mainUi.contains("\"settings.glass_dock\"")
             && mainUi.contains("\"settings.glass_card\"")
             && !mainUi.contains("for (String gid : GlassLevel.IDS)")
             && !mainUi.contains("LinearLayout glassRow = Views.actions(glassCard);")
             && mainUi.contains("LinearLayout buttons = Views.buttonColumn(box);"),
         "MainActivity: the two glass transparency accordions (dock/card) replace the presets and the blocked dialog uses Views.buttonColumn");
-    // v1.2.9 unified numeric field: keypad edit + −/+ stepper + wheel picker + explicit range error.
+    // v1.2.9 unified numeric field: keypad edit + −/+ stepper + wheel picker + explicit range error
+    // (v1.3.0: one shared builder serves both transparency % fields and the preview size sp field).
     check(mainUi.contains("final EditText value = new EditText(this);")
             && mainUi.contains("value.setInputType(InputType.TYPE_CLASS_NUMBER);")
-            && mainUi.contains("openPercentPicker(")
+            && mainUi.contains("openNumberPicker(")
             && mainUi.contains("final NumberPicker picker = new NumberPicker(this);")
-            && mainUi.contains("picker.setMinValue(GlassLevel.MIN_PERCENT);")
-            && mainUi.contains("picker.setMaxValue(GlassLevel.MAX_PERCENT);")
+            && mainUi.contains("picker.setMinValue(spec.min);")
+            && mainUi.contains("picker.setMaxValue(spec.max);")
             && mainUi.contains("Views.numberPickerInput(picker)")
-            && mainUi.contains("GlassLevel.validateInput(raw)")
-            && mainUi.contains("GlassLevel.step(")
-            && mainUi.contains("GlassLevel.inputValue(raw)")
+            && mainUi.contains("spec.validate.applyAsInt(raw)")
+            && mainUi.contains("spec.step.applyAsInt(applied[0], delta)")
+            && mainUi.contains("spec.valueOf.applyAsInt(raw)")
             && mainUi.contains("GlassLevel.inputErrorKey(result)")
             && mainUi.contains("error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);")
             && mainUi.contains("Toast.makeText(MainActivity.this, error.getText(), Toast.LENGTH_SHORT).show();")
             && !mainUi.contains("FOCUS_BLOCK_DESCENDANTS"),
-        "v1.2.9: every transparency field has keypad edit, −/+ 1% stepper, 0–100 NumberPicker and an inline polite range error (no FOCUS_BLOCK_DESCENDANTS)");
+        "v1.2.9: every numeric field has keypad edit, −/+ 1-unit stepper, a ranged NumberPicker and an inline polite range error (no FOCUS_BLOCK_DESCENDANTS)");
     check(viewsSrc.contains("static EditText numberPickerInput(View root)")
             && viewsSrc.contains("static LinearLayout clamped(Context c)"),
         "v1.2.9: Views has numberPickerInput (NumberPicker EditText lookup) and clamped (wide top bar)");
+    // v1.3.0: preview font size (12–40 sp, default 22 sp) reuses the unified numeric field and
+    // drives the Home hero sample and both compare panels.
+    check(mainUi.contains("\"settings.preview_size\"")
+            && mainUi.contains("private void buildPreviewSizeCard(LinearLayout body)")
+            && mainUi.contains("field.min = PreviewSize.MIN_SP;")
+            && mainUi.contains("field.max = PreviewSize.MAX_SP;")
+            && mainUi.contains("PreviewSize::validateInput")
+            && mainUi.contains("PreviewSize::inputValue")
+            && mainUi.contains("PreviewSize::step")
+            && mainUi.contains("PreviewSize::label")
+            && mainUi.contains("private int previewSp()")
+            && mainUi.contains("Views.heroSample(page, CompareSample.normalize(compareSentence), tf, previewSp());")
+            && mainUi.contains("comparePanel(row, pickedLabel, sideBySide, 1, tf, compareSizeSp)")
+            && mainUi.contains("text.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, PreviewSize.clamp(sp));")
+            && !mainUi.contains("text.setTextSize(CompareSample.COMPARE_SP);"),
+        "v1.3.0: Settings has a preview font size sp field (12–40) via the shared numeric builder, and the Home hero + compare panels follow previewSp()");
 
     System.out.println("PASS: Lang JVM tests (" + checks + " checks)");
   }

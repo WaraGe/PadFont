@@ -26,6 +26,7 @@ mkdir -p build/test-classes
   src/dev/warage/padfont/IconChoice.java \
   src/dev/warage/padfont/Tabs.java \
   src/dev/warage/padfont/GlassLevel.java \
+  src/dev/warage/padfont/PreviewSize.java \
   src/dev/warage/padfont/GlassSliderGesture.java \
   src/dev/warage/padfont/ThemeMode.java \
   src/dev/warage/padfont/InstallCheck.java \

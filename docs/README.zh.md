@@ -10,7 +10,7 @@
 
 在 OPPO Pad Mini 上预览 TTF 或 OTF 字体，单独更换韩文、拉丁文字或同时更换两者。需要临时 root 权限，完全重启后恢复默认字体。
 
-> **v1.2.9** — **统一数字输入（键盘直接编辑 · ±1 步进 · 0~100 滚轮） · 超出范围明确报错 · 更新卡片发布页/安装摘要 · 保留最近所选字体预览** — 点按底部栏/卡片透明度胶囊中的数字即可用数字键盘直接编辑（超出范围的数字、非数字和空值会以“无效的值（允许范围：0–100 %）。”内联提示 + Toast 并阻止应用和保存），并新增 [−]/[+] 1% 步进与 [选择] 0~100 `NumberPicker` 滚轮（其内部输入与 [确定] 均再次校验）。更新卡片增加经校验的发布页链接与待安装 APK 的 SHA-256/签名摘要；`parseLatestRelease` 在解析时即校验资源 URL（`isAllowedDownloadUrl`），200 最新页的标签只从本仓库 `/releases/tag/` 路径读取（`tagFromLatestPageBody`）；最近所选字体预览可在重启后保留（`picked-font.ttf` 原子副本 + 显示名称），`font.sh` 采用原子替换（`.new` → `mv`）；6 种语言的 GUIDE 增加 OPD2515 17.0.2.300(CN01) OTA 后复查一行；标签栏交叉补丁（`isTapWithin`、`ACTION_POINTER_UP`、NaN 防护）与大字体下折叠标题 3 行。详情：[CHANGELOG.md](../CHANGELOG.md) · [v1.2.9 发布说明](releases/v1.2.9.md)。
+> **v1.3.0** — **预览字体大小（12–40 sp） · 更新检查 API 请求手动 5 跳重定向验证（`isAllowedCheckUrl`） · 审计修复（标签边界振动误触发、标签 Location、`prev` 快照、失败选择保留预览、`picked-font.ttf.tmp` 清理）** — 设置页新增**预览字体大小**字段，沿用 v1.2.9 的数字规则（点按数字 → 数字键盘直接编辑 · [−]/[+] 每次 1 sp · [选择] 12–40 `NumberPicker` 滚轮 · 滑块 · 超出范围立即显示内联错误 + Toast，且不应用、不保存），并同时作用于首页大预览和“我的句子比较”两个面板（默认 22 sp）。更新检查 API 请求（`AppUpdater.httpGetString`）改为与下载路径相同的手动 5 跳重定向，每一跳都用 `isAllowedCheckUrl`（仅限本仓库的 https `api.github.com` 路径）验证，取消平台自动重定向。审计修复：`crossedBoundary` 不再在同一标签格内拖动时误触发边界振动；`isAllowedTagLocation` 拒绝 protocol-relative 或其他仓库的标签 Location；`restore(deleteSaved)` 清理遗留的 `/data/adb/padfont/prev` 快照（最大 48 MB）；失败的选择保留之前的预览；启动时删除遗留的 `picked-font.ttf.tmp`；显示名称与 meta 清理控制/双向字符。详情：[CHANGELOG.md](../CHANGELOG.md) · [v1.3.0 发布说明](releases/v1.3.0.md)。
 
 > 若旧版提示签名不匹配，请先恢复默认字体并软重启，再卸载应用。卸载会清除数据，重新安装后请再次授予 KernelSU 权限。
 

@@ -41,7 +41,7 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.2.9".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.2.9");
+    check("PadFont/1.3.0".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.0");
     // v1.1.9: only a manual check / check-then-install shows the busy state (busy line +
     // disabled update buttons); the silent daily auto check must not touch the UI state.
     check(!AppUpdater.checkShowsBusy(false, false),
@@ -277,7 +277,7 @@ public final class AppUpdaterTest {
     // ---- 6. Static source checks: timeouts, User-Agent, no cleartext ----
     String updaterSrc = read("src/dev/warage/padfont/AppUpdater.java");
     for (String needle : new String[] {
-      "https://api.github.com/repos/", "PadFont/1.2.9", "setConnectTimeout(connectTimeoutMs)",
+      "https://api.github.com/repos/", "PadFont/1.3.0", "setConnectTimeout(connectTimeoutMs)",
       "setReadTimeout(readTimeoutMs)", "MessageDigest.getInstance(\"SHA-256\")",
       "setRequestProperty(\"User-Agent\", USER_AGENT)", "MAX_NOTES_LINES = 6", "TIMEOUT_MS = 8000"
     }) {
@@ -316,12 +316,16 @@ public final class AppUpdaterTest {
     }
     check(fbThrew, "fallbackRelease rejects blank tag");
 
-    // ---- 6c. API failure (403 rate limit) -> github.com redirect fallback (local HTTP server) ----
+    // ---- 6c. API failure (403 rate limit) -> github.com redirect fallback + v1.3.0 manual API hops ----
     try (ServerSocket ss = new ServerSocket(0)) {
       final int port = ss.getLocalPort();
       final String base = "http://127.0.0.1:" + port;
+      final String releaseJson =
+          "{\"tag_name\":\"v1.3.0\",\"name\":\"PadFont v1.3.0\","
+              + "\"html_url\":\"https://github.com/WaraGe/PadFont/releases/tag/v1.3.0\","
+              + "\"assets\":[]}";
       Thread server = new Thread(() -> {
-        for (int i = 0; i < 14; i++) {
+        for (int i = 0; i < 60; i++) {
           try (Socket sock = ss.accept()) {
             InputStream in = sock.getInputStream();
             byte[] buf = new byte[1024];
@@ -355,6 +359,70 @@ public final class AppUpdaterTest {
               out.write(("HTTP/1.1 302 Found\r\nLocation: https://evil.example/WaraGe/PadFont/releases/tag/v9.9.9\r\n"
                   + "Content-Length: 0\r\nConnection: close\r\n\r\n")
                   .getBytes(StandardCharsets.ISO_8859_1));
+            } else if (r.startsWith("GET /hop1 ")) {
+              out.write(("HTTP/1.1 302 Found\r\nLocation: /hop2\r\n"
+                  + "Content-Length: 0\r\nConnection: close\r\n\r\n")
+                  .getBytes(StandardCharsets.ISO_8859_1));
+            } else if (r.startsWith("GET /hop2 ")) {
+              out.write(("HTTP/1.1 302 Found\r\nLocation: /hop3\r\n"
+                  + "Content-Length: 0\r\nConnection: close\r\n\r\n")
+                  .getBytes(StandardCharsets.ISO_8859_1));
+            } else if (r.startsWith("GET /hop3 ")) {
+              out.write(("HTTP/1.1 302 Found\r\nLocation: /hop4\r\n"
+                  + "Content-Length: 0\r\nConnection: close\r\n\r\n")
+                  .getBytes(StandardCharsets.ISO_8859_1));
+            } else if (r.startsWith("GET /hop4 ")) {
+              out.write(("HTTP/1.1 302 Found\r\nLocation: /hopjson\r\n"
+                  + "Content-Length: 0\r\nConnection: close\r\n\r\n")
+                  .getBytes(StandardCharsets.ISO_8859_1));
+            } else if (r.startsWith("GET /hopoff ")) {
+              out.write(("HTTP/1.1 302 Found\r\nLocation: https://evil.example/steal\r\n"
+                  + "Content-Length: 0\r\nConnection: close\r\n\r\n")
+                  .getBytes(StandardCharsets.ISO_8859_1));
+            } else if (r.startsWith("GET /hopuser ")) {
+              out.write(("HTTP/1.1 302 Found\r\nLocation: https://api.github.com@evil.example/repos/WaraGe/PadFont/x\r\n"
+                  + "Content-Length: 0\r\nConnection: close\r\n\r\n")
+                  .getBytes(StandardCharsets.ISO_8859_1));
+            } else if (r.startsWith("GET /hopdot ")) {
+              out.write(("HTTP/1.1 302 Found\r\nLocation: https://api.github.com/repos/WaraGe/PadFont/../../Other/Repo\r\n"
+                  + "Content-Length: 0\r\nConnection: close\r\n\r\n")
+                  .getBytes(StandardCharsets.ISO_8859_1));
+            } else if (r.startsWith("GET /toomany1 ")) {
+              out.write(("HTTP/1.1 302 Found\r\nLocation: /toomany2\r\n"
+                  + "Content-Length: 0\r\nConnection: close\r\n\r\n")
+                  .getBytes(StandardCharsets.ISO_8859_1));
+            } else if (r.startsWith("GET /toomany2 ")) {
+              out.write(("HTTP/1.1 302 Found\r\nLocation: /toomany3\r\n"
+                  + "Content-Length: 0\r\nConnection: close\r\n\r\n")
+                  .getBytes(StandardCharsets.ISO_8859_1));
+            } else if (r.startsWith("GET /toomany3 ")) {
+              out.write(("HTTP/1.1 302 Found\r\nLocation: /toomany4\r\n"
+                  + "Content-Length: 0\r\nConnection: close\r\n\r\n")
+                  .getBytes(StandardCharsets.ISO_8859_1));
+            } else if (r.startsWith("GET /toomany4 ")) {
+              out.write(("HTTP/1.1 302 Found\r\nLocation: /toomany5\r\n"
+                  + "Content-Length: 0\r\nConnection: close\r\n\r\n")
+                  .getBytes(StandardCharsets.ISO_8859_1));
+            } else if (r.startsWith("GET /toomany5 ")) {
+              out.write(("HTTP/1.1 302 Found\r\nLocation: /hopjson\r\n"
+                  + "Content-Length: 0\r\nConnection: close\r\n\r\n")
+                  .getBytes(StandardCharsets.ISO_8859_1));
+            } else if (r.startsWith("GET /tagproto ")) {
+              out.write(("HTTP/1.1 302 Found\r\nLocation: //evil.example/WaraGe/PadFont/releases/tag/v9.9.9\r\n"
+                  + "Content-Length: 0\r\nConnection: close\r\n\r\n")
+                  .getBytes(StandardCharsets.ISO_8859_1));
+            } else if (r.startsWith("GET /tagrelbad ")) {
+              out.write(("HTTP/1.1 302 Found\r\nLocation: /Other/Repo/releases/tag/v9.9.9\r\n"
+                  + "Content-Length: 0\r\nConnection: close\r\n\r\n")
+                  .getBytes(StandardCharsets.ISO_8859_1));
+            } else if (r.startsWith("GET /tagrelgood ")) {
+              out.write(("HTTP/1.1 302 Found\r\nLocation: /WaraGe/PadFont/releases/tag/v1.2.4\r\n"
+                  + "Content-Length: 0\r\nConnection: close\r\n\r\n")
+                  .getBytes(StandardCharsets.ISO_8859_1));
+            } else if (r.startsWith("GET /hopjson ")) {
+              out.write(("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "
+                      + releaseJson.length() + "\r\nConnection: close\r\n\r\n" + releaseJson)
+                  .getBytes(StandardCharsets.ISO_8859_1));
             } else {
               out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                   .getBytes(StandardCharsets.ISO_8859_1));
@@ -366,28 +434,76 @@ public final class AppUpdaterTest {
       });
       server.setDaemon(true);
       server.start();
+      // The production policy (isAllowedCheckUrl) only trusts https api.github.com this repo;
+      // the local server tests inject a policy that also allows their own loopback base URL.
+      java.util.function.Predicate<String> allowLocal =
+          u -> AppUpdater.isAllowedCheckUrl(u) || u.startsWith(base + "/");
       AppUpdater.Result res =
-          AppUpdater.checkLatestFromUrls("v1.1.1", base + "/api403", base + "/redirect");
+          AppUpdater.checkLatestFromUrls("v1.1.1", base + "/api403", base + "/redirect", allowLocal);
       check(res.ok && res.updateAvailable, "403 on the API falls back to the latest-tag redirect");
       check("v1.2.0".equals(res.release.tagName), "fallback reports the redirected tag");
       check("PadFont-1.2.0.apk".equals(res.release.apkName), "fallback builds the asset name");
       AppUpdater.Result same =
-          AppUpdater.checkLatestFromUrls("1.2.0", base + "/api403", base + "/redirect");
+          AppUpdater.checkLatestFromUrls("1.2.0", base + "/api403", base + "/redirect", allowLocal);
       check(same.ok && !same.updateAvailable, "fallback also decides up-to-date");
       AppUpdater.Result bothFail =
-          AppUpdater.checkLatestFromUrls("v1.1.1", base + "/api403", base + "/noredirect");
+          AppUpdater.checkLatestFromUrls("v1.1.1", base + "/api403", base + "/noredirect", allowLocal);
       check(!bothFail.ok && bothFail.error.contains("403") && bothFail.error.contains("500"),
           "failure reports both the API and the fallback error");
       AppUpdater.Result page200 =
-          AppUpdater.checkLatestFromUrls("v1.1.1", base + "/api403", base + "/page200");
+          AppUpdater.checkLatestFromUrls("v1.1.1", base + "/api403", base + "/page200", allowLocal);
       check(page200.ok && page200.updateAvailable && "v1.2.5".equals(page200.release.tagName),
           "v1.2.9: a 200 /releases/latest page body resolves this repository's tag");
       AppUpdater.Result pageBad =
-          AppUpdater.checkLatestFromUrls("v1.1.1", base + "/api403", base + "/pagebad");
+          AppUpdater.checkLatestFromUrls("v1.1.1", base + "/api403", base + "/pagebad", allowLocal);
       check(!pageBad.ok, "v1.2.9: a 200 page linking to another repository is rejected");
       AppUpdater.Result evilRedirect =
-          AppUpdater.checkLatestFromUrls("v1.1.1", base + "/api403", base + "/evilredirect");
+          AppUpdater.checkLatestFromUrls("v1.1.1", base + "/api403", base + "/evilredirect", allowLocal);
       check(!evilRedirect.ok, "v1.2.9: a redirect Location to another host is rejected");
+      // v1.3.0: the API check follows redirects manually (max 5 requests) and re-validates each hop.
+      AppUpdater.Result hopOk =
+          AppUpdater.checkLatestFromUrls("v1.2.9", base + "/hop1", base + "/redirect", allowLocal);
+      check(hopOk.ok && hopOk.updateAvailable && "v1.3.0".equals(hopOk.release.tagName),
+          "v1.3.0: a 4-redirect API hop chain (5 requests) resolves and parses the release JSON");
+      AppUpdater.Result hopProductionPolicy =
+          AppUpdater.checkLatestFromUrls("v1.2.9", base + "/hop1", base + "/redirect");
+      check(hopProductionPolicy.ok && "v1.2.0".equals(hopProductionPolicy.release.tagName),
+          "v1.3.0: the production policy refuses a cleartext API URL and falls back to the web tag");
+      boolean tooMany = false;
+      try {
+        AppUpdater.httpGetFollowing(
+            base + "/toomany1", 3000, 3000, allowLocal, "disallowed check url");
+      } catch (IOException e) {
+        tooMany = e.getMessage() != null && e.getMessage().contains("too many redirects");
+      }
+      check(tooMany, "v1.3.0: more than 5 redirects (MAX_REDIRECT_HOPS) is refused");
+      for (String badHop : new String[] {"/hopoff", "/hopuser", "/hopdot"}) {
+        boolean refused = false;
+        try {
+          // The policy allows the loopback first hop and the real production URL rule for hop 2.
+          AppUpdater.httpGetFollowing(
+              base + badHop,
+              3000,
+              3000,
+              u -> u.startsWith(base + "/") || AppUpdater.isAllowedCheckUrl(u),
+              "disallowed check url");
+        } catch (IOException e) {
+          refused = e.getMessage() != null && e.getMessage().contains("disallowed check url");
+        }
+        check(refused, "v1.3.0: an API redirect to an off-host / userinfo / dot-segment URL is refused ("
+            + badHop + ")");
+      }
+      // v1.3.0: tag Location validation only accepts THIS repository's tag path.
+      AppUpdater.Result tagProto =
+          AppUpdater.checkLatestFromUrls("v1.2.9", base + "/api403", base + "/tagproto", allowLocal);
+      check(!tagProto.ok, "v1.3.0: a protocol-relative tag Location (//evil.example/...) is rejected");
+      AppUpdater.Result tagRelBad =
+          AppUpdater.checkLatestFromUrls("v1.2.9", base + "/api403", base + "/tagrelbad", allowLocal);
+      check(!tagRelBad.ok, "v1.3.0: a root-relative Location of another repository is rejected");
+      AppUpdater.Result tagRelGood =
+          AppUpdater.checkLatestFromUrls("v1.2.9", base + "/api403", base + "/tagrelgood", allowLocal);
+      check(tagRelGood.ok && "v1.2.4".equals(tagRelGood.release.tagName),
+          "v1.3.0: a root-relative Location of this repository's tag path is accepted");
     }
 
     // ---- 6d. Pre-install compatibility rules (InstallCheck) ----
@@ -487,8 +603,24 @@ public final class AppUpdaterTest {
       });
       server.setDaemon(true);
       server.start();
-      String httpBody = AppUpdater.httpGetString("http://127.0.0.1:" + port + "/hello", 3000, 3000);
-      check("abc".equals(httpBody), "httpGetString reads an HTTP 200 body");
+      // v1.3.0: httpGetString is the validated release-API GET (https api.github.com this repo
+      // only), so the loopback server is exercised through httpGetFollowing with a test policy;
+      // the production entry point must refuse the cleartext loopback URL before connecting.
+      java.util.function.Predicate<String> allowLocal =
+          u -> AppUpdater.isAllowedCheckUrl(u) || u.startsWith("http://127.0.0.1:");
+      String httpBody =
+          AppUpdater.httpGetFollowing(
+              "http://127.0.0.1:" + port + "/hello", 3000, 3000, allowLocal,
+              "disallowed check url");
+      check("abc".equals(httpBody), "httpGetFollowing (validated GET) reads an HTTP 200 body");
+      boolean apiRefusedLocal = false;
+      try {
+        AppUpdater.httpGetString("http://127.0.0.1:" + port + "/hello", 3000, 3000);
+      } catch (IOException e) {
+        apiRefusedLocal =
+            e.getMessage() != null && e.getMessage().contains("disallowed check url");
+      }
+      check(apiRefusedLocal, "v1.3.0: httpGetString refuses a non-GitHub / cleartext API URL");
       // v1.2.8 security: the validated download paths refuse cleartext / non-GitHub hosts before
       // any connection is made (the test server seam passes a caller-supplied connection).
       HttpURLConnection dlConn =
@@ -516,11 +648,13 @@ public final class AppUpdaterTest {
           "download leaves no .part file behind");
       boolean http404 = false;
       try {
-        AppUpdater.httpGetString("http://127.0.0.1:" + port + "/missing", 3000, 3000);
+        AppUpdater.httpGetFollowing(
+            "http://127.0.0.1:" + port + "/missing", 3000, 3000, allowLocal,
+            "disallowed check url");
       } catch (IOException e) {
         http404 = e.getMessage() != null && e.getMessage().contains("404");
       }
-      check(http404, "httpGetString throws on HTTP 404");
+      check(http404, "validated GET throws on HTTP 404");
     } finally {
       //noinspection ResultOfMethodCallIgnored
       dl.delete();
@@ -644,8 +778,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.2.9\""), "manifest versionName 1.2.9");
-    check(manifest.contains("android:versionCode=\"43\""), "manifest versionCode 43");
+    check(manifest.contains("android:versionName=\"1.3.0\""), "manifest versionName 1.3.0");
+    check(manifest.contains("android:versionCode=\"44\""), "manifest versionCode 44");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");
@@ -780,6 +914,15 @@ public final class AppUpdaterTest {
             && updaterV128.contains("private static HttpURLConnection openNoRedirect(")
             && updaterV128.contains("public static String httpGetAllowedString("),
         "v1.2.8 security: downloadToFile / httpGetAllowedString validate every redirect hop manually");
+    // v1.3.0 security: the release API GET also follows redirects manually with isAllowedCheckUrl;
+    // no automatic setInstanceFollowRedirects(true) connection helper remains in the source.
+    check(updaterV128.contains("public static boolean isAllowedCheckUrl(String url)")
+            && updaterV128.contains("static String httpGetFollowing(")
+            && updaterV128.contains("if (allowed == null || !allowed.test(target)) throw new IOException(deniedMessage);")
+            && updaterV128.contains("AppUpdater::isAllowedCheckUrl,\n        \"disallowed check url\"")
+            && !updaterV128.contains("setInstanceFollowRedirects(true)")
+            && !updaterV128.contains("private static HttpURLConnection open("),
+        "v1.3.0 security: httpGetString / checkLatestFromUrls follow redirects manually with isAllowedCheckUrl (no auto-redirect helper)");
     check(AppUpdater.isAllowedDownloadUrl("https://github.com/WaraGe/PadFont/releases/download/v1.2.8/PadFont-1.2.8.apk")
             && AppUpdater.isAllowedDownloadUrl("https://github.com/WaraGe/PadFont/releases/download/v1.2.8/PadFont-1.2.8.apk.sha256")
             && AppUpdater.isAllowedDownloadUrl("https://objects.githubusercontent.com/github-production-release-asset-2e65be/x")
@@ -805,6 +948,30 @@ public final class AppUpdaterTest {
             && !AppUpdater.isAllowedReleasePageUrl("https://github.com/WaraGe/PadFont/releases/tag/v1\u202Eevil")
             && !AppUpdater.isAllowedReleasePageUrl(null),
         "v1.2.8 security: the release-page button only opens this repo's https release pages");
+    check(AppUpdater.isAllowedCheckUrl("https://api.github.com/repos/WaraGe/PadFont/releases/latest")
+            && AppUpdater.isAllowedCheckUrl("https://api.github.com/repos/WaraGe/PadFont/releases/latest?per_page=1")
+            && AppUpdater.isAllowedCheckUrl("https://api.github.com:443/repos/WaraGe/PadFont/releases/latest"),
+        "v1.3.0 security: https api.github.com paths of this repository are allowed API check targets");
+    check(!AppUpdater.isAllowedCheckUrl("http://api.github.com/repos/WaraGe/PadFont/releases/latest")
+            && !AppUpdater.isAllowedCheckUrl("https://evil.example/repos/WaraGe/PadFont/releases/latest")
+            && !AppUpdater.isAllowedCheckUrl("https://api.github.com/repos/Other/Repo/releases/latest")
+            && !AppUpdater.isAllowedCheckUrl("https://api.github.com.evil.example/repos/WaraGe/PadFont/releases/latest")
+            && !AppUpdater.isAllowedCheckUrl("https://user@api.github.com/repos/WaraGe/PadFont/releases/latest")
+            && !AppUpdater.isAllowedCheckUrl("https://api.github.com:8443/repos/WaraGe/PadFont/releases/latest")
+            && !AppUpdater.isAllowedCheckUrl("https://api.github.com/repos/WaraGe/PadFont/../../Other/Repo")
+            && !AppUpdater.isAllowedCheckUrl("https://api.github.com/repos/WaraGe/PadFont/releases/latest\u202E")
+            && !AppUpdater.isAllowedCheckUrl(" api.github.com")
+            && !AppUpdater.isAllowedCheckUrl("file:///etc/passwd")
+            && !AppUpdater.isAllowedCheckUrl(null)
+            && !AppUpdater.isAllowedCheckUrl(""),
+        "v1.3.0 security: cleartext, other hosts/repos, userinfo, odd ports, dot-segments and format chars are refused as API check targets");
+    check(!AppUpdater.isAllowedTagLocation("//evil.example/WaraGe/PadFont/releases/tag/v9.9.9")
+            && !AppUpdater.isAllowedTagLocation("/Other/Repo/releases/tag/v9.9.9")
+            && !AppUpdater.isAllowedTagLocation("/WaraGe/PadFont/releases/tag/../../Other/x")
+            && !AppUpdater.isAllowedTagLocation("https://github.com/WaraGe/PadFont/releases/tag/../x")
+            && AppUpdater.isAllowedTagLocation("/WaraGe/PadFont/releases/tag/v1.2.9?x=1")
+            && !AppUpdater.isAllowedTagLocation("https://github.com/WaraGe/PadFont/releases/tag/v1\u202Eevil"),
+        "v1.3.0 security: a tag Location must be THIS repository's tag path (protocol-relative and other-path Locations refused)");
     check(AppUpdater.isAllowedDownloadUrl(
             new java.net.URL(new java.net.URL("https://github.com/WaraGe/PadFont/releases/download/v1.2.8/PadFont-1.2.8.apk"),
                 "https://objects.githubusercontent.com/github-production-release-asset-2e65be/x").toString()),

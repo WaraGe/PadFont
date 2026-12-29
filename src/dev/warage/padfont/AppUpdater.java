@@ -22,7 +22,7 @@ import java.util.Map;
 
 /**
  * Update checker for PadFont. It asks the public GitHub Releases API for the latest release of
- * {@link #REPO} (8-second connect/read timeout, {@code User-Agent: PadFont/1.2.8}), compares the
+ * {@link #REPO} (8-second connect/read timeout, {@code User-Agent: PadFont/1.3.0}), compares the
  * tag with the installed version, extracts the {@code PadFont-*.apk} and its {@code .sha256}
  * asset (or the API {@code digest}) and verifies the downloaded APK before it is handed to the
  * system installer. If the API is rate-limited (403) it falls back to the github.com
@@ -43,12 +43,16 @@ public final class AppUpdater {
   public static final String RELEASES_TAG_BASE = "https://github.com/" + REPO + "/releases/tag/";
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
-  public static final String USER_AGENT = "PadFont/1.2.9";
+  public static final String USER_AGENT = "PadFont/1.3.0";
   public static final int TIMEOUT_MS = 8000;
   public static final int DOWNLOAD_READ_TIMEOUT_MS = 30000;
   public static final long MAX_APK_BYTES = 64L * 1024L * 1024L;
   public static final int MAX_NOTES_LINES = 6;
-  /** Maximum redirect hops followed by a download (each hop must pass isAllowedDownloadUrl). */
+  /**
+   * Maximum redirect hops followed by a validated GET or a download: every hop must pass
+   * {@link #isAllowedDownloadUrl(String)} (APK / .sha256) or {@link #isAllowedCheckUrl(String)}
+   * (release API check).
+   */
   public static final int MAX_REDIRECT_HOPS = 5;
 
   // ---------------------------------------------------------------- v1.2.9 update card helpers
@@ -98,7 +102,25 @@ public final class AppUpdater {
     if (location == null) return false;
     String l = location.trim();
     if (l.isEmpty() || !l.equals(location)) return false;
-    if (l.startsWith("/")) return true;
+    for (int i = 0; i < l.length(); i++) {
+      char ch = l.charAt(i);
+      if (ch <= 0x20 || ch >= 0x7f || Character.getType(ch) == Character.FORMAT) return false;
+    }
+    // v1.3.0 audit fix: a root-relative Location must still be THIS repository's tag path.
+    // Before, any string starting with "/" was accepted, so a protocol-relative
+    // "//evil.example/WaraGe/PadFont/releases/tag/v9.9.9" or "/Other/Repo/releases/tag/v1"
+    // passed and its tag string was trusted as the latest release.
+    if (l.startsWith("/")) {
+      if (l.startsWith("//")) return false;
+      String path = l;
+      int cut = path.length();
+      for (char stop : new char[] {'?', '#'}) {
+        int k = path.indexOf(stop);
+        if (k >= 0 && k < cut) cut = k;
+      }
+      path = path.substring(0, cut);
+      return hasSafePath(path) && path.startsWith("/" + REPO + "/releases/tag/");
+    }
     try {
       URL u = new URL(l);
       if (!"https".equalsIgnoreCase(u.getProtocol())) return false;
@@ -110,10 +132,37 @@ public final class AppUpdater {
       host = host.toLowerCase(Locale.ROOT);
       if (!host.equals("github.com")) return false;
       String path = u.getPath();
-      return path != null && path.startsWith("/" + REPO + "/releases/tag/");
+      return path != null && hasSafePath(path) && path.startsWith("/" + REPO + "/releases/tag/");
     } catch (Exception e) {
       return false;
     }
+  }
+
+  /**
+   * v1.3.0: path segments must stay literal — no "." or ".." dot segments, and only plain URL
+   * path characters (letters, digits, '-', '_', '.', '~', '/'). A path like
+   * {@code /repos/WaraGe/PadFont/../../Other/Repo} would escape the allowed prefix once a
+   * server normalises it.
+   */
+  static boolean hasSafePath(String path) {
+    if (path == null || path.isEmpty() || !path.startsWith("/")) return false;
+    for (int i = 0; i < path.length(); i++) {
+      char ch = path.charAt(i);
+      boolean ok =
+          (ch >= 'a' && ch <= 'z')
+              || (ch >= 'A' && ch <= 'Z')
+              || (ch >= '0' && ch <= '9')
+              || ch == '/'
+              || ch == '-'
+              || ch == '_'
+              || ch == '.'
+              || ch == '~';
+      if (!ok) return false;
+    }
+    for (String seg : path.split("/", -1)) {
+      if (seg.equals(".") || seg.equals("..")) return false;
+    }
+    return true;
   }
 
   /**
@@ -325,9 +374,23 @@ public final class AppUpdater {
   /** Test seam for {@link #checkLatest(String)}: the API URL and web redirect URL are injectable. */
   static Result checkLatestFromUrls(
       String currentVersion, String apiUrl, String webLatestUrl) {
+    return checkLatestFromUrls(currentVersion, apiUrl, webLatestUrl, AppUpdater::isAllowedCheckUrl);
+  }
+
+  /**
+   * Test seam that also injects the API-hop URL policy: production passes {@link
+   * #isAllowedCheckUrl(String)} (https api.github.com, this repository only); the local HTTP
+   * server tests pass a policy that additionally permits their own 127.0.0.1 URL.
+   */
+  static Result checkLatestFromUrls(
+      String currentVersion,
+      String apiUrl,
+      String webLatestUrl,
+      java.util.function.Predicate<String> apiAllowed) {
     String apiError;
     try {
-      String json = httpGetString(apiUrl, TIMEOUT_MS, TIMEOUT_MS);
+      String json =
+          httpGetFollowing(apiUrl, TIMEOUT_MS, TIMEOUT_MS, apiAllowed, "disallowed check url");
       Release rel = parseLatestRelease(json);
       return isNewer(currentVersion, rel.tagName)
           ? Result.available(rel)
@@ -352,8 +415,7 @@ public final class AppUpdater {
    * it. GitHub answers 302 with {@code Location: https://github.com/WaraGe/PadFont/releases/tag/v1.1}.
    */
   static String fetchLatestTag(String webLatestUrl) throws IOException {
-    HttpURLConnection c = open(webLatestUrl, TIMEOUT_MS, TIMEOUT_MS);
-    c.setInstanceFollowRedirects(false);
+    HttpURLConnection c = openNoRedirect(webLatestUrl, TIMEOUT_MS, TIMEOUT_MS);
     try {
       int code = c.getResponseCode();
       String location = c.getHeaderField("Location");
@@ -557,6 +619,39 @@ public final class AppUpdater {
     return true;
   }
 
+  /**
+   * v1.3.0 security audit (closes the last automatic-redirect point): the release API check may
+   * only talk to https {@code api.github.com} paths of THIS repository ({@code
+   * /repos/WaraGe/PadFont/...}) — no cleartext, no other host, no {@code user@host}, no unusual
+   * port, no dot-segment path escape, no control/format characters.
+   */
+  public static boolean isAllowedCheckUrl(String url) {
+    if (url == null) return false;
+    String u = url.trim();
+    if (u.isEmpty() || !u.equals(url)) return false;
+    for (int i = 0; i < u.length(); i++) {
+      char ch = u.charAt(i);
+      if (ch <= 0x20 || ch >= 0x7f || Character.getType(ch) == Character.FORMAT) return false;
+    }
+    try {
+      URL parsed = new URL(u);
+      if (!"https".equalsIgnoreCase(parsed.getProtocol())) return false;
+      if (parsed.getUserInfo() != null) return false;
+      int port = parsed.getPort();
+      if (port != -1 && port != 443) return false;
+      String host = parsed.getHost();
+      if (host == null) return false;
+      host = host.toLowerCase(Locale.ROOT);
+      if (!host.equals("api.github.com")) return false;
+      String path = parsed.getPath();
+      return path != null
+          && hasSafePath(path)
+          && path.startsWith("/repos/" + REPO + "/");
+    } catch (Exception e) {
+      return false;
+    }
+  }
+
   /** Opens a connection that does not follow redirects by itself (each hop is validated here). */
   private static HttpURLConnection openNoRedirect(
       String url, int connectTimeoutMs, int readTimeoutMs) throws IOException {
@@ -582,9 +677,43 @@ public final class AppUpdater {
    */
   public static String httpGetAllowedString(String url, int connectTimeoutMs, int readTimeoutMs)
       throws IOException {
+    return httpGetFollowing(
+        url, connectTimeoutMs, readTimeoutMs, AppUpdater::isAllowedDownloadUrl,
+        "disallowed download url");
+  }
+
+  /**
+   * GETs a small text resource (release API check): https api.github.com paths of this repository
+   * only, every redirect hop re-validated with {@link #isAllowedCheckUrl(String)}, at most
+   * {@link #MAX_REDIRECT_HOPS} hops, response capped at 1 MB.
+   *
+   * <p>v1.3.0: redirects are no longer left to the platform ({@code setInstanceFollowRedirects}),
+   * which would follow any Location a response named — the same manual-hop rule the download and
+   * .sha256 paths got in v1.2.8.
+   */
+  public static String httpGetString(String url, int connectTimeoutMs, int readTimeoutMs)
+      throws IOException {
+    return httpGetFollowing(
+        url, connectTimeoutMs, readTimeoutMs, AppUpdater::isAllowedCheckUrl,
+        "disallowed check url");
+  }
+
+  /**
+   * Shared manual-redirect GET for small text resources: each hop (including the first URL) must
+   * pass {@code allowed}; at most {@link #MAX_REDIRECT_HOPS} requests; a relative Location is
+   * resolved against the current URL; non-200 answers throw {@code HTTP <code>}. Package-private
+   * so the desktop tests can drive the hop logic against a local HTTP server.
+   */
+  static String httpGetFollowing(
+      String url,
+      int connectTimeoutMs,
+      int readTimeoutMs,
+      java.util.function.Predicate<String> allowed,
+      String deniedMessage)
+      throws IOException {
     String target = url;
     for (int hop = 0; hop < MAX_REDIRECT_HOPS; hop++) {
-      if (!isAllowedDownloadUrl(target)) throw new IOException("disallowed download url");
+      if (allowed == null || !allowed.test(target)) throw new IOException(deniedMessage);
       HttpURLConnection c = openNoRedirect(target, connectTimeoutMs, readTimeoutMs);
       try {
         int code = c.getResponseCode();
@@ -603,33 +732,6 @@ public final class AppUpdater {
       }
     }
     throw new IOException("too many redirects");
-  }
-
-  /** GETs a small text resource (8s timeouts by default) with the PadFont User-Agent. */
-  public static String httpGetString(String url, int connectTimeoutMs, int readTimeoutMs)
-      throws IOException {
-    HttpURLConnection c = open(url, connectTimeoutMs, readTimeoutMs);
-    try {
-      int code = c.getResponseCode();
-      if (code != 200) throw new IOException("HTTP " + code);
-      try (InputStream in = c.getInputStream()) {
-        return readUtf8(in, 1024 * 1024);
-      }
-    } finally {
-      c.disconnect();
-    }
-  }
-
-  private static HttpURLConnection open(String url, int connectTimeoutMs, int readTimeoutMs)
-      throws IOException {
-    HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-    c.setConnectTimeout(connectTimeoutMs);
-    c.setReadTimeout(readTimeoutMs);
-    c.setInstanceFollowRedirects(true);
-    c.setRequestProperty("User-Agent", USER_AGENT);
-    c.setRequestProperty("Accept", "application/vnd.github+json");
-    c.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
-    return c;
   }
 
   /**
