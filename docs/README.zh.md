@@ -10,7 +10,7 @@
 
 在 OPPO Pad Mini 上预览 TTF 或 OTF 字体，单独更换韩文、拉丁文字或同时更换两者。需要临时 root 权限，完全重启后恢复默认字体。
 
-> **v1.3.2** — **`font.sh` 状态文件并发（`status.tmp.$$`） · 分块写入失败清理 · 更新卡片发布说明折叠/展开 + 签名密钥指纹摘要 · 精确的下载主机白名单（`objects`/`release-assets.githubusercontent.com`） · 真实 GitHub 302 Location 通过** — 开机钩子与应用可能同时运行 `font.sh`，因此每次运行改用按 PID 命名的临时文件（`status.tmp.$$`）写入状态，避免互相覆盖或重命名对方的 `status.tmp`。`writeFileChunked` 中间分块失败时立即删除部分文件（含 `.new`），清理流程也会删除遗留的 `status.tmp.*`。更新卡片把较长发布说明折叠为 6 行摘要，并提供 `[显示完整发布说明]`/`[收起发布说明]` 开关（状态保存在 `update_notes_open`）；同时把已安装应用与待安装 APK 的签名密钥指纹显示为前 8…后 6 位十六进制（`408e290b…fd239d`）。下载资产主机白名单收紧为精确匹配 `objects.githubusercontent.com` 与 `release-assets.githubusercontent.com`，URL 上限 `DOWNLOAD_URL_MAX = 2048` 可让真实 GitHub 302 签名 `Location` 通过。新增 `Lang.format` 单次扫描回归检查（参数中的占位符不会被再次展开）以及更新检查运行时异常时的失败时间、`last_ok=false`、原因记录（`recordCheckFailure`）。详情：[CHANGELOG.md](../CHANGELOG.md) · [v1.3.2 发布说明](releases/v1.3.2.md)。
+> **v1.3.3** — **更新弹窗的发布说明折叠/展开、签名指纹与待安装 APK 元数据 · 更新卡片按钮两行分离（`[打开版本发布页]` / `[复制地址]`·`[分享]`） · 待安装 APK SHA-256 可折叠全文 · 交叉审计修复（`isSha256Hex` 64 位十六进制校验、发布说明 `#` 去除线性化、`boundaryHapticDue` 时钟回退溢出防护、已安装签名指纹进程缓存、`fetchLatestTag` 首个 URL 策略检查）** — 更新弹窗现在与卡片共享发布说明折叠状态（`update_notes_open`），显示已安装应用与待安装 APK 的签名密钥指纹、待安装 APK 元数据（`PendingMeta`：versionName、versionCode、minSdk、十进制大小），并放入 ScrollView。更新卡片把 `[打开版本发布页]` 单独一行、`[复制地址]`·`[分享]` 放第二行，避免 600 dp/360 dp 下文字被截断，待安装 APK 的 64 位 SHA-256 通过 `[查看完整 SHA-256]`/`[收起 SHA-256]` 展开。审计修复：展开的发布说明每行在 140 字符处被截断、`#` 去除 O(n²)、弹窗缺少滚动、已保存的待安装 APK 名称未校验、`fetchLatestTag` 首个 URL 未做策略检查。详情：[CHANGELOG.md](../CHANGELOG.md) · [v1.3.3 发布说明](releases/v1.3.3.md)
 
 > 若旧版提示签名不匹配，请先恢复默认字体并软重启，再卸载应用。卸载会清除数据，重新安装后请再次授予 KernelSU 权限。
 

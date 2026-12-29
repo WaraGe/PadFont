@@ -2,6 +2,34 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.3.3 (2026-12-29) — 업데이트 팝업 접기/지문/대기 APK 메타 · 카드 2줄 버튼·SHA-256 접이식 · 교차 감사 패치 (정식)
+
+- **① 업데이트 팝업에도 접기/펼치기 · 서명 지문 요약 · 대기 APK 메타데이터**:
+  - `MainActivity.showUpdateDialog`: 카드와 같은 `AppUpdater.notesCollapsible`/`notesFull`와 `update_notes_open` 상태를 공유합니다. `[릴리스 노트 더 보기]`/`[접기]`(`update_notes_more`/`update_notes_less`) 버튼을 누르면 다이얼로그를 다시 열어 펼친 노트를 보여 주고, 짧은 노트에는 버튼이 없습니다.
+  - 설치된 앱의 서명 키 지문(`installedSignerFingerprint`, `update_signer_fingerprint`)과 대기 APK 지문(`update_pending_signer_fingerprint`)을 팝업에도 표시합니다.
+  - `PendingMeta`/`pendingMeta(File)`: 워커 스레드(`refreshPendingSummary`)에서 `PackageManager.getPackageArchiveInfo`로 대기 APK의 versionName·versionCode·minSdk를 읽고 파일 크기(십진 KB/MB)와 함께 `update_pending_meta` 캡션으로 카드·팝업에 표시합니다(파싱 실패 필드는 `?`).
+  - 대기 APK의 64-hex SHA-256은 카드·팝업 모두 `update_sha_ok_caption`에 짧게 보이고 `[SHA-256 전문 보기]`/`[SHA-256 접기]`(`update_sha_more`/`update_sha_less`, 상태 `update_sha_open`)로 펼칩니다.
+  - 팝업 내용을 `ScrollView`에 담아 4,000자 펼침 노트가 `[나중에]`/`[업데이트]` 버튼을 화면 밖으로 밀지 않게 했습니다.
+- **② 업데이트 카드 버튼 2줄 분리 + 대기 APK SHA-256 접이식 토글 (`PadCTS v1.3.4` · `PayCal v0.4.8` · `PadRemote v0.1.22` 교차 패치)**:
+  - `[릴리스 페이지 열기]`는 단독 `Views.actions` 줄, `[주소 복사]`(`copyReleasePage`)·`[공유]`(`shareReleasePage`, `ACTION_SEND` chooser, 실패 시 클립보드 + `update_url_copied_toast`)는 둘째 줄. 셋을 한 줄에 넣어 600 dp에서 글자 폭이 ~130 dp로 줄어 1.15× 글꼴에서 잘리던 문제를 없앴습니다. 복사·공유 모두 실행 직전 `AppUpdater.isAllowedReleasePageUrl`을 다시 확인합니다.
+  - 새 문자열 8개 × 6개 언어: `update_copy_url_btn`, `update_share_btn`, `update_url_copied_toast`, `update_share_chooser`, `update_sha_more`, `update_sha_less`, `update_sha_ok_caption`, `update_pending_meta`.
+- **③ 교차 패치 (`SmoothOS v0.4.3` · `PadCTS v1.3.4`)**:
+  - `AppUpdater.isSha256Hex(String)`: 정확히 64자 hex만 SHA-256으로 인정. `shortFingerprint`가 이 헬퍼를 쓰고, `refreshPendingSummary`의 대기 SHA(`fSha`)와 카드·팝업 표시가 이 검증을 통과한 값만 사용합니다.
+  - `AppUpdater.buildNotes` `#` 제거 선형화: `while (line.startsWith("#")) line = line.substring(1).trim();` → 단일 인덱스 스캔(기존 의미 유지). 200,000개 `#` 제목 줄이 선형 시간에 처리됩니다.
+  - `LiquidGlassTabBarModel.boundaryHapticDue`: 빼기 전에 `nowMs < lastTickMs` 선검사 — `Long.MIN_VALUE` 같은 역행 시각에서 `nowMs - lastTickMs` 오버플로로 햅틱이 울리던 경로를 막았습니다.
+  - `MainActivity.installedSignerFingerprint`: 성공한 비어 있지 않은 지문만 `installedSignerFpCache`에 프로세스 수명 동안 캐시(실패·빈 읽기는 캐시하지 않음).
+  - `objects.githubusercontent.com`·`release-assets.githubusercontent.com` 정확 일치, `DOWNLOAD_URL_MAX = 2048`, 실제 GitHub 302 `Location` 통과를 유지·라이브 재확인.
+- **④ 감사에서 찾은 실제 버그 (파일 / 원인 / 영향 / 테스트)**:
+  - `AppUpdater.buildNotes`: 펼친 릴리스 노트(`notesFull`)도 요약용 140자 줄 상한을 그대로 써서 긴 불릿 줄의 뒷내용이 `…`로 사라지던 문제 → 줄 상한을 `maxChars > 0 ? maxChars : 140`으로 분리(요약만 140자)하고 총 상한 초과 시 루프 조기 종료. 테스트: 500자 한 줄이 `notesFull`에서 온전히 보이고 6줄 요약은 140자에서 줄어듦, 5,000줄 본문이 4,000자 상한에서 빠르게 종료.
+  - `AppUpdater.buildNotes`: `#` 제거 O(n²) → 선형 인덱스 스캔. 테스트: 200,000개 `#` + 뒤 텍스트 2초 내 처리·보존.
+  - `MainActivity.showUpdateDialog`: 커스텀 다이얼로그에 ScrollView가 없어 펼친 노트가 버튼을 밀어냄 → `ScrollView`로 감싸 `setView(dialogScroll)`. 테스트: 소스 검증.
+  - `MainActivity.loadUpdateState`: 저장된 `update_pending_apk` 이름을 검증하지 않아 `../` 경로가 cache/updates 밖 파일을 가리킬 수 있던 문제 → `AppUpdater.safeApkName(pendingName)` 통과 시에만 복원. 테스트: 소스 검증.
+  - `AppUpdater.fetchLatestTag`: 수동 5홉 리다이렉트에서 첫 URL만 `hopAllowed` 검증 없이 연결하던 문제(`httpGetFollowing`은 첫 URL도 검사) → 루프 첫머리에서 첫 URL도 정책 검사. 테스트: `u -> false` 정책으로 첫 요청 거부 확인.
+  - `MainActivity.refreshPendingSummary`: 해시 실패·손상 값을 검증 없이 대기 SHA로 받아들이던 문제 → `isSha256Hex` 통과한 소문자 64-hex만 저장·표시. 테스트: 헬퍼·소스 검증.
+- 버전: `v1.3.3` (`versionName="1.3.3"`, `versionCode="47"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.3.2`→`PadFont/1.3.3` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
+- 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 564 · Lang 3,924 · Guide 733 · AppUpdater+manifest 301 · UI model 1,779 · SliderTouchTest 49 · CompareSample 368 · font.sh 28 · CI 도우미 718 — 합계 8,464체크(v1.3.2 8,340 → +124).
+- 릴리스 노트: [docs/releases/v1.3.3.md](docs/releases/v1.3.3.md)
+
 ## v1.3.2 (2026-12-29) — `font.sh` 상태 동시성·청크 실패 정리 · 업데이트 노트 접기/펼치기·서명 지문 · 302 검증·감사 (정식)
 
 - **① `font.sh` `set_status` 동시성 + `writeFileChunked` 중간 청크 실패 정리**:

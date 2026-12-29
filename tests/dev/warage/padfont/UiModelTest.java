@@ -515,7 +515,8 @@ public final class UiModelTest {
       "AppUpdater.downloadToFile(",
       "AppUpdater.verifySha256(apk, expected)",
       "LiquidGlassDrawable.dialog(this)",
-      "rel.notes()",
+      "AppUpdater.notesCollapsible(notesBody)",
+      "AppUpdater.notesFull(notesBody)",
       "Lang.t(\"update_later\")",
       "Lang.t(\"update_now\")",
       "canRequestPackageInstalls()",
@@ -837,11 +838,11 @@ public final class UiModelTest {
 
     // ---- 9. v1.2.8 version + documentation coherence (v1.2.7 history kept) ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.3.2\"")
-            && manifest.contains("android:versionCode=\"46\""),
-        "manifest is v1.3.2 / versionCode 46");
+    check(manifest.contains("android:versionName=\"1.3.3\"")
+            && manifest.contains("android:versionCode=\"47\""),
+        "manifest is v1.3.3 / versionCode 47");
     String changelog = read("CHANGELOG.md");
-    check(changelog.contains("## v1.3.2") && changelog.contains("## v1.3.1") && changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
+    check(changelog.contains("## v1.3.3") && changelog.contains("## v1.3.2") && changelog.contains("## v1.3.1") && changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
             && changelog.contains("## v1.2.5") && changelog.contains("## v1.2.4")
             && changelog.contains("## v1.2.3") && changelog.contains("## v1.2.2")
             && changelog.contains("## v1.2.1") && changelog.contains("## v1.2")
@@ -916,16 +917,16 @@ public final class UiModelTest {
     boolean readmesOk = true;
     for (String path : readmePaths) {
       String r = read(path);
-      if (!r.contains("v1.3.2") || !r.contains("CHANGELOG.md")
-          || !r.contains("releases/v1.3.2.md") || !r.contains("OPD2515"))
+      if (!r.contains("v1.3.3") || !r.contains("CHANGELOG.md")
+          || !r.contains("releases/v1.3.3.md") || !r.contains("OPD2515"))
         readmesOk = false;
     }
-    check(readmesOk, "all six READMEs + GUIDE carry the v1.3.2 summary, the CHANGELOG link and the v1.3.2 release notes link");
+    check(readmesOk, "all six READMEs + GUIDE carry the v1.3.3 summary, the CHANGELOG link and the v1.3.3 release notes link");
     String readmeKo = read("README.md");
     check(readmeKo.contains("한국어") && readmeKo.contains("English") && readmeKo.contains("简体中文")
             && readmeKo.contains("繁體中文") && readmeKo.contains("日本語") && readmeKo.contains("ไทย")
-            && readmeKo.contains("v1.3.2"),
-        "README.md keeps the 6-language switch links and carries v1.3.2");
+            && readmeKo.contains("v1.3.3"),
+        "README.md keeps the 6-language switch links and carries v1.3.3");
 
     // ---- 10. v1.2: launch popup ON/OFF + snooze + re-create guard, transparency slider ----
     // The old v1.1 behaviour (daily-only check, silent check showing the dialog however it was
@@ -2178,6 +2179,121 @@ public final class UiModelTest {
         "v1.3.2: MainActivity has failure recording, bounded stored notes and installed/pending signer fingerprint helpers");
     check(read("docs/releases/v1.3.1.md").contains("v1.3.2"),
         "docs/releases/v1.3.1.md carries the v1.3.2 candidates");
+    check(read("docs/releases/v1.3.2.md").contains("v1.3.3"),
+        "docs/releases/v1.3.2.md carries the v1.3.3 candidates");
+
+    // ---- v1.3.3: popup notes toggle/fingerprint/pending meta, card copy/share + SHA toggle ----
+    check(!LiquidGlassTabBarModel.boundaryHapticDue(1000L, Long.MIN_VALUE)
+            && !LiquidGlassTabBarModel.boundaryHapticDue(1000L, 0L)
+            && LiquidGlassTabBarModel.boundaryHapticDue(1000L, 1045L)
+            && !LiquidGlassTabBarModel.boundaryHapticDue(1000L, 1044L)
+            && LiquidGlassTabBarModel.boundaryHapticDue(0L, 0L),
+        "v1.3.3: boundaryHapticDue rejects a backwards clock before subtracting (Long.MIN_VALUE no longer overflows to a tick)");
+    String mainV133 = read("src/dev/warage/padfont/MainActivity.java");
+    check(mainV133.contains("P_UPDATE_SHA_OPEN = \"update_sha_open\"")
+            && mainV133.contains("private static volatile String installedSignerFpCache = \"\";")
+            && mainV133.contains("if (!cached.isEmpty()) return cached;")
+            && mainV133.contains("if (!fp.isEmpty()) installedSignerFpCache = fp;")
+            && mainV133.contains("if (AppUpdater.isSha256Hex(pendingApkSha))")
+            && mainV133.contains("if (pendingName != null && AppUpdater.safeApkName(pendingName)) {")
+            && mainV133.contains("final String fSha = AppUpdater.isSha256Hex(sha) ? sha.toLowerCase(Locale.ROOT) : \"\";"),
+        "v1.3.3: MainActivity caches a successful installed fingerprint, validates pending SHA-256 (64-hex) and the stored pending file name");
+    String cardV133 = methodBody(mainV133, "private void buildUpdateCard(LinearLayout body)");
+    check(cardV133.contains("LinearLayout pageRow = Views.actions(body);")
+            && cardV133.contains("Views.button(pageRow, Lang.t(\"update_open_release_page\"), () -> openUrl(releasePage));")
+            && cardV133.contains("LinearLayout linkRow = Views.actions(body);")
+            && cardV133.contains("Views.button(linkRow, Lang.t(\"update_copy_url_btn\"), () -> copyReleasePage(releasePage));")
+            && cardV133.contains("Views.button(linkRow, Lang.t(\"update_share_btn\"), () -> shareReleasePage(releasePage));")
+            && cardV133.contains("Lang.t(shaOpen ? \"update_sha_less\" : \"update_sha_more\")")
+            && cardV133.contains("Lang.f(\"update_sha_ok_caption\", shaOpen ? pendingApkSha : AppUpdater.shortSha(pendingApkSha))")
+            && cardV133.contains("pendingMetaCaption(pendingApkMeta)"),
+        "v1.3.3: the update card splits [release page] and [copy address]·[share] into two action rows and adds the pending-APK full SHA-256 toggle + metadata caption");
+    check(mainV133.contains("private void copyReleasePage(String url)")
+            && mainV133.contains("private void shareReleasePage(String url)")
+            && mainV133.contains("if (!AppUpdater.isAllowedReleasePageUrl(url)) return;")
+            && mainV133.contains("send.setType(\"text/plain\");")
+            && mainV133.contains("startActivity(Intent.createChooser(send, Lang.t(\"update_share_chooser\")));")
+            && mainV133.contains("Toast.makeText(this, Lang.t(\"update_url_copied_toast\"), Toast.LENGTH_LONG).show();"),
+        "v1.3.3: copy/share re-check isAllowedReleasePageUrl and fall back to the clipboard when no share target opens");
+    check(mainV133.contains("private static final class PendingMeta")
+            && mainV133.contains("private PendingMeta pendingMeta(File apk)")
+            && mainV133.contains("final PendingMeta meta = pendingMeta(apk);")
+            && mainV133.contains("pendingApkMeta = meta;")
+            && mainV133.contains("private String pendingMetaCaption(PendingMeta meta)")
+            && mainV133.contains("Lang.f(\n        \"update_pending_meta\","),
+        "v1.3.3: pending APK metadata (version/code/minSdk/size) is parsed off the UI thread in refreshPendingSummary and shown via update_pending_meta");
+    String dialogV133 = methodBody(mainV133, "private void showUpdateDialog(final AppUpdater.Release rel, String currentVersion)");
+    check(dialogV133.contains("final boolean collapsible = AppUpdater.notesCollapsible(notesBody);")
+            && dialogV133.contains("final boolean expanded = collapsible && uiPrefs.getBoolean(P_UPDATE_NOTES_OPEN, false);")
+            && dialogV133.contains("AppUpdater.notesFull(notesBody)")
+            && dialogV133.contains("Lang.t(expanded ? \"update_notes_less\" : \"update_notes_more\")")
+            && dialogV133.contains("uiPrefs.edit().putBoolean(P_UPDATE_NOTES_OPEN, next).apply();")
+            && dialogV133.contains("showUpdateDialog(rel, currentVersion);")
+            && dialogV133.contains("Lang.f(\"update_signer_fingerprint\", installedFp)")
+            && dialogV133.contains("pendingMetaCaption(pendingApkMeta)")
+            && dialogV133.contains("Lang.t(shaOpen ? \"update_sha_less\" : \"update_sha_more\")")
+            && dialogV133.contains("ScrollView dialogScroll = new ScrollView(this);")
+            && dialogV133.contains("dialogScroll.addView(box);")
+            && dialogV133.contains("new AlertDialog.Builder(this).setView(dialogScroll).create();"),
+        "v1.3.3: the update popup shares the notes collapse/expand state, shows the signer fingerprint + pending metadata/full SHA-256 toggle and scrolls its content");
+    for (String key : new String[] {"update_copy_url_btn", "update_share_btn", "update_url_copied_toast",
+        "update_share_chooser", "update_sha_more", "update_sha_less", "update_sha_ok_caption", "update_pending_meta"}) {
+      check(Lang.hasKey(key) && !Lang.t("ko", key).equals(key),
+          "v1.3.3: Lang has the 6-language string " + key);
+    }
+    check(Lang.format("ko", "update_pending_meta", "v1.3.3", "47", "28", "568.53 KB")
+            .equals("대기 APK: v1.3.3 · 버전 코드 47 · minSdk 28 · 568.53 KB")
+            && Lang.format("en", "update_sha_ok_caption", "abc").equals("SHA-256 matches: abc"),
+        "v1.3.3: update_pending_meta and update_sha_ok_caption substitute all placeholders");
+    // 360 dp / 600 dp large-font (1.15×) button budget: two-up copy/share fit at 600 dp, and
+    // the single [open release page] button fits 360 dp on one line (two rows avoided the 3-up squeeze).
+    double widestTwoUp = 0;
+    for (String code : Lang.CODES) {
+      for (String key : new String[] {"update_copy_url_btn", "update_share_btn"}) {
+        double w = estWidthDp(Lang.t(code, key), 15f) * 1.15;
+        if (w > widestTwoUp) widestTwoUp = w;
+      }
+    }
+    check(widestTwoUp <= NarrowLayout.buttonTextBudgetDp(600, 2),
+        "v1.3.3: [copy address] · [share] fit side by side at 600 dp 1.15× font (" + Math.round(widestTwoUp)
+            + "dp ≤ " + Math.round(NarrowLayout.buttonTextBudgetDp(600, 2)) + "dp)");
+    double widestOpen = 0;
+    for (String code : Lang.CODES) {
+      double w = estWidthDp(Lang.t(code, "update_open_release_page"), 15f) * 1.15;
+      if (w > widestOpen) widestOpen = w;
+    }
+    check(widestOpen <= NarrowLayout.cardContentWidthDp(360) - 36f,
+        "v1.3.3: [open release page] fits its own full-width row at 360 dp 1.15× font (" + Math.round(widestOpen)
+            + "dp ≤ " + Math.round(NarrowLayout.cardContentWidthDp(360) - 36f) + "dp)");
+    int worstShaToggleLines = 0;
+    for (String code : Lang.CODES) {
+      for (String key : new String[] {"update_sha_more", "update_sha_less"}) {
+        double w = estWidthDp(Lang.t(code, key), 15f) * 1.15;
+        int lines = (int) Math.ceil(w / (NarrowLayout.cardContentWidthDp(360) - 36f));
+        if (lines > worstShaToggleLines) worstShaToggleLines = lines;
+      }
+    }
+    check(worstShaToggleLines <= 2,
+        "v1.3.3: SHA-256 toggle labels wrap to at most 2 lines on a 360 dp card at 1.15× font ("
+            + worstShaToggleLines + " lines)");
+    int worstMetaLines = 0;
+    for (String code : Lang.CODES) {
+      String meta = Lang.f(code, "update_pending_meta", "v1.3.3", "47", "28", "568.53 KB");
+      double w = estWidthDp(meta, 12f) * 1.15;
+      int lines = (int) Math.ceil(w / NarrowLayout.cardContentWidthDp(360));
+      if (lines > worstMetaLines) worstMetaLines = lines;
+    }
+    check(worstMetaLines <= 2,
+        "v1.3.3: the pending APK metadata caption wraps to at most 2 lines on a 360 dp card at 1.15× font ("
+            + worstMetaLines + " lines)");
+    String notes133 = read("docs/releases/v1.3.3.md");
+    check(notes133.contains("PadFont v1.3.3") && notes133.contains("PadFont-1.3.3.apk")
+            && notes133.contains("versionCode 47") && notes133.contains("isSha256Hex")
+            && notes133.contains("update_sha_open") && notes133.contains("PendingMeta")
+            && notes133.contains("v1.3.4"),
+        "docs/releases/v1.3.3.md exists and records the popup/card work, the audit fixes, the APK and v1.3.4 candidates");
+    check(read("docs/releases/v1.3.2.md").contains("v1.3.3"),
+        "docs/releases/v1.3.2.md still records its v1.3.3 candidates");
 
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
   }

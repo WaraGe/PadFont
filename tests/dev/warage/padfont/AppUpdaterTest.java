@@ -41,7 +41,7 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.3.2".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.2");
+    check("PadFont/1.3.3".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.3");
     // v1.1.9: only a manual check / check-then-install shows the busy state (busy line +
     // disabled update buttons); the silent daily auto check must not touch the UI state.
     check(!AppUpdater.checkShowsBusy(false, false),
@@ -277,7 +277,7 @@ public final class AppUpdaterTest {
     // ---- 6. Static source checks: timeouts, User-Agent, no cleartext ----
     String updaterSrc = read("src/dev/warage/padfont/AppUpdater.java");
     for (String needle : new String[] {
-      "https://api.github.com/repos/", "PadFont/1.3.2", "setConnectTimeout(connectTimeoutMs)",
+      "https://api.github.com/repos/", "PadFont/1.3.3", "setConnectTimeout(connectTimeoutMs)",
       "setReadTimeout(readTimeoutMs)", "MessageDigest.getInstance(\"SHA-256\")",
       "setRequestProperty(\"User-Agent\", USER_AGENT)", "MAX_NOTES_LINES = 6", "TIMEOUT_MS = 8000"
     }) {
@@ -483,8 +483,8 @@ public final class AppUpdaterTest {
           "v1.3.0: a 4-redirect API hop chain (5 requests) resolves and parses the release JSON");
       AppUpdater.Result hopProductionPolicy =
           AppUpdater.checkLatestFromUrls("v1.2.9", base + "/hop1", base + "/redirect");
-      check(hopProductionPolicy.ok && "v1.2.0".equals(hopProductionPolicy.release.tagName),
-          "v1.3.0: the production policy refuses a cleartext API URL and falls back to the web tag");
+      check(!hopProductionPolicy.ok,
+          "v1.3.0/v1.3.3: the production policy refuses a cleartext API URL and the cleartext web fallback (the first URL is policy-checked too)");
       boolean tooMany = false;
       try {
         AppUpdater.httpGetFollowing(
@@ -539,6 +539,15 @@ public final class AppUpdaterTest {
         webBad = true;
       }
       check(webBad, "v1.3.1: the web fallback refuses an intermediate hop to another host");
+      boolean webFirstHopBlocked = false;
+      try {
+        AppUpdater.fetchLatestTag(base + "/redirect", u -> false);
+      } catch (IOException e) {
+        webFirstHopBlocked =
+            e.getMessage() != null && e.getMessage().contains("redirect to untrusted tag location");
+      }
+      check(webFirstHopBlocked,
+          "v1.3.3 audit: fetchLatestTag holds its FIRST URL to the hop policy before connecting");
     }
 
     // ---- 6d. Pre-install compatibility rules (InstallCheck) ----
@@ -813,8 +822,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.3.2\""), "manifest versionName 1.3.2");
-    check(manifest.contains("android:versionCode=\"46\""), "manifest versionCode 46");
+    check(manifest.contains("android:versionName=\"1.3.3\""), "manifest versionName 1.3.3");
+    check(manifest.contains("android:versionCode=\"47\""), "manifest versionCode 47");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");
@@ -1274,6 +1283,55 @@ public final class AppUpdaterTest {
     check(Lang.hasKey("update_notes_more") && Lang.hasKey("update_notes_less")
             && Lang.hasKey("update_signer_fingerprint") && Lang.hasKey("update_pending_signer_fingerprint"),
         "v1.3.2: note toggle and signer fingerprint strings exist in 6 languages");
+
+    // ---- v1.3.3: isSha256Hex, linear heading strip, full notes keep long lines, first hop ----
+    check(AppUpdater.isSha256Hex(fpFull)
+            && AppUpdater.isSha256Hex(fpFull.toUpperCase(java.util.Locale.ROOT))
+            && !AppUpdater.isSha256Hex(fpFull.substring(1))
+            && !AppUpdater.isSha256Hex(fpFull + "0")
+            && !AppUpdater.isSha256Hex(" " + fpFull)
+            && !AppUpdater.isSha256Hex(repeat('g', 64))
+            && !AppUpdater.isSha256Hex(null)
+            && !AppUpdater.isSha256Hex(""),
+        "v1.3.3: isSha256Hex accepts exactly 64 hex chars (either case) and rejects short/long/spaced/non-hex values");
+    check("Title\nHead\nNoSpace\n- item".equals(
+            AppUpdater.summarizeNotes("# # Title\n###   Head\n#NoSpace\n- item", 6)),
+        "v1.3.3: the linear heading scan keeps the old semantics (# # Title, ### Head, #NoSpace)");
+    StringBuilder hashFlood = new StringBuilder();
+    for (int i = 0; i < 200000; i++) hashFlood.append('#');
+    hashFlood.append(' ').append("After heading");
+    long hashT0 = System.nanoTime();
+    String floodOut = AppUpdater.summarizeNotes(hashFlood.toString(), 6);
+    long hashMs = (System.nanoTime() - hashT0) / 1000000L;
+    check("After heading".equals(floodOut) && hashMs < 2000L,
+        "v1.3.3 audit: a 200,000-'#' heading line is stripped in linear time (" + hashMs + " ms) and keeps its text");
+    String veryLongLine = "- " + repeat('y', 500);
+    String summaryLong = AppUpdater.summarizeNotes(veryLongLine, 6);
+    String fullLong = AppUpdater.notesFull(veryLongLine);
+    check(summaryLong.endsWith("\u2026") && summaryLong.length() <= 141
+            && fullLong.equals(veryLongLine),
+        "v1.3.3 audit: expanded notes keep a 500-char line complete while the 6-line summary still shortens it to 140 chars");
+    StringBuilder manyLines = new StringBuilder();
+    for (int i = 0; i < 5000; i++) {
+      manyLines.append("- line ").append(i).append(' ').append(repeat('x', 60)).append('\n');
+    }
+    long capT0 = System.nanoTime();
+    String cappedFull = AppUpdater.notesFull(manyLines.toString());
+    long capMs = (System.nanoTime() - capT0) / 1000000L;
+    check(cappedFull.length() <= AppUpdater.NOTES_FULL_MAX_CHARS
+            && cappedFull.endsWith("\u2026")
+            && cappedFull.contains("line 0")
+            && !cappedFull.contains("line 4999")
+            && capMs < 2000L,
+        "v1.3.3: notesFull stops once the 4,000-char cap is exceeded (" + capMs + " ms)");
+    String updaterV133 = read("src/dev/warage/padfont/AppUpdater.java");
+    check(updaterV133.contains("public static boolean isSha256Hex(String s)")
+            && updaterV133.contains("if (!isSha256Hex(sha256)) return \"\";")
+            && updaterV133.contains("while (i < n && (line.charAt(i) == '#' || line.charAt(i) == ' ')) i++;")
+            && !updaterV133.contains("while (line.startsWith(\"#\")) line = line.substring(1).trim();")
+            && updaterV133.contains("final int lineCap = maxChars > 0 ? maxChars : 140;")
+            && updaterV133.contains("USER_AGENT = \"PadFont/1.3.3\";"),
+        "v1.3.3: AppUpdater has isSha256Hex, the linear heading scan, the full-notes line cap and the 1.3.3 User-Agent");
 
     System.out.println("PASS: AppUpdater + manifest JVM tests (" + checks + " checks)");
   }

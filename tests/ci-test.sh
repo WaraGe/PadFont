@@ -193,10 +193,10 @@ if grep -qF 'android:configChanges="uiMode|orientation|screenSize|screenLayout|s
 else
   fail "configChanges lacks fontScale|density|locale|layoutDirection: a background config change destroys the activity mid-apply and lets a second apply overlap the running su script"
 fi
-if grep -qF 'android:versionName="1.3.2"' AndroidManifest.xml && grep -qF 'android:versionCode="46"' AndroidManifest.xml; then
-  ok "manifest version 1.3.2 / code 46"
+if grep -qF 'android:versionName="1.3.3"' AndroidManifest.xml && grep -qF 'android:versionCode="47"' AndroidManifest.xml; then
+  ok "manifest version 1.3.3 / code 47"
 else
-  fail "manifest version is not 1.3.2 / code 46"
+  fail "manifest version is not 1.3.3 / code 47"
 fi
 if command -v python3 >/dev/null 2>&1; then
   PERM_OUT=$(python3 - <<'PYEOF'
@@ -823,7 +823,7 @@ for needle in \
   'https://api.github.com/repos/' \
   'REPO = "WaraGe/PadFont"' \
   'RELEASES_LATEST_API' \
-  'USER_AGENT = "PadFont/1.3.2"' \
+  'USER_AGENT = "PadFont/1.3.3"' \
   'RELEASES_LATEST_WEB' \
   'fetchLatestTag(' \
   'fallbackRelease(' \
@@ -955,10 +955,10 @@ else
 fi
 for code in en zh ja ru th; do
   f="docs/README.$code.md"
-  if [ -f "$f" ] && grep -qF 'v1.3.2' "$f" && grep -qF 'CHANGELOG.md' "$f" && grep -qF 'releases/v1.3.2.md' "$f" && grep -qF 'INTERNET' "$f" && grep -qF 'OPD2515' "$f"; then
-    ok "docs/README.$code.md presents v1.3.2, the INTERNET update note, OPD2515 and the CHANGELOG / v1.3.2 notes links"
+  if [ -f "$f" ] && grep -qF 'v1.3.3' "$f" && grep -qF 'CHANGELOG.md' "$f" && grep -qF 'releases/v1.3.3.md' "$f" && grep -qF 'INTERNET' "$f" && grep -qF 'OPD2515' "$f"; then
+    ok "docs/README.$code.md presents v1.3.3, the INTERNET update note, OPD2515 and the CHANGELOG / v1.3.3 notes links"
   else
-    fail "docs/README.$code.md is missing v1.3.2 presentation pieces"
+    fail "docs/README.$code.md is missing v1.3.3 presentation pieces"
   fi
 done
 if grep -qF 'v1.0.0' docs/releases/v1.0.0.md && grep -qF 'SHA-256' docs/releases/v1.0.0.md && grep -qF 'OPD2515' docs/releases/v1.0.0.md && grep -qF 'Liquid Glass' docs/releases/v1.0.0.md && grep -qF 'REQUEST_INSTALL_PACKAGES' docs/releases/v1.0.0.md; then
@@ -1067,6 +1067,20 @@ for needle in '"update_notes_more"' '"update_notes_less"' '"update_signer_finger
   if grep -qF -- "$needle" "$LANG"; then ok "v1.3.2 Lang has: $needle"; else fail "v1.3.2 Lang missing: $needle"; fi
 done
 if [ -f docs/releases/v1.3.2.md ] && grep -qF 'PadFont v1.3.2' docs/releases/v1.3.2.md && grep -qF 'PadFont-1.3.2.apk' docs/releases/v1.3.2.md && grep -qF 'versionCode 46' docs/releases/v1.3.2.md && grep -qF 'v1.3.3' docs/releases/v1.3.2.md; then ok "docs/releases/v1.3.2.md exists with the APK, versionCode 46 and v1.3.3 candidates"; else fail "docs/releases/v1.3.2.md is missing or incomplete"; fi
+
+echo "[16] v1.3.3: popup notes/fingerprint/pending meta, card two-row buttons + SHA toggle, cross-patch audit"
+for needle in 'public static boolean isSha256Hex(String s)' 'if (!isSha256Hex(sha256)) return "";' 'while (i < n && (line.charAt(i) == '\''#'\'' || line.charAt(i) == '\'' '\'')) i++;' 'final int lineCap = maxChars > 0 ? maxChars : 140;' 'if (maxChars > 0 && sb.length() > maxChars) break;' 'if (hopAllowed == null || !hopAllowed.test(target)) {'; do
+  if grep -qF -- "$needle" "$UPD"; then ok "v1.3.3 AppUpdater has: $needle"; else fail "v1.3.3 AppUpdater missing: $needle"; fi
+done
+if grep -qF 'while (line.startsWith("#")) line = line.substring(1).trim();' "$UPD"; then fail "v1.3.3: quadratic heading strip loop remains in AppUpdater"; else ok "v1.3.3: AppUpdater heading strip is linear"; fi
+if grep -qF 'if (nowMs < lastTickMs) return false;' src/dev/warage/padfont/LiquidGlassTabBarModel.java; then ok "v1.3.3 tab bar model guards a backwards clock before subtracting"; else fail "v1.3.3 boundaryHapticDue backwards-clock precheck missing"; fi
+for needle in 'P_UPDATE_SHA_OPEN = "update_sha_open"' 'private static volatile String installedSignerFpCache = "";' 'if (AppUpdater.isSha256Hex(pendingApkSha))' 'if (pendingName != null && AppUpdater.safeApkName(pendingName)) {' 'LinearLayout pageRow = Views.actions(body);' 'LinearLayout linkRow = Views.actions(body);' 'Lang.t("update_copy_url_btn")' 'Lang.t("update_share_btn")' 'private void copyReleasePage(String url)' 'private void shareReleasePage(String url)' 'Intent.ACTION_SEND' 'private static final class PendingMeta' 'private PendingMeta pendingMeta(File apk)' 'private String pendingMetaCaption(PendingMeta meta)' '"update_pending_meta",' 'Lang.t(shaOpen ? "update_sha_less" : "update_sha_more")' 'ScrollView dialogScroll = new ScrollView(this);' 'new AlertDialog.Builder(this).setView(dialogScroll).create();' 'AppUpdater.notesCollapsible(notesBody)' 'AppUpdater.notesFull(notesBody)' 'Lang.f("update_signer_fingerprint", installedFp)'; do
+  if grep -qF -- "$needle" "$MAIN"; then ok "v1.3.3 MainActivity has: $needle"; else fail "v1.3.3 MainActivity missing: $needle"; fi
+done
+for needle in '"update_copy_url_btn"' '"update_share_btn"' '"update_url_copied_toast"' '"update_share_chooser"' '"update_sha_more"' '"update_sha_less"' '"update_sha_ok_caption"' '"update_pending_meta"'; do
+  if grep -qF -- "$needle" "$LANG"; then ok "v1.3.3 Lang has: $needle"; else fail "v1.3.3 Lang missing: $needle"; fi
+done
+if [ -f docs/releases/v1.3.3.md ] && grep -qF 'PadFont v1.3.3' docs/releases/v1.3.3.md && grep -qF 'PadFont-1.3.3.apk' docs/releases/v1.3.3.md && grep -qF 'versionCode 47' docs/releases/v1.3.3.md && grep -qF 'isSha256Hex' docs/releases/v1.3.3.md && grep -qF 'update_sha_open' docs/releases/v1.3.3.md && grep -qF 'PendingMeta' docs/releases/v1.3.3.md && grep -qF 'v1.3.4' docs/releases/v1.3.3.md; then ok "docs/releases/v1.3.3.md exists with the APK, versionCode 47, audit fixes and v1.3.4 candidates"; else fail "docs/releases/v1.3.3.md is missing or incomplete"; fi
 
 
 echo ""

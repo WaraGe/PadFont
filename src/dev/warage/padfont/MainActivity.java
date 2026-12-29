@@ -102,6 +102,8 @@ public final class MainActivity extends Activity {
   private static final String P_UPDATE_NOTES = "update_notes";
   /** v1.3.2: whether the update card release notes are expanded (kept across renders/recreates). */
   private static final String P_UPDATE_NOTES_OPEN = "update_notes_open";
+  /** v1.3.3: whether the pending APK's full 64-hex SHA-256 is shown (card + popup share it). */
+  private static final String P_UPDATE_SHA_OPEN = "update_sha_open";
   private static final long UPDATE_INTERVAL_MS = 24L * 60L * 60L * 1000L;
 
   private final RootRunner root = new RootRunner();
@@ -203,6 +205,15 @@ public final class MainActivity extends Activity {
   private String installedSignerFp = "";
   /** v1.3.2: short signing-key fingerprint (first 8…last 6 hex) of the pending APK. */
   private String pendingApkSignerFp = "";
+  /** v1.3.3: manifest metadata of the pending APK, read off the UI thread (null when none). */
+  private PendingMeta pendingApkMeta;
+  /**
+   * v1.3.3 (SmoothOS v0.4.3 cross-patch): the installed app's signer cannot change while this
+   * process lives (reinstalling kills the process), so a successful non-empty fingerprint is
+   * cached for the process lifetime instead of re-querying PackageManager on every call.
+   * Failures and empty reads are NOT cached, so a transient failure is retried next time.
+   */
+  private static volatile String installedSignerFpCache = "";
   /** v1.2.9: signer comparison state of the pending APK (AppUpdater.SIGNER_*). */
   private int pendingApkSigner = AppUpdater.SIGNER_UNKNOWN;
   /** v1.3.2: last check result flag/reason + release notes body + expanded state for the card. */
@@ -1997,15 +2008,37 @@ public final class MainActivity extends Activity {
     // signing certificate matches the installed app.
     if (pendingInstall != null && pendingInstall.isFile()) {
       Views.caption(body, Lang.f("update_pending_apk", pendingInstall.getName()));
-      // v1.3.1: decimal APK size (KB/MB only) of the verified pending file.
-      Views.caption(body, Lang.f("update_apk_size", AppUpdater.formatBytes(pendingInstall.length())));
-      if (pendingApkSha != null && !pendingApkSha.isEmpty()) {
+      // v1.3.3: manifest metadata of the verified pending APK (version, version code, minSdk,
+      // decimal size) read off the UI thread; the plain size caption is the fallback when the
+      // archive metadata could not be parsed. v1.3.1: decimal APK size (KB/MB only).
+      if (pendingApkMeta != null) {
+        Views.caption(body, pendingMetaCaption(pendingApkMeta));
+      } else {
+        Views.caption(body, Lang.f("update_apk_size", AppUpdater.formatBytes(pendingInstall.length())));
+      }
+      // v1.3.3 audit (PadCTS v1.3.4 cross-patch): only a strict 64-hex digest may be shown as
+      // "SHA-256 matches" — an empty, old-format or damaged value is never printed as verified.
+      if (AppUpdater.isSha256Hex(pendingApkSha)) {
         Views.caption(
             body,
             Lang.f(
                 "update_install_summary",
                 AppUpdater.shortSha(pendingApkSha),
                 Lang.t(AppUpdater.signerSummaryKey(pendingApkSigner))));
+        // v1.3.3 (PadCTS v1.3.4 · PayCal v0.4.8 · PadRemote v0.1.22 cross-patch): the 64-hex
+        // SHA-256 is long, so the caption shows the short form by default and the full digest
+        // sits behind [Show full SHA-256]; the open state lives in the ui prefs.
+        final SharedPreferences shaPrefs = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
+        final boolean shaOpen = shaPrefs.getBoolean(P_UPDATE_SHA_OPEN, false);
+        Views.caption(
+            body, Lang.f("update_sha_ok_caption", shaOpen ? pendingApkSha : AppUpdater.shortSha(pendingApkSha)));
+        Views.button(
+            Views.actions(body),
+            Lang.t(shaOpen ? "update_sha_less" : "update_sha_more"),
+            () -> {
+              shaPrefs.edit().putBoolean(P_UPDATE_SHA_OPEN, !shaOpen).apply();
+              if (Tabs.SETTINGS.equals(tab)) render();
+            });
       }
       // v1.3.2: short signing-key fingerprint of the verified pending APK.
       if (!pendingApkSignerFp.isEmpty()) {
@@ -2020,9 +2053,102 @@ public final class MainActivity extends Activity {
     // update-metadata validation, else this repository's fixed https latest-releases page.
     final String releasePage = AppUpdater.releasePageUrl(lastUpdatePageUrl);
     if (Guide.isWebUrl(releasePage)) {
+      // v1.3.3 (PadCTS v1.3.4 · PayCal v0.4.8 · PadRemote v0.1.22 cross-patch): [Open release
+      // page] keeps its own full-width action row and [Copy address] · [Share] share a second
+      // row. Three buttons in one 600 dp tablet row left ~130 dp of text each (cut at 1.15×
+      // font); two rows keep every label readable at 600 dp and 360 dp.
       LinearLayout pageRow = Views.actions(body);
       Views.button(pageRow, Lang.t("update_open_release_page"), () -> openUrl(releasePage));
+      LinearLayout linkRow = Views.actions(body);
+      Views.button(linkRow, Lang.t("update_copy_url_btn"), () -> copyReleasePage(releasePage));
+      Views.button(linkRow, Lang.t("update_share_btn"), () -> shareReleasePage(releasePage));
     }
+  }
+
+  /** v1.3.3: copies the verified release page address; refuses anything the page rule rejects. */
+  private void copyReleasePage(String url) {
+    if (!AppUpdater.isAllowedReleasePageUrl(url)) return;
+    copyToClipboard(url);
+    Toast.makeText(this, Lang.t("update_url_copied_toast"), Toast.LENGTH_LONG).show();
+  }
+
+  /**
+   * v1.3.3 (PadCTS v1.3.4 · PayCal v0.4.8 · PadRemote v0.1.22 cross-patch): shares the verified
+   * release page address with another app (ACTION_SEND chooser). Re-checks the release-page rule
+   * first; when no share target can be opened the address is copied to the clipboard instead.
+   */
+  private void shareReleasePage(String url) {
+    if (!AppUpdater.isAllowedReleasePageUrl(url)) return;
+    try {
+      Intent send = new Intent(Intent.ACTION_SEND);
+      send.setType("text/plain");
+      send.putExtra(Intent.EXTRA_TEXT, url);
+      startActivity(Intent.createChooser(send, Lang.t("update_share_chooser")));
+    } catch (RuntimeException e) {
+      copyToClipboard(url);
+      Toast.makeText(this, Lang.t("update_url_copied_toast"), Toast.LENGTH_LONG).show();
+    }
+  }
+
+  /** v1.3.3: metadata read from the verified pending APK on disk (no network, no install). */
+  private static final class PendingMeta {
+    final int minSdk;
+    final long versionCode;
+    final String versionName;
+    final long sizeBytes;
+
+    PendingMeta(int minSdk, long versionCode, String versionName, long sizeBytes) {
+      this.minSdk = minSdk;
+      this.versionCode = versionCode;
+      this.versionName = versionName == null ? "" : versionName;
+      this.sizeBytes = sizeBytes;
+    }
+  }
+
+  /**
+   * v1.3.3 (PadCTS v1.3.0 · PayCal v0.4.6 parity): reads the pending APK's manifest metadata
+   * (version name, version code, minSdk) with PackageManager plus its byte size. Runs on the
+   * worker thread (refreshPendingSummary) so parsing the archive never blocks the UI thread.
+   * Fields the platform could not parse stay 0 / "" instead of being guessed.
+   */
+  private PendingMeta pendingMeta(File apk) {
+    if (apk == null || !apk.isFile()) return null;
+    long size = apk.length();
+    int minSdk = 0;
+    long code = 0L;
+    String versionName = "";
+    try {
+      PackageManager pm = getPackageManager();
+      android.content.pm.PackageInfo info;
+      if (Build.VERSION.SDK_INT >= 33) {
+        info =
+            pm.getPackageArchiveInfo(
+                apk.getAbsolutePath(), PackageManager.PackageInfoFlags.of(0));
+      } else {
+        info = pm.getPackageArchiveInfo(apk.getAbsolutePath(), 0);
+      }
+      if (info != null) {
+        if (info.applicationInfo != null) minSdk = info.applicationInfo.minSdkVersion;
+        code = info.getLongVersionCode();
+        versionName = info.versionName == null ? "" : info.versionName.trim();
+      }
+    } catch (RuntimeException ignored) {
+    }
+    return new PendingMeta(minSdk, code, versionName, size);
+  }
+
+  /** v1.3.3: one caption for the pending APK metadata (unknown fields show "?"). */
+  private String pendingMetaCaption(PendingMeta meta) {
+    if (meta == null) return "";
+    String vName = meta.versionName.isEmpty() ? "?" : "v" + meta.versionName;
+    String codeText = meta.versionCode > 0L ? String.valueOf(meta.versionCode) : "?";
+    String minText = meta.minSdk > 0 ? String.valueOf(meta.minSdk) : "?";
+    return Lang.f(
+        "update_pending_meta",
+        vName,
+        codeText,
+        minText,
+        AppUpdater.formatBytes(meta.sizeBytes));
   }
 
   /**
@@ -2035,6 +2161,7 @@ public final class MainActivity extends Activity {
       pendingApkSha = "";
       pendingApkSignerFp = "";
       pendingApkSigner = AppUpdater.SIGNER_UNKNOWN;
+      pendingApkMeta = null;
       return;
     }
     worker.submit(
@@ -2044,15 +2171,20 @@ public final class MainActivity extends Activity {
             sha = AppUpdater.sha256Hex(apk);
           } catch (Exception ignored) {
           }
+          // v1.3.3 audit: only a strict 64-hex digest is accepted as the verified pending SHA.
+          final String fSha = AppUpdater.isSha256Hex(sha) ? sha.toLowerCase(Locale.ROOT) : "";
           final int signer = signerStateFor(apk);
           final String signerFp = archiveSignerFingerprint(apk);
-          final String fSha = sha;
+          // v1.3.3: manifest metadata is parsed here on the worker thread (never on the UI
+          // thread) and shown on both the update card and the update popup.
+          final PendingMeta meta = pendingMeta(apk);
           postUi(
               () -> {
                 if (pendingInstall != apk) return;
                 pendingApkSha = fSha;
                 pendingApkSigner = signer;
                 pendingApkSignerFp = signerFp;
+                pendingApkMeta = meta;
                 if (Tabs.SETTINGS.equals(tab)) render();
               });
         });
@@ -2082,8 +2214,11 @@ public final class MainActivity extends Activity {
         .apply();
   }
 
-  /** v1.3.2: short signing-key fingerprint (first 8…last 6 hex) of the installed app. */
+  /** v1.3.2/v1.3.3: short signing-key fingerprint (first 8…last 6 hex) of the installed app.
+   * A successful non-empty read is cached for the process lifetime (SmoothOS v0.4.3 cross-patch). */
   private String installedSignerFingerprint() {
+    String cached = installedSignerFpCache;
+    if (!cached.isEmpty()) return cached;
     try {
       android.content.pm.PackageInfo mine =
           getPackageManager()
@@ -2093,7 +2228,9 @@ public final class MainActivity extends Activity {
       android.content.pm.Signature[] sigs =
           si.hasMultipleSigners() ? si.getApkContentsSigners() : si.getSigningCertificateHistory();
       if (sigs == null || sigs.length == 0) return "";
-      return AppUpdater.shortFingerprint(AppUpdater.sha256Hex(sigs[0].toByteArray()));
+      String fp = AppUpdater.shortFingerprint(AppUpdater.sha256Hex(sigs[0].toByteArray()));
+      if (!fp.isEmpty()) installedSignerFpCache = fp;
+      return fp;
     } catch (Exception e) {
       return "";
     }
@@ -3549,7 +3686,9 @@ public final class MainActivity extends Activity {
     notesExpanded = p.getBoolean(P_UPDATE_NOTES_OPEN, false);
     pendingInstall = null;
     String pendingName = p.getString(P_UPDATE_PENDING, "");
-    if (pendingName != null && !pendingName.isEmpty()) {
+    // v1.3.3 audit: the stored pending file name must still pass the asset-name rule
+    // (PadFont-<version>.apk, no ".."/path part) before it may name a file in cache/updates.
+    if (pendingName != null && AppUpdater.safeApkName(pendingName)) {
       File f = new File(new File(getCacheDir(), "updates"), pendingName);
       if (f.isFile()) pendingInstall = f;
     }
@@ -3802,8 +3941,19 @@ public final class MainActivity extends Activity {
     };
   }
 
-  /** Liquid Glass popup for a newly found release: versions, up to 6 changelog lines, buttons. */
+  /**
+   * Liquid Glass popup for a newly found release: versions, release notes, release size,
+   * signing-key fingerprints, pending-APK details and [Later] / [Update].
+   *
+   * <p>v1.3.3: the popup now shares the update card's collapse/expand notes state
+   * ({@code update_notes_open}), the installed-app signing-key fingerprint summary, the pending
+   * APK metadata summary ({@link #pendingMeta}) and the pending APK full SHA-256 toggle
+   * ({@code update_sha_open}). The content sits in a ScrollView so expanded notes (up to 4,000
+   * characters) can never push the [Later] / [Update] buttons off a small screen.
+   */
   private void showUpdateDialog(final AppUpdater.Release rel, String currentVersion) {
+    if (rel == null) return;
+    final SharedPreferences uiPrefs = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
     LinearLayout box = new LinearLayout(this);
     box.setOrientation(LinearLayout.VERTICAL);
     box.setBackground(LiquidGlassDrawable.dialog(this));
@@ -3822,7 +3972,16 @@ public final class MainActivity extends Activity {
       Views.caption(box, Lang.f("update_apk_size", AppUpdater.formatBytes(rel.apkSize)));
     }
     Views.subheading(box, Lang.t("update_dialog_notes_title"));
-    String notes = rel.notes();
+    // v1.3.3: the popup's release notes collapse to the 6-line summary and expand on request
+    // through the same AppUpdater.notesCollapsible / notesFull rule and the same saved state
+    // (update_notes_open) as the update card; short notes never show a toggle.
+    final String notesBody = boundedNotes(rel.body);
+    final boolean collapsible = AppUpdater.notesCollapsible(notesBody);
+    final boolean expanded = collapsible && uiPrefs.getBoolean(P_UPDATE_NOTES_OPEN, false);
+    String notes =
+        expanded
+            ? AppUpdater.notesFull(notesBody)
+            : AppUpdater.summarizeNotes(notesBody, AppUpdater.MAX_NOTES_LINES);
     TextView notesView = new TextView(this);
     notesView.setText(notes.isEmpty() ? Lang.t("update_dialog_notes_empty") : notes);
     notesView.setTextSize(Views.CAPTION + 1);
@@ -3830,6 +3989,51 @@ public final class MainActivity extends Activity {
     notesView.setLineSpacing(0, 1.18f);
     box.addView(notesView);
     final AlertDialog[] holder = new AlertDialog[1];
+    if (collapsible) {
+      Views.button(
+          Views.buttonColumn(box),
+          Lang.t(expanded ? "update_notes_less" : "update_notes_more"),
+          () -> {
+            boolean next = !expanded;
+            notesExpanded = next;
+            uiPrefs.edit().putBoolean(P_UPDATE_NOTES_OPEN, next).apply();
+            if (holder[0] != null) holder[0].dismiss();
+            // keep the card behind the popup in the same expanded/collapsed state right away
+            if (Tabs.SETTINGS.equals(tab)) render();
+            showUpdateDialog(rel, currentVersion);
+          });
+    }
+    // v1.3.3: installed app signing-key fingerprint (v1.3.2 card parity), read from the
+    // process-cached helper so opening the popup never re-queries PackageManager.
+    String installedFp = installedSignerFingerprint();
+    if (!installedFp.isEmpty()) {
+      Views.caption(box, Lang.f("update_signer_fingerprint", installedFp));
+    }
+    // v1.3.3: pending verified APK — metadata summary, short/full SHA-256 toggle and signer key.
+    if (pendingInstall != null && pendingInstall.isFile()) {
+      if (pendingApkMeta != null) {
+        Views.caption(box, pendingMetaCaption(pendingApkMeta));
+      } else {
+        Views.caption(box, Lang.f("update_apk_size", AppUpdater.formatBytes(pendingInstall.length())));
+      }
+      if (AppUpdater.isSha256Hex(pendingApkSha)) {
+        final boolean shaOpen = uiPrefs.getBoolean(P_UPDATE_SHA_OPEN, false);
+        Views.caption(
+            box, Lang.f("update_sha_ok_caption", shaOpen ? pendingApkSha : AppUpdater.shortSha(pendingApkSha)));
+        Views.button(
+            Views.buttonColumn(box),
+            Lang.t(shaOpen ? "update_sha_less" : "update_sha_more"),
+            () -> {
+              uiPrefs.edit().putBoolean(P_UPDATE_SHA_OPEN, !shaOpen).apply();
+              if (holder[0] != null) holder[0].dismiss();
+              if (Tabs.SETTINGS.equals(tab)) render();
+              showUpdateDialog(rel, currentVersion);
+            });
+      }
+      if (!pendingApkSignerFp.isEmpty()) {
+        Views.caption(box, Lang.f("update_pending_signer_fingerprint", pendingApkSignerFp));
+      }
+    }
     LinearLayout buttons = pairRow(box);
     Views.button(
         buttons,
@@ -3844,7 +4048,12 @@ public final class MainActivity extends Activity {
           if (holder[0] != null) holder[0].dismiss();
           startUpdate(rel);
         });
-    AlertDialog dialog = new AlertDialog.Builder(this).setView(box).create();
+    // v1.3.3 audit: a ScrollView keeps the dialog usable when the release notes are expanded to
+    // their full 4,000-character form; without it the taller content pushed the buttons off a
+    // small screen. The Liquid Glass background stays on the inner box.
+    ScrollView dialogScroll = new ScrollView(this);
+    dialogScroll.addView(box);
+    AlertDialog dialog = new AlertDialog.Builder(this).setView(dialogScroll).create();
     holder[0] = dialog;
     dialog.show();
     Window w = dialog.getWindow();

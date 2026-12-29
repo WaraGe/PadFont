@@ -227,6 +227,10 @@ public final class LiquidGlassTabBarModel {
    */
   public static boolean boundaryHapticDue(long lastTickMs, long nowMs) {
     if (lastTickMs <= 0L) return true;
+    // v1.3.3 (PadCTS v1.3.4 / SmoothOS v0.4.3 cross-patch): reject a backwards clock BEFORE
+    // subtracting. nowMs - lastTickMs can overflow to a positive value (for example nowMs =
+    // Long.MIN_VALUE with a positive lastTickMs), which used to fire a tick on every move.
+    if (nowMs < lastTickMs) return false;
     return nowMs - lastTickMs >= BOUNDARY_HAPTIC_MIN_MS;
   }
 

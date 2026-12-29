@@ -22,7 +22,7 @@ import java.util.Map;
 
 /**
  * Update checker for PadFont. It asks the public GitHub Releases API for the latest release of
- * {@link #REPO} (8-second connect/read timeout, {@code User-Agent: PadFont/1.3.2}), compares the
+ * {@link #REPO} (8-second connect/read timeout, {@code User-Agent: PadFont/1.3.3}), compares the
  * tag with the installed version, extracts the {@code PadFont-*.apk} and its {@code .sha256}
  * asset (or the API {@code digest}) and verifies the downloaded APK before it is handed to the
  * system installer. If the API is rate-limited (403) it falls back to the github.com
@@ -43,7 +43,7 @@ public final class AppUpdater {
   public static final String RELEASES_TAG_BASE = "https://github.com/" + REPO + "/releases/tag/";
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
-  public static final String USER_AGENT = "PadFont/1.3.2";
+  public static final String USER_AGENT = "PadFont/1.3.3";
   public static final int TIMEOUT_MS = 8000;
   public static final int DOWNLOAD_READ_TIMEOUT_MS = 30000;
   public static final long MAX_APK_BYTES = 64L * 1024L * 1024L;
@@ -83,17 +83,26 @@ public final class AppUpdater {
   }
 
   /**
+   * v1.3.3 (PadCTS v1.3.4 audit cross-patch): true only for a 64-character hexadecimal SHA-256
+   * digest (upper or lower case). No whitespace, sign or prefix is accepted — a stored pending
+   * SHA value or a signing fingerprint must pass this before it is shown as "verified".
+   */
+  public static boolean isSha256Hex(String s) {
+    if (s == null || s.length() != 64) return false;
+    for (int i = 0; i < 64; i++) {
+      if (!isHex(s.charAt(i))) return false;
+    }
+    return true;
+  }
+
+  /**
    * v1.3.2: short signing-certificate fingerprint for the update card — the first 8 hex
    * characters, an ellipsis and the last 6 hex characters of a SHA-256
    * (e.g. "408e290b\u2026fd239d"). Anything that is not a 64-hex digest returns "".
    */
   public static String shortFingerprint(String sha256) {
-    if (sha256 == null) return "";
-    String s = sha256.trim().toLowerCase(Locale.ROOT);
-    if (s.length() != 64) return "";
-    for (int i = 0; i < 64; i++) {
-      if (!isHex(s.charAt(i))) return "";
-    }
+    if (!isSha256Hex(sha256)) return "";
+    String s = sha256.toLowerCase(Locale.ROOT);
     return s.substring(0, 8) + "\u2026" + s.substring(s.length() - 6);
   }
 
@@ -532,6 +541,12 @@ public final class AppUpdater {
       throws IOException {
     String target = webLatestUrl;
     for (int hop = 0; hop < MAX_REDIRECT_HOPS; hop++) {
+      // v1.3.3 audit: the first URL is held to the same hop policy as every redirect Location
+      // before connecting (httpGetFollowing already did this; this loop skipped hop 0, so a
+      // caller-supplied seam URL was fetched without any policy check).
+      if (hopAllowed == null || !hopAllowed.test(target)) {
+        throw new IOException("redirect to untrusted tag location");
+      }
       HttpURLConnection c = openNoRedirect(target, TIMEOUT_MS, TIMEOUT_MS);
       try {
         int code = c.getResponseCode();
@@ -1167,8 +1182,16 @@ public final class AppUpdater {
 
   /**
    * Shared release-note builder: cleaned non-empty lines (markdown headings and code fences
-   * stripped, each line at most 140 characters), at most {@code maxLines} lines and, when
-   * {@code maxChars > 0}, a surrogate-safe total length cap with a trailing ellipsis.
+   * stripped), at most {@code maxLines} lines and, when {@code maxChars > 0}, a surrogate-safe
+   * total length cap with a trailing ellipsis.
+   *
+   * <p>v1.3.3 audit: the 6-line summary ({@code maxChars == 0}) still shortens a very long line
+   * to 140 characters, but the expanded notes ({@code maxChars = NOTES_FULL_MAX_CHARS}) keep
+   * their long lines — before, every line of the "full" notes was also cut at 140 characters, so
+   * expanding a release note full of long bullets still hid most of its text. Once the total cap
+   * is exceeded the loop stops, so a huge body costs O(maxChars) instead of building the whole
+   * text first. The heading '#' run is stripped with a single index scan: the old repeated
+   * {@code substring(1).trim()} was quadratic on a hostile release note of many '#'.
    */
   private static String buildNotes(String body, int maxLines, int maxChars) {
     if (body == null || maxLines <= 0) return "";
@@ -1176,6 +1199,7 @@ public final class AppUpdater {
     StringBuilder sb = new StringBuilder();
     int used = 0;
     boolean inCode = false;
+    final int lineCap = maxChars > 0 ? maxChars : 140;
     for (String raw : lines) {
       // v1.2.8: release notes come from the GitHub API — sanitize control / format characters
       // before a line can reach the popup.
@@ -1186,10 +1210,17 @@ public final class AppUpdater {
       }
       if (inCode) continue;
       if (line.isEmpty() || line.equals("---") || line.startsWith("<!--")) continue;
-      while (line.startsWith("#")) line = line.substring(1).trim();
+      // v1.3.3 (PadCTS v1.3.4 / SmoothOS v0.4.3 cross-patch): one scan strips the leading '#'
+      // run (and any spaces between the markers), same result as the old loop in linear time.
+      if (line.startsWith("#")) {
+        int i = 0;
+        int n = line.length();
+        while (i < n && (line.charAt(i) == '#' || line.charAt(i) == ' ')) i++;
+        line = line.substring(i);
+      }
       if (line.isEmpty()) continue;
-      if (line.length() > 140) {
-        int end = 139;
+      if (line.length() > lineCap) {
+        int end = lineCap - 1;
         if (Character.isHighSurrogate(line.charAt(end - 1))) end--;
         line = line.substring(0, end) + "…";
       }
@@ -1197,6 +1228,8 @@ public final class AppUpdater {
       sb.append(line);
       used++;
       if (used >= maxLines) break;
+      // v1.3.3: stop once the total cap is already exceeded — the tail is cut below anyway.
+      if (maxChars > 0 && sb.length() > maxChars) break;
     }
     String out = sb.toString();
     if (maxChars > 0 && out.length() > maxChars) {
