@@ -17,7 +17,7 @@ PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다�
 - 버전: `v1.3.12` (`versionName="1.3.12"`, `versionCode="56"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.3.11`→`PadFont/1.3.12` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
 - APK: `PadFont-1.3.12.apk` · 614,526 bytes = 614.53 KB = 0.61 MB · SHA-256 `07e1ae92688c7ff5071f2c6291aece1505bf2abb634f9dfc3347db9f07287ef9`.
 - 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 566 · Lang 4,610 · Guide 733 · AppUpdater+manifest 815 · UI model 1,950 · SliderTouchTest 49 · CompareSample 405 · PrefsBackup 20 · font.sh 32 · CI 도우미 1,172 = 10,352체크 (v1.3.11 10,208 → +144).
-- 릴리스 노트: [docs/releases/v1.3.12.md](docs/releases/v1.3.12.md)
+- 릴리스 노트: [docs/releases/v1.3.12.md](docs/releases/v1.3.12.md) · GitHub `Latest` 릴리스 id `502452982`, 라이브 검증: 실제 302 `Location` 945자·다운로드 614,526 B·305 ms·재시도 0회·SHA 일치·`barState` 53/-1/-2/100·`DownloadHistory` 3건 블록.
 
 ## v1.3.11 (2026-12-29) — 다운로드 진행률(%) 표시 · 필터별 통계 한 줄 · 진단 보고서 확장(마지막 다운로드 결과·필터 통계·접힘 상태) · 감사 수정 (정식)
 
