@@ -44,7 +44,7 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.3.11".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.11");
+    check("PadFont/1.3.12".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.12");
     // v1.1.9: only a manual check / check-then-install shows the busy state (busy line +
     // disabled update buttons); the silent daily auto check must not touch the UI state.
     check(!AppUpdater.checkShowsBusy(false, false),
@@ -281,7 +281,7 @@ public final class AppUpdaterTest {
     // ---- 6. Static source checks: timeouts, User-Agent, no cleartext ----
     String updaterSrc = read("src/dev/warage/padfont/AppUpdater.java");
     for (String needle : new String[] {
-      "https://api.github.com/repos/", "PadFont/1.3.11", "setConnectTimeout(connectTimeoutMs)",
+      "https://api.github.com/repos/", "PadFont/1.3.12", "setConnectTimeout(connectTimeoutMs)",
       "setReadTimeout(readTimeoutMs)", "MessageDigest.getInstance(\"SHA-256\")",
       "setRequestProperty(\"User-Agent\", USER_AGENT)", "MAX_NOTES_LINES = 6", "TIMEOUT_MS = 8000"
     }) {
@@ -826,8 +826,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.3.11\""), "manifest versionName 1.3.11");
-    check(manifest.contains("android:versionCode=\"55\""), "manifest versionCode 55");
+    check(manifest.contains("android:versionName=\"1.3.12\""), "manifest versionName 1.3.12");
+    check(manifest.contains("android:versionCode=\"56\""), "manifest versionCode 56");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");
@@ -1383,8 +1383,8 @@ public final class AppUpdaterTest {
             && updaterV134.contains("public static long cleanAssetSize(long size)")
             && updaterV134.contains("this.size = cleanAssetSize(size);")
             && updaterV134.contains("this.apkSize = cleanAssetSize(apkSize);")
-            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.11\";"),
-        "v1.3.4: AppUpdater source applies cleanAssetSize to Asset and Release.apkSize and carries the current 1.3.11 User-Agent");
+            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.12\";"),
+        "v1.3.4: AppUpdater source applies cleanAssetSize to Asset and Release.apkSize and carries the current 1.3.12 User-Agent");
 
     // ---- v1.3.5: release-path asset binding (SmoothOS v0.4.5 · PadRemote v0.1.24 · PadCTS v1.3.6) ----
     check(AppUpdater.isAllowedDownloadUrl("https://github.com/WaraGe/PadFont/releases/download/v1.3.5/PadFont-1.3.5.apk")
@@ -2632,7 +2632,7 @@ public final class AppUpdaterTest {
     String updaterV139 = read("src/dev/warage/padfont/AppUpdater.java");
     String updateCheckV139 = read("src/dev/warage/padfont/UpdateCheck.java");
     String historyV139 = read("src/dev/warage/padfont/UpdateHistory.java");
-    check(updaterV139.contains("USER_AGENT = \"PadFont/1.3.11\";")
+    check(updaterV139.contains("USER_AGENT = \"PadFont/1.3.12\";")
             && updaterV139.contains("interface RetryListener {")
             && updaterV139.contains("void onRetry(int retry, int totalRetries);")
             && updaterV139.contains("public static long downloadToFile(String url, File dst, RetryListener listener)")
@@ -3394,7 +3394,231 @@ public final class AppUpdaterTest {
                 Lang.format("ko", "update_last_dl_ok", "12-29 21:40", "PadFont-1.3.11.apk")),
         "v1.3.11: the Korean strings match the brief (내려받는 중 45% · 273 KB / 606 KB · 다시 시도 1/2 · 성공률 67% · 평균 412 ms)");
 
+
+    // ==================================================================== v1.3.12
+    // ---- v1.3.12 A. horizontal progress bar + cancel model (PadCTS v1.3.14 parity) ----
+    check(UpdateProgress.BAR_INDETERMINATE == -1 && UpdateProgress.BAR_HIDDEN == -2
+            && UpdateProgress.barState(false, false, 50L, 1000L) == UpdateProgress.BAR_HIDDEN
+            && UpdateProgress.barState(true, true, 500L, 1000L) == UpdateProgress.BAR_HIDDEN
+            && UpdateProgress.barState(false, true, 0L, -1L) == UpdateProgress.BAR_HIDDEN,
+        "v1.3.12 bar: constants are -1 indeterminate / -2 hidden and barState hides on inactive or cancelling");
+    check(UpdateProgress.barState(true, false, 0L, -1L) == UpdateProgress.BAR_INDETERMINATE
+            && UpdateProgress.barState(true, false, 500L, 0L) == UpdateProgress.BAR_INDETERMINATE
+            && UpdateProgress.barState(true, false, 0L, 1000L) == 0
+            && UpdateProgress.barState(true, false, 450L, 1000L) == 45
+            && UpdateProgress.barState(true, false, 1000L, 1000L) == 100
+            && UpdateProgress.barState(true, false, 2000L, 1000L) == 100
+            && UpdateProgress.barState(true, false, -5L, 1000L) == 0
+            && UpdateProgress.barState(true, false, Long.MAX_VALUE, Long.MAX_VALUE) == 100,
+        "v1.3.12 bar: indeterminate while the total is unknown, otherwise 0..100 from UpdateProgress.percent");
+    check(UpdateProgress.cancelOutcome(false, true, false) == UpdateProgress.CANCEL_NONE
+            && UpdateProgress.cancelOutcome(false, false, true) == UpdateProgress.CANCEL_NONE
+            && UpdateProgress.cancelOutcome(true, true, false) == UpdateProgress.CANCEL_TOO_LATE
+            && UpdateProgress.cancelOutcome(true, false, true) == UpdateProgress.CANCEL_DONE
+            && UpdateProgress.cancelOutcome(true, false, false) == UpdateProgress.CANCEL_NONE,
+        "v1.3.12 cancel model: none without a request, CANCEL_TOO_LATE for a request that already succeeded, CANCEL_DONE for an interrupted failure");
+    String progressSrc1312 = read("src/dev/warage/padfont/UpdateProgress.java");
+    check(!progressSrc1312.contains("import android")
+            && progressSrc1312.contains("public static int barState(boolean active, boolean canceling, long done, long total) {")
+            && progressSrc1312.contains("public static int cancelOutcome(boolean cancelRequested, boolean ok, boolean interrupted) {")
+            && progressSrc1312.contains("if (!active || canceling) return BAR_HIDDEN;")
+            && progressSrc1312.contains("return percent(done, total);"),
+        "v1.3.12 bar source: UpdateProgress stays pure Java and barState delegates to percent()");
+
+    // ---- v1.3.12 B. legacy Bearer ****** masking normalisation (PadCTS v1.3.14 cross-patch) ----
+    check("Authorization: Bearer ***".equals(UpdateHistory.maskTokens("Authorization: Bearer ******"))
+            && "Bearer ***".equals(UpdateHistory.maskTokens("Bearer ******"))
+            && "Authorization: Bearer ***".equals(
+                UpdateHistory.maskTokens(UpdateHistory.maskTokens("Authorization: Bearer ******")))
+            && "Authorization: token ***".equals(
+                UpdateHistory.maskTokens("Authorization: token ghp_abcdefghijklmnop1234"))
+            && "X-Api-Key: ***".equals(UpdateHistory.maskTokens("X-Api-Key: ghp_abcdefghijklmnop1234"))
+            && "failed Authorization: Bearer *** (HTTP 401)".equals(
+                UpdateHistory.maskTokens("failed Authorization: Bearer ghp_abcdefghijklmnop1234 (HTTP 401)"))
+            && "HTTP 403 rate limit".equals(UpdateHistory.maskTokens("HTTP 403 rate limit")),
+        "v1.3.12 mask: a legacy six-star run and a ghp_*** tail normalise to one Bearer *** (idempotent)");
+    String historySrc1312 = read("src/dev/warage/padfont/UpdateHistory.java");
+    check(historySrc1312.contains("(?:[A-Za-z0-9._~+/=-]+\\\\*{3,}|[A-Za-z0-9._~+/=-]{1,}|\\\\*{3,})")
+            && historySrc1312.contains("[A-Za-z0-9._~+/=-]{8,}\\\\*{3,}"),
+        "v1.3.12 mask source: AUTH_HEADER and BEARER consume a masked tail or a star run as one value");
+
+    // ---- v1.3.12 C. DownloadHistory (last 3 outcomes), pure Java ----
+    check(DownloadHistory.MAX_RECORDS == 3 && DownloadHistory.MAX_FILE_CHARS == 80
+            && DownloadHistory.MAX_DETAIL_CHARS == 200 && DownloadHistory.MAX_RAW_CHARS == 4096,
+        "v1.3.12 dlV1312 history: keeps the recent 3 records (file 80 · detail 200 · raw 4096)");
+    long t0V1312 = 1_790_003_000_000L;
+    String dlV1312 = "";
+    dlV1312 = DownloadHistory.append(dlV1312, "failed", t0V1312, "", "HTTP 503 Service Unavailable");
+    dlV1312 = DownloadHistory.append(dlV1312, "ok", t0V1312 + 1000L, "PadFont-1.3.12.apk", "");
+    dlV1312 = DownloadHistory.append(dlV1312, "canceled", t0V1312 + 2000L, "", "interrupted");
+    dlV1312 = DownloadHistory.append(dlV1312, "space", t0V1312 + 3000L, "", "No space left on device");
+    List<DownloadHistory.Record> dlRecs = DownloadHistory.parse(dlV1312);
+    check(dlRecs.size() == 3 && "space".equals(dlRecs.get(0).result) && dlRecs.get(0).atMs == t0V1312 + 3000L
+            && "canceled".equals(dlRecs.get(1).result) && "ok".equals(dlRecs.get(2).result)
+            && "PadFont-1.3.12.apk".equals(dlRecs.get(2).file) && !dlV1312.contains("HTTP 503"),
+        "v1.3.12 dlV1312 history: append keeps the newest first and drops the fourth-oldest record");
+    check(DownloadHistory.parse(DownloadHistory.append(dlV1312, "bogus", t0V1312 + 9000L, "x", "y")).size() == 3
+            && "space".equals(DownloadHistory.parse(DownloadHistory.append(dlV1312, "bogus", t0V1312 + 9000L, "x", "y")).get(0).result)
+            && "space".equals(DownloadHistory.parse(DownloadHistory.append(dlV1312, "ok", 0L, "x", "")).get(0).result)
+            && "space".equals(DownloadHistory.parse(DownloadHistory.append(dlV1312, "ok", DownloadHistory.MAX_TIME_MS + 1L, "x", "")).get(0).result)
+            && "".equals(DownloadHistory.append("", "bogus", t0V1312, "", ""))
+            && "".equals(DownloadHistory.append("", "ok", -1L, "", "")),
+        "v1.3.12 dlV1312 history: an unknown result code or an out-of-range time is ignored (older records stay)");
+    check(DownloadHistory.parse(null).isEmpty()
+            && DownloadHistory.parse("  ").isEmpty()
+            && DownloadHistory.parse("{\"result\":\"ok\"}").isEmpty()
+            && DownloadHistory.parse(repeat('x', DownloadHistory.MAX_RAW_CHARS + 1)).isEmpty()
+            && DownloadHistory.parse("[{\"result\":7,\"at\":1}]").isEmpty()
+            && DownloadHistory.parse("[{\"result\":\"ok\",\"at\":\"1\"}]").isEmpty()
+            && DownloadHistory.parse("[{\"result\":\"ok\",\"at\":1.5}]").isEmpty()
+            && DownloadHistory.parse("[{\"result\":\"ok\",\"at\":1e300}]").isEmpty()
+            && DownloadHistory.parse("[{\"result\":\"ok\",\"at\":1,\"file\":{},\"detail\":[]}]").size() == 1,
+        "v1.3.12 dlV1312 history: parse refuses a non-array, an over-long value, wrong types and non-integral times");
+    check("성공 · 12-29 21:40 · PadFont-1.3.12.apk".equals(
+                DownloadHistory.line(new DownloadHistory.Record("ok", t0V1312, "PadFont-1.3.12.apk", ""), "12-29 21:40"))
+            && "취소 · 12-29 21:40".equals(
+                DownloadHistory.line(new DownloadHistory.Record("canceled", t0V1312, "", "interrupted"), "12-29 21:40"))
+            && "실패 · 12-29 21:40 · 저장 공간 부족".equals(
+                DownloadHistory.line(new DownloadHistory.Record("space", t0V1312, "", "No space left on device"), "12-29 21:40"))
+            && "실패 · 12-29 21:40 · HTTP 503".equals(
+                DownloadHistory.line(new DownloadHistory.Record("failed", t0V1312, "", "HTTP 503"), "12-29 21:40"))
+            && "실패 · 12-29 21:40 · SHA-256 mismatch".equals(
+                DownloadHistory.line(new DownloadHistory.Record("sha", t0V1312, "", "SHA-256 mismatch"), "12-29 21:40"))
+            && "".equals(DownloadHistory.line(null, "12-29 21:40"))
+            && "".equals(DownloadHistory.line(new DownloadHistory.Record("ok", t0V1312, "x", ""), "")),
+        "v1.3.12 dlV1312 history: line() reuses the v1.3.11 last-download wording for every result code");
+    DownloadHistory.Record dirtyRec =
+        new DownloadHistory.Record("failed", t0V1312, "\u001b[31mPadFont\n1.3.12.apk", "\u001b[31mbad X-Api-Key: ab\u202e\nsecond");
+    String dirtyLine = DownloadHistory.line(dirtyRec, "12-29\u202e 21:40");
+    check(!dirtyLine.contains("\u001b") && !dirtyLine.contains("\n") && !dirtyLine.contains("\u202e")
+            && !dirtyLine.contains("ab") && dirtyLine.contains("X-Api-Key: ***")
+            && noLoneSurrogate(dirtyLine),
+        "v1.3.12 dlV1312 history: a dirty file/reason is cleaned, folded to one line, token-masked and never has lone surrogates");
+    String worst = "";
+    for (int i = 0; i < 3; i++) {
+      worst = DownloadHistory.append(worst, "failed", t0V1312 + i, repeat('a', 200), repeat('"', 400));
+    }
+    List<DownloadHistory.Record> worstParsed = DownloadHistory.parse(worst);
+    check(worst.length() <= DownloadHistory.MAX_RAW_CHARS && worstParsed.size() == 3
+            && worstParsed.get(0).file.length() == DownloadHistory.MAX_FILE_CHARS
+            && worstParsed.get(0).detail.length() == DownloadHistory.MAX_DETAIL_CHARS
+            && noLoneSurrogate(worst),
+        "v1.3.12 dlV1312 history: 3 worst-case records (escaped quotes, 80-char file) stay inside MAX_RAW_CHARS and round-trip");
+    String dlSrc1312 = read("src/dev/warage/padfont/DownloadHistory.java");
+    check(!dlSrc1312.contains("import android") && !dlSrc1312.contains("MiB") && !dlSrc1312.contains("KiB")
+            && dlSrc1312.contains("public static String append(String raw, String result, long atMs, String file, String detail) {")
+            && read("tests/run-tests.sh").contains("src/dev/warage/padfont/DownloadHistory.java"),
+        "v1.3.12 dlV1312 history: source is pure Java (no Android imports), has no binary unit literals and is wired into run-tests.sh");
+
+    // ---- v1.3.12 D. diagnostics report with the download history lines ----
+    String rep1312 =
+        UpdateHistory.diagnostics(
+            "v1.3.12",
+            "12-29 22:10 · 성공",
+            "v1.3.12 · 최신",
+            "0.61 MB",
+            "PadFont-1.3.12.apk",
+            "408e290b…fd239d",
+            Arrays.asList("성공 · 12-29 22:10"),
+            "성공률 60% · 평균 5,005 ms",
+            "접힘 · 1건 표시",
+            Arrays.asList(
+                DownloadHistory.line(dlRecs.get(0), "12-29 21:40"),
+                DownloadHistory.line(dlRecs.get(1), "12-29 21:40"),
+                DownloadHistory.line(dlRecs.get(2), "12-29 21:40"),
+                "성공 · 12-29 21:40 · 넘치는 기록"));
+    int iDlHead = rep1312.indexOf(Lang.f("update_dl_history_title", 3) + ":\n");
+    int iPending = rep1312.indexOf(Lang.t("update_diag_pending"));
+    int iSigner = rep1312.indexOf(Lang.t("update_diag_signer"));
+    int iStat = rep1312.indexOf(Lang.t("update_diag_filter_stats"));
+    int iHist = rep1312.indexOf("확인 기록 (최근");
+    check(iDlHead > 0 && iPending < iDlHead && iSigner > iDlHead && iStat > iSigner && iHist > iStat,
+        "v1.3.12 report: the download history sits under its own heading after 받아 둔 업데이트 and before the signing key");
+    String dlBlock = rep1312.substring(iDlHead, iSigner);
+    check(countOf(dlBlock, "\u2022 ") == 3
+            && dlBlock.contains("\u2022 " + Lang.f("update_last_dl_space", "12-29 21:40"))
+            && dlBlock.contains("\u2022 취소 · 12-29 21:40")
+            && dlBlock.contains("\u2022 성공 · 12-29 21:40 · PadFont-1.3.12.apk")
+            && !dlBlock.contains("넘치는 기록"),
+        "v1.3.12 report: at most 3 download bullets are listed (newest first) and none of the 4th slips in");
+    String rep1312EmptyList =
+        UpdateHistory.diagnostics(
+            "v1.3.12", "a", "b", "c", "d", "e", Arrays.asList("f"), "", "",
+            new ArrayList<String>());
+    String rep1312NullList =
+        UpdateHistory.diagnostics(
+            "v1.3.12", "a", "b", "c", "d", "e", Arrays.asList("f"), "", "",
+            (List<String>) null);
+    String rep1312EmptyStr =
+        UpdateHistory.diagnostics(
+            "v1.3.12", "a", "b", "c", "d", "e", Arrays.asList("f"), "", "", "");
+    check(rep1312EmptyList.equals(rep1312EmptyStr) && rep1312NullList.equals(rep1312EmptyStr)
+            && !rep1312EmptyStr.contains("다운로드 기록"),
+        "v1.3.12 report: an empty or null download list is identical to the 10-argument string report with \"\"");
+    String bigDl1312 =
+        UpdateHistory.diagnostics(
+            "a", "b", "c", "d", "e", "f", null, "", "",
+            Arrays.asList(repeat('x', 300), repeat('y', 300), repeat('z', 300)));
+    boolean dlLinesClipped1312 = true;
+    int dlBullets1312 = 0;
+    for (String ln : bigDl1312.split("\n")) {
+      if (!ln.startsWith("\u2022 ")) continue;
+      dlBullets1312++;
+      if (ln.length() > 2 + UpdateHistory.MAX_LINE_CHARS) dlLinesClipped1312 = false;
+      if (!ln.endsWith("\u2026")) dlLinesClipped1312 = false;
+    }
+    check(bigDl1312.length() <= UpdateHistory.MAX_REPORT_CHARS && dlBullets1312 == 3
+            && dlLinesClipped1312 && noLoneSurrogate(bigDl1312),
+        "v1.3.12 report: long download lines are clipped to 200 chars and the whole report stays within 2,000 ("
+            + bigDl1312.length() + " chars, " + dlBullets1312 + " bullets)");
+
+    // ---- v1.3.12 E. source contracts + 6-language strings ----
+    check(historySrc1312.contains("static long wholeNumber(Object v) {")
+            && historySrc1312.contains("static String jsonString(String s) {")
+            && historySrc1312.contains("appendDownloadLines(sb, downloadLines);")
+            && historySrc1312.contains("List<String> downloadLines) {"),
+        "v1.3.12 UpdateHistory: the 11-arg diagnostics overload adds the download-history block and JSON helpers are package-private");
+    for (String key : new String[] {"update_dl_history_title", "update_dl_history_clear_a11y",
+        "update_dl_history_clear_title", "update_dl_history_clear_body",
+        "update_dl_history_cleared_toast", "update_download_cancel_late"}) {
+      check(Lang.hasKey(key) && !Lang.t("ko", key).equals(key) && !Lang.t("en", key).equals(key)
+              && !Lang.t("zh", key).equals(key) && !Lang.t("ja", key).equals(key)
+              && !Lang.t("ru", key).equals(key) && !Lang.t("th", key).equals(key),
+          "v1.3.12: Lang has the 6-language string " + key);
+    }
+    check("다운로드 기록 (최근 3건)".equals(Lang.format("ko", "update_dl_history_title", 3))
+            && "최근 다운로드 기록 3건을 지웁니다. 받아 둔 업데이트는 그대로 남습니다.".equals(
+                Lang.format("ko", "update_dl_history_clear_body", 3))
+            && "다운로드 기록 3건 비우기".equals(Lang.format("ko", "update_dl_history_clear_a11y", 3))
+            && "다운로드 기록을 비웠어요.".equals(Lang.t("ko", "update_dl_history_cleared_toast"))
+            && Lang.t("ko", "update_download_cancel_late").startsWith("다운로드가 이미 끝나"),
+        "v1.3.12: the Korean strings match the brief (다운로드 기록 (최근 3건) · 기록 비우기 · 늦은 취소 안내)");
+
     System.out.println("PASS: AppUpdater + manifest JVM tests (" + checks + " checks)");
+  }
+
+  private static int countOf(String text, String needle) {
+    if (text == null || needle == null || needle.isEmpty()) return 0;
+    int n = 0, i = 0;
+    while ((i = text.indexOf(needle, i)) >= 0) {
+      n++;
+      i += needle.length();
+    }
+    return n;
+  }
+
+  private static boolean noLoneSurrogate(String s) {
+    if (s == null) return true;
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (Character.isHighSurrogate(c)) {
+        if (i + 1 >= s.length() || !Character.isLowSurrogate(s.charAt(i + 1))) return false;
+        i++;
+      } else if (Character.isLowSurrogate(c)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   private static String repeat(char ch, int n) {

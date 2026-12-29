@@ -120,6 +120,8 @@ public final class MainActivity extends Activity {
   private static final String P_UPDATE_LAST_DL_RESULT = "update_last_download_result";
   private static final String P_UPDATE_LAST_DL_FILE = "update_last_download_file";
   private static final String P_UPDATE_LAST_DL_DETAIL = "update_last_download_detail";
+  /** v1.3.12: the recent three download outcomes (DownloadHistory JSON, newest first). */
+  private static final String P_UPDATE_DOWNLOAD_HISTORY = "update_download_history";
   /** v1.3.9: the thread running the in-flight update download; [다운로드 취소] interrupts it. */
   private static volatile Thread UPDATE_DOWNLOAD_THREAD;
   /**
@@ -257,6 +259,12 @@ public final class MainActivity extends Activity {
    * every render.
    */
   private TextView updateStateView;
+  /**
+   * v1.3.12: the solid horizontal progress bar under the UPDATE card's progress row. Determinate
+   * 0..100 from UpdateProgress.percent, indeterminate while the total is unknown, GONE on cancel /
+   * completion / failure. Cleared on every render like {@link #updateStateView}.
+   */
+  private ProgressBar updateProgressBar;
   private long lastUpdateCheckMs;
   private String lastUpdateTag = "";
   private boolean lastUpdateHadNewer;
@@ -718,6 +726,7 @@ public final class MainActivity extends Activity {
     rebuildingPage = true;
     frame.removeAllViews();
     updateStateView = null;
+    updateProgressBar = null;
 
     // v1.2.2: flat neutral backdrop behind the transparent cards and dock (clean off-white in
     // light mode, deep neutral dark in dark mode). No gradient and no coloured orbs.
@@ -808,6 +817,7 @@ public final class MainActivity extends Activity {
     }
     rebuildingPage = true;
     updateStateView = null;
+    updateProgressBar = null;
     try {
       LinearLayout page = Views.page(this, UiSpec.PAGE_BOTTOM_PADDING);
       buildPage(page);
@@ -2089,6 +2099,13 @@ public final class MainActivity extends Activity {
     body.addView(stateView);
     // v1.3.11: throttled progress / retry updates write into this view instead of re-rendering.
     updateStateView = stateView;
+    // v1.3.12: the horizontal progress bar sits right under the progress row — determinate
+    // 0..100 from UpdateProgress.percent, indeterminate while the total is unknown, hidden
+    // while there is no in-flight download or it is being cancelled.
+    if (updateDownloading && UPDATE_DOWNLOAD.isBusy()) {
+      updateProgressBar = addUpdateProgressBar(body);
+      applyUpdateProgressBar();
+    }
 
     // v1.3.5 (SmoothOS v0.4.5 · PadRemote v0.1.24 cross-patch): the last three check results
     // (success/failure · time — cleaned reason) so a flaky connection is visible at a glance.
@@ -2162,6 +2179,24 @@ public final class MainActivity extends Activity {
               historyRow, Lang.t("update_history_clear_btn"), this::confirmClearCheckHistory);
       clearHistory.setContentDescription(
           Lang.f("update_history_clear_a11y", checkHistory.size()));
+    }
+    // v1.3.12 (PadCTS v1.3.14 parity): the recent three download outcomes (result · time · file ·
+    // reason) with their own [기록 비우기] — independent of the check history, so they stay visible
+    // when the last check failed or the check history was cleared. The same lines go into the
+    // diagnostics report.
+    java.util.List<DownloadHistory.Record> downloadHistory = downloadHistory();
+    if (!downloadHistory.isEmpty()) {
+      Views.caption(body, Lang.f("update_dl_history_title", downloadHistory.size()));
+      for (DownloadHistory.Record dlRec : downloadHistory) {
+        Views.caption(
+            body, "\u2022 " + DownloadHistory.line(dlRec, formatHistoryTime(dlRec.atMs)));
+      }
+      LinearLayout dlRow = Views.actions(body);
+      Button clearDownloads =
+          Views.button(
+              dlRow, Lang.t("update_history_clear_btn"), this::confirmClearDownloadHistory);
+      clearDownloads.setContentDescription(
+          Lang.f("update_dl_history_clear_a11y", downloadHistory.size()));
     }
     // v1.3.6: [진단 복사] (honest success/failure toast) and [진단 공유] (ACTION_SEND, no new
     // permission; clipboard fallback when no share sheet opens) use the same report text.
@@ -2540,6 +2575,71 @@ public final class MainActivity extends Activity {
   }
 
   /**
+   * v1.3.12 (PadCTS v1.3.14 parity): the recent download records (newest first, at most 3) for the
+   * UPDATE card and the diagnostics report. An install upgraded from v1.3.11 has only the single
+   * last-download keys, so those seed the first record until the next download writes the
+   * structured history. A damaged history pref reads as empty.
+   */
+  private java.util.List<DownloadHistory.Record> downloadHistory() {
+    SharedPreferences p = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
+    java.util.List<DownloadHistory.Record> list =
+        DownloadHistory.parse(safeStringPref(p, P_UPDATE_DOWNLOAD_HISTORY, ""));
+    if (!list.isEmpty()) return list;
+    String result = safeStringPref(p, P_UPDATE_LAST_DL_RESULT, "");
+    long at = safeLongPref(p, P_UPDATE_LAST_DL_AT, 0L);
+    if (result.isEmpty() || at <= 0L) return list;
+    list.add(
+        new DownloadHistory.Record(
+            result,
+            at,
+            safeStringPref(p, P_UPDATE_LAST_DL_FILE, ""),
+            safeStringPref(p, P_UPDATE_LAST_DL_DETAIL, "")));
+    return list;
+  }
+
+  /**
+   * v1.3.12: [기록 비우기] for the download history — clears the stored records and the legacy
+   * v1.3.11 single keys (otherwise the last record would come back through the migration
+   * fallback). The pending APK and the check history stay untouched.
+   */
+  private void clearDownloadHistory() {
+    try {
+      getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE)
+          .edit()
+          .remove(P_UPDATE_DOWNLOAD_HISTORY)
+          .remove(P_UPDATE_LAST_DL_AT)
+          .remove(P_UPDATE_LAST_DL_RESULT)
+          .remove(P_UPDATE_LAST_DL_FILE)
+          .remove(P_UPDATE_LAST_DL_DETAIL)
+          .apply();
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  /**
+   * v1.3.12: [기록 비우기] for the download history — clears only the stored download records
+   * after a count confirmation dialog; the pending APK and the update-check history stay as they
+   * are.
+   */
+  private void confirmClearDownloadHistory() {
+    final int count = downloadHistory().size();
+    if (count <= 0) return;
+    new AlertDialog.Builder(this)
+        .setTitle(Lang.t("update_dl_history_clear_title"))
+        .setMessage(Lang.f("update_dl_history_clear_body", count))
+        .setNegativeButton(Lang.t("update_history_clear_negative"), null)
+        .setPositiveButton(
+            Lang.t("update_history_clear_positive"),
+            (d, w) -> {
+              clearDownloadHistory();
+              Toast.makeText(this, Lang.t("update_dl_history_cleared_toast"), Toast.LENGTH_SHORT)
+                  .show();
+              if (Tabs.SETTINGS.equals(tab)) render();
+            })
+        .show();
+  }
+
+  /**
    * v1.3.6: [진단 복사]·[진단 공유] share one report: app version, last check result, latest
    * version, APK size, downloaded update, installed signing key and the last three check lines
    * (with the classified reason). Built by the pure-Java UpdateHistory.diagnostics so every value
@@ -2596,12 +2696,13 @@ public final class MainActivity extends Activity {
     String collapseLine =
         UpdateHistory.collapseStateLine(
             currentFilter, hist, safeBoolPref(uiPrefs, P_UPDATE_HISTORY_OPEN, false));
-    String lastDlLine =
-        UpdateHistory.lastDownloadLine(
-            safeStringPref(uiPrefs, P_UPDATE_LAST_DL_RESULT, ""),
-            safeStringPref(uiPrefs, P_UPDATE_LAST_DL_FILE, ""),
-            safeStringPref(uiPrefs, P_UPDATE_LAST_DL_DETAIL, ""),
-            formatHistoryTime(safeLongPref(uiPrefs, P_UPDATE_LAST_DL_AT, 0L)));
+    // v1.3.12: the single v1.3.11 last-download line becomes the recent structured download
+    // records — the same lines the UPDATE card shows — listed under their own heading in the report.
+    java.util.List<String> downloadLines = new java.util.ArrayList<>();
+    for (DownloadHistory.Record dlRec : downloadHistory()) {
+      if (downloadLines.size() >= DownloadHistory.MAX_RECORDS) break;
+      downloadLines.add(DownloadHistory.line(dlRec, formatHistoryTime(dlRec.atMs)));
+    }
     return UpdateHistory.diagnostics(
         versionLabel(),
         lastLine,
@@ -2612,7 +2713,7 @@ public final class MainActivity extends Activity {
         histLines,
         filterStats,
         collapseLine,
-        lastDlLine);
+        downloadLines);
   }
 
   /** v1.3.6: honest toast — the success sentence only when the clipboard really took the text. */
@@ -5128,14 +5229,24 @@ public final class MainActivity extends Activity {
           // result code, file, cleaned reason). A damaged prefs file must not turn the
           // already-decided result into a failure — the write is guarded.
           try {
-            getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE)
-                .edit()
+            SharedPreferences sp = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
+            sp.edit()
                 .putLong(P_UPDATE_LAST_DL_AT, System.currentTimeMillis())
                 .putString(P_UPDATE_LAST_DL_RESULT, resultCode)
                 .putString(P_UPDATE_LAST_DL_FILE, ok ? apkName : "")
                 .putString(
                     P_UPDATE_LAST_DL_DETAIL,
                     Diagnostics.clip(detail == null ? "" : detail, 200))
+                // v1.3.12: the same edit appends the outcome to the structured three-record
+                // download history (result · time · file · reason) shown on the card and report.
+                .putString(
+                    P_UPDATE_DOWNLOAD_HISTORY,
+                    DownloadHistory.append(
+                        safeStringPref(sp, P_UPDATE_DOWNLOAD_HISTORY, ""),
+                        resultCode,
+                        System.currentTimeMillis(),
+                        ok ? apkName : "",
+                        detail == null ? "" : detail))
                 .apply();
           } catch (RuntimeException ignored) {
           }
@@ -5201,6 +5312,16 @@ public final class MainActivity extends Activity {
    */
   private void cancelUpdateDownload() {
     if (!updateDownloading) return;
+    if (updateDownloadCancelRequested) return;
+    // v1.3.12 audit (PadCTS v1.3.14 parity): when the background work already finished and only
+    // the main-thread delivery is pending there is nothing left to interrupt — keep the normal
+    // result (the worker's verified APK) and re-render instead of pretending it was cancelled.
+    if (!UPDATE_DOWNLOAD.isBusy() || UPDATE_DOWNLOAD.isDelivering()) {
+      updateMessage = downloadProgressText();
+      saveUpdateState();
+      if (Tabs.SETTINGS.equals(tab)) render();
+      return;
+    }
     updateDownloadCancelRequested = true;
     updateDownloadCanceling = true;
     updateMessage = Lang.t("update_download_canceling");
@@ -5217,7 +5338,9 @@ public final class MainActivity extends Activity {
     return new UpdateDelivery() {
       @Override
       public void onRetry(int retry, int totalRetries) {
-        if (isDestroyed() || isFinishing()) return;
+        // v1.3.12 audit: once the user asked to cancel, retry/progress callbacks no longer
+        // overwrite the canceling sentence (PadCTS v1.3.14 parity).
+        if (isDestroyed() || isFinishing() || updateDownloadCanceling) return;
         // v1.3.9: the retry pause is running — show "다시 시도 1/2" (6 languages).
         updateMessage = Lang.f("update_download_retry", retry, totalRetries);
         applyUpdateStateText();
@@ -5225,7 +5348,7 @@ public final class MainActivity extends Activity {
 
       @Override
       public void onDownloadProgress(long bytesRead, long totalBytes) {
-        if (isDestroyed() || isFinishing()) return;
+        if (isDestroyed() || isFinishing() || updateDownloadCanceling) return;
         // v1.3.11: the throttled progress line (45% · 273 KB / 606 KB) — once the user asked to
         // cancel, downloadProgressText() keeps the "취소하는 중…" sentence instead of the %.
         updateMessage = downloadProgressText();
@@ -5234,20 +5357,37 @@ public final class MainActivity extends Activity {
 
       @Override
       public void onVerifying() {
-        if (isDestroyed() || isFinishing()) return;
+        if (isDestroyed() || isFinishing() || updateDownloadCanceling) return;
         updateMessage = Lang.t("update_verifying");
         applyUpdateStateText();
       }
 
       @Override
       public void onDownloaded(boolean ok, File apk, String message, boolean toast) {
+        // v1.3.12: capture the user's cancel request before the flight's flags are cleared — a
+        // cancel that landed after the worker had already verified the APK must not open the
+        // installer behind their back (CANCEL_TOO_LATE).
+        final boolean cancelRequested = updateDownloadCanceling;
         // v1.3.11: the flight is over (even when this old screen is already gone) — clear the
         // cancel flag and the progress snapshot before anything else.
         updateDownloadCanceling = false;
         resetDownloadProgress();
+        // v1.3.12: the progress bar is hidden as soon as the download ends (complete, cancel, fail).
+        if (updateProgressBar != null) updateProgressBar.setVisibility(View.GONE);
         if (isDestroyed() || isFinishing()) return;
         updateDownloading = false;
         updateMessage = message == null ? "" : message;
+        final boolean interrupted = !ok && message != null && message.equals(Lang.t("update_download_canceled"));
+        if (UpdateProgress.cancelOutcome(cancelRequested, ok, interrupted)
+            == UpdateProgress.CANCEL_TOO_LATE) {
+          // v1.3.12 audit (PadCTS v1.3.14 parity): the download had already finished — say it
+          // was too late and leave the verified pending APK for the [업데이트 설치] button.
+          updateMessage = Lang.t("update_download_cancel_late");
+          saveUpdateState();
+          if (Tabs.SETTINGS.equals(tab)) render();
+          announceUpdateStatus();
+          return;
+        }
         saveUpdateState();
         if (Tabs.SETTINGS.equals(tab)) render();
         // v1.3.8 accessibility: announce the finished download's status line to TalkBack.
@@ -5317,6 +5457,61 @@ public final class MainActivity extends Activity {
   private void applyUpdateStateText() {
     if (updateStateView == null) return;
     updateStateView.setText(updateStatusText());
+    applyUpdateProgressBar();
+  }
+
+  /**
+   * v1.3.12 (PadCTS v1.3.14 parity): state of the solid horizontal progress bar under the progress
+   * row — 0..100 when the download is active and the Content-Length is known, -1
+   * ({@link UpdateProgress#BAR_INDETERMINATE}) when the total is unknown, and -2
+   * ({@link UpdateProgress#BAR_HIDDEN}) when there is no active download or the user asked to
+   * cancel (the bar hides on cancel/complete/failure).
+   */
+  static int downloadProgressBarPercent() {
+    DownloadProgress p = downloadProgress;
+    return UpdateProgress.barState(UPDATE_DOWNLOAD.isBusy(), updateDownloadCanceling, p.done, p.total);
+  }
+
+  /**
+   * v1.3.12: solid horizontal progress bar under the UPDATE card's progress row — an 8 dp rounded
+   * track drawn by Views.ProgressBarTrack (primary fill on op_track, single solid colour each,
+   * 0% gradient). Hidden from TalkBack because the progress row beside it already carries the
+   * same state as its contentDescription.
+   */
+  private ProgressBar addUpdateProgressBar(LinearLayout parent) {
+    ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+    bar.setMax(100);
+    bar.setProgressDrawable(new Views.ProgressBarTrack(this));
+    bar.setIndeterminateTintList(ColorStateList.valueOf(ink(R.color.op_primary)));
+    bar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    LinearLayout.LayoutParams lp =
+        new LinearLayout.LayoutParams(-1, Views.dp(this, Views.PROGRESS_TRACK_DP));
+    lp.setMargins(0, Views.dp(this, UiSpec.GROUP_GAP), 0, Views.dp(this, 4));
+    parent.addView(bar, lp);
+    return bar;
+  }
+
+  /**
+   * v1.3.12: applies {@link #downloadProgressBarPercent()} to the bar without a rebuild —
+   * determinate 0..100 from UpdateProgress.percent, indeterminate while the total is unknown, and
+   * GONE (hidden) when there is no active download or it is being cancelled.
+   */
+  private void applyUpdateProgressBar() {
+    if (updateProgressBar == null) return;
+    int pct = downloadProgressBarPercent();
+    if (pct == UpdateProgress.BAR_HIDDEN) {
+      updateProgressBar.setVisibility(View.GONE);
+      return;
+    }
+    if (updateProgressBar.getVisibility() != View.VISIBLE) {
+      updateProgressBar.setVisibility(View.VISIBLE);
+    }
+    if (pct == UpdateProgress.BAR_INDETERMINATE) {
+      if (!updateProgressBar.isIndeterminate()) updateProgressBar.setIndeterminate(true);
+      return;
+    }
+    if (updateProgressBar.isIndeterminate()) updateProgressBar.setIndeterminate(false);
+    if (updateProgressBar.getProgress() != pct) updateProgressBar.setProgress(pct);
   }
 
   /**

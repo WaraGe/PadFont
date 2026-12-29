@@ -838,9 +838,9 @@ public final class UiModelTest {
 
     // ---- 9. v1.2.8 version + documentation coherence (v1.2.7 history kept) ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.3.11\"")
-            && manifest.contains("android:versionCode=\"55\""),
-        "manifest is v1.3.11 / versionCode 55");
+    check(manifest.contains("android:versionName=\"1.3.12\"")
+            && manifest.contains("android:versionCode=\"56\""),
+        "manifest is v1.3.12 / versionCode 56");
     String changelog = read("CHANGELOG.md");
     check(changelog.contains("## v1.3.8") && changelog.contains("## v1.3.7") && changelog.contains("## v1.3.6") && changelog.contains("## v1.3.5") && changelog.contains("## v1.3.4") && changelog.contains("## v1.3.3") && changelog.contains("## v1.3.2") && changelog.contains("## v1.3.1") && changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
             && changelog.contains("## v1.2.5") && changelog.contains("## v1.2.4")
@@ -917,16 +917,16 @@ public final class UiModelTest {
     boolean readmesOk = true;
     for (String path : readmePaths) {
       String r = read(path);
-      if (!r.contains("v1.3.11") || !r.contains("CHANGELOG.md")
-          || !r.contains("releases/v1.3.11.md") || !r.contains("OPD2515"))
+      if (!r.contains("v1.3.12") || !r.contains("CHANGELOG.md")
+          || !r.contains("releases/v1.3.12.md") || !r.contains("OPD2515"))
         readmesOk = false;
     }
-    check(readmesOk, "all six READMEs + GUIDE carry the v1.3.11 summary, the CHANGELOG link and the v1.3.11 release notes link");
+    check(readmesOk, "all six READMEs + GUIDE carry the v1.3.12 summary, the CHANGELOG link and the v1.3.12 release notes link");
     String readmeKo = read("README.md");
     check(readmeKo.contains("한국어") && readmeKo.contains("English") && readmeKo.contains("简体中文")
             && readmeKo.contains("繁體中文") && readmeKo.contains("日本語") && readmeKo.contains("ไทย")
-            && readmeKo.contains("v1.3.11"),
-        "README.md keeps the 6-language switch links and carries v1.3.11");
+            && readmeKo.contains("v1.3.12"),
+        "README.md keeps the 6-language switch links and carries v1.3.12");
 
     // ---- 10. v1.2: launch popup ON/OFF + snooze + re-create guard, transparency slider ----
     // The old v1.1 behaviour (daily-only check, silent check showing the dialog however it was
@@ -1470,13 +1470,19 @@ public final class UiModelTest {
     if (iconFiles != null) {
       for (java.io.File f : iconFiles) {
         String xml = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+        boolean lineIcon = f.getName().equals("op_ic_info.xml") || f.getName().equals("op_ic_close.xml");
         if (!xml.contains("android:width=\"24dp\"") || !xml.contains("android:height=\"24dp\"")
             || !xml.contains("android:viewportWidth=\"24\"") || !xml.contains("android:viewportHeight=\"24\"")
-            || !xml.contains("android:fillColor=\"#FFFFFFFF\"") || !xml.contains("pathData=")
-            || xml.contains("strokeWidth")) badIcons++;
+            || !xml.contains("pathData=")) badIcons++;
+        if (lineIcon) {
+          if (!xml.contains("android:strokeWidth=\"2\"") || !xml.contains("@android:color/transparent")
+              || xml.contains("gradient")) badIcons++;
+        } else if (!xml.contains("android:fillColor=\"#FFFFFFFF\"") || xml.contains("strokeWidth")) {
+          badIcons++;
+        }
       }
     }
-    check(badIcons == 0, "v1.2.6: every icon in the set is a 24 dp viewport filled vector (one consistent set)");
+    check(badIcons == 0, "v1.2.6/v1.3.12: every icon in the set is a 24 dp viewport vector (Material filled glyphs; op_ic_info/op_ic_close are the v1.3.12 2 dp outline line icons)");
     check(UiSpec.ICON_TAB == 24 && UiSpec.ICON_INLINE == 20 && UiSpec.ICON_HINT == 16 && UiSpec.ICON_BUTTON == 24,
         "v1.2.6: icon sizes per role are unified tokens");
 
@@ -1574,7 +1580,8 @@ public final class UiModelTest {
         "v1.2.7: HOME = 34 sp hero + large sample preview in the picked font + one capsule CTA + four divider accordions");
     check(views.contains("static TextView hero(") && views.contains("static TextView heroSample(")
             && views.contains("static Button ctaButton(") && views.contains("static LinearLayout sectionAccordion(")
-            && views.contains("helpBtn.setText(helpOpen ? \"×\" : \"?\");") && views.contains("helpBtn.setText(show ? \"×\" : \"?\");")
+            && views.contains("helpBtn.setImageResource(helpOpen ? R.drawable.op_ic_close : R.drawable.op_ic_info);")
+            && views.contains("helpBtn.setImageResource(show ? R.drawable.op_ic_close : R.drawable.op_ic_info);")
             && views.contains("helpBtn.setTooltipText(")
             && views.contains("lang.t(\"a11y_help_show\")") == false
             && views.contains("Lang.f(helpOpen ? \"a11y_help_hide\" : \"a11y_help_show\", title)")
@@ -1582,7 +1589,7 @@ public final class UiModelTest {
             && views.contains("\"a11y_help_hide\"")
             && views.contains("setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE)")
             && views.contains("line.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO)"),
-        "v1.2.7: Views.hero / heroSample / ctaButton / sectionAccordion (48 dp ?↔× help, tooltip, live-region hero)");
+        "v1.2.7/v1.3.12: Views.hero / heroSample / ctaButton / sectionAccordion (48 dp ⓘ↔× icon help, tooltip, live-region hero)");
     // Hero text helpers (pure Java Readiness).
     FontRepository.Status heroSt = new FontRepository.Status();
     heroSt.rootOk = false;
@@ -1722,11 +1729,11 @@ public final class UiModelTest {
             && views.contains("final boolean open = AccordionPrefs.bool(prefMap, pref, openByDefault);")
             && views.contains("help != null && !help.isEmpty() && AccordionPrefs.bool(prefMap, helpPref, false);")
             && views.contains("private static java.util.Map<String, ?> prefSnapshot(")
-            && views.contains("helpBtn.setText(helpOpen ? \"×\" : \"?\");")
+            && views.contains("helpBtn.setImageResource(helpOpen ? R.drawable.op_ic_close : R.drawable.op_ic_info);")
             && views.contains("helpView.setVisibility(helpOpen ? View.VISIBLE : View.GONE);")
             && views.contains("prefs.edit().putBoolean(helpPref, show).apply();")
             && views.contains("Lang.f(helpOpen ? \"a11y_help_hide\" : \"a11y_help_show\", title)"),
-        "v1.2.8/v1.3.7: ? help open state persists under help.<key>, restores the × icon, visibility, description and tooltip, and both accordion booleans go through AccordionPrefs.bool on a guarded prefs snapshot");
+        "v1.2.8/v1.3.7/v1.3.12: ⓘ help open state persists under help.<key>, restores the × icon, visibility, description and tooltip, and both accordion booleans go through AccordionPrefs.bool on a guarded prefs snapshot");
     check(views.contains("tap.setId(View.generateViewId());")
             && views.contains("helpBtn.setAccessibilityTraversalAfter(lastHeaderId);")
             && views.contains("helpView.setAccessibilityTraversalAfter(helpBtn.getId());")
@@ -2917,12 +2924,8 @@ public final class UiModelTest {
     check(diagV1311.contains("String filterStats = UpdateHistory.filterStatsLine(currentFilter, hist);")
             && diagV1311.contains("UpdateHistory.collapseStateLine(")
             && diagV1311.contains("safeBoolPref(uiPrefs, P_UPDATE_HISTORY_OPEN, false)")
-            && diagV1311.contains("UpdateHistory.lastDownloadLine(")
-            && diagV1311.contains("safeStringPref(uiPrefs, P_UPDATE_LAST_DL_RESULT, \"\")")
-            && diagV1311.contains("safeStringPref(uiPrefs, P_UPDATE_LAST_DL_FILE, \"\")")
-            && diagV1311.contains("safeStringPref(uiPrefs, P_UPDATE_LAST_DL_DETAIL, \"\")")
-            && diagV1311.contains("formatHistoryTime(safeLongPref(uiPrefs, P_UPDATE_LAST_DL_AT, 0L))")
-            && diagV1311.contains("histLines,\n        filterStats,\n        collapseLine,\n        lastDlLine);"),
+            && diagV1311.contains("DownloadHistory.line(dlRec, formatHistoryTime(dlRec.atMs))")
+            && diagV1311.contains("histLines,\n        filterStats,\n        collapseLine,\n        downloadLines);"),
         "v1.3.11 diagnostics: [진단 복사]/[진단 공유] add the filter stats, collapse state and the stored last download result");
     check(mainV1311.contains("private static final String P_UPDATE_LAST_DL_AT = \"update_last_download_at\";")
             && mainV1311.contains("private static final String P_UPDATE_LAST_DL_RESULT = \"update_last_download_result\";")
@@ -2936,7 +2939,7 @@ public final class UiModelTest {
             && startV1311.contains("resultCode = \"canceled\";")
             && startV1311.contains("resultCode = \"space\";")
             && startV1311.contains("resultCode = \"sha\";")
-            && startV1311.contains("try {\n            getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE)"),
+            && startV1311.contains("SharedPreferences sp = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);"),
         "v1.3.11 last download outcome: the worker stores time, result code (ok/canceled/space/sha/failed), file and cleaned detail in guarded prefs");
     check(startV1311.contains("noteDownloadRetry(retry, totalRetries);")
             && startV1311.contains("noteDownloadProgress(bytesRead, totalBytes);")
@@ -3041,6 +3044,203 @@ public final class UiModelTest {
     check(read("CHANGELOG.md").contains("## v1.3.11") && read("docs/releases/v1.3.10.md").contains("v1.3.11"),
         "CHANGELOG.md records v1.3.11 above v1.3.10 and the v1.3.10 notes keep their v1.3.11 candidates");
 
+
+    // ---- v1.3.12: ⓘ help icon + full-row accordion header + progress bar + download history 3 + audit ----
+    String mainV1312 = read("src/dev/warage/padfont/MainActivity.java");
+    String viewsV1312 = read("src/dev/warage/padfont/Views.java");
+    String cardV1312 = methodBody(mainV1312, "private void buildUpdateCard(LinearLayout body)");
+    String startV1312 = methodBody(mainV1312, "private void startUpdate(final AppUpdater.Release rel)");
+    String deliveryV1312 = methodBody(mainV1312, "private UpdateDelivery updateDelivery()");
+    String diagV1312 = methodBody(mainV1312, "private String buildUpdateDiagnostics()");
+    String cancelV1312 = methodBody(mainV1312, "private void cancelUpdateDownload()");
+    String renderV1312 = methodBody(mainV1312, "private void render()");
+    String applyV1312 = methodBody(mainV1312, "private void applyUpdateStateText()");
+    String confirmDlV1312 = methodBody(mainV1312, "private void confirmClearDownloadHistory()");
+    String clearDlV1312 = methodBody(mainV1312, "private void clearDownloadHistory()");
+    String dlHistV1312 =
+        methodBody(mainV1312, "private java.util.List<DownloadHistory.Record> downloadHistory()");
+    String barPctV1312 = methodBody(mainV1312, "static int downloadProgressBarPercent()");
+    String addBarV1312 = methodBody(mainV1312, "private ProgressBar addUpdateProgressBar(LinearLayout parent)");
+    String applyBarV1312 = methodBody(mainV1312, "private void applyUpdateProgressBar()");
+    String infoXml = read("res/drawable/op_ic_info.xml");
+    String closeXml = read("res/drawable/op_ic_close.xml");
+    String accordion1312 =
+        viewsV1312.substring(
+            viewsV1312.indexOf("static LinearLayout sectionAccordion("),
+            viewsV1312.indexOf("static final int PROGRESS_TRACK_DP"));
+
+    // 1. line icons
+    check(infoXml.contains("android:strokeWidth=\"2\"") && infoXml.contains("android:strokeLineCap=\"round\"")
+            && infoXml.contains("android:viewportWidth=\"24\"") && infoXml.contains("@android:color/transparent")
+            && !infoXml.contains("android:fillColor=\"#FFFFFFFF\"") && !infoXml.contains("gradient")
+            && closeXml.contains("android:strokeWidth=\"2\"") && closeXml.contains("android:viewportWidth=\"24\"")
+            && closeXml.contains("M7,7 L17,17 M17,7 L7,17") && !closeXml.contains("gradient"),
+        "v1.3.12 help icon: op_ic_info / op_ic_close are 24 dp 2 dp round-stroke line icons (single colour, no gradient, no solid fill)");
+
+    // 2. ⓘ icon replaces the bare '?' glyph; open = × + accent tint + solid circle
+    check(accordion1312.contains("final ImageButton helpBtn = new ImageButton(c);")
+            && accordion1312.contains("helpBtn.setImageResource(helpOpen ? R.drawable.op_ic_close : R.drawable.op_ic_info);")
+            && accordion1312.contains("helpBtn.setImageTintList(")
+            && accordion1312.contains("color(c, helpOpen ? R.color.op_primary : R.color.op_text_secondary)")
+            && accordion1312.contains("helpBtn.setScaleType(ImageView.ScaleType.CENTER_INSIDE);")
+            && accordion1312.contains("helpBtn.setPadding(dp(c, UiSpec.GROUP_GAP), dp(c, UiSpec.GROUP_GAP), dp(c, UiSpec.GROUP_GAP), dp(c, UiSpec.GROUP_GAP));")
+            && accordion1312.contains("helpBtn.setMinimumWidth(dp(c, UiSpec.TOUCH_MIN));")
+            && accordion1312.contains("helpBtn.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));")
+            && accordion1312.contains("helpBtn.setImageResource(show ? R.drawable.op_ic_close : R.drawable.op_ic_info);")
+            && accordion1312.contains("helpToggleBackground(c, show)")
+            && !accordion1312.contains("helpBtn.setText(")
+            && !accordion1312.contains("\"?\""),
+        "v1.3.12 help icon: the bare '?' TextView is gone — an ImageButton shows the round ⓘ (secondary) and swaps to × with accent tint + solid circle when open");
+    check(viewsV1312.contains("private static Drawable helpToggleBackground(Context c, boolean open) {")
+            && viewsV1312.contains("Drawable content = open ? rounded(c, color(c, R.color.op_primary_container), 24) : null;")
+            && accordion1312.contains("helpBtn.setContentDescription(")
+            && accordion1312.contains("Lang.f(helpOpen ? \"a11y_help_hide\" : \"a11y_help_show\", title)")
+            && accordion1312.contains("helpBtn.setTooltipText(")
+            && accordion1312.contains("helpBtn.setAccessibilityTraversalAfter(lastHeaderId);"),
+        "v1.3.12 help icon: the open state draws a solid primary_container circle (no gradient) and keeps the TalkBack description");
+
+    // 3. whole header row is the tap target; the chevron never swallows taps
+    check(accordion1312.contains("header.setId(View.generateViewId());")
+            && accordion1312.contains("header.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));")
+            && accordion1312.contains("header.setClickable(true);")
+            && accordion1312.contains("header.setFocusable(true);")
+            && accordion1312.contains("header.setContentDescription(")
+            && accordion1312.contains("header.setOnClickListener(")
+            && accordion1312.contains("int lastHeaderId = header.getId();")
+            && accordion1312.contains("chevron.setClickable(false);")
+            && accordion1312.contains("chevron.setFocusable(false);")
+            && accordion1312.contains("header.setContentDescription(\n              title + (show ? Lang.t(\"a11y_expanded\") : Lang.t(\"a11y_collapsed\")));")
+            && !accordion1312.contains("tap.setOnClickListener(")
+            && !accordion1312.contains("tap.setClickable(true)")
+            && !accordion1312.contains("tap.setFocusable(true)")
+            && !accordion1312.contains("tap.setContentDescription(")
+            && accordion1312.contains("label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);"),
+        "v1.3.12 accordion: the whole header row (title, gap, chevron) is the 48 dp click target — the chevron no longer swallows taps");
+    Map<String, Integer> light1312 = parseColors(read("res/values/colors.xml"));
+    Map<String, Integer> dark1312 = parseColors(read("res/values-night/colors.xml"));
+    check(contrast(light1312.get("op_text_secondary"), light1312.get("op_surface")) >= 3.0
+            && contrast(dark1312.get("op_text_secondary"), dark1312.get("op_surface")) >= 3.0
+            && contrast(light1312.get("op_primary"), light1312.get("op_primary_container")) >= 3.0
+            && contrast(dark1312.get("op_primary"), dark1312.get("op_primary_container")) >= 3.0,
+        "v1.3.12 help contrast: closed icon (secondary on surface) and open icon (primary on primary_container) keep ≥ 3:1 in both themes");
+
+    // 4. horizontal progress bar
+    check(mainV1312.contains("private ProgressBar updateProgressBar;")
+            && renderV1312.contains("updateStateView = null;\n    updateProgressBar = null;")
+            && mainV1312.contains("private ProgressBar addUpdateProgressBar(LinearLayout parent) {")
+            && addBarV1312.contains("bar.setMax(100);")
+            && addBarV1312.contains("bar.setProgressDrawable(new Views.ProgressBarTrack(this));")
+            && addBarV1312.contains("bar.setIndeterminateTintList(ColorStateList.valueOf(ink(R.color.op_primary)));")
+            && addBarV1312.contains("bar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);")
+            && viewsV1312.contains("static final class ProgressBarTrack extends Drawable {")
+            && viewsV1312.contains("trackPaint.setColor(color(c, R.color.op_track));")
+            && viewsV1312.contains("fillPaint.setColor(color(c, R.color.op_primary));")
+            && !viewsV1312.contains("GradientDrawable.Orientation") && !viewsV1312.contains("LinearGradient"),
+        "v1.3.12 card: the solid horizontal bar is created under the progress row from Views.ProgressBarTrack (0% gradient) and hidden from TalkBack");
+    check(cardV1312.contains("updateStateView = stateView;")
+            && cardV1312.contains("if (updateDownloading && UPDATE_DOWNLOAD.isBusy()) {")
+            && cardV1312.contains("updateProgressBar = addUpdateProgressBar(body);")
+            && cardV1312.contains("applyUpdateProgressBar();")
+            && cardV1312.indexOf("updateStateView = stateView;") < cardV1312.indexOf("updateProgressBar = addUpdateProgressBar(body);"),
+        "v1.3.12 card: the bar is added right after the progress row only while a download is in flight");
+    check(barPctV1312.contains("UpdateProgress.barState(UPDATE_DOWNLOAD.isBusy(), updateDownloadCanceling, p.done, p.total)")
+            && applyBarV1312.contains("if (pct == UpdateProgress.BAR_HIDDEN) {")
+            && applyBarV1312.contains("updateProgressBar.setVisibility(View.GONE);")
+            && applyBarV1312.contains("if (pct == UpdateProgress.BAR_INDETERMINATE) {")
+            && applyBarV1312.contains("updateProgressBar.setIndeterminate(true);")
+            && applyBarV1312.contains("updateProgressBar.setIndeterminate(false);")
+            && applyBarV1312.contains("updateProgressBar.setProgress(pct);")
+            && applyV1312.contains("applyUpdateProgressBar();"),
+        "v1.3.12 card: applyUpdateProgressBar() shows determinate 0..100, flows when indeterminate, goes GONE when hidden and runs on every progress event");
+
+    // 5. download history 3 + [기록 비우기] + report block
+    check(cardV1312.contains("java.util.List<DownloadHistory.Record> downloadHistory = downloadHistory();")
+            && cardV1312.contains("Lang.f(\"update_dl_history_title\", downloadHistory.size())")
+            && cardV1312.contains("\"\\u2022 \" + DownloadHistory.line(dlRec, formatHistoryTime(dlRec.atMs))")
+            && cardV1312.contains("Lang.t(\"update_history_clear_btn\"), this::confirmClearDownloadHistory)")
+            && cardV1312.contains("Lang.f(\"update_dl_history_clear_a11y\", downloadHistory.size())")
+            && cardV1312.indexOf("DownloadHistory.line(dlRec, formatHistoryTime(dlRec.atMs))")
+                < cardV1312.indexOf("LinearLayout diagColumn = Views.buttonColumn(body);"),
+        "v1.3.12 card: the recent 3 download records are listed with their own [기록 비우기] before the diagnostics buttons");
+    check(mainV1312.contains("private static final String P_UPDATE_DOWNLOAD_HISTORY = \"update_download_history\";")
+            && dlHistV1312.contains("DownloadHistory.parse(safeStringPref(p, P_UPDATE_DOWNLOAD_HISTORY, \"\"))")
+            && dlHistV1312.contains("safeStringPref(p, P_UPDATE_LAST_DL_RESULT, \"\")")
+            && dlHistV1312.contains("new DownloadHistory.Record(")
+            && clearDlV1312.contains(".remove(P_UPDATE_DOWNLOAD_HISTORY)")
+            && clearDlV1312.contains(".remove(P_UPDATE_LAST_DL_AT)")
+            && clearDlV1312.contains(".remove(P_UPDATE_LAST_DL_DETAIL)"),
+        "v1.3.12 storage: downloadHistory() reads the structured JSON, falls back to the v1.3.11 single keys, and clearDownloadHistory() removes both");
+    check(confirmDlV1312.contains("downloadHistory().size()")
+            && confirmDlV1312.contains("Lang.t(\"update_dl_history_clear_title\")")
+            && confirmDlV1312.contains("Lang.f(\"update_dl_history_clear_body\", count)")
+            && confirmDlV1312.contains("clearDownloadHistory();")
+            && confirmDlV1312.contains("Lang.t(\"update_dl_history_cleared_toast\")")
+            && confirmDlV1312.contains("render();"),
+        "v1.3.12 card: [기록 비우기] confirms the count, clears only the download history and re-renders");
+    check(startV1312.contains("DownloadHistory.append(")
+            && startV1312.contains("safeStringPref(sp, P_UPDATE_DOWNLOAD_HISTORY, \"\")")
+            && startV1312.contains(".putString(\n                    P_UPDATE_DOWNLOAD_HISTORY,")
+            && startV1312.contains(".putLong(P_UPDATE_LAST_DL_AT, System.currentTimeMillis())"),
+        "v1.3.12 storage: the worker's guarded prefs edit appends the outcome to the structured download history next to the legacy single keys");
+    check(diagV1312.contains("java.util.List<String> downloadLines = new java.util.ArrayList<>();")
+            && diagV1312.contains("downloadLines.add(DownloadHistory.line(dlRec, formatHistoryTime(dlRec.atMs)));")
+            && diagV1312.contains("collapseLine,\n        downloadLines);")
+            && !diagV1312.contains("lastDlLine"),
+        "v1.3.12 diagnostics: [진단 복사]/[진단 공유] pass the recent download records as the 11-argument report block");
+
+    // 6. audit: start order, cancel window, late cancel, canceling guards
+    int beginIdx1312 = startV1312.indexOf("UPDATE_DOWNLOAD.begin(updateDelivery())");
+    int renderAfterBegin1312 = beginIdx1312 < 0 ? -1 : startV1312.indexOf("render();", beginIdx1312);
+    check(beginIdx1312 >= 0 && renderAfterBegin1312 > beginIdx1312
+            && startV1312.indexOf("UPDATE_DOWNLOAD_WORKER.execute(", beginIdx1312) > renderAfterBegin1312
+            && startV1312.contains("updateDownloadCancelRequested = false;"),
+        "v1.3.12 audit: startUpdate() begins the flight before rendering so [다운로드 취소] and the bar appear at once");
+    check(cancelV1312.contains("if (updateDownloadCancelRequested) return;")
+            && cancelV1312.contains("if (!UPDATE_DOWNLOAD.isBusy() || UPDATE_DOWNLOAD.isDelivering()) {")
+            && cancelV1312.indexOf("updateDownloadCanceling = true;") < cancelV1312.indexOf("t.interrupt();"),
+        "v1.3.12 audit: a cancel while the result is already being delivered (DELIVERING) is ignored and a repeated cancel is a no-op");
+    check(countOf(deliveryV1312, "if (isDestroyed() || isFinishing() || updateDownloadCanceling) return;") == 3
+            && deliveryV1312.contains("final boolean cancelRequested = updateDownloadCanceling;")
+            && deliveryV1312.contains("if (updateProgressBar != null) updateProgressBar.setVisibility(View.GONE);")
+            && deliveryV1312.indexOf("final boolean cancelRequested = updateDownloadCanceling;")
+                < deliveryV1312.indexOf("updateDownloadCanceling = false;")
+            && deliveryV1312.contains("UpdateProgress.cancelOutcome(cancelRequested, ok, interrupted)")
+            && deliveryV1312.contains("UpdateProgress.CANCEL_TOO_LATE")
+            && deliveryV1312.contains("Lang.t(\"update_download_cancel_late\")")
+            && deliveryV1312.contains("if (updateProgressBar != null) updateProgressBar.setVisibility(View.GONE);\n        if (isDestroyed() || isFinishing()) return;"),
+        "v1.3.12 audit: progress/retry/verify stay silent while canceling, the bar hides as the download ends, and a too-late success never opens the installer");
+
+    // 7. 360 dp · 1.15× budget for the new on-screen strings
+    for (String key : new String[] {"update_dl_history_title", "update_dl_history_clear_a11y",
+        "update_dl_history_clear_title", "update_dl_history_clear_body",
+        "update_dl_history_cleared_toast", "update_download_cancel_late"}) {
+      double widest = 0;
+      String widestName = "";
+      for (String code : Lang.CODES) {
+        String text = sampleForBudget(code, key);
+        double w = estWidthDp(text, 13f) * 1.15;
+        if (w > widest) {
+          widest = w;
+          widestName = code;
+        }
+      }
+      int lines = (int) Math.ceil(widest / Math.max(1.0, NarrowLayout.cardContentWidthDp(360)));
+      check(lines <= 4,
+          "v1.3.12 budget: " + key + " wraps within 4 lines at 360 dp 1.15× ("
+              + widestName + " " + Math.round(widest) + "dp → " + lines + " lines)");
+    }
+    String notes1312 = read("docs/releases/v1.3.12.md");
+    check(notes1312.contains("PadFont v1.3.12") && notes1312.contains("PadFont-1.3.12.apk")
+            && notes1312.contains("versionCode 56") && notes1312.contains("op_ic_info")
+            && notes1312.contains("barState") && notes1312.contains("DownloadHistory")
+            && notes1312.contains("CANCEL_TOO_LATE") && notes1312.contains("v1.3.13")
+            && !notes1312.contains("PLACEHOLDER"),
+        "docs/releases/v1.3.12.md exists and records the ⓘ icon, full-row header tap, progress bar, DownloadHistory, audit fixes, the APK and v1.3.13 candidates");
+    check(read("CHANGELOG.md").contains("## v1.3.12")
+            && read("CHANGELOG.md").indexOf("## v1.3.12") < read("CHANGELOG.md").indexOf("## v1.3.11")
+            && read("docs/releases/v1.3.11.md").contains("v1.3.12"),
+        "CHANGELOG.md records v1.3.12 above v1.3.11 and the v1.3.11 notes keep their v1.3.12 candidates");
+
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
   }
 
@@ -3071,6 +3271,12 @@ public final class UiModelTest {
         return Lang.format(code, key, "12-29 21:40", Lang.t(code, "update_reason_http_403"));
       case "update_history_toggle_a11y":
         return Lang.format(code, key, 5, Lang.t(code, "update_history_less"));
+      case "update_dl_history_title":
+        return Lang.format(code, key, 3);
+      case "update_dl_history_clear_a11y":
+        return Lang.format(code, key, 3);
+      case "update_dl_history_clear_body":
+        return Lang.format(code, key, 3);
       default:
         return Lang.t(code, key);
     }

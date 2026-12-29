@@ -9,7 +9,13 @@ package dev.warage.padfont;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.Canvas;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.Rect;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.text.TextUtils;
@@ -908,15 +914,26 @@ final class Views {
   }
 
   /**
+   * v1.3.12: 48 dp round background of the accordion help toggle — ripple only when the help is
+   * closed, and a solid primary_container circle under the ripple when it is open (selected
+   * state; a single solid fill, no gradient).
+   */
+  private static Drawable helpToggleBackground(Context c, boolean open) {
+    Drawable content = open ? rounded(c, color(c, R.color.op_primary_container), 24) : null;
+    return new RippleDrawable(
+        ColorStateList.valueOf(color(c, R.color.op_outline)), content, rounded(c, 0xffffffff, 24));
+  }
+
+  /**
    * v1.2.7 divider-row accordion (Nothing OS · Apple Settings): a 48 dp header row with the
-   * section title, an optional "?" help toggle (48 × 48 dp) and a chevron. The expanded content
-   * sits on one flat surface panel ({@link LiquidGlassDrawable#card}, 24 dp radius,
-   * 24/16/24/16 padding — the single left alignment axis). Open state persists under
-   * "open." + key in the "ui" preferences.
+   * section title, an optional round ⓘ help toggle (48 × 48 dp) and a chevron. The whole header
+   * row is the expand/collapse tap target (v1.3.12). The expanded content sits on one flat
+   * surface panel ({@link LiquidGlassDrawable#card}, 24 dp radius, 24/16/24/16 padding — the
+   * single left alignment axis). Open state persists under "open." + key in the "ui" preferences.
    *
-   * <p>v1.2.8: the "?" help open state persists too ("help." + key), so a re-render (rotation,
+   * <p>v1.2.8: the ⓘ help open state persists too ("help." + key), so a re-render (rotation,
    * dark-mode switch, row re-check, language change, process recreation) no longer closes an
-   * open help text. TalkBack traversal order is explicit: title/expand → "?" → help text → the
+   * open help text. TalkBack traversal order is explicit: title/expand → ⓘ → help text → the
    * expanded panel (pane title = section title).
    */
   static LinearLayout sectionAccordion(
@@ -942,19 +959,30 @@ final class Views {
     LinearLayout header = new LinearLayout(c);
     header.setOrientation(LinearLayout.HORIZONTAL);
     header.setGravity(Gravity.CENTER_VERTICAL);
-
-    LinearLayout tap = new LinearLayout(c);
-    tap.setOrientation(LinearLayout.HORIZONTAL);
-    tap.setGravity(Gravity.CENTER_VERTICAL);
-    tap.setId(View.generateViewId());
-    tap.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));
-    tap.setClickable(true);
-    tap.setFocusable(true);
-    tap.setBackground(
+    // v1.3.12 (user UI directive): the whole header row — title, empty space and the chevron —
+    // is one 48 dp tap target that expands/collapses the section. Before, the click listener sat
+    // on the title-only child, so tapping the chevron (or the area below it) did nothing.
+    header.setId(View.generateViewId());
+    header.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));
+    header.setClickable(true);
+    header.setFocusable(true);
+    header.setBackground(
         new RippleDrawable(
             ColorStateList.valueOf(color(c, R.color.op_outline)),
             null,
             rounded(c, 0xffffffff, UiSpec.INNER_RADIUS)));
+    header.setContentDescription(
+        title + (open ? Lang.t("a11y_expanded") : Lang.t("a11y_collapsed")));
+
+    LinearLayout tap = new LinearLayout(c);
+    tap.setOrientation(LinearLayout.HORIZONTAL);
+    tap.setGravity(Gravity.CENTER_VERTICAL);
+    // v1.2.7 TalkBack: explicit traversal order — accordion header (title/expand) → ⓘ help →
+    // help text → the expanded panel — instead of relying on the default tree order.
+    // v1.3.12: tap is only the title container now (not clickable/focusable) — the header row
+    // handles the tap and carries the expanded/collapsed description.
+    tap.setId(View.generateViewId());
+    tap.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));
     TextView label = new TextView(c);
     label.setText(title);
     label.setTextSize(HEADING);
@@ -965,32 +993,34 @@ final class Views {
     // 3 so long 6-language section titles are not ellipsized at big system fonts.
     label.setMaxLines(3);
     label.setEllipsize(TextUtils.TruncateAt.END);
+    // v1.3.12 TalkBack: the header row's contentDescription already names the section and its
+    // expanded/collapsed state, so the title child is not read a second time.
+    label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     tap.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
-    tap.setContentDescription(
-        title + (open ? Lang.t("a11y_expanded") : Lang.t("a11y_collapsed")));
     header.addView(tap, new LinearLayout.LayoutParams(0, -2, 1f));
 
-    int lastHeaderId = tap.getId();
+    int lastHeaderId = header.getId();
     final TextView helpView;
     if (help != null && !help.isEmpty()) {
-      final TextView helpBtn = new TextView(c);
+      // v1.3.12 (user UI directive): the bare question-mark glyph is replaced by a round
+      // outlined ⓘ line icon (op_ic_info, 24 dp, single solid colour, 0% gradient) inside the
+      // same 48 dp touch target. An open help swaps to a × (op_ic_close) with the accent tint
+      // and a solid primary_container circle behind it, so open and closed are unmistakable.
+      final ImageButton helpBtn = new ImageButton(c);
       helpBtn.setId(View.generateViewId());
       helpBtn.setAccessibilityTraversalAfter(lastHeaderId);
       lastHeaderId = helpBtn.getId();
-      helpBtn.setText(helpOpen ? "×" : "?");
-      helpBtn.setTextSize(CAPTION + 2);
-      helpBtn.setTypeface(medium());
-      helpBtn.setTextColor(color(c, R.color.op_text_secondary));
-      helpBtn.setGravity(Gravity.CENTER);
-      helpBtn.setMinWidth(dp(c, UiSpec.TOUCH_MIN));
-      helpBtn.setMinHeight(dp(c, UiSpec.TOUCH_MIN));
+      helpBtn.setImageResource(helpOpen ? R.drawable.op_ic_close : R.drawable.op_ic_info);
+      helpBtn.setImageTintList(
+          ColorStateList.valueOf(
+              color(c, helpOpen ? R.color.op_primary : R.color.op_text_secondary)));
+      helpBtn.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+      helpBtn.setPadding(dp(c, UiSpec.GROUP_GAP), dp(c, UiSpec.GROUP_GAP), dp(c, UiSpec.GROUP_GAP), dp(c, UiSpec.GROUP_GAP));
+      helpBtn.setMinimumWidth(dp(c, UiSpec.TOUCH_MIN));
+      helpBtn.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));
       helpBtn.setClickable(true);
       helpBtn.setFocusable(true);
-      helpBtn.setBackground(
-          new RippleDrawable(
-              ColorStateList.valueOf(color(c, R.color.op_outline)),
-              null,
-              rounded(c, 0xffffffff, UiSpec.CARD_RADIUS)));
+      helpBtn.setBackground(helpToggleBackground(c, helpOpen));
       helpBtn.setContentDescription(
           Lang.f(helpOpen ? "a11y_help_hide" : "a11y_help_show", title));
       helpBtn.setTooltipText(Lang.f(helpOpen ? "a11y_help_hide" : "a11y_help_show", title));
@@ -1002,7 +1032,7 @@ final class Views {
       helpView.setTextColor(color(c, R.color.op_text_secondary));
       helpView.setLineSpacing(0, 1.15f);
       // v1.2.9 (PadCTS v1.2.8 TalkBack parity): the help body is a polite live region and opening
-      // it announces the text right away (focus stays on the ? button, whose description switches
+      // it announces the text right away (focus stays on the ⓘ button, whose description switches
       // to hide).
       helpView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
       helpView.setVisibility(helpOpen ? View.VISIBLE : View.GONE);
@@ -1010,7 +1040,11 @@ final class Views {
           v -> {
             boolean show = helpView.getVisibility() != View.VISIBLE;
             helpView.setVisibility(show ? View.VISIBLE : View.GONE);
-            helpBtn.setText(show ? "×" : "?");
+            helpBtn.setImageResource(show ? R.drawable.op_ic_close : R.drawable.op_ic_info);
+            helpBtn.setImageTintList(
+                ColorStateList.valueOf(
+                    color(c, show ? R.color.op_primary : R.color.op_text_secondary)));
+            helpBtn.setBackground(helpToggleBackground(c, show));
             helpBtn.setContentDescription(
                 Lang.f(show ? "a11y_help_hide" : "a11y_help_show", title));
             helpBtn.setTooltipText(Lang.f(show ? "a11y_help_hide" : "a11y_help_show", title));
@@ -1026,6 +1060,10 @@ final class Views {
     ImageView chevron =
         icon(c, R.drawable.op_ic_expand_more, color(c, R.color.op_text_muted), UiSpec.ICON_BUTTON);
     chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    // v1.3.12: the chevron is decoration only — it must never take the tap away from the header
+    // row, so every point of the row (title, gap, chevron and its lower area) toggles alike.
+    chevron.setClickable(false);
+    chevron.setFocusable(false);
     header.addView(chevron, new LinearLayout.LayoutParams(dp(c, UiSpec.ICON_BUTTON), dp(c, UiSpec.ICON_BUTTON)));
     block.addView(header, new LinearLayout.LayoutParams(-1, -2));
 
@@ -1052,16 +1090,96 @@ final class Views {
     pp.setMargins(0, dp(c, UiSpec.TWO), 0, 0);
     block.addView(panel, pp);
     chevron.setRotation(open ? 180 : 0);
-    tap.setOnClickListener(
+    header.setOnClickListener(
         v -> {
           boolean show = panel.getVisibility() != View.VISIBLE;
           panel.setVisibility(show ? View.VISIBLE : View.GONE);
           chevron.animate().rotation(show ? 180 : 0).setDuration(150).start();
-          tap.setContentDescription(
+          header.setContentDescription(
               title + (show ? Lang.t("a11y_expanded") : Lang.t("a11y_collapsed")));
           prefs.edit().putBoolean(pref, show).apply();
         });
     return panel;
+  }
+
+  /** v1.3.12: height (dp) of the solid horizontal progress bar under the update progress row. */
+  static final int PROGRESS_TRACK_DP = 8;
+
+  /**
+   * v1.3.12: solid horizontal progress track for the UPDATE card — an 8 dp rounded track in
+   * op_track with an op_primary fill driven by the ProgressBar level (0..10000). One solid colour
+   * each, 0% gradient, no blur.
+   */
+  static final class ProgressBarTrack extends Drawable {
+    private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final int height;
+    private int level;
+
+    ProgressBarTrack(Context c) {
+      height = Math.max(2, dp(c, PROGRESS_TRACK_DP));
+      trackPaint.setColor(color(c, R.color.op_track));
+      fillPaint.setColor(color(c, R.color.op_primary));
+    }
+
+    @Override
+    public int getIntrinsicHeight() {
+      return height;
+    }
+
+    @Override
+    public int getIntrinsicWidth() {
+      return -1;
+    }
+
+    @Override
+    protected boolean onLevelChange(int lv) {
+      if (lv != level) {
+        level = lv;
+        invalidateSelf();
+        return true;
+      }
+      return false;
+    }
+
+    @Override
+    public void draw(Canvas canvas) {
+      Rect b = getBounds();
+      if (b.width() <= 0 || b.height() <= 0) return;
+      float top = b.top + Math.max(0f, (b.height() - height) / 2f);
+      float bottom = Math.min(b.bottom, top + height);
+      float r = (bottom - top) / 2f;
+      canvas.drawRoundRect(b.left, top, b.right, bottom, r, r, trackPaint);
+      int lv = Math.max(0, Math.min(10000, level));
+      if (lv <= 0) return;
+      float width = b.right - b.left;
+      float right = Math.min(b.right, b.left + Math.max(height, width * lv / 10000f));
+      canvas.drawRoundRect(b.left, top, right, bottom, r, r, fillPaint);
+    }
+
+    @Override
+    public void setAlpha(int alpha) {
+      trackPaint.setAlpha(alpha);
+      fillPaint.setAlpha(alpha);
+      invalidateSelf();
+    }
+
+    @Override
+    public int getAlpha() {
+      return fillPaint.getAlpha();
+    }
+
+    @Override
+    public void setColorFilter(ColorFilter cf) {
+      trackPaint.setColorFilter(cf);
+      fillPaint.setColorFilter(cf);
+      invalidateSelf();
+    }
+
+    @Override
+    public int getOpacity() {
+      return PixelFormat.TRANSLUCENT;
+    }
   }
 
   /** LinearLayout capped at a maximum width, centered by its parent. */

@@ -2,6 +2,23 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.3.12 (2026-12-29) — 아코디언 ⓘ 아이콘 · 헤더 전체 탭 · 가로 진행 막대 · 다운로드 기록 최근 3건 · 감사 수정 (정식)
+
+- **① 사용자 UI 지시 — 아코디언 도움말 `?` → 둥근 선형 `ⓘ` 아이콘 (`Views`, `res/drawable/op_ic_info.xml`, `op_ic_close.xml`)**: 섹션/아코디언 헤더의 맨 글자 `"?"` 텍스트 버튼을 24 dp 선형 원형 `ⓘ` 벡터 아이콘(`ImageButton`, 48 dp 터치 영역, `op_text_secondary` 색, 0% 그라데이션)으로 교체했습니다. 도움말이 열려 있으면 어두운 `×`(`op_ic_close`) + `op_primary` 색 + 선택 강조 원(`op_primary_container`)으로 바뀌어 열림/닫힘이 분명합니다. TalkBack `contentDescription`·툴팁(`a11y_help_show`/`a11y_help_hide`)과 도움말 본문 polite live region은 그대로 유지합니다.
+- **② 사용자 UI 버그 수정 — 헤더 행 전체(화살표 포함) 탭으로 펼치기/접기 (`Views.sectionAccordion`)**: 클릭 리스너를 제목 컨테이너(`tap`)에서 48 dp 헤더 행(`header`)으로 옮겨 제목·빈 공간·`>`/`▾` 셰브론과 그 주변/하단 어디를 눌러도 섹션이 펼쳐지고 접힙니다. 셰브론은 `setClickable(false)`/`setFocusable(false)` 장식으로 내렸고, `ⓘ` 도움말 버튼만 자기 클릭으로 도움말을 토글합니다. 제목 자식은 header의 `contentDescription`(제목 + 펼쳐짐/접힘)이 이미 읽으므로 TalkBack 중복 낭독에서 제외했습니다.
+- **③ 가로 진행 막대 (`UpdateProgress.barState`, `Views.ProgressBarTrack`, `MainActivity`) — `PadCTS v1.3.14` 패리티**: 진행 줄 아래에 순수 단색 8 dp 둥근 가로 막대(`op_track` 위 `op_primary` 채움, 0% 그라데이션·블러 없음)를 두어 0~100%로 채웁니다. `Content-Length`가 없으면 총량 미정으로 흐르는(indeterminate) 막대, 취소·완료·실패 시 `GONE`으로 숨기며 TalkBack에서는 장식으로 제외(`IMPORTANT_FOR_ACCESSIBILITY_NO`)합니다. 진행 콜백마다 페이지 재렌더 없이 막대만 갱신합니다.
+- **④ 다운로드 기록 최근 3건 (`DownloadHistory`, `MainActivity`, `UpdateHistory`, `Lang`)**: 다운로드가 끝날 때마다 결과 코드(`ok`/`canceled`/`space`/`sha`/`failed`)·시각·파일명·정제 사유를 구조화 JSON(`update_download_history`, 최대 3건, 손상 값은 무시)으로 쌓고, UPDATE 카드에 `다운로드 기록 (최근 3건)` 줄과 별도 `[기록 비우기]`(건수 확인 창, 대기 APK·확인 기록은 유지)를 붙였습니다. `UpdateHistory.diagnostics(..., List<String> downloadLines)` 11인자 오버로드가 진단 보고서에 같은 기록 블록을 넣으며, v1.3.11 단일 키(`update_last_download_*`)는 다음 다운로드 전까지 첫 기록으로 이어집니다.
+- **⑤ 심층 감사 수정**:
+  - **늦은 취소 시 설치 화면 미오픈(`CANCEL_TOO_LATE`)**: 작업이 이미 검증을 마치고 결과 전달만 남은 순간에 `[다운로드 취소]`를 누르면 `updateDownloadCanceling`을 보고 `UpdateProgress.cancelOutcome`이 `CANCEL_TOO_LATE`로 판정해 설치 화면을 열지 않고 `update_download_cancel_late` 안내를 보여 줍니다. `UPDATE_DOWNLOAD.isDelivering()`인 전달 대기 중에는 취소를 무시하고 상태만 다시 그립니다.
+  - **취소 중 재시도/진행/검증 콜백 덮어쓰기 차단**: `onRetry`·`onDownloadProgress`·`onVerifying`이 `updateDownloadCanceling`이면 즉시 반환해 취소 문구를 되살리지 않습니다.
+  - **레거시 `Authorization: Bearer ******` 마스킹 정규화**: `AUTH_HEADER`·`BEARER` 규칙이 `ghp_***` 꼬리와 별표 런(`\*{3,}`)을 한 값으로 소비해 이전 버전이 남긴 6개 별표도 `Bearer ***`가 되도록 고쳤습니다(멱등).
+  - **시작 직후 즉시 표시 확인**: `startUpdate`는 `UPDATE_DOWNLOAD.begin`(동기 in-flight 표시) 뒤에 `render()`하므로 `[다운로드 취소]` 버튼과 진행 막대가 시작 즉시 보입니다.
+- **⑥ 문서·다국어**: README 6개 언어 + `GUIDE-v1.0.md` v1.3.12, `CHANGELOG.md`, `docs/releases/v1.3.12.md`, 신규 문자열 6개 × 6개 언어(`update_dl_history_title`·`_clear_a11y`·`_clear_title`·`_clear_body`·`_cleared_toast`·`update_download_cancel_late`).
+- 버전: `v1.3.12` (`versionName="1.3.12"`, `versionCode="56"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.3.11`→`PadFont/1.3.12` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
+- APK: `PadFont-1.3.12.apk` · 614,526 bytes = 614.53 KB = 0.61 MB · SHA-256 `07e1ae92688c7ff5071f2c6291aece1505bf2abb634f9dfc3347db9f07287ef9`.
+- 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 566 · Lang 4,610 · Guide 733 · AppUpdater+manifest 815 · UI model 1,950 · SliderTouchTest 49 · CompareSample 405 · PrefsBackup 20 · font.sh 32 · CI 도우미 1,172 = 10,352체크 (v1.3.11 10,208 → +144).
+- 릴리스 노트: [docs/releases/v1.3.12.md](docs/releases/v1.3.12.md)
+
 ## v1.3.11 (2026-12-29) — 다운로드 진행률(%) 표시 · 필터별 통계 한 줄 · 진단 보고서 확장(마지막 다운로드 결과·필터 통계·접힘 상태) · 감사 수정 (정식)
 
 - **① 다운로드 진행률(%) 표시 (`UpdateProgress` · `AppUpdater` · `MainActivity` · `Lang`)**: `PadCTS v1.3.13` 패리티. 새 `UpdateProgress`(`isDeterminate`·`percent`·`size`·`format`)가 `Content-Length`와 `.part`에 쓴 바이트로 퍼센트를 계산(0..100 클램프·큰 값 오버플로 방지)하고 십진 `KB`/`MB`/`GB`/`TB`만 씁니다. 진행 줄은 **`내려받는 중 45% · 273 KB / 606 KB`** 형태(6개 언어 `update_download_progress`). `Content-Length`가 없으면 퍼센트를 지어내지 않고 `내려받는 중 273 KB`(받은 바이트만, 진행 총량 `-1`). `AppUpdater.ProgressListener`(첫 `(0, total)` 뒤 **64 KB 이상 + 정수 퍼센트 변화**, 마지막 바이트는 항상 게시; 스트림 끝에서 마지막 바이트 한 번 더; 리스너 예외 삼킴), 재시도 시 `(0, -1)` 초기화, `다시 시도 1/2 · 내려받는 중 …`(`update_download_retry_prefix`), 취소 중에는 `다운로드를 취소하는 중…` 우선. `MainActivity`는 페이지를 다시 그리지 않고 상태 줄 `TextView`만 바꿉니다(`updateStateView`·`applyUpdateStateText`).

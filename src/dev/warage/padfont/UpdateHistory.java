@@ -178,10 +178,18 @@ public final class UpdateHistory {
   private static final Pattern AUTH_HEADER =
       Pattern.compile(
           "(?i)\\b((?:proxy-)?authorization\\s*[:=]\\s*|(?:x-api-key|x-auth-token)\\s*[:=]\\s*)"
-              + "(?:(bearer|token|basic)\\s+)?(?:[A-Za-z0-9._~+/=-]+(?:\\*{3})?|\\*{3})");
-  /** A bare "Bearer <token>" anywhere in the text (an already-masked "Bearer ***" is left as is). */
+              + "(?:(bearer|token|basic)\\s+)?"
+              + "(?:[A-Za-z0-9._~+/=-]+\\*{3,}|[A-Za-z0-9._~+/=-]{1,}|\\*{3,})");
+  /**
+   * A bare "Bearer <token>" anywhere in the text (an already-masked "Bearer ***" is left as is).
+   * v1.3.12 (PadCTS v1.3.14 cross-patch): a masked token tail ({@code ghp_***}) and a legacy run
+   * of stars ({@code ******}) also normalise to the single {@code Bearer ***}.
+   */
   private static final Pattern BEARER =
-      Pattern.compile("(?i)\\b(bearer)\\s+(?:[A-Za-z0-9._~+/=-]{8,}|\\*{3})");
+      Pattern.compile(
+          "(?i)\\b(bearer)\\s+"
+              + "(?:[A-Za-z0-9._~+/=-]{8,}\\*{3,}|[A-Za-z0-9._~+/=-]{8,}"
+              + "|[A-Za-z0-9._~+/=-]+\\*{3,}|\\*{3,})");
   /** Credentials inside a URL: https://user:pass@host → https://***@host. */
   private static final Pattern URL_USERINFO =
       Pattern.compile("(?i)\\b(https?://)[^/\\s:@]+:[^/\\s@]+@");
@@ -768,6 +776,65 @@ public final class UpdateHistory {
       String filterStatsLine,
       String collapseLine,
       String lastDownloadLine) {
+    return buildDiagnostics(
+        appVersion,
+        lastLine,
+        latestLine,
+        apkSizeLine,
+        pendingLine,
+        installedFp,
+        historyLines,
+        filterStatsLine,
+        collapseLine,
+        lastDownloadLine,
+        null);
+  }
+
+  /**
+   * v1.3.12 (PadCTS v1.3.14 parity): the same report with the recent structured download records
+   * (at most {@link DownloadHistory#MAX_RECORDS} = 3 lines) instead of the single last-download
+   * line. They sit under their own heading ({@code 다운로드 기록 (최근 3건):}, the same heading the
+   * card uses) after "받아 둔 업데이트" and before the signing-key line; each line is cleaned,
+   * clipped to 200 chars and the whole report stays capped at {@link #MAX_REPORT_CHARS}. A null or
+   * empty list adds nothing (identical to the 10-argument string overload with "").
+   */
+  public static String diagnostics(
+      String appVersion,
+      String lastLine,
+      String latestLine,
+      String apkSizeLine,
+      String pendingLine,
+      String installedFp,
+      List<String> historyLines,
+      String filterStatsLine,
+      String collapseLine,
+      List<String> downloadLines) {
+    return buildDiagnostics(
+        appVersion,
+        lastLine,
+        latestLine,
+        apkSizeLine,
+        pendingLine,
+        installedFp,
+        historyLines,
+        filterStatsLine,
+        collapseLine,
+        "",
+        downloadLines);
+  }
+
+  private static String buildDiagnostics(
+      String appVersion,
+      String lastLine,
+      String latestLine,
+      String apkSizeLine,
+      String pendingLine,
+      String installedFp,
+      List<String> historyLines,
+      String filterStatsLine,
+      String collapseLine,
+      String lastDownloadLine,
+      List<String> downloadLines) {
     StringBuilder sb = new StringBuilder();
     sb.append(Lang.t("update_diag_title"));
     appendReportLine(sb, "update_diag_app", appVersion);
@@ -776,6 +843,7 @@ public final class UpdateHistory {
     appendReportLine(sb, "update_diag_apk_size", apkSizeLine);
     appendReportLine(sb, "update_diag_pending", pendingLine);
     appendReportLine(sb, "update_diag_last_download", lastDownloadLine);
+    appendDownloadLines(sb, downloadLines);
     appendReportLine(sb, "update_diag_signer", installedFp);
     appendReportLine(sb, "update_diag_filter_stats", filterStatsLine);
     appendReportLine(sb, "update_diag_collapse", collapseLine);
@@ -795,6 +863,24 @@ public final class UpdateHistory {
       }
     }
     return clipReport(sb.toString());
+  }
+
+  /** v1.3.12: the recent download record lines under their own heading (at most 3, cleaned). */
+  private static void appendDownloadLines(StringBuilder sb, List<String> downloadLines) {
+    if (downloadLines == null || downloadLines.isEmpty()) return;
+    int shown = 0;
+    StringBuilder dl = new StringBuilder();
+    for (String h : downloadLines) {
+      if (shown >= DownloadHistory.MAX_RECORDS) break;
+      String clean = cleanLine(h);
+      if (clean.isEmpty()) continue;
+      if (dl.length() > 0) dl.append('\n');
+      dl.append("\u2022 ").append(clean);
+      shown++;
+    }
+    if (shown > 0) {
+      sb.append('\n').append(Lang.f("update_dl_history_title", shown)).append(":\n").append(dl);
+    }
   }
 
   private static void appendReportLine(StringBuilder sb, String labelKey, String value) {
@@ -928,7 +1014,7 @@ public final class UpdateHistory {
    * An integral JSON number inside the sane time range (0 &lt; at ≤ {@link #MAX_AT_MS}), or -1
    * (booleans, strings, NaN/Infinity, fractions and 1e300 are refused before any narrowing cast).
    */
-  private static long wholeNumber(Object v) {
+  static long wholeNumber(Object v) {
     if (v instanceof Long || v instanceof Integer || v instanceof Short || v instanceof Byte) {
       long n = ((Number) v).longValue();
       return n > 0L && n <= MAX_AT_MS ? n : -1L;
@@ -981,7 +1067,7 @@ public final class UpdateHistory {
   }
 
   /** Minimal JSON string literal (only control / quote / backslash need escaping after sanitizeError). */
-  private static String jsonString(String s) {
+  static String jsonString(String s) {
     if (s == null) return "\"\"";
     StringBuilder b = new StringBuilder("\"");
     for (int i = 0; i < s.length(); i++) {
