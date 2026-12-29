@@ -44,7 +44,7 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.3.13".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.13");
+    check("PadFont/1.3.14".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.14");
     // v1.1.9: only a manual check / check-then-install shows the busy state (busy line +
     // disabled update buttons); the silent daily auto check must not touch the UI state.
     check(!AppUpdater.checkShowsBusy(false, false),
@@ -281,7 +281,7 @@ public final class AppUpdaterTest {
     // ---- 6. Static source checks: timeouts, User-Agent, no cleartext ----
     String updaterSrc = read("src/dev/warage/padfont/AppUpdater.java");
     for (String needle : new String[] {
-      "https://api.github.com/repos/", "PadFont/1.3.13", "setConnectTimeout(connectTimeoutMs)",
+      "https://api.github.com/repos/", "PadFont/1.3.14", "setConnectTimeout(connectTimeoutMs)",
       "setReadTimeout(readTimeoutMs)", "MessageDigest.getInstance(\"SHA-256\")",
       "setRequestProperty(\"User-Agent\", USER_AGENT)", "MAX_NOTES_LINES = 6", "TIMEOUT_MS = 8000"
     }) {
@@ -826,8 +826,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.3.13\""), "manifest versionName 1.3.13");
-    check(manifest.contains("android:versionCode=\"57\""), "manifest versionCode 57");
+    check(manifest.contains("android:versionName=\"1.3.14\""), "manifest versionName 1.3.14");
+    check(manifest.contains("android:versionCode=\"58\""), "manifest versionCode 58");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");
@@ -1383,8 +1383,8 @@ public final class AppUpdaterTest {
             && updaterV134.contains("public static long cleanAssetSize(long size)")
             && updaterV134.contains("this.size = cleanAssetSize(size);")
             && updaterV134.contains("this.apkSize = cleanAssetSize(apkSize);")
-            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.13\";"),
-        "v1.3.4: AppUpdater source applies cleanAssetSize to Asset and Release.apkSize and carries the current 1.3.13 User-Agent");
+            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.14\";"),
+        "v1.3.4: AppUpdater source applies cleanAssetSize to Asset and Release.apkSize and carries the current 1.3.14 User-Agent");
 
     // ---- v1.3.5: release-path asset binding (SmoothOS v0.4.5 · PadRemote v0.1.24 · PadCTS v1.3.6) ----
     check(AppUpdater.isAllowedDownloadUrl("https://github.com/WaraGe/PadFont/releases/download/v1.3.5/PadFont-1.3.5.apk")
@@ -2632,7 +2632,7 @@ public final class AppUpdaterTest {
     String updaterV139 = read("src/dev/warage/padfont/AppUpdater.java");
     String updateCheckV139 = read("src/dev/warage/padfont/UpdateCheck.java");
     String historyV139 = read("src/dev/warage/padfont/UpdateHistory.java");
-    check(updaterV139.contains("USER_AGENT = \"PadFont/1.3.13\";")
+    check(updaterV139.contains("USER_AGENT = \"PadFont/1.3.14\";")
             && updaterV139.contains("interface RetryListener {")
             && updaterV139.contains("void onRetry(int retry, int totalRetries);")
             && updaterV139.contains("public static long downloadToFile(String url, File dst, RetryListener listener)")
@@ -3742,9 +3742,12 @@ public final class AppUpdaterTest {
                 .equals(Lang.f("update_dl_detail_title_fail", "HTTP 503"))
             && DownloadHistory.detailTitle(http503Rec1313)
                 .startsWith(Lang.t("update_dl_detail_title_plain") + " · ")
-            && Lang.t("update_dl_detail_title_plain").equals(DownloadHistory.detailTitle(spaceRec1313))
+            // v1.3.14 audit: a space failure is named from its result code even when the raw OS
+            // text is unclassified; an unclassified sha failure keeps the plain title.
+            && DownloadHistory.detailTitle(spaceRec1313)
+                .equals(Lang.f("update_dl_detail_title_fail", Lang.t("update_dl_reason_space")))
             && Lang.t("update_dl_detail_title_plain").equals(DownloadHistory.detailTitle(shaRec1313)),
-        "v1.3.13 dl detail: detailTitle adds the classified reason (HTTP 503) and stays plain when unclassified");
+        "v1.3.13/1.3.14 dl detail: detailTitle adds the classified reason (HTTP 503 · space by result code) and stays plain when unclassified");
     check(Lang.t("update_dl_next_space").equals(DownloadHistory.nextAction(spaceRec1313))
             && Lang.t("update_dl_next_verify").equals(DownloadHistory.nextAction(shaRec1313))
             && Lang.t("update_dl_next_offline").equals(DownloadHistory.nextAction(offlineRec1313))
@@ -3839,6 +3842,223 @@ public final class AppUpdaterTest {
                     + "GitHub 서버가 잠시 바쁠 수 있어요. 잠시 후 [다시 다운로드]를 눌러 주세요.")
                 .equals(msg5031313),
         "v1.3.13 strings: the Korean download-failure labels and composed detail body read as specified");
+
+
+    // ==================================================================== v1.3.14
+    // ---- v1.3.14 A. DownloadHistory.statsLine — recent 3 successes rate · average ms ----
+    Lang.setActive("ko");
+    long t0V1314 = 1_790_010_000_000L;
+    DownloadHistory.Record ok305 =
+        new DownloadHistory.Record("ok", t0V1314, 305L, "PadFont-1.3.14.apk", "");
+    DownloadHistory.Record fail1003 =
+        new DownloadHistory.Record("failed", t0V1314, 1_003L, "", "HTTP 503 Service Unavailable");
+    DownloadHistory.Record space40 =
+        new DownloadHistory.Record("space", t0V1314, 40L, "", "No space left on device");
+    DownloadHistory.Record okNoMs =
+        new DownloadHistory.Record("ok", t0V1314, "PadFont-1.3.14.apk", "");
+    DownloadHistory.Record canceled50 =
+        new DownloadHistory.Record("canceled", t0V1314, 50L, "", "interrupted");
+    check("최근 3건 중 성공 1건 (33%) · 평균 449 ms"
+            .equals(DownloadHistory.statsLine(Arrays.asList(fail1003, ok305, space40)))
+            && "최근 3건 중 성공 1건 (33%) · 평균 189 ms"
+                .equals(
+                    DownloadHistory.statsLine(
+                        Arrays.asList(
+                            new DownloadHistory.Record("ok", t0V1314, 100L, "a.apk", ""),
+                            new DownloadHistory.Record("failed", t0V1314, 267L, "", "HTTP 503"),
+                            new DownloadHistory.Record("failed", t0V1314, 200L, "", "HTTP 503")))),
+        "v1.3.14 stats: 3 records with 1 success give 최근 3건 중 성공 1건 (33%) · 평균 <avg> ms (PadCTS v1.3.16 parity)");
+    check("".equals(DownloadHistory.statsLine(null))
+            && "".equals(DownloadHistory.statsLine(new ArrayList<DownloadHistory.Record>()))
+            && "".equals(DownloadHistory.statsLine(Arrays.asList((DownloadHistory.Record) null)))
+            && "".equals(DownloadHistory.statsLine(null)),
+        "v1.3.14 stats: null, empty or all-null lists give an empty line");
+    DownloadHistory.Record failNoMs =
+        new DownloadHistory.Record("failed", t0V1314, "", "HTTP 503");
+    check("최근 3건 중 성공 1건 (33%)"
+            .equals(
+                DownloadHistory.statsLine(
+                    Arrays.asList(
+                        okNoMs,
+                        failNoMs,
+                        new DownloadHistory.Record("canceled", t0V1314, "", "interrupted"))))
+            && "최근 2건 중 성공 2건 (100%)"
+                .equals(DownloadHistory.statsLine(Arrays.asList(okNoMs, okNoMs)))
+            && "최근 3건 중 성공 2건 (67%)"
+                .equals(DownloadHistory.statsLine(Arrays.asList(okNoMs, okNoMs, failNoMs))),
+        "v1.3.14 stats: records without an elapsed time count in the total; when none has one the average is omitted (rate-only sentence)");
+    check("최근 3건 중 성공 3건 (100%) · 평균 305 ms"
+            .equals(DownloadHistory.statsLine(Arrays.asList(ok305, ok305, ok305)))
+            && "최근 3건 중 성공 2건 (67%) · 평균 654 ms"
+                .equals(DownloadHistory.statsLine(Arrays.asList(ok305, okNoMs, fail1003)))
+            && "최근 3건 중 성공 3건 (100%) · 평균 305 ms"
+                .equals(
+                    DownloadHistory.statsLine(
+                        Arrays.asList(ok305, ok305, ok305, fail1003))),
+        "v1.3.14 stats: 3/3 is 100%, 0-ms records are excluded from the average, and only the newest 3 records count");
+    check("최근 3건 중 성공 0건 (0%) · 평균 1,003 ms"
+            .equals(DownloadHistory.statsLine(Arrays.asList(fail1003, fail1003, fail1003)))
+            && "최근 2건 중 성공 1건 (50%) · 평균 2 ms"
+                .equals(
+                    DownloadHistory.statsLine(
+                        Arrays.asList(
+                            new DownloadHistory.Record("ok", t0V1314, 1L, "a.apk", ""),
+                            new DownloadHistory.Record("failed", t0V1314, 2L, "", "HTTP 503")))),
+        "v1.3.14 stats: the average uses group separators and rounds half up (1.5 → 2 ms), 0 successes is 0%");
+    Lang.setActive("en");
+    check("Last 3 downloads: 1 succeeded (33%) · avg 449 ms"
+            .equals(DownloadHistory.statsLine(Arrays.asList(fail1003, ok305, space40)))
+            && "Last 2 downloads: 1 succeeded (50%)".equals(DownloadHistory.statsLine(Arrays.asList(okNoMs, failNoMs))),
+        "v1.3.14 stats: the statistics line is localized (English sample)");
+    Lang.setActive("ko");
+
+    // ---- v1.3.14 B. masked expected / actual SHA-256 prefixes (SmoothOS v0.5.5 parity) ----
+    String wantFull = "408e290bda558fecf8bf5031134cba5d64ac4d55b7aa29ee6cae21c908fd239d";
+    String gotFull = "fedcba9876543210abcdef0123456789fedcba9876543210abcdef0123456789";
+    check("408e290bda558fec".equals(DownloadHistory.cleanSha(wantFull))
+            && "408e290bda558fec".equals(DownloadHistory.cleanSha("  408E290B DA55-8FEC ..."))
+            && "".equals(DownloadHistory.cleanSha("zzz"))
+            && "".equals(DownloadHistory.cleanSha(null))
+            && DownloadHistory.cleanSha(wantFull + "ffff").length() == DownloadHistory.MAX_SHA_STORE_CHARS,
+        "v1.3.14 sha: cleanSha keeps only lower-case hex digits, at most 16 per digest");
+    check("408e290b…".equals(DownloadHistory.shaPrefix(wantFull))
+            && "fedcba98…".equals(DownloadHistory.shaPrefix(gotFull))
+            && "abc…".equals(DownloadHistory.shaPrefix("abc"))
+            && "408e…".equals(DownloadHistory.shaPrefix("ZZ 408e"))
+            && "".equals(DownloadHistory.shaPrefix(""))
+            && "".equals(DownloadHistory.shaPrefix(null)),
+        "v1.3.14 sha: shaPrefix shows the first 8 hex digits plus one ellipsis (short or missing digests never fake a prefix)");
+    check("SHA 기대 408e290b… · 실제 fedcba98…".equals(DownloadHistory.shaSummaryLine(wantFull, gotFull))
+            && "".equals(DownloadHistory.shaSummaryLine("", gotFull))
+            && "".equals(DownloadHistory.shaSummaryLine(wantFull, null))
+            && "".equals(DownloadHistory.shaSummaryLine(null, null)),
+        "v1.3.14 sha: shaSummaryLine reads SHA 기대 01234567… · 실제 fedcba98… and is empty when either side is missing");
+    Lang.setActive("en");
+    check("SHA expected 408e290b… · actual fedcba98…".equals(DownloadHistory.shaSummaryLine(wantFull, gotFull)),
+        "v1.3.14 sha: the SHA summary line is localized");
+    Lang.setActive("ko");
+    String shaJson =
+        DownloadHistory.append(
+            "", "sha", t0V1314, 101L, "", "SHA-256 verification failed", wantFull, gotFull);
+    java.util.List<DownloadHistory.Record> shaParsed = DownloadHistory.parse(shaJson);
+    check(shaJson.contains("\"shaWant\":\"408e290bda558fec\"")
+            && shaJson.contains("\"shaGot\":\"fedcba9876543210\"")
+            && shaParsed.size() == 1
+            && "408e290bda558fec".equals(shaParsed.get(0).shaExpected)
+            && "fedcba9876543210".equals(shaParsed.get(0).shaActual),
+        "v1.3.14 sha record: a checksum failure stores and parses only 16 hex digits per side (shaWant / shaGot)");
+    String shaMsg = DownloadHistory.detailMessage(shaParsed.get(0), "12-29 23:50");
+    check(shaMsg.contains("SHA 기대 408e290b… · 실제 fedcba98…")
+            && shaMsg.indexOf("SHA 기대") > shaMsg.indexOf("SHA-256 verification failed")
+            && shaMsg.indexOf("SHA 기대") < shaMsg.indexOf(Lang.t("update_next_title"))
+            && !shaMsg.contains(wantFull)
+            && !shaMsg.contains(gotFull)
+            && !msg5031313.contains("SHA 기대"),
+        "v1.3.14 sha detail: the masked expected / actual SHA-256 prefixes sit between the reason and the next step, full digests never appear and other failures keep their body");
+    check(!DownloadHistory.append("", "ok", t0V1314, 100L, "PadFont-1.3.14.apk", "", wantFull, gotFull)
+                .contains("shaWant")
+            && !DownloadHistory.append("", "ok", t0V1314, 100L, "PadFont-1.3.14.apk", "", wantFull, gotFull)
+                .contains("shaGot")
+            && !DownloadHistory.append("", "canceled", t0V1314, 100L, "", "interrupted", wantFull, gotFull)
+                .contains("shaWant"),
+        "v1.3.14 sha record: a success or cancel never keeps a SHA-256 summary");
+    java.util.List<DownloadHistory.Record> tamperShaList =
+        DownloadHistory.parse(
+            "[{\"result\":\"sha\",\"at\":" + t0V1314 + ",\"shaWant\":12345,\"shaGot\":{\"x\":1}}]");
+    check(tamperShaList.size() == 1
+            && "".equals(tamperShaList.get(0).shaExpected)
+            && "".equals(tamperShaList.get(0).shaActual)
+            && "".equals(
+                DownloadHistory.shaSummaryLine(
+                    tamperShaList.get(0).shaExpected, tamperShaList.get(0).shaActual)),
+        "v1.3.14 sha record: non-string shaWant / shaGot values are ignored and no partial summary is shown");
+    String wcSha = "";
+    for (int i = 0; i < 3; i++) {
+      wcSha =
+          DownloadHistory.append(
+              wcSha,
+              "sha",
+              t0V1314 + i,
+              600_000L,
+              repeat('a', 200) + ".apk",
+              repeat('b', 500),
+              wantFull,
+              gotFull);
+    }
+    check(wcSha.length() <= DownloadHistory.MAX_RAW_CHARS
+            && DownloadHistory.parse(wcSha).size() == 3
+            && DownloadHistory.parse(wcSha).get(0).shaActual.length() == 16
+            && noLoneSurrogate(wcSha),
+        "v1.3.14 sha record: 3 worst-case records with a 200-char reason and both SHA summaries stay inside MAX_RAW_CHARS and round-trip");
+
+    // ---- v1.3.14 C. detailRowA11y + space title + statistics in the diagnostics report ----
+    check(DownloadHistory.detailRowA11y(http503Rec1313, "12-29 21:40")
+            .equals(
+                DownloadHistory.detailA11y(http503Rec1313, "12-29 21:40")
+                    + ". "
+                    + Lang.t("update_dl_longpress_a11y"))
+            && DownloadHistory.detailRowA11y(okRec1313, "12-29 21:40")
+                .equals(DownloadHistory.line(okRec1313, "12-29 21:40"))
+            && "".equals(DownloadHistory.detailRowA11y(null, "12-29 21:40")),
+        "v1.3.14 row a11y: a failed row adds the long-press copy hint to the tap hint; ok rows keep their plain line");
+    check(DownloadHistory.detailTitle(spaceRec1313)
+            .equals("다운로드 실패 상세 · 저장 공간 부족")
+            && DownloadHistory.detailTitle(spaceRec1313)
+                .equals(Lang.f("update_dl_detail_title_fail", Lang.t("update_dl_reason_space"))),
+        "v1.3.14 audit: a space failure names 저장 공간 부족 in the detail title from its result code even when the OS text is unclassified");
+    String diagStats1314 = DownloadHistory.statsLine(Arrays.asList(ok305, fail1003, space40));
+    java.util.List<String> diagDlLines1314 =
+        Arrays.asList("성공 · 12-29 23:20 · 305 ms · PadFont-1.3.14.apk");
+    String diag10V1314 =
+        UpdateHistory.diagnostics(
+            "1.3.14", "last", "v1.3.14 · 최신", "0.62 MB", "", "408e290b…fd239d",
+            new ArrayList<String>(), "", "", diagDlLines1314);
+    String diag11V1314 =
+        UpdateHistory.diagnostics(
+            "1.3.14", "last", "v1.3.14 · 최신", "0.62 MB", "", "408e290b…fd239d",
+            new ArrayList<String>(), "", "", diagDlLines1314, diagStats1314);
+    int statsIdx1314 = diag11V1314.indexOf(Lang.t("update_diag_dl_stats") + ": " + diagStats1314);
+    check(statsIdx1314 > diag11V1314.indexOf("PadFont-1.3.14.apk")
+            && statsIdx1314 < diag11V1314.indexOf(Lang.t("update_diag_signer"))
+            && diag11V1314.contains(diagStats1314)
+            && UpdateHistory.diagnostics(
+                    "1.3.14", "last", "v1.3.14 · 최신", "0.62 MB", "", "408e290b…fd239d",
+                    new ArrayList<String>(), "", "", diagDlLines1314, "")
+                .equals(diag10V1314)
+            && UpdateHistory.diagnostics(
+                    "1.3.14", "last", "v1.3.14 · 최신", "0.62 MB", "", "408e290b…fd239d",
+                    new ArrayList<String>(), "", "", diagDlLines1314, diagStats1314)
+                .contains("다운로드 통계: 최근 3건 중 성공 1건 (33%) · 평균 449 ms"),
+        "v1.3.14 diagnostics: the download statistics line sits right after the download-record block and an empty value keeps the 10-argument report identical");
+
+    // ---- v1.3.14 D. new 6-language strings + source purity ----
+    for (String key : new String[] {"update_dl_stats", "update_dl_stats_rate", "update_diag_dl_stats",
+        "update_dl_detail_copy_btn", "update_dl_longpress_a11y", "update_dl_detail_copied_toast",
+        "update_dl_copy_empty", "update_dl_reason_space", "update_dl_detail_sha"}) {
+      check(Lang.hasKey(key) && !Lang.t("ko", key).equals(key) && !Lang.t("en", key).equals(key)
+              && !Lang.t("zh", key).equals(key) && !Lang.t("ja", key).equals(key)
+              && !Lang.t("ru", key).equals(key) && !Lang.t("th", key).equals(key),
+          "v1.3.14: Lang has the 6-language string " + key);
+    }
+    check("복사".equals(Lang.t("ko", "update_dl_detail_copy_btn"))
+            && "다운로드 통계".equals(Lang.t("ko", "update_diag_dl_stats"))
+            && "다운로드 실패 상세를 복사했어요.".equals(Lang.t("ko", "update_dl_detail_copied_toast"))
+            && "복사할 내용이 없어요.".equals(Lang.t("ko", "update_dl_copy_empty"))
+            && "저장 공간 부족".equals(Lang.t("ko", "update_dl_reason_space"))
+            && "길게 눌러 상세를 복사합니다".equals(Lang.t("ko", "update_dl_longpress_a11y"))
+            && "최근 3건 중 성공 1건 (33%) · 평균 189 ms"
+                .equals(Lang.format("ko", "update_dl_stats", 3, 1, 33, "189"))
+            && "최근 3건 중 성공 1건 (33%)".equals(Lang.format("ko", "update_dl_stats_rate", 3, 1, 33)),
+        "v1.3.14 strings: the Korean statistics, copy and SHA labels read as specified and format cleanly");
+    String dlSrcV1314 = read("src/dev/warage/padfont/DownloadHistory.java");
+    check(!dlSrcV1314.contains("import android")
+            && !dlSrcV1314.contains("MiB")
+            && !dlSrcV1314.contains("KiB")
+            && dlSrcV1314.contains("public static String statsLine(List<Record> records) {")
+            && dlSrcV1314.contains("public static String detailRowA11y(Record rec, String timeText) {")
+            && dlSrcV1314.contains("public static String shaSummaryLine(String expected, String actual) {")
+            && dlSrcV1314.contains("public static String cleanSha(String raw) {"),
+        "v1.3.14 source: DownloadHistory stays pure Java with statsLine / detailRowA11y / SHA summary helpers and no binary unit literals");
 
     System.out.println("PASS: AppUpdater + manifest JVM tests (" + checks + " checks)");
   }

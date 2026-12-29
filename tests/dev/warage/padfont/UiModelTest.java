@@ -838,9 +838,9 @@ public final class UiModelTest {
 
     // ---- 9. v1.2.8 version + documentation coherence (v1.2.7 history kept) ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.3.13\"")
-            && manifest.contains("android:versionCode=\"57\""),
-        "manifest is v1.3.13 / versionCode 57");
+    check(manifest.contains("android:versionName=\"1.3.14\"")
+            && manifest.contains("android:versionCode=\"58\""),
+        "manifest is v1.3.14 / versionCode 58");
     String changelog = read("CHANGELOG.md");
     check(changelog.contains("## v1.3.8") && changelog.contains("## v1.3.7") && changelog.contains("## v1.3.6") && changelog.contains("## v1.3.5") && changelog.contains("## v1.3.4") && changelog.contains("## v1.3.3") && changelog.contains("## v1.3.2") && changelog.contains("## v1.3.1") && changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
             && changelog.contains("## v1.2.5") && changelog.contains("## v1.2.4")
@@ -2348,10 +2348,10 @@ public final class UiModelTest {
             && copyMethod.contains("cm.setPrimaryClip(clip);")
             && copyMethod.contains("catch (RuntimeException e) {\n      return false;\n    }"),
         "v1.3.4 clipboard: null/empty text is refused, a null manager/ClipData or exception returns false");
-    check(countOf(mainV133, "Lang.t(copied ?") == 8
-            && countOf(mainV133, "\"copy_failed_toast\"") == 8
+    check(countOf(mainV133, "Lang.t(copied ?") == 9
+            && countOf(mainV133, "\"copy_failed_toast\"") == 9
             && !mainV133.contains("private void copyToClipboard") ,
-        "v1.3.4/v1.3.6 clipboard: all 8 copy/fallback toasts (7 from v1.3.4 + the v1.3.6 diagnostics toastCopied helper) pick the success or copy_failed_toast string from the boolean result");
+        "v1.3.4/v1.3.6/v1.3.14 clipboard: all 9 copy/fallback toasts (7 from v1.3.4 + the v1.3.6 diagnostics toastCopied helper + v1.3.14 copyDownloadDetail) pick the success or copy_failed_toast string from the boolean result");
     String buildUpdateV134 = methodBody(mainV133, "private void buildUpdateCard(LinearLayout body)");
     check(buildUpdateV134.contains("if (!(lastUpdateHadNewer && !lastUpdateTag.isEmpty())")
             && buildUpdateV134.contains("clearNotesToggle(uiPrefs);")
@@ -2734,8 +2734,7 @@ public final class UiModelTest {
             && startUpdateV139.contains("if (AppUpdater.isInterruptError(msg)) {")
             && startUpdateV139.contains("message = Lang.t(\"update_download_canceled\");")
             && startUpdateV139.contains("Thread.interrupted();")
-            && startUpdateV139.contains("if (UPDATE_DOWNLOAD_THREAD == self) {")
-            && startUpdateV139.contains("UPDATE_DOWNLOAD_THREAD = null;")
+            && startUpdateV139.contains("if (UPDATE_DOWNLOAD_THREAD == self) UPDATE_DOWNLOAD_THREAD = null;")
             && mainV139.contains("private void cancelUpdateDownload()")
             && mainV139.contains("updateMessage = Lang.t(\"update_download_canceling\");")
             && mainV139.contains("if (t != null) t.interrupt();")
@@ -2926,8 +2925,8 @@ public final class UiModelTest {
             && diagV1311.contains("UpdateHistory.collapseStateLine(")
             && diagV1311.contains("safeBoolPref(uiPrefs, P_UPDATE_HISTORY_OPEN, false)")
             && diagV1311.contains("DownloadHistory.line(dlRec, formatHistoryTime(dlRec.atMs))")
-            && diagV1311.contains("histLines,\n        filterStats,\n        collapseLine,\n        downloadLines);"),
-        "v1.3.11 diagnostics: [진단 복사]/[진단 공유] add the filter stats, collapse state and the stored last download result");
+            && diagV1311.contains("histLines,\n        filterStats,\n        collapseLine,\n        downloadLines,\n        dlStats);"),
+        "v1.3.11/1.3.14 diagnostics: [진단 복사]/[진단 공유] add the filter stats, collapse state, the stored last download records and their statistics line");
     check(mainV1311.contains("private static final String P_UPDATE_LAST_DL_AT = \"update_last_download_at\";")
             && mainV1311.contains("private static final String P_UPDATE_LAST_DL_RESULT = \"update_last_download_result\";")
             && mainV1311.contains("private static final String P_UPDATE_LAST_DL_FILE = \"update_last_download_file\";")
@@ -2936,7 +2935,7 @@ public final class UiModelTest {
             && startV1311.contains(".putLong(P_UPDATE_LAST_DL_AT, finishedAt)")
             && startV1311.contains(".putString(P_UPDATE_LAST_DL_RESULT, resultCode)")
             && startV1311.contains(".putString(P_UPDATE_LAST_DL_FILE, ok ? apkName : \"\")")
-            && startV1311.contains(".putString(\n                    P_UPDATE_LAST_DL_DETAIL,\n                    Diagnostics.clip(detail == null ? \"\" : detail, 200))")
+            && startV1311.contains(".putString(\n                      P_UPDATE_LAST_DL_DETAIL,\n                      Diagnostics.clip(detail == null ? \"\" : detail, 200))")
             && startV1311.contains("resultCode = \"ok\";")
             && startV1311.contains("resultCode = \"canceled\";")
             && startV1311.contains("resultCode = \"space\";")
@@ -2964,8 +2963,8 @@ public final class UiModelTest {
             && mainV1311.contains("private static volatile boolean updateDownloadCanceling;")
             && mainV1311.contains("private static final class DownloadProgress {")
             && mainV1311.contains("private static volatile DownloadProgress downloadProgress =")
-            && startV1311.contains("if (updateDownloadCancelRequested) {\n            // v1.3.11 audit: a cancel that landed before this worker started is honoured here.\n            updateDownloadCancelRequested = false;\n            self.interrupt();\n          }")
-            && startV1311.contains("updateDownloadCancelRequested = false;\n    updateDownloadCanceling = false;\n    resetDownloadProgress();")
+            && startV1311.contains("synchronized (UPDATE_CANCEL_LOCK) {\n            UPDATE_DOWNLOAD_THREAD = self;\n            if (updateDownloadCancelRequested) {\n              // v1.3.11 audit: a cancel that landed before this worker started is honoured here.\n              updateDownloadCancelRequested = false;\n              self.interrupt();\n            }\n          }")
+            && startV1311.contains("synchronized (UPDATE_CANCEL_LOCK) {\n      updateDownloadCancelRequested = false;\n      updateDownloadCanceling = false;\n    }\n    resetDownloadProgress();")
             && cancelV1311.contains("updateDownloadCancelRequested = true;")
             && cancelV1311.contains("updateDownloadCanceling = true;")
             && cancelV1311.indexOf("updateDownloadCanceling = true;") < cancelV1311.indexOf("t.interrupt();")
@@ -3181,15 +3180,15 @@ public final class UiModelTest {
         "v1.3.12 card: [기록 비우기] confirms the count, clears only the download history and re-renders");
     check(startV1312.contains("DownloadHistory.append(")
             && startV1312.contains("safeStringPref(sp, P_UPDATE_DOWNLOAD_HISTORY, \"\")")
-            && startV1312.contains(".putString(\n                    P_UPDATE_DOWNLOAD_HISTORY,")
+            && startV1312.contains(".putString(\n                      P_UPDATE_DOWNLOAD_HISTORY,")
             && startV1312.contains("final long finishedAt = System.currentTimeMillis();")
             && startV1312.contains(".putLong(P_UPDATE_LAST_DL_AT, finishedAt)"),
         "v1.3.12 storage: the worker's guarded prefs edit appends the outcome to the structured download history next to the legacy single keys");
     check(diagV1312.contains("java.util.List<String> downloadLines = new java.util.ArrayList<>();")
             && diagV1312.contains("downloadLines.add(DownloadHistory.line(dlRec, formatHistoryTime(dlRec.atMs)));")
-            && diagV1312.contains("collapseLine,\n        downloadLines);")
+            && diagV1312.contains("collapseLine,\n        downloadLines,\n        dlStats);")
             && !diagV1312.contains("lastDlLine"),
-        "v1.3.12 diagnostics: [진단 복사]/[진단 공유] pass the recent download records as the 11-argument report block");
+        "v1.3.12/1.3.14 diagnostics: [진단 복사]/[진단 공유] pass the recent download records and their statistics line as the 12-argument report block");
 
     // 6. audit: start order, cancel window, late cancel, canceling guards
     int beginIdx1312 = startV1312.indexOf("UPDATE_DOWNLOAD.begin(updateDelivery())");
@@ -3203,9 +3202,10 @@ public final class UiModelTest {
             && cancelV1312.indexOf("updateDownloadCanceling = true;") < cancelV1312.indexOf("t.interrupt();"),
         "v1.3.12 audit: a cancel while the result is already being delivered (DELIVERING) is ignored and a repeated cancel is a no-op");
     check(countOf(deliveryV1312, "if (isDestroyed() || isFinishing() || updateDownloadCanceling) return;") == 3
-            && deliveryV1312.contains("final boolean cancelRequested = updateDownloadCanceling;")
+            && deliveryV1312.contains("final boolean cancelRequested;")
+            && deliveryV1312.contains("cancelRequested = updateDownloadCanceling;")
             && deliveryV1312.contains("if (updateProgressBar != null) updateProgressBar.setVisibility(View.GONE);")
-            && deliveryV1312.indexOf("final boolean cancelRequested = updateDownloadCanceling;")
+            && deliveryV1312.indexOf("cancelRequested = updateDownloadCanceling;")
                 < deliveryV1312.indexOf("updateDownloadCanceling = false;")
             && deliveryV1312.contains("UpdateProgress.cancelOutcome(cancelRequested, ok, interrupted)")
             && deliveryV1312.contains("UpdateProgress.CANCEL_TOO_LATE")
@@ -3260,9 +3260,9 @@ public final class UiModelTest {
                 "final String dlLine =\n            \"\\u2022 \" + DownloadHistory.line(dlRec, formatHistoryTime(dlRec.atMs));")
             && cardV1313.contains("if (DownloadHistory.isFailure(dlRec)) {")
             && cardV1313.contains(
-                "Views.detailRow(\n              body,\n              dlLine,\n              DownloadHistory.detailA11y(dlRec, dlTime),\n              () -> showDownloadHistoryDetail(dlRec, dlTime));")
+                "Views.detailRow(\n              body,\n              dlLine,\n              DownloadHistory.detailRowA11y(dlRec, dlTime),\n              () -> showDownloadHistoryDetail(dlRec, dlTime),\n              () -> copyDownloadDetail(DownloadHistory.detailMessage(dlRec, dlTime)));")
             && cardV1313.contains("} else {\n          Views.caption(body, dlLine);\n        }"),
-        "v1.3.13 card: failed download rows are 48 dp tappable detail rows with TalkBack descriptions; ok/canceled stay captions");
+        "v1.3.13/1.3.14 card: failed download rows are 48 dp tappable detail rows with TalkBack descriptions (tap = detail, long-press = copy); ok/canceled stay captions");
     check(viewsV1313.contains(
                 "static LinearLayout detailRow(\n      LinearLayout parent, String value, String contentDesc, Runnable action) {")
             && viewsV1313.contains("row.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));")
@@ -3316,10 +3316,13 @@ public final class UiModelTest {
             && startV1313.contains("final long finishedAt = System.currentTimeMillis();")
             && startV1313.contains(".putLong(P_UPDATE_LAST_DL_AT, finishedAt)")
             && !startV1313.contains("System.currentTimeMillis(),")
-            && startV1313.contains("finishedAt,\n                        elapsedMs,\n                        ok ? apkName : \"\","),
+            && startV1313.contains("finishedAt,\n                          elapsedMs,\n                          ok ? apkName : \"\",\n                          detail == null ? \"\" : detail,\n                          shaWant,\n                          shaGot))"),
         "v1.3.13 worker: the download is timed with System.nanoTime (elapsedMs computed in finally on every exit) and one finishedAt stamps both the single last-download keys and the history record");
-    check(startV1313.contains("if (UPDATE_DOWNLOAD_THREAD == self) {\n              updateDownloadCancelRequested = false;\n              UPDATE_DOWNLOAD_THREAD = null;\n            }"),
-        "v1.3.13 audit: only the worker that still owns UPDATE_DOWNLOAD_THREAD clears the early-cancel request (an older worker can no longer erase a newer download's cancel)");
+    check(startV1313.contains("if (UPDATE_DOWNLOAD_THREAD == self) UPDATE_DOWNLOAD_THREAD = null;")
+            && startV1313.contains("synchronized (UPDATE_CANCEL_LOCK) {\n            UPDATE_DOWNLOAD_THREAD = self;")
+            && startV1313.contains("synchronized (UPDATE_CANCEL_LOCK) {\n            UPDATE_DOWNLOAD.complete();\n          }")
+            && startV1313.contains("synchronized (UPDATE_DOWNLOAD_HISTORY_LOCK) {"),
+        "v1.3.13/1.3.14 audit: only the worker that still owns UPDATE_DOWNLOAD_THREAD clears the reference; the cancel flags and complete() share UPDATE_CANCEL_LOCK and the history write holds UPDATE_DOWNLOAD_HISTORY_LOCK (PadCTS v1.3.16 parity)");
     String infoXml1313 = read("res/drawable/op_ic_info.xml");
     String closeXml1313 = read("res/drawable/op_ic_close.xml");
     String accordion1313 =
@@ -3393,6 +3396,165 @@ public final class UiModelTest {
     check(readmes1313,
         "all six READMEs + GUIDE carry the v1.3.13 summary and the v1.3.13 release notes link");
 
+
+    // ---- v1.3.14: download statistics line + detail [복사] / long-press copy + ScrollView + SHA summary + cancel/history locks ----
+    String mainV1314 = read("src/dev/warage/padfont/MainActivity.java");
+    String viewsV1314 = read("src/dev/warage/padfont/Views.java");
+    String cardV1314 = methodBody(mainV1314, "private void buildUpdateCard(LinearLayout body)");
+    String detailV1314 = methodBody(mainV1314, "private void showDownloadHistoryDetail(");
+    String copyDetailV1314 = methodBody(mainV1314, "private void copyDownloadDetail(String text)");
+    String startV1314 = methodBody(mainV1314, "private void startUpdate(final AppUpdater.Release rel)");
+    String cancelV1314 = methodBody(mainV1314, "private void cancelUpdateDownload()");
+    String deliveryV1314 = methodBody(mainV1314, "private UpdateDelivery updateDelivery()");
+    String clearDlV1314 = methodBody(mainV1314, "private void clearDownloadHistory()");
+    String diagV1314 = methodBody(mainV1314, "private String buildUpdateDiagnostics()");
+    check(cardV1314.contains("String dlStats = DownloadHistory.statsLine(downloadHistory);")
+            && cardV1314.contains("if (!dlStats.isEmpty()) Views.caption(body, dlStats);")
+            && cardV1314.indexOf("Lang.f(\"update_dl_history_title\", downloadHistory.size())")
+                < cardV1314.indexOf("DownloadHistory.statsLine(downloadHistory)")
+            && cardV1314.indexOf("DownloadHistory.statsLine(downloadHistory)")
+                < cardV1314.indexOf("DownloadHistory.detailRowA11y(dlRec, dlTime)")
+            && cardV1314.contains("DownloadHistory.detailRowA11y(dlRec, dlTime),")
+            && cardV1314.contains("() -> copyDownloadDetail(DownloadHistory.detailMessage(dlRec, dlTime)));"),
+        "v1.3.14 card: the download statistics line sits under the history title and a failed row's tap opens the detail while a long press copies it");
+    check(viewsV1314.contains(
+                "static LinearLayout detailRow(\n      LinearLayout parent,\n      String value,\n      String contentDesc,\n      Runnable action,\n      Runnable longPressAction) {")
+            && viewsV1314.contains("return detailRow(parent, value, contentDesc, action, null);")
+            && viewsV1314.contains("if (longPressAction != null) {")
+            && viewsV1314.contains("row.setLongClickable(true);")
+            && viewsV1314.contains("row.setOnLongClickListener(")
+            && viewsV1314.indexOf("row.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));")
+                < viewsV1314.indexOf("if (longPressAction != null) {"),
+        "v1.3.14 row: Views.detailRow keeps the 48 dp tap row and adds an optional long-press action (failed row long press = copy)");
+    check(viewsV1314.contains("static ScrollView cappedScroll(Context c, View content, int maxPx) {")
+            && viewsV1314.contains("if (cap <= 0) {")
+            && viewsV1314.contains(
+                "View.MeasureSpec.makeMeasureSpec(cap, View.MeasureSpec.AT_MOST));")
+            && viewsV1314.contains("sv.setFillViewport(false);")
+            && viewsV1314.contains("sv.addView("),
+        "v1.3.14 ScrollView: Views.cappedScroll caps the dialog body height (AT_MOST cap; a missing height falls back to the normal measure)");
+    check(detailV1314.contains("final Runnable copyDetail = () -> copyDownloadDetail(msg);")
+            && detailV1314.contains("Views.cappedScroll(")
+            && detailV1314.contains("Views.dp(this, 420),")
+            && detailV1314.contains("heightPixels * 0.5f")
+            && detailV1314.contains("Lang.t(\"update_dl_detail_copy_btn\"),")
+            && detailV1314.contains(
+                "if (holder[0] != null) holder[0].dismiss();\n          copyDetail.run();")
+            && detailV1314.contains("Lang.t(\"update_detail_close\")")
+            && detailV1314.contains("Lang.t(\"update_dl_retry_btn\")")
+            && detailV1314.contains("Views.primaryButton(")
+            && detailV1314.indexOf("update_dl_detail_copy_btn")
+                < detailV1314.indexOf("update_detail_close")
+            && detailV1314.indexOf("update_detail_close")
+                < detailV1314.indexOf("update_dl_retry_btn"),
+        "v1.3.14 detail: [복사] · [닫기] · [다시 다운로드] stack in a column over a height-capped ScrollView body (360 dp keeps the buttons reachable)");
+    check(copyDetailV1314.contains("if (text == null || text.trim().isEmpty()) {")
+            && copyDetailV1314.contains("Lang.t(\"update_dl_copy_empty\")")
+            && copyDetailV1314.contains("boolean copied = copyToClipboard(text);")
+            && copyDetailV1314.contains(
+                "Lang.t(copied ? \"update_dl_detail_copied_toast\" : \"copy_failed_toast\")"),
+        "v1.3.14 copy: empty text says there is nothing to copy; the toast reports the clipboard's real result (copied or copy_failed_toast)");
+    check(mainV1314.contains("private static final Object UPDATE_CANCEL_LOCK = new Object();")
+            && mainV1314.contains("private static final Object UPDATE_DOWNLOAD_HISTORY_LOCK = new Object();")
+            && startV1314.contains(
+                "synchronized (UPDATE_CANCEL_LOCK) {\n      updateDownloadCancelRequested = false;\n      updateDownloadCanceling = false;\n    }\n    resetDownloadProgress();")
+            && startV1314.contains(
+                "synchronized (UPDATE_CANCEL_LOCK) {\n            UPDATE_DOWNLOAD_THREAD = self;")
+            && startV1314.contains("if (UPDATE_DOWNLOAD_THREAD == self) UPDATE_DOWNLOAD_THREAD = null;")
+            && startV1314.contains(
+                "synchronized (UPDATE_CANCEL_LOCK) {\n            UPDATE_DOWNLOAD.complete();\n          }")
+            && startV1314.contains("synchronized (UPDATE_DOWNLOAD_HISTORY_LOCK) {")
+            && startV1314.contains(
+                "synchronized (UPDATE_CANCEL_LOCK) {\n        UPDATE_DOWNLOAD.reset();\n        updateDownloadCancelRequested = false;\n        updateDownloadCanceling = false;\n      }")
+            && cancelV1314.contains("final Thread t;\n    synchronized (UPDATE_CANCEL_LOCK) {")
+            && cancelV1314.contains("t = UPDATE_DOWNLOAD_THREAD;")
+            && cancelV1314.indexOf("synchronized (UPDATE_CANCEL_LOCK)")
+                < cancelV1314.indexOf("updateDownloadCanceling = true;")
+            && cancelV1314.indexOf("updateDownloadCanceling = true;")
+                < cancelV1314.indexOf("if (t != null) t.interrupt();")
+            && deliveryV1314.contains(
+                "final boolean cancelRequested;\n        synchronized (UPDATE_CANCEL_LOCK) {\n          cancelRequested = updateDownloadCanceling;")
+            && deliveryV1314.contains(
+                "updateDownloadCancelRequested = false;\n          updateDownloadCanceling = false;\n        }\n        resetDownloadProgress();")
+            && clearDlV1314.contains("synchronized (UPDATE_DOWNLOAD_HISTORY_LOCK) {"),
+        "v1.3.14 locks: [다운로드 취소] · new-download flag reset · complete() · delivery capture share UPDATE_CANCEL_LOCK; the worker's finally only clears its own thread reference; history clear and append share UPDATE_DOWNLOAD_HISTORY_LOCK (PadCTS v1.3.16 parity)");
+    check(startV1314.contains("shaWant = expected;")
+            && startV1314.contains("shaGot = AppUpdater.sha256Hex(apk);")
+            && startV1314.indexOf("shaWant = expected;") < startV1314.indexOf("apk.delete();")
+            && startV1314.contains("shaWant,\n                          shaGot))")
+            && startV1314.contains("String shaWant = \"\";\n          String shaGot = \"\";"),
+        "v1.3.14 sha wiring: only a checksum mismatch reads the received file's SHA-256 and stores the masked expected / actual prefixes with the failure record");
+    check(diagV1314.contains("String dlStats = DownloadHistory.statsLine(dlHistory);")
+            && diagV1314.contains("downloadLines,\n        dlStats);")
+            && diagV1314.indexOf("DownloadHistory.statsLine(dlHistory)")
+                < diagV1314.indexOf("downloadLines,\n        dlStats);"),
+        "v1.3.14 diagnostics: buildUpdateDiagnostics passes the download statistics line to the 12-argument report");
+    String infoXml1314 = read("res/drawable/op_ic_info.xml");
+    String closeXml1314 = read("res/drawable/op_ic_close.xml");
+    check(infoXml1314.contains("M12,3 A9,9") && infoXml1314.contains("M12,11 V16.5 M12,7.5 V7.6") && infoXml1314.contains("android:strokeWidth=\"2\"")
+            && closeXml1314.contains("M7,7 L17,17 M17,7 L7,17")
+            && viewsV1314.contains("helpBtn.setMinimumWidth(dp(c, UiSpec.TOUCH_MIN));")
+            && viewsV1314.contains("header.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));"),
+        "v1.3.14 UI kept: the round ⓘ / × icons, the 48 dp help button and the whole 48 dp accordion header row stay in place");
+    for (String key : new String[] {"update_dl_stats", "update_dl_stats_rate", "update_diag_dl_stats",
+        "update_dl_detail_copy_btn", "update_dl_longpress_a11y", "update_dl_detail_copied_toast",
+        "update_dl_copy_empty", "update_dl_reason_space", "update_dl_detail_sha"}) {
+      double widest = 0;
+      String widestName = "";
+      for (String code : Lang.CODES) {
+        String text = sampleForBudget(code, key);
+        double w = estWidthDp(text, 14f) * 1.15;
+        if (w > widest) {
+          widest = w;
+          widestName = code;
+        }
+      }
+      int lines = (int) Math.ceil(widest / Math.max(1.0, NarrowLayout.cardContentWidthDp(360)));
+      check(lines <= 3,
+          "v1.3.14 budget: " + key + " wraps within 3 lines at 360 dp 1.15× (" + widestName + " "
+              + Math.round(widest) + "dp → " + lines + " lines)");
+    }
+    double maxCopyBtn1314 = 0;
+    double maxShaLine1314 = 0;
+    String maxShaName1314 = "";
+    for (String code : Lang.CODES) {
+      maxCopyBtn1314 =
+          Math.max(maxCopyBtn1314, estWidthDp(Lang.t(code, "update_dl_detail_copy_btn"), 15f) * 1.15);
+      String shaSample = sampleForBudget(code, "update_dl_detail_sha");
+      double w = estWidthDp(shaSample, 14f) * 1.15;
+      if (w > maxShaLine1314) {
+        maxShaLine1314 = w;
+        maxShaName1314 = code;
+      }
+    }
+    check(maxCopyBtn1314 <= 292f && maxCopyBtn1314 <= 488f,
+        "v1.3.14 budget: the [복사] label fits one line in the 292 dp / 488 dp dialog column at 1.15× ("
+            + Math.round(maxCopyBtn1314) + "dp)");
+    check(maxShaLine1314 <= 2 * 292f && maxShaLine1314 <= 488f,
+        "v1.3.14 budget: the SHA summary line fits 2 dialog lines at 360 dp and 1 line at 600 dp (1.15×, "
+            + maxShaName1314 + " " + Math.round(maxShaLine1314) + "dp)");
+    String notes1314 = read("docs/releases/v1.3.14.md");
+    check(notes1314.contains("PadFont v1.3.14") && notes1314.contains("PadFont-1.3.14.apk")
+            && notes1314.contains("versionCode 58") && notes1314.contains("statsLine")
+            && notes1314.contains("update_dl_detail_copy_btn") && notes1314.contains("shaSummaryLine")
+            && notes1314.contains("UPDATE_CANCEL_LOCK")
+            && notes1314.contains("UPDATE_DOWNLOAD_HISTORY_LOCK")
+            && notes1314.contains("v1.3.15") && notes1314.contains("302")
+            && !notes1314.contains("PLACEHOLDER"),
+        "docs/releases/v1.3.14.md exists and records the statistics line, [복사]/long-press copy, SHA prefixes, locks, the APK and v1.3.15 candidates");
+    check(read("CHANGELOG.md").contains("## v1.3.14")
+            && read("CHANGELOG.md").indexOf("## v1.3.14") < read("CHANGELOG.md").indexOf("## v1.3.13")
+            && read("docs/releases/v1.3.13.md").contains("v1.3.14"),
+        "CHANGELOG.md records v1.3.14 above v1.3.13 and the v1.3.13 notes keep their v1.3.14 candidates");
+    boolean readmes1314 = true;
+    for (String path : new String[] {"README.md", "GUIDE-v1.0.md", "docs/README.en.md",
+        "docs/README.zh.md", "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
+      String r = read(path);
+      if (!r.contains("v1.3.14") || !r.contains("releases/v1.3.14.md")) readmes1314 = false;
+    }
+    check(readmes1314,
+        "all six READMEs + GUIDE carry the v1.3.14 summary and the v1.3.14 release notes link");
+
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
   }
 
@@ -3431,6 +3593,12 @@ public final class UiModelTest {
         return Lang.format(code, key, 3);
       case "update_dl_detail_title_fail":
         return Lang.format(code, key, Lang.t(code, "update_reason_http_403"));
+      case "update_dl_stats":
+        return Lang.format(code, key, 3, 1, 33, "1,003");
+      case "update_dl_stats_rate":
+        return Lang.format(code, key, 3, 1, 33);
+      case "update_dl_detail_sha":
+        return Lang.format(code, key, "408e290b\u2026", "fedcba98\u2026");
       default:
         return Lang.t(code, key);
     }

@@ -135,6 +135,19 @@ public final class MainActivity extends Activity {
    */
   private static volatile boolean updateDownloadCanceling;
   /**
+   * v1.3.14 audit (PadCTS v1.3.16 · SmoothOS v0.5.5 parity): serialises [다운로드 취소] against
+   * the start of a new download and the worker's completion, so a cancel that loses the race to
+   * a finished download never leaves updateDownloadCanceling stuck true, and a cancel landing
+   * right after a new download began can never be wiped by the new download's flag reset.
+   */
+  private static final Object UPDATE_CANCEL_LOCK = new Object();
+  /**
+   * v1.3.14 audit (PadCTS v1.3.16 · NextStop v0.1.34 parity): guards the download-history pref
+   * read-modify-write (worker append vs. main-thread [기록 비우기]) so a clear can never be
+   * undone by a concurrent append or lose a record.
+   */
+  private static final Object UPDATE_DOWNLOAD_HISTORY_LOCK = new Object();
+  /**
    * v1.3.11: immutable download-progress snapshot (the worker replaces it, the UI reads it). One
    * volatile reference means the screen never sees a mixed state like retry=1 with the previous
    * try's byte count — retry, bytes and total always change together (PadCTS v1.3.13 parity).
@@ -2204,18 +2217,24 @@ public final class MainActivity extends Activity {
     java.util.List<DownloadHistory.Record> downloadHistory = downloadHistory();
     if (!downloadHistory.isEmpty()) {
       Views.caption(body, Lang.f("update_dl_history_title", downloadHistory.size()));
+      // v1.3.14 (PadCTS v1.3.16 parity): one line of recent download statistics right under the
+      // history title — 최근 3건 중 성공 1건 (33%) · 평균 189 ms.
+      String dlStats = DownloadHistory.statsLine(downloadHistory);
+      if (!dlStats.isEmpty()) Views.caption(body, dlStats);
       for (DownloadHistory.Record dlRec : downloadHistory) {
         final String dlLine =
             "\u2022 " + DownloadHistory.line(dlRec, formatHistoryTime(dlRec.atMs));
         if (DownloadHistory.isFailure(dlRec)) {
           // v1.3.13 (PadCTS v1.3.15 parity): tapping a failed download row (48 dp, TalkBack)
           // opens the detail dialog with the masked full reason, elapsed ms and [다시 다운로드].
+          // v1.3.14 (PadCTS v1.3.16 parity): long-pressing the same row copies the masked detail.
           final String dlTime = formatHistoryTime(dlRec.atMs);
           Views.detailRow(
               body,
               dlLine,
-              DownloadHistory.detailA11y(dlRec, dlTime),
-              () -> showDownloadHistoryDetail(dlRec, dlTime));
+              DownloadHistory.detailRowA11y(dlRec, dlTime),
+              () -> showDownloadHistoryDetail(dlRec, dlTime),
+              () -> copyDownloadDetail(DownloadHistory.detailMessage(dlRec, dlTime)));
         } else {
           Views.caption(body, dlLine);
         }
@@ -2632,16 +2651,20 @@ public final class MainActivity extends Activity {
    * fallback). The pending APK and the check history stay untouched.
    */
   private void clearDownloadHistory() {
-    try {
-      getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE)
-          .edit()
-          .remove(P_UPDATE_DOWNLOAD_HISTORY)
-          .remove(P_UPDATE_LAST_DL_AT)
-          .remove(P_UPDATE_LAST_DL_RESULT)
-          .remove(P_UPDATE_LAST_DL_FILE)
-          .remove(P_UPDATE_LAST_DL_DETAIL)
-          .apply();
-    } catch (RuntimeException ignored) {
+    // v1.3.14 audit (PadCTS v1.3.16 parity): the worker's history append holds the same lock, so
+    // a clear can never be undone by a concurrent append or lose a record.
+    synchronized (UPDATE_DOWNLOAD_HISTORY_LOCK) {
+      try {
+        getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .remove(P_UPDATE_DOWNLOAD_HISTORY)
+            .remove(P_UPDATE_LAST_DL_AT)
+            .remove(P_UPDATE_LAST_DL_RESULT)
+            .remove(P_UPDATE_LAST_DL_FILE)
+            .remove(P_UPDATE_LAST_DL_DETAIL)
+            .apply();
+      } catch (RuntimeException ignored) {
+      }
     }
   }
 
@@ -2671,14 +2694,18 @@ public final class MainActivity extends Activity {
   /**
    * v1.3.13 (PadCTS v1.3.15 parity): failure-detail dialog for one failed download-history row —
    * time · elapsed ms, result, the token-masked full reason (up to 200 chars) and the next step.
-   * A retryable failure with a known newer release also offers [다시 다운로드] (stacked column so
-   * the two labels never wrap at 360 dp / 1.15×); otherwise a single [닫기] button.
+   * v1.3.14 (PadCTS v1.3.16 · SmoothOS v0.5.4 parity): every failure dialog also offers [복사]
+   * (copies the same masked body with an honest toast) and its body scrolls inside a
+   * height-capped ScrollView. A retryable failure with a known newer release additionally offers
+   * [다시 다운로드] (stacked column so the labels never wrap at 360 dp / 1.15×); otherwise a
+   * single [닫기] button.
    */
   private void showDownloadHistoryDetail(
       final DownloadHistory.Record rec, final String timeText) {
     if (isDestroyed() || isFinishing() || rec == null || !DownloadHistory.isFailure(rec)) return;
     String msg = DownloadHistory.detailMessage(rec, timeText);
     if (msg.isEmpty()) return;
+    final Runnable copyDetail = () -> copyDownloadDetail(msg);
     LinearLayout box = new LinearLayout(this);
     box.setOrientation(LinearLayout.VERTICAL);
     box.setBackground(LiquidGlassDrawable.dialog(this));
@@ -2691,9 +2718,26 @@ public final class MainActivity extends Activity {
     body.setTextColor(ink(R.color.op_text_secondary));
     body.setLineSpacing(0, 1.18f);
     body.setPadding(0, Views.dp(this, UiSpec.GROUP_GAP), 0, Views.dp(this, UiSpec.GROUP_GAP));
-    box.addView(body);
+    // v1.3.14: the long reason (200 chars at 1.15×) scrolls inside a height-capped ScrollView so
+    // the [복사] / [닫기] / [다시 다운로드] buttons stay reachable on a 360 dp screen.
+    box.addView(
+        Views.cappedScroll(
+            this,
+            body,
+            Math.min(
+                Views.dp(this, 420),
+                (int) (getResources().getDisplayMetrics().heightPixels * 0.5f))));
     final AlertDialog[] holder = new AlertDialog[1];
     LinearLayout buttons = Views.buttonColumn(box);
+    // v1.3.14 (PadCTS v1.3.16 parity): [복사] sits on top of the stacked column (neutral ·
+    // [닫기] · [다시 다운로드]) and copies the same masked body the dialog shows.
+    Views.button(
+        buttons,
+        Lang.t("update_dl_detail_copy_btn"),
+        () -> {
+          if (holder[0] != null) holder[0].dismiss();
+          copyDetail.run();
+        });
     Views.button(
         buttons,
         Lang.t("update_detail_close"),
@@ -2720,6 +2764,25 @@ public final class MainActivity extends Activity {
       int width = (int) (getResources().getDisplayMetrics().widthPixels * 0.9f);
       w.setLayout(Math.min(width, Views.dp(this, 520)), ViewGroup.LayoutParams.WRAP_CONTENT);
     }
+  }
+
+  /**
+   * v1.3.14 (PadCTS v1.3.16 · SmoothOS v0.5.4 parity): copies the masked failure-detail body of
+   * a failed download (from the dialog's [복사] or a long press on the failed row). Empty text
+   * says there is nothing to copy instead of reporting a fake success; a missing or refusing
+   * clipboard says the copy failed.
+   */
+  private void copyDownloadDetail(String text) {
+    if (text == null || text.trim().isEmpty()) {
+      Toast.makeText(this, Lang.t("update_dl_copy_empty"), Toast.LENGTH_SHORT).show();
+      return;
+    }
+    boolean copied = copyToClipboard(text);
+    Toast.makeText(
+            this,
+            Lang.t(copied ? "update_dl_detail_copied_toast" : "copy_failed_toast"),
+            Toast.LENGTH_SHORT)
+        .show();
   }
 
   /**
@@ -2781,11 +2844,15 @@ public final class MainActivity extends Activity {
             currentFilter, hist, safeBoolPref(uiPrefs, P_UPDATE_HISTORY_OPEN, false));
     // v1.3.12: the single v1.3.11 last-download line becomes the recent structured download
     // records — the same lines the UPDATE card shows — listed under their own heading in the report.
+    java.util.List<DownloadHistory.Record> dlHistory = downloadHistory();
     java.util.List<String> downloadLines = new java.util.ArrayList<>();
-    for (DownloadHistory.Record dlRec : downloadHistory()) {
+    for (DownloadHistory.Record dlRec : dlHistory) {
       if (downloadLines.size() >= DownloadHistory.MAX_RECORDS) break;
       downloadLines.add(DownloadHistory.line(dlRec, formatHistoryTime(dlRec.atMs)));
     }
+    // v1.3.14 (PadCTS v1.3.16 parity): the one-line download statistics go into the report too —
+    // 최근 3건 중 성공 1건 (33%) · 평균 189 ms.
+    String dlStats = DownloadHistory.statsLine(dlHistory);
     return UpdateHistory.diagnostics(
         versionLabel(),
         lastLine,
@@ -2796,7 +2863,8 @@ public final class MainActivity extends Activity {
         histLines,
         filterStats,
         collapseLine,
-        downloadLines);
+        downloadLines,
+        dlStats);
   }
 
   /** v1.3.6: honest toast — the success sentence only when the clipboard really took the text. */
@@ -5195,8 +5263,13 @@ public final class MainActivity extends Activity {
     final String apkName = rel.apkName;
     updateDownloading = true;
     // v1.3.11: a new download starts with clean cancel flags and a zeroed progress snapshot.
-    updateDownloadCancelRequested = false;
-    updateDownloadCanceling = false;
+    // v1.3.14 audit (PadCTS v1.3.16 parity): begin() and the flag reset share UPDATE_CANCEL_LOCK
+    // with cancelUpdateDownload(), so a cancel landing right after begin() can never be wiped by
+    // this reset.
+    synchronized (UPDATE_CANCEL_LOCK) {
+      updateDownloadCancelRequested = false;
+      updateDownloadCanceling = false;
+    }
     resetDownloadProgress();
     updateMessage = Lang.t("update_downloading");
     saveUpdateState();
@@ -5206,11 +5279,16 @@ public final class MainActivity extends Activity {
       UPDATE_DOWNLOAD_WORKER.execute(
           () -> {
           final Thread self = Thread.currentThread();
-          UPDATE_DOWNLOAD_THREAD = self;
-          if (updateDownloadCancelRequested) {
-            // v1.3.11 audit: a cancel that landed before this worker started is honoured here.
-            updateDownloadCancelRequested = false;
-            self.interrupt();
+          // v1.3.14 audit (PadCTS v1.3.16 parity): the thread reference and the early-cancel
+          // check share UPDATE_CANCEL_LOCK with cancelUpdateDownload(), so [다운로드 취소] can
+          // never miss this worker between the two steps.
+          synchronized (UPDATE_CANCEL_LOCK) {
+            UPDATE_DOWNLOAD_THREAD = self;
+            if (updateDownloadCancelRequested) {
+              // v1.3.11 audit: a cancel that landed before this worker started is honoured here.
+              updateDownloadCancelRequested = false;
+              self.interrupt();
+            }
           }
           final File dir = new File(app.getCacheDir(), "updates");
           File apk = new File(dir, apkName);
@@ -5221,6 +5299,10 @@ public final class MainActivity extends Activity {
           // space · sha · failed) and its cleaned reason.
           String resultCode = "failed";
           String detail = "";
+          // v1.3.14 (SmoothOS v0.5.5 parity): masked expected / actual SHA-256 prefixes of a
+          // checksum failure (SHA 기대 01234567… · 실제 fedcba98…).
+          String shaWant = "";
+          String shaGot = "";
           // v1.3.13: monotonic download duration in ms (System.nanoTime around the retry core).
           long elapsedMs = 0L;
           long dlStartNanos = 0L;
@@ -5283,6 +5365,14 @@ public final class MainActivity extends Activity {
                   if (target != null) target.onVerifying();
                 });
             if (!AppUpdater.verifySha256(apk, expected)) {
+              // v1.3.14 (SmoothOS v0.5.5 parity): on a checksum mismatch read the received file's
+              // digest once more so the failure detail can show the masked prefixes of the
+              // expected and the actual SHA-256 (this second hash only runs on a mismatch).
+              shaWant = expected;
+              try {
+                shaGot = AppUpdater.sha256Hex(apk);
+              } catch (IOException ignored) {
+              }
               //noinspection ResultOfMethodCallIgnored
               apk.delete();
               apk = null;
@@ -5319,20 +5409,18 @@ public final class MainActivity extends Activity {
             apk = null;
             ok = false;
           } finally {
-            // v1.3.9: clear the interrupt flag so the pooled worker thread stays reusable, and
-            // forget this thread reference unless a newer download already took it over.
+            // v1.3.9: clear the interrupt flag so the pooled worker thread stays reusable.
             Thread.interrupted();
             // v1.3.13: record the monotonic duration on every exit (success, failure, cancel).
             if (dlStartNanos != 0L) {
               elapsedMs = UpdateProgress.elapsedMs(dlStartNanos, System.nanoTime());
             }
-            // v1.3.13 audit: only the worker that still owns UPDATE_DOWNLOAD_THREAD may clear the
-            // early-cancel request — an older worker finishing after a newer download took over
-            // must not erase the new download's [다운로드 취소] request.
-            if (UPDATE_DOWNLOAD_THREAD == self) {
-              updateDownloadCancelRequested = false;
-              UPDATE_DOWNLOAD_THREAD = null;
-            }
+            // v1.3.14 audit (PadCTS v1.3.16 · SmoothOS v0.5.5 parity): only this worker clears
+            // its own thread reference; the cancel flags are cleared by the main-thread delivery
+            // (onDownloaded) under UPDATE_CANCEL_LOCK so an old worker can never wipe a newer
+            // download's cancel request, and a cancel racing the completion is still seen as
+            // CANCEL_TOO_LATE.
+            if (UPDATE_DOWNLOAD_THREAD == self) UPDATE_DOWNLOAD_THREAD = null;
           }
           // v1.3.11: remember the last download outcome for the diagnostics report (time,
           // result code, file, cleaned reason). A damaged prefs file must not turn the
@@ -5340,33 +5428,47 @@ public final class MainActivity extends Activity {
           // v1.3.13 audit: one finish timestamp for both the single keys and the history record
           // (two System.currentTimeMillis() calls could differ by a millisecond).
           try {
-            SharedPreferences sp = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
-            final long finishedAt = System.currentTimeMillis();
-            sp.edit()
-                .putLong(P_UPDATE_LAST_DL_AT, finishedAt)
-                .putString(P_UPDATE_LAST_DL_RESULT, resultCode)
-                .putString(P_UPDATE_LAST_DL_FILE, ok ? apkName : "")
-                .putString(
-                    P_UPDATE_LAST_DL_DETAIL,
-                    Diagnostics.clip(detail == null ? "" : detail, 200))
-                // v1.3.12: the same edit appends the outcome to the structured three-record
-                // download history (result · time · elapsed ms · file · reason) shown on the card
-                // and report.
-                .putString(
-                    P_UPDATE_DOWNLOAD_HISTORY,
-                    DownloadHistory.append(
-                        safeStringPref(sp, P_UPDATE_DOWNLOAD_HISTORY, ""),
-                        resultCode,
-                        finishedAt,
-                        elapsedMs,
-                        ok ? apkName : "",
-                        detail == null ? "" : detail))
-                .apply();
+            // v1.3.14 audit (PadCTS v1.3.16 parity): the history read-modify-write and
+            // clearDownloadHistory() hold UPDATE_DOWNLOAD_HISTORY_LOCK so a clear can never be
+            // undone by a concurrent append.
+            synchronized (UPDATE_DOWNLOAD_HISTORY_LOCK) {
+              SharedPreferences sp = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
+              final long finishedAt = System.currentTimeMillis();
+              sp.edit()
+                  .putLong(P_UPDATE_LAST_DL_AT, finishedAt)
+                  .putString(P_UPDATE_LAST_DL_RESULT, resultCode)
+                  .putString(P_UPDATE_LAST_DL_FILE, ok ? apkName : "")
+                  .putString(
+                      P_UPDATE_LAST_DL_DETAIL,
+                      Diagnostics.clip(detail == null ? "" : detail, 200))
+                  // v1.3.12: the same edit appends the outcome to the structured three-record
+                  // download history (result · time · elapsed ms · file · reason) shown on the card
+                  // and report. v1.3.14: a sha failure also keeps the masked expected / actual
+                  // SHA-256 prefixes.
+                  .putString(
+                      P_UPDATE_DOWNLOAD_HISTORY,
+                      DownloadHistory.append(
+                          safeStringPref(sp, P_UPDATE_DOWNLOAD_HISTORY, ""),
+                          resultCode,
+                          finishedAt,
+                          elapsedMs,
+                          ok ? apkName : "",
+                          detail == null ? "" : detail,
+                          shaWant,
+                          shaGot))
+                  .apply();
+            }
           } catch (RuntimeException ignored) {
           }
           // v1.1.7: mark the flight deliverable first, then take the callback on the main
           // thread. A screen recreated in between still adopts and receives this result.
-          UPDATE_DOWNLOAD.complete();
+          // v1.3.14 audit (PadCTS v1.3.16 parity): complete() shares UPDATE_CANCEL_LOCK with
+          // cancelUpdateDownload(), so a [다운로드 취소] racing the completion either wins (the
+          // delivery handles it as CANCEL_TOO_LATE) or is refused — the canceling flag can never
+          // stay stuck true after the result is delivered.
+          synchronized (UPDATE_CANCEL_LOCK) {
+            UPDATE_DOWNLOAD.complete();
+          }
           final boolean fOk = ok;
           final File fApk = apk;
           final String fMessage = message;
@@ -5377,7 +5479,10 @@ public final class MainActivity extends Activity {
                 if (target != null) target.onDownloaded(fOk, fApk, fMessage, fToast);
                 else {
                   // v1.3.11: nobody to deliver to (screen gone) — clear the live progress state.
-                  updateDownloadCanceling = false;
+                  synchronized (UPDATE_CANCEL_LOCK) {
+                    updateDownloadCancelRequested = false;
+                    updateDownloadCanceling = false;
+                  }
                   resetDownloadProgress();
                 }
               });
@@ -5385,10 +5490,13 @@ public final class MainActivity extends Activity {
     } catch (RuntimeException e) {
       // v1.3.8 audit: a rejected execute() used to leave UPDATE_DOWNLOAD RUNNING and
       // updateDownloading true, so every later tap was ignored. Release both and report it.
-      UPDATE_DOWNLOAD.reset();
+      // v1.3.14 audit: the slot and the cancel flags are released together under the cancel lock.
+      synchronized (UPDATE_CANCEL_LOCK) {
+        UPDATE_DOWNLOAD.reset();
+        updateDownloadCancelRequested = false;
+        updateDownloadCanceling = false;
+      }
       updateDownloading = false;
-      updateDownloadCancelRequested = false;
-      updateDownloadCanceling = false;
       resetDownloadProgress();
       final String err = e.getMessage() == null ? e.toString() : e.getMessage();
       updateMessage = Lang.f("update_download_failed", err);
@@ -5430,14 +5538,22 @@ public final class MainActivity extends Activity {
     // v1.3.12 audit (PadCTS v1.3.14 parity): when the background work already finished and only
     // the main-thread delivery is pending there is nothing left to interrupt — keep the normal
     // result (the worker's verified APK) and re-render instead of pretending it was cancelled.
-    if (!UPDATE_DOWNLOAD.isBusy() || UPDATE_DOWNLOAD.isDelivering()) {
-      updateMessage = downloadProgressText();
-      saveUpdateState();
-      if (Tabs.SETTINGS.equals(tab)) render();
-      return;
+    // v1.3.14 audit (PadCTS v1.3.16 parity): the busy/delivering check and the flag set happen
+    // under UPDATE_CANCEL_LOCK, shared with the worker's complete() and the delivery's flag
+    // clear, so a cancel racing a finished download can never leave updateDownloadCanceling
+    // stuck true.
+    final Thread t;
+    synchronized (UPDATE_CANCEL_LOCK) {
+      if (!UPDATE_DOWNLOAD.isBusy() || UPDATE_DOWNLOAD.isDelivering()) {
+        updateMessage = downloadProgressText();
+        saveUpdateState();
+        if (Tabs.SETTINGS.equals(tab)) render();
+        return;
+      }
+      updateDownloadCancelRequested = true;
+      updateDownloadCanceling = true;
+      t = UPDATE_DOWNLOAD_THREAD;
     }
-    updateDownloadCancelRequested = true;
-    updateDownloadCanceling = true;
     updateMessage = Lang.t("update_download_canceling");
     saveUpdateState();
     if (Tabs.SETTINGS.equals(tab)) {
@@ -5447,7 +5563,6 @@ public final class MainActivity extends Activity {
         applyUpdateStateText();
       } else render();
     }
-    final Thread t = UPDATE_DOWNLOAD_THREAD;
     if (t != null) t.interrupt();
   }
 
@@ -5488,10 +5603,17 @@ public final class MainActivity extends Activity {
         // v1.3.12: capture the user's cancel request before the flight's flags are cleared — a
         // cancel that landed after the worker had already verified the APK must not open the
         // installer behind their back (CANCEL_TOO_LATE).
-        final boolean cancelRequested = updateDownloadCanceling;
-        // v1.3.11: the flight is over (even when this old screen is already gone) — clear the
-        // cancel flag and the progress snapshot before anything else.
-        updateDownloadCanceling = false;
+        // v1.3.14 audit (PadCTS v1.3.16 parity): the capture and clear share UPDATE_CANCEL_LOCK
+        // with cancelUpdateDownload() and complete(), so neither the flag nor the cancel request
+        // can slip between them.
+        final boolean cancelRequested;
+        synchronized (UPDATE_CANCEL_LOCK) {
+          cancelRequested = updateDownloadCanceling;
+          // v1.3.11: the flight is over (even when this old screen is already gone) — clear the
+          // cancel flags and the progress snapshot before anything else.
+          updateDownloadCancelRequested = false;
+          updateDownloadCanceling = false;
+        }
         resetDownloadProgress();
         // v1.3.12: the progress bar is hidden as soon as the download ends (complete, cancel, fail).
         if (updateProgressBar != null) updateProgressBar.setVisibility(View.GONE);

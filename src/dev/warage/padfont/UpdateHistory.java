@@ -787,7 +787,8 @@ public final class UpdateHistory {
         filterStatsLine,
         collapseLine,
         lastDownloadLine,
-        null);
+        null,
+        "");
   }
 
   /**
@@ -809,6 +810,38 @@ public final class UpdateHistory {
       String filterStatsLine,
       String collapseLine,
       List<String> downloadLines) {
+    return diagnostics(
+        appVersion,
+        lastLine,
+        latestLine,
+        apkSizeLine,
+        pendingLine,
+        installedFp,
+        historyLines,
+        filterStatsLine,
+        collapseLine,
+        downloadLines,
+        "");
+  }
+
+  /**
+   * v1.3.14 (PadCTS v1.3.16 parity): the same report with the one-line download statistics
+   * ({@code 최근 3건 중 성공 1건 (33%) · 평균 189 ms}, {@link DownloadHistory#statsLine(List)})
+   * added as its own labelled line right after the download-record block. An empty value adds
+   * nothing (identical to the 10-argument overload).
+   */
+  public static String diagnostics(
+      String appVersion,
+      String lastLine,
+      String latestLine,
+      String apkSizeLine,
+      String pendingLine,
+      String installedFp,
+      List<String> historyLines,
+      String filterStatsLine,
+      String collapseLine,
+      List<String> downloadLines,
+      String downloadStatsLine) {
     return buildDiagnostics(
         appVersion,
         lastLine,
@@ -820,7 +853,8 @@ public final class UpdateHistory {
         filterStatsLine,
         collapseLine,
         "",
-        downloadLines);
+        downloadLines,
+        downloadStatsLine);
   }
 
   private static String buildDiagnostics(
@@ -834,7 +868,8 @@ public final class UpdateHistory {
       String filterStatsLine,
       String collapseLine,
       String lastDownloadLine,
-      List<String> downloadLines) {
+      List<String> downloadLines,
+      String downloadStatsLine) {
     StringBuilder sb = new StringBuilder();
     sb.append(Lang.t("update_diag_title"));
     appendReportLine(sb, "update_diag_app", appVersion);
@@ -844,6 +879,7 @@ public final class UpdateHistory {
     appendReportLine(sb, "update_diag_pending", pendingLine);
     appendReportLine(sb, "update_diag_last_download", lastDownloadLine);
     appendDownloadLines(sb, downloadLines);
+    appendReportLine(sb, "update_diag_dl_stats", downloadStatsLine);
     appendReportLine(sb, "update_diag_signer", installedFp);
     appendReportLine(sb, "update_diag_filter_stats", filterStatsLine);
     appendReportLine(sb, "update_diag_collapse", collapseLine);
