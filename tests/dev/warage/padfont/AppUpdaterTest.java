@@ -41,7 +41,7 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.2.8".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.2.8");
+    check("PadFont/1.2.9".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.2.9");
     // v1.1.9: only a manual check / check-then-install shows the busy state (busy line +
     // disabled update buttons); the silent daily auto check must not touch the UI state.
     check(!AppUpdater.checkShowsBusy(false, false),
@@ -225,8 +225,8 @@ public final class AppUpdaterTest {
     String compact =
         "{\"tag_name\":\"v2.0.0\",\"name\":\"N\",\"body\":\"line1\\nline2\\u0021\","
             + "\"draft\":false,\"prerelease\":true,\"assets\":["
-            + "{\"name\":\"PadFont-9.9.9.apk.sha256\",\"size\":84,\"browser_download_url\":\"https://x/y.sha256\"},"
-            + "{\"name\":\"PadFont-9.9.9.apk\",\"size\":100,\"browser_download_url\":\"https://x/y.apk\",\"digest\":\"sha256:" + abcSha + "\"}"
+            + "{\"name\":\"PadFont-9.9.9.apk.sha256\",\"size\":84,\"browser_download_url\":\"https://github.com/WaraGe/PadFont/releases/download/v2.0.0/PadFont-9.9.9.apk.sha256\"},"
+            + "{\"name\":\"PadFont-9.9.9.apk\",\"size\":100,\"browser_download_url\":\"https://github.com/WaraGe/PadFont/releases/download/v2.0.0/PadFont-9.9.9.apk\",\"digest\":\"sha256:" + abcSha + "\"}"
             + "]}";
     AppUpdater.Release c = AppUpdater.parseLatestRelease(compact);
     check("2.0.0".equals(c.version), "compact JSON version");
@@ -235,7 +235,7 @@ public final class AppUpdaterTest {
     check("PadFont-9.9.9.apk".equals(c.apkName), "falls back to first PadFont-*.apk asset");
     check(abcSha.equals(c.digestSha256), "digest parsed without sha asset");
     check("PadFont-9.9.9.apk.sha256".equals(c.shaName)
-            && "https://x/y.sha256".equals(c.shaUrl),
+            && "https://github.com/WaraGe/PadFont/releases/download/v2.0.0/PadFont-9.9.9.apk.sha256".equals(c.shaUrl),
         "sha asset matched to the chosen apk");
 
     String noAssets = "{\"tag_name\":\"v3.0.0\",\"assets\":[]}";
@@ -277,7 +277,7 @@ public final class AppUpdaterTest {
     // ---- 6. Static source checks: timeouts, User-Agent, no cleartext ----
     String updaterSrc = read("src/dev/warage/padfont/AppUpdater.java");
     for (String needle : new String[] {
-      "https://api.github.com/repos/", "PadFont/1.2.8", "setConnectTimeout(connectTimeoutMs)",
+      "https://api.github.com/repos/", "PadFont/1.2.9", "setConnectTimeout(connectTimeoutMs)",
       "setReadTimeout(readTimeoutMs)", "MessageDigest.getInstance(\"SHA-256\")",
       "setRequestProperty(\"User-Agent\", USER_AGENT)", "MAX_NOTES_LINES = 6", "TIMEOUT_MS = 8000"
     }) {
@@ -321,7 +321,7 @@ public final class AppUpdaterTest {
       final int port = ss.getLocalPort();
       final String base = "http://127.0.0.1:" + port;
       Thread server = new Thread(() -> {
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < 14; i++) {
           try (Socket sock = ss.accept()) {
             InputStream in = sock.getInputStream();
             byte[] buf = new byte[1024];
@@ -342,6 +342,18 @@ public final class AppUpdaterTest {
                   .getBytes(StandardCharsets.ISO_8859_1));
             } else if (r.startsWith("GET /noredirect ")) {
               out.write("HTTP/1.1 500 Oops\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                  .getBytes(StandardCharsets.ISO_8859_1));
+            } else if (r.startsWith("GET /page200 ")) {
+              String page = "<html><body><a href=\"/WaraGe/PadFont/releases/tag/v1.2.5\">latest</a></body></html>";
+              out.write(("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: " + page.length()
+                  + "\r\nConnection: close\r\n\r\n" + page).getBytes(StandardCharsets.ISO_8859_1));
+            } else if (r.startsWith("GET /pagebad ")) {
+              String page = "<html><body><a href=\"/Other/Repo/releases/tag/v9.9.9\">latest</a></body></html>";
+              out.write(("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: " + page.length()
+                  + "\r\nConnection: close\r\n\r\n" + page).getBytes(StandardCharsets.ISO_8859_1));
+            } else if (r.startsWith("GET /evilredirect ")) {
+              out.write(("HTTP/1.1 302 Found\r\nLocation: https://evil.example/WaraGe/PadFont/releases/tag/v9.9.9\r\n"
+                  + "Content-Length: 0\r\nConnection: close\r\n\r\n")
                   .getBytes(StandardCharsets.ISO_8859_1));
             } else {
               out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
@@ -366,6 +378,16 @@ public final class AppUpdaterTest {
           AppUpdater.checkLatestFromUrls("v1.1.1", base + "/api403", base + "/noredirect");
       check(!bothFail.ok && bothFail.error.contains("403") && bothFail.error.contains("500"),
           "failure reports both the API and the fallback error");
+      AppUpdater.Result page200 =
+          AppUpdater.checkLatestFromUrls("v1.1.1", base + "/api403", base + "/page200");
+      check(page200.ok && page200.updateAvailable && "v1.2.5".equals(page200.release.tagName),
+          "v1.2.9: a 200 /releases/latest page body resolves this repository's tag");
+      AppUpdater.Result pageBad =
+          AppUpdater.checkLatestFromUrls("v1.1.1", base + "/api403", base + "/pagebad");
+      check(!pageBad.ok, "v1.2.9: a 200 page linking to another repository is rejected");
+      AppUpdater.Result evilRedirect =
+          AppUpdater.checkLatestFromUrls("v1.1.1", base + "/api403", base + "/evilredirect");
+      check(!evilRedirect.ok, "v1.2.9: a redirect Location to another host is rejected");
     }
 
     // ---- 6d. Pre-install compatibility rules (InstallCheck) ----
@@ -622,8 +644,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.2.8\""), "manifest versionName 1.2.8");
-    check(manifest.contains("android:versionCode=\"42\""), "manifest versionCode 42");
+    check(manifest.contains("android:versionName=\"1.2.9\""), "manifest versionName 1.2.9");
+    check(manifest.contains("android:versionCode=\"43\""), "manifest versionCode 43");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");
@@ -675,7 +697,7 @@ public final class AppUpdaterTest {
       "{\"tag_name\":\"v1.2.5\",\"name\":\"raw\nnewline\"}",
       "{\"tag_name\":123}",
       "{\"tag_name\":\"v1.2.5\",\"draft\":\"false\"}",
-      "{\"tag_name\":\"v1.2.5\",\"assets\":[{\"name\":\"PadFont-1.2.5.apk\",\"browser_download_url\":\"https://x/a.apk\",\"size\":\"100\"}]}",
+      "{\"tag_name\":\"v1.2.5\",\"assets\":[{\"name\":\"PadFont-1.2.5.apk\",\"browser_download_url\":\"https://github.com/WaraGe/PadFont/releases/download/v1.2.5/a.apk\",\"size\":\"100\"}]}",
       "{\"tag_name\":\"not-a-version\"}",
       "{\"tag_name\":\"v\"}"
     };
@@ -694,7 +716,7 @@ public final class AppUpdaterTest {
             + strictRejected + "/" + strictBad.length + ")");
     AppUpdater.Release strictOk =
         AppUpdater.parseLatestRelease(
-            "{\"tag_name\":\"v1.2.5\",\"draft\":false,\"prerelease\":false,\"assets\":[{\"name\":\"PadFont-1.2.5.apk\",\"size\":512000,\"browser_download_url\":\"https://x/PadFont-1.2.5.apk\"}]}");
+            "{\"tag_name\":\"v1.2.5\",\"draft\":false,\"prerelease\":false,\"assets\":[{\"name\":\"PadFont-1.2.5.apk\",\"size\":512000,\"browser_download_url\":\"https://github.com/WaraGe/PadFont/releases/download/v1.2.5/PadFont-1.2.5.apk\"}]}");
     check("1.2.5".equals(strictOk.version) && strictOk.apkSize == 512000L,
         "strict JSON: a well-formed release with a numeric size still parses");
     AppUpdater.Release nullables =
@@ -706,13 +728,13 @@ public final class AppUpdaterTest {
     AppUpdater.Release evil =
         AppUpdater.parseLatestRelease(
             "{\"tag_name\":\"v1.2.5\",\"assets\":["
-                + "{\"name\":\"../evil.apk\",\"size\":10,\"browser_download_url\":\"https://x/e.apk\"},"
-                + "{\"name\":\"PadFont-1.2.5.apk\",\"size\":20,\"browser_download_url\":\"https://x/PadFont-1.2.5.apk\"}]}");
-    check("PadFont-1.2.5.apk".equals(evil.apkName) && "https://x/PadFont-1.2.5.apk".equals(evil.apkUrl),
+                + "{\"name\":\"../evil.apk\",\"size\":10,\"browser_download_url\":\"https://github.com/WaraGe/PadFont/releases/download/v1.2.5/e.apk\"},"
+                + "{\"name\":\"PadFont-1.2.5.apk\",\"size\":20,\"browser_download_url\":\"https://github.com/WaraGe/PadFont/releases/download/v1.2.5/PadFont-1.2.5.apk\"}]}");
+    check("PadFont-1.2.5.apk".equals(evil.apkName) && "https://github.com/WaraGe/PadFont/releases/download/v1.2.5/PadFont-1.2.5.apk".equals(evil.apkUrl),
         "asset selection skips an unsafe path-like name and picks the safe PadFont-*.apk");
     AppUpdater.Release onlyEvil =
         AppUpdater.parseLatestRelease(
-            "{\"tag_name\":\"v1.2.5\",\"assets\":[{\"name\":\"../evil.apk\",\"size\":10,\"browser_download_url\":\"https://x/e.apk\"}]}");
+            "{\"tag_name\":\"v1.2.5\",\"assets\":[{\"name\":\"../evil.apk\",\"size\":10,\"browser_download_url\":\"https://github.com/WaraGe/PadFont/releases/download/v1.2.5/e.apk\"}]}");
     check(onlyEvil.apkName == null && onlyEvil.apkUrl == null,
         "a release with only an unsafe asset name has no downloadable APK");
     check(AppUpdater.safeApkName("PadFont-1.2.5.apk") && !AppUpdater.safeApkName("../PadFont-1.2.5.apk")
@@ -804,6 +826,73 @@ public final class AppUpdaterTest {
             && mainV128.contains("Guide.isWebUrl(link.url)")
             && mainV128.contains("if (!Guide.isWebUrl(url)) return;"),
         "v1.2.8 security: MainActivity uses the validated sha fetch, release-page check and Guide.isWebUrl");
+
+    // ---- 8d. v1.2.9: parse-time asset URL check, 200-page tag check, release page + install summary ----
+    AppUpdater.Release tamperedAssets =
+        AppUpdater.parseLatestRelease(
+            "{\"tag_name\":\"v1.2.9\",\"html_url\":\"javascript:alert(1)\",\"assets\":["
+                + "{\"name\":\"PadFont-1.2.9.apk\",\"size\":100,\"browser_download_url\":\"http://evil.example/PadFont-1.2.9.apk\"},"
+                + "{\"name\":\"PadFont-1.2.9.apk.sha256\",\"size\":64,\"browser_download_url\":\"https://evil.example/hash\"},"
+                + "{\"name\":\"notes-1.2.9.apk\",\"size\":50,\"browser_download_url\":\"https://github.com/WaraGe/PadFont/releases/download/v1.2.9/notes-1.2.9.apk\"}]}");
+    check(tamperedAssets.apkName == null && tamperedAssets.apkUrl == null,
+        "v1.2.9: asset URLs that fail isAllowedDownloadUrl are dropped at parse time (apk null)");
+    check(tamperedAssets.htmlUrl.isEmpty(),
+        "v1.2.9: an html_url outside this repo's https release pages is cleared at parse time");
+    AppUpdater.Release goodAsset =
+        AppUpdater.parseLatestRelease(
+            "{\"tag_name\":\"v1.2.9\",\"html_url\":\"https://github.com/WaraGe/PadFont/releases/tag/v1.2.9\",\"assets\":["
+                + "{\"name\":\"PadFont-1.2.9.apk\",\"size\":100,\"browser_download_url\":\"https://github.com/WaraGe/PadFont/releases/download/v1.2.9/PadFont-1.2.9.apk\"},"
+                + "{\"name\":\"PadFont-1.2.9.apk.sha256\",\"size\":64,\"browser_download_url\":\"https://evil.example/hash\"}]}");
+    check("PadFont-1.2.9.apk".equals(goodAsset.apkName) && goodAsset.shaUrl == null,
+        "v1.2.9: a bad .sha256 asset URL is dropped while the good GitHub APK URL is kept");
+    check("https://github.com/WaraGe/PadFont/releases/tag/v1.2.9".equals(goodAsset.htmlUrl),
+        "v1.2.9: a valid release html_url is kept");
+    check("v1.3.0".equals(AppUpdater.tagFromLatestPageBody("<a href=\"/WaraGe/PadFont/releases/tag/v1.3.0\">latest</a>")),
+        "v1.2.9: tag read from the 200 latest page body (closing quote ends the tag)");
+    check(AppUpdater.tagFromLatestPageBody("<a href=\"/Other/Repo/releases/tag/v9.9.9\">x</a>") == null,
+        "v1.2.9: a release link of another repository in the page body is ignored");
+    check(AppUpdater.tagFromLatestPageBody("/WaraGe/PadFont/releases/tag/latest") == null
+            && AppUpdater.tagFromLatestPageBody(null) == null,
+        "v1.2.9: a non-version tag / null body is rejected");
+    check("v2.1.0".equals(AppUpdater.tagFromLatestPageBody("x /WaraGe/PadFont/releases/tag/bad /WaraGe/PadFont/releases/tag/v2.1.0 ")),
+        "v1.2.9: the first valid version tag in the body wins");
+    check(AppUpdater.isAllowedTagLocation("https://github.com/WaraGe/PadFont/releases/tag/v1.2.9")
+            && AppUpdater.isAllowedTagLocation("/WaraGe/PadFont/releases/tag/v1.2.9")
+            && !AppUpdater.isAllowedTagLocation("https://evil.example/WaraGe/PadFont/releases/tag/v1.2.9")
+            && !AppUpdater.isAllowedTagLocation("https://github.com/Other/Repo/releases/tag/v1.2.9")
+            && !AppUpdater.isAllowedTagLocation("http://github.com/WaraGe/PadFont/releases/tag/v1.2.9")
+            && !AppUpdater.isAllowedTagLocation(null),
+        "v1.2.9: tag redirect Location is limited to this repo's https /releases/tag/ path");
+    check(AppUpdater.releasePageUrl("https://github.com/WaraGe/PadFont/releases/tag/v1.2.9")
+            .equals("https://github.com/WaraGe/PadFont/releases/tag/v1.2.9"),
+        "v1.2.9: a validated release html_url is used as the release page");
+    check(AppUpdater.releasePageUrl("https://evil.example/x").equals(AppUpdater.RELEASES_LATEST_WEB)
+            && AppUpdater.releasePageUrl("javascript:alert(1)").equals(AppUpdater.RELEASES_LATEST_WEB)
+            && AppUpdater.releasePageUrl(null).equals(AppUpdater.RELEASES_LATEST_WEB),
+        "v1.2.9: an invalid release page falls back to the fixed https latest-releases page");
+    check(AppUpdater.shortSha(abcSha).equals("ba7816bf8f01\u2026")
+            && AppUpdater.shortSha("abc").equals("abc") && AppUpdater.shortSha(null).isEmpty(),
+        "v1.2.9: shortSha shortens a 64-hex hash and leaves short/null values safe");
+    check("update_signer_match".equals(AppUpdater.signerSummaryKey(AppUpdater.SIGNER_MATCH))
+            && "update_signer_mismatch".equals(AppUpdater.signerSummaryKey(AppUpdater.SIGNER_MISMATCH))
+            && "update_signer_unknown".equals(AppUpdater.signerSummaryKey(AppUpdater.SIGNER_UNKNOWN)),
+        "v1.2.9: signer summary keys map every signer state");
+    check(Lang.hasKey("update_install_summary") && Lang.hasKey("update_pending_apk")
+            && Lang.hasKey("update_open_release_page"),
+        "v1.2.9: install summary, pending APK and release page strings exist in 6 languages");
+    String mainV129 = read("src/dev/warage/padfont/MainActivity.java");
+    check(mainV129.contains("AppUpdater.releasePageUrl(lastUpdatePageUrl)")
+            && mainV129.contains("AppUpdater.shortSha(pendingApkSha)")
+            && mainV129.contains("AppUpdater.signerSummaryKey(pendingApkSigner)")
+            && mainV129.contains("P_UPDATE_PAGE = \"update_page\"")
+            && mainV129.contains("private void refreshPendingSummary()")
+            && mainV129.contains("private int signerStateFor(File apk)"),
+        "v1.2.9: update card wires the verified release page link and the pending-APK SHA/signer summary");
+    check(mainV129.contains("P_PICKED_NAME = \"picked_name\"")
+            && mainV129.contains("private void restorePickedCache()")
+            && mainV129.contains("picked-font.ttf.tmp")
+            && mainV129.contains("restorePickedCache();"),
+        "v1.2.9: the last picked font preview is restored from the atomic cache copy + saved display name");
 
     System.out.println("PASS: AppUpdater + manifest JVM tests (" + checks + " checks)");
   }

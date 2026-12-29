@@ -138,7 +138,13 @@ public final class Guide {
 
   /** "Good to know" notes from the original short guide, kept inside the FAQ section. */
   public static final String[] NOTES = {
-    "guide_note1", "guide_note2", "guide_note3", "guide_note4", "guide_note5",
+    "guide_note1",
+    "guide_note2",
+    "guide_note3",
+    "guide_note4",
+    "guide_note5",
+    // v1.2.9: OPD2515 17.0.2.300(CN01) (C.10) OTA re-check checklist (6 languages).
+    "guide_ota_c10_note",
   };
 
   /**

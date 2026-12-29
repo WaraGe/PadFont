@@ -5,6 +5,7 @@ package dev.warage.padfont;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -27,6 +28,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.OpenableColumns;
 import android.text.Editable;
+import android.text.InputFilter;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.text.TextWatcher;
@@ -36,12 +38,15 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.NumberPicker;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -71,6 +76,10 @@ import java.util.concurrent.Executors;
 public final class MainActivity extends Activity {
   private static final int REQ_PICK = 4101;
   private static final int MAX_PICKED_BYTES = (int) FontInspector.MAX_FONT_BYTES + 1;
+  /** v1.2.9: saved display name / cache size of the last picked font for preview restore. */
+  private static final String P_PICKED_NAME = "picked_name";
+
+  private static final String P_PICKED_SIZE = "picked_size";
 
   // Update SharedPreferences (file "ui", alongside Lang / Theme / Icon / Glass keys).
   private static final String P_UPDATE_AUTO = "update_auto";
@@ -82,6 +91,8 @@ public final class MainActivity extends Activity {
   private static final String P_UPDATE_NEWER = "update_newer";
   private static final String P_UPDATE_PROMPTED = "update_prompted";
   private static final String P_UPDATE_PENDING = "update_pending_apk";
+  /** v1.2.9: last checked release page URL (validated before it can be opened). */
+  private static final String P_UPDATE_PAGE = "update_page";
   /** True while an update download/verify is active (v1.1.4, survives recreate). */
   private static final String P_UPDATE_ACTIVE = "update_active";
   private static final long UPDATE_INTERVAL_MS = 24L * 60L * 60L * 1000L;
@@ -177,6 +188,12 @@ public final class MainActivity extends Activity {
   private String lastUpdateTag = "";
   private boolean lastUpdateHadNewer;
   private String promptedVersion = "";
+  /** v1.2.9: html_url of the last checked release (shown as the verified release-page link). */
+  private String lastUpdatePageUrl = "";
+  /** v1.2.9: SHA-256 of the APK waiting for the install permission (short form in the card). */
+  private String pendingApkSha = "";
+  /** v1.2.9: signer comparison state of the pending APK (AppUpdater.SIGNER_*). */
+  private int pendingApkSigner = AppUpdater.SIGNER_UNKNOWN;
   /** Release fetched by the last update check (v1.1.1: remembered so the install button works). */
   private AppUpdater.Release pendingRelease;
   /** APK waiting for the user to grant "Install unknown apps" in system settings. */
@@ -227,6 +244,7 @@ public final class MainActivity extends Activity {
     fontShAsset = readAsset("padfont/font.sh");
     iconId = enabledIconFromPackage();
     loadUpdateState();
+    refreshPendingSummary();
     adoptUpdateDownload();
     adoptUpdateCheck();
     if (Build.VERSION.SDK_INT >= 30) {
@@ -247,6 +265,7 @@ public final class MainActivity extends Activity {
     setContentView(frame);
 
     if (state != null) restoreState(state);
+    restorePickedCache();
     render();
     refreshStatus();
     maybeAutoCheckUpdate();
@@ -380,6 +399,7 @@ public final class MainActivity extends Activity {
       File apk = pendingInstall;
       pendingInstall = null;
       savePendingInstall(null);
+      refreshPendingSummary();
       if (apk.isFile()) {
         beginInstall(apk);
       } else {
@@ -589,7 +609,13 @@ public final class MainActivity extends Activity {
 
     LinearLayout shell = new LinearLayout(this);
     shell.setOrientation(LinearLayout.VERTICAL);
-    shell.addView(topBar());
+    // v1.2.9 (PadCTS v1.2.8 parity): the top bar is width-capped at the same 960 dp and centred
+    // like the page, so on wide/landscape tablets its logo sits on the page's left start line
+    // instead of staying at the far left edge of the screen.
+    LinearLayout top = (LinearLayout) topBar();
+    LinearLayout.LayoutParams topLp = new LinearLayout.LayoutParams(-1, -2);
+    topLp.gravity = Gravity.CENTER_HORIZONTAL;
+    shell.addView(top, topLp);
 
     LinearLayout page = Views.page(this, UiSpec.PAGE_BOTTOM_PADDING);
     buildPage(page);
@@ -707,7 +733,7 @@ public final class MainActivity extends Activity {
   }
 
   private View topBar() {
-    LinearLayout bar = new LinearLayout(this);
+    LinearLayout bar = Views.clamped(this);
     bar.setGravity(Gravity.CENTER_VERTICAL);
     // One left start line: the header logo uses the same page side padding as the cards below.
     int side = Views.wide(this) ? UiSpec.PAGE_SIDE_WIDE : UiSpec.PAGE_SIDE_NARROW;
@@ -1189,41 +1215,80 @@ public final class MainActivity extends Activity {
    * {@link GlassSeekBar}, 0%/100% end labels and a hint, and updates only its own scope live
    * while dragging.
    */
+  /**
+   * One Liquid Glass transparency section: {@code dock == true} builds the bottom-bar field
+   * ({@link GlassLevel#DOCK_KEY}); false builds the card field ({@link GlassLevel#CARD_KEY}).
+   *
+   * <p>v1.2.9 unified numeric field (same rule as PadCTS v1.2.9): the label row carries an
+   * editable number pill — tap the number and type it on the numeric keypad; below it the
+   * full-width {@link GlassSeekBar} with its 0 % / 100 % endpoint captions; then a stepper row:
+   * [−] 1 % down, [고르기] opens a 0–100 wheel picker (NumberPicker), [+] 1 % up. Every control
+   * goes through {@link GlassLevel#validateInput}: a typed value outside 0–100 (e.g. 150) or
+   * non-numeric shows "잘못된 값입니다 (허용 범위: 0~100%)." inline (polite live region) + toast
+   * and is never applied or saved until corrected.
+   */
   private void buildGlassSliderCard(LinearLayout body, final boolean dock) {
     final Lang.Store store = langStore();
     final int startPercent =
         dock ? GlassLevel.dockFromStore(store) : GlassLevel.cardFromStore(store);
+    final String labelText = Lang.t(dock ? "glass_dock_scope" : "glass_card_scope");
+    final String sliderDesc =
+        Lang.t(dock ? "glass_dock_slider_desc" : "glass_card_slider_desc");
 
     LinearLayout valueRow = new LinearLayout(this);
     valueRow.setOrientation(LinearLayout.HORIZONTAL);
     valueRow.setGravity(Gravity.CENTER_VERTICAL);
     TextView scope = new TextView(this);
-    scope.setText(Lang.t(dock ? "glass_dock_scope" : "glass_card_scope"));
+    scope.setText(labelText);
     scope.setTextSize(Views.CAPTION + 1);
     scope.setTextColor(ink(R.color.op_text_secondary));
     scope.setMaxLines(2);
     LinearLayout.LayoutParams scopeLp = new LinearLayout.LayoutParams(0, -2, 1f);
     scopeLp.setMargins(0, 0, Views.dp(this, UiSpec.GROUP_GAP), 0);
     valueRow.addView(scope, scopeLp);
-    final TextView value = new TextView(this);
-    value.setText(Lang.f("glass_value", startPercent));
-    value.setTextSize(Views.TITLE);
+
+    // v1.2.9: the live value badge is a pill with an editable number field + "%" (tap → keypad).
+    LinearLayout pill = new LinearLayout(this);
+    pill.setOrientation(LinearLayout.HORIZONTAL);
+    pill.setGravity(Gravity.CENTER_VERTICAL);
+    pill.setBackground(Views.rounded(this, ink(R.color.op_primary_container), UiSpec.PILL_RADIUS));
+    pill.setPadding(Views.dp(this, UiSpec.BAR_PADDING), 0, Views.dp(this, 10), 0);
+    final EditText value = new EditText(this);
+    value.setText(String.valueOf(GlassLevel.clamp(startPercent)));
+    value.setInputType(InputType.TYPE_CLASS_NUMBER);
+    value.setImeOptions(EditorInfo.IME_ACTION_DONE);
+    value.setFilters(new InputFilter[] {new InputFilter.LengthFilter(4)});
+    value.setTextSize(Views.HEADING);
     value.setTypeface(Views.medium());
     value.setTextColor(ink(R.color.op_primary));
-    value.setGravity(Gravity.END);
+    value.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
     value.setSingleLine(true);
+    value.setSelectAllOnFocus(true);
+    value.setBackground(null);
     value.setIncludeFontPadding(false);
-    value.setMinWidth(Views.dp(this, 64));
+    value.setPadding(
+        Views.dp(this, UiSpec.GROUP_GAP),
+        Views.dp(this, 6),
+        Views.dp(this, 2),
+        Views.dp(this, 6));
+    value.setMinWidth(Views.dp(this, UiSpec.TOUCH_MIN));
     value.setContentDescription(
-        Lang.t(dock ? "glass_dock_slider_desc" : "glass_card_slider_desc"));
-    valueRow.addView(value, new LinearLayout.LayoutParams(-2, -2));
+        Lang.f("a11y_num_value", labelText, GlassLevel.label(startPercent)));
+    pill.addView(value, new LinearLayout.LayoutParams(-2, -2));
+    TextView unit = new TextView(this);
+    unit.setText("%");
+    unit.setTextSize(Views.HEADING);
+    unit.setTypeface(Views.medium());
+    unit.setTextColor(ink(R.color.op_primary));
+    unit.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    pill.addView(unit, new LinearLayout.LayoutParams(-2, -2));
+    valueRow.addView(pill, new LinearLayout.LayoutParams(-2, -2));
     body.addView(valueRow, new LinearLayout.LayoutParams(-1, -2));
 
     final GlassSeekBar seek = new GlassSeekBar(this);
     seek.setMax(GlassLevel.MAX_PERCENT);
-    seek.setProgress(startPercent);
-    seek.setContentDescription(
-        Lang.t(dock ? "glass_dock_slider_desc" : "glass_card_slider_desc"));
+    seek.setProgress(GlassLevel.clamp(startPercent));
+    seek.setContentDescription(sliderDesc);
     seek.setColors(
         ink(R.color.op_track),
         ink(R.color.op_primary),
@@ -1232,6 +1297,7 @@ public final class MainActivity extends Activity {
     boolean locked = working();
     seek.setEnabled(!locked);
     seek.setAlpha(locked ? 0.5f : 1f);
+    value.setEnabled(!locked);
     LinearLayout.LayoutParams seekLp = new LinearLayout.LayoutParams(-1, -2);
     seekLp.setMargins(0, Views.dp(this, UiSpec.GROUP_GAP), 0, 0);
     body.addView(seek, seekLp);
@@ -1252,20 +1318,45 @@ public final class MainActivity extends Activity {
     ends.addView(endMax, new LinearLayout.LayoutParams(-2, -2));
     body.addView(ends, new LinearLayout.LayoutParams(-1, -2));
 
+    // v1.2.9: the last value applied by any control (slider, stepper, keypad, picker) and a
+    // re-entry guard so writing the field text from a value does not trigger validation again.
+    final int[] applied = {GlassLevel.clamp(startPercent)};
+    final boolean[] syncing = {false};
+
+    // Inline range error under the stepper row (polite live region so TalkBack reads it).
+    final TextView error = new TextView(this);
+    error.setTextSize(Views.CAPTION);
+    error.setTextColor(ink(R.color.op_danger));
+    error.setVisibility(View.GONE);
+    error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+
+    final java.util.function.IntConsumer applyPercent =
+        raw -> {
+          int p = GlassLevel.clamp(raw);
+          applied[0] = p;
+          syncing[0] = true;
+          String text = String.valueOf(p);
+          if (!value.getText().toString().equals(text)) value.setText(text);
+          syncing[0] = false;
+          seek.setProgress(p);
+          error.setVisibility(View.GONE);
+          value.setTextColor(ink(R.color.op_primary));
+          value.setContentDescription(Lang.f("a11y_num_value", labelText, GlassLevel.label(p)));
+          // Live reflection while dragging + persist every step (also set via accessibility).
+          if (dock) {
+            if (GlassLevel.dockFromStore(store) != p) GlassLevel.saveDock(store, p);
+            applyDockPercentLive(p);
+          } else {
+            if (GlassLevel.cardFromStore(store) != p) GlassLevel.saveCard(store, p);
+            applyCardPercentLive(p);
+          }
+        };
+
     seek.setOnChangeListener(
         new GlassSeekBar.OnChangeListener() {
           @Override
           public void onProgressChanged(GlassSeekBar bar, int progress, boolean fromUser) {
-            int p = GlassLevel.clamp(progress);
-            value.setText(Lang.f("glass_value", p));
-            // Live reflection while dragging + persist every step (also set via accessibility).
-            if (dock) {
-              if (GlassLevel.dockFromStore(store) != p) GlassLevel.saveDock(store, p);
-              applyDockPercentLive(p);
-            } else {
-              if (GlassLevel.cardFromStore(store) != p) GlassLevel.saveCard(store, p);
-              applyCardPercentLive(p);
-            }
+            applyPercent.accept(progress);
           }
 
           @Override
@@ -1273,18 +1364,256 @@ public final class MainActivity extends Activity {
 
           @Override
           public void onStopTrackingTouch(GlassSeekBar bar) {
-            int p = GlassLevel.clamp(bar.getProgress());
-            value.setText(Lang.f("glass_value", p));
-            if (dock) {
-              GlassLevel.saveDock(store, p);
-              applyDockPercentLive(p);
+            applyPercent.accept(bar.getProgress());
+          }
+        });
+
+    // One place that shows the inline range error ("잘못된 값입니다 (허용 범위: 0~100%).").
+    final java.util.function.Consumer<String> showError =
+        message -> {
+          error.setText(message);
+          error.setVisibility(View.VISIBLE);
+          value.setTextColor(ink(R.color.op_danger));
+          error.announceForAccessibility(message);
+        };
+    final Runnable clearError =
+        () -> {
+          error.setVisibility(View.GONE);
+          value.setTextColor(ink(R.color.op_primary));
+        };
+    final java.util.function.Consumer<Boolean> commitText =
+        announceEmpty -> {
+          String raw = value.getText().toString();
+          int result = GlassLevel.validateInput(raw);
+          if (result == GlassLevel.INPUT_OK) {
+            clearError.run();
+            int pct = GlassLevel.inputValue(raw);
+            if (pct != applied[0]) applyPercent.accept(pct);
+          } else if (result == GlassLevel.INPUT_EMPTY && !announceEmpty) {
+            clearError.run();
+          } else {
+            showError.accept(
+                Lang.f(GlassLevel.inputErrorKey(result), Lang.t("num_range_percent")));
+          }
+        };
+
+    value.addTextChangedListener(
+        new TextWatcher() {
+          @Override
+          public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+          @Override
+          public void onTextChanged(CharSequence s, int start, int before, int count) {}
+
+          @Override
+          public void afterTextChanged(Editable s) {
+            if (syncing[0]) return;
+            String raw = s == null ? "" : s.toString();
+            int result = GlassLevel.validateInput(raw);
+            if (result == GlassLevel.INPUT_OK) {
+              clearError.run();
+              int pct = GlassLevel.inputValue(raw);
+              if (pct != applied[0]) applyPercent.accept(pct);
+            } else if (result == GlassLevel.INPUT_EMPTY) {
+              // Mid-edit: no error while the field is momentarily empty; Done / focus loss checks.
+              clearError.run();
             } else {
-              GlassLevel.saveCard(store, p);
-              applyCardPercentLive(p);
+              // Out of range (e.g. 150) or not a number: show the range error, apply nothing.
+              showError.accept(
+                  Lang.f(GlassLevel.inputErrorKey(result), Lang.t("num_range_percent")));
             }
           }
         });
+    value.setOnEditorActionListener(
+        (v, actionId, event) -> {
+          if (actionId != EditorInfo.IME_ACTION_DONE) return false;
+          commitText.accept(true);
+          if (error.getVisibility() == View.VISIBLE && !error.getText().toString().isEmpty()) {
+            Toast.makeText(MainActivity.this, error.getText(), Toast.LENGTH_SHORT).show();
+          }
+          InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+          if (imm != null) imm.hideSoftInputFromWindow(value.getWindowToken(), 0);
+          return true;
+        });
+    value.setOnFocusChangeListener(
+        (v, hasFocus) -> {
+          if (hasFocus) return;
+          String raw = value.getText().toString();
+          int result = GlassLevel.validateInput(raw);
+          if (result == GlassLevel.INPUT_OK) {
+            int pct = GlassLevel.inputValue(raw);
+            if (pct != applied[0]) applyPercent.accept(pct);
+            clearError.run();
+          } else if (result == GlassLevel.INPUT_EMPTY) {
+            // Empty on leave: restore the last applied number instead of keeping a blank field.
+            syncing[0] = true;
+            value.setText(String.valueOf(applied[0]));
+            syncing[0] = false;
+            clearError.run();
+          } else {
+            // Invalid text stays visible with its error (not applied) so it can be corrected.
+            showError.accept(
+                Lang.f(GlassLevel.inputErrorKey(result), Lang.t("num_range_percent")));
+            Toast.makeText(MainActivity.this, error.getText(), Toast.LENGTH_SHORT).show();
+          }
+        });
+
+    // v1.2.9: [−] / [고르기] / [+] stepper row — one horizontal row even in a narrow window.
+    LinearLayout steps = new LinearLayout(this);
+    steps.setOrientation(LinearLayout.HORIZONTAL);
+    LinearLayout.LayoutParams stp = new LinearLayout.LayoutParams(-1, -2);
+    stp.setMargins(0, Views.dp(this, UiSpec.GROUP_GAP), 0, 0);
+    body.addView(steps, stp);
+    final java.util.function.IntConsumer stepBy =
+        delta -> {
+          int next = GlassLevel.step(applied[0], delta);
+          if (next != applied[0]) applyPercent.accept(next);
+        };
+    Button dec = Views.button(steps, "\u2212", () -> stepBy.accept(-GlassLevel.STEP));
+    dec.setContentDescription(Lang.f("a11y_num_dec", labelText));
+    Button pick =
+        Views.button(
+            steps,
+            Lang.t("num_pick_btn"),
+            () ->
+                openPercentPicker(
+                    labelText,
+                    applied[0],
+                    picked -> {
+                      if (picked != applied[0]) applyPercent.accept(picked);
+                    }));
+    pick.setContentDescription(Lang.f("a11y_num_pick", labelText));
+    Button inc = Views.button(steps, "+", () -> stepBy.accept(GlassLevel.STEP));
+    inc.setContentDescription(Lang.f("a11y_num_inc", labelText));
+
+    body.addView(error, new LinearLayout.LayoutParams(-1, -2));
+    Views.caption(body, Lang.f("num_field_caption", Lang.t("num_range_percent")));
     Views.caption(body, Lang.t(dock ? "glass_dock_hint" : "glass_card_hint"));
+  }
+
+  /**
+   * v1.2.9 unified numeric field: 0–100 % wheel picker for one transparency field. The wheel's
+   * number can be tapped and typed on the keypad (NumberPicker's own editable text); both that
+   * field and [확인] use {@link GlassLevel#validateInput}, so an out-of-range entry (e.g. 150)
+   * shows "잘못된 값입니다 (허용 범위: 0~100%)." at once and [확인] never applies it until fixed.
+   */
+  private void openPercentPicker(
+      String titleText, int current, java.util.function.IntConsumer onPicked) {
+    final Dialog dialog = new Dialog(this);
+    dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+    LinearLayout box = new LinearLayout(this);
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setBackground(LiquidGlassDrawable.dialog(this));
+    int pad = Views.dp(this, UiSpec.DIALOG_PADDING);
+    box.setPadding(pad, pad, pad, pad);
+
+    TextView title = new TextView(this);
+    title.setText(titleText);
+    title.setTextSize(Views.TITLE);
+    title.setTypeface(Views.medium());
+    title.setTextColor(ink(R.color.op_text));
+    box.addView(title);
+
+    final NumberPicker picker = new NumberPicker(this);
+    picker.setMinValue(GlassLevel.MIN_PERCENT);
+    picker.setMaxValue(GlassLevel.MAX_PERCENT);
+    picker.setValue(GlassLevel.clamp(current));
+    picker.setWrapSelectorWheel(false);
+    picker.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+    picker.setContentDescription(Lang.f("a11y_num_picker", titleText, GlassLevel.label(current)));
+    LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-1, Views.dp(this, 168));
+    pp.setMargins(0, Views.dp(this, 10), 0, 0);
+    box.addView(picker, pp);
+
+    Views.caption(box, Lang.f("num_picker_hint", Lang.t("num_range_percent")));
+
+    final TextView error = new TextView(this);
+    error.setTextSize(Views.CAPTION);
+    error.setTextColor(ink(R.color.op_danger));
+    error.setVisibility(View.GONE);
+    error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+    box.addView(error, new LinearLayout.LayoutParams(-1, -2));
+
+    // The NumberPicker's own editable number field (platform internal EditText). Typing there is
+    // validated live with the same rule, so "150" shows the range error instead of being clamped.
+    final EditText input = Views.numberPickerInput(picker);
+    if (input != null) {
+      input.addTextChangedListener(
+          new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {}
+
+            @Override
+            public void afterTextChanged(Editable s) {
+              String raw = s == null ? "" : s.toString();
+              int result = GlassLevel.validateInput(raw);
+              if (result == GlassLevel.INPUT_EMPTY) {
+                error.setVisibility(View.GONE);
+                input.setTextColor(ink(R.color.op_primary));
+                return;
+              }
+              showPickerValidation(result, error, input, result != GlassLevel.INPUT_OK);
+            }
+          });
+    }
+
+    LinearLayout column = Views.buttonColumn(box);
+    Views.button(column, Lang.t("num_cancel_btn"), dialog::dismiss);
+    Button ok = Views.primaryButton(column, Lang.t("num_confirm_btn"), () -> {});
+    ok.setOnClickListener(
+        v -> {
+          int result;
+          int picked;
+          if (input != null) {
+            String raw = input.getText().toString();
+            result = GlassLevel.validateInput(raw);
+            picked = GlassLevel.inputValue(raw);
+          } else {
+            result = GlassLevel.INPUT_OK;
+            picked = picker.getValue();
+          }
+          if (!showPickerValidation(result, error, input, true)) {
+            Toast.makeText(MainActivity.this, error.getText(), Toast.LENGTH_SHORT).show();
+            return; // never apply an empty / out-of-range value
+          }
+          onPicked.accept(GlassLevel.clamp(picked));
+          dialog.dismiss();
+        });
+
+    dialog.setContentView(box);
+    Window w = dialog.getWindow();
+    if (w != null) {
+      w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0x00000000));
+      int width =
+          Math.min(
+              Views.dp(this, 520),
+              getResources().getDisplayMetrics().widthPixels - Views.dp(this, UiSpec.TWO * 2));
+      w.setLayout(Math.max(1, width), WindowManager.LayoutParams.WRAP_CONTENT);
+    }
+    dialog.show();
+  }
+
+  /**
+   * Shows or clears the picker dialog's range error; returns true when {@code result} is valid.
+   * Out-of-range / non-numeric text shows "잘못된 값입니다 (허용 범위: 0~100%)." (inline, danger
+   * tone) and is never applied; an empty field asks for a value.
+   */
+  private boolean showPickerValidation(
+      int result, TextView error, EditText input, boolean announce) {
+    if (result == GlassLevel.INPUT_OK) {
+      error.setVisibility(View.GONE);
+      if (input != null) input.setTextColor(ink(R.color.op_primary));
+      return true;
+    }
+    String msg = Lang.f(GlassLevel.inputErrorKey(result), Lang.t("num_range_percent"));
+    error.setText(msg);
+    error.setVisibility(View.VISIBLE);
+    if (input != null) input.setTextColor(ink(R.color.op_danger));
+    if (announce) error.announceForAccessibility(msg);
+    return false;
   }
 
   private void chooseTheme(String mode) {
@@ -1388,6 +1717,80 @@ public final class MainActivity extends Activity {
     stateView.setLineSpacing(0, 1.15f);
     stateView.setPadding(0, Views.dp(this, UiSpec.GROUP_GAP), 0, 0);
     body.addView(stateView);
+
+    // v1.2.9: pending-APK install summary — the verified file's SHA-256 (short) and whether its
+    // signing certificate matches the installed app.
+    if (pendingInstall != null && pendingInstall.isFile()) {
+      Views.caption(body, Lang.f("update_pending_apk", pendingInstall.getName()));
+      if (pendingApkSha != null && !pendingApkSha.isEmpty()) {
+        Views.caption(
+            body,
+            Lang.f(
+                "update_install_summary",
+                AppUpdater.shortSha(pendingApkSha),
+                Lang.t(AppUpdater.signerSummaryKey(pendingApkSigner))));
+      }
+    }
+
+    // v1.2.9: the verified release page — the checked release's html_url when it passes the
+    // update-metadata validation, else this repository's fixed https latest-releases page.
+    final String releasePage = AppUpdater.releasePageUrl(lastUpdatePageUrl);
+    if (Guide.isWebUrl(releasePage)) {
+      LinearLayout pageRow = Views.actions(body);
+      Views.button(pageRow, Lang.t("update_open_release_page"), () -> openUrl(releasePage));
+    }
+  }
+
+  /**
+   * v1.2.9: hashes the APK waiting for the install permission and compares its signing
+   * certificate with the installed app off the main thread; the update card shows the summary.
+   */
+  private void refreshPendingSummary() {
+    final File apk = pendingInstall;
+    if (apk == null || !apk.isFile()) {
+      pendingApkSha = "";
+      pendingApkSigner = AppUpdater.SIGNER_UNKNOWN;
+      return;
+    }
+    worker.submit(
+        () -> {
+          String sha = "";
+          try {
+            sha = AppUpdater.sha256Hex(apk);
+          } catch (Exception ignored) {
+          }
+          final int signer = signerStateFor(apk);
+          final String fSha = sha;
+          postUi(
+              () -> {
+                if (pendingInstall != apk) return;
+                pendingApkSha = fSha;
+                pendingApkSigner = signer;
+                if (Tabs.SETTINGS.equals(tab)) render();
+              });
+        });
+  }
+
+  /** Signer comparison of one archive against the installed app (AppUpdater.SIGNER_*). */
+  private int signerStateFor(File apk) {
+    try {
+      android.content.pm.PackageInfo mine =
+          getPackageManager()
+              .getPackageInfo(getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
+      android.content.pm.PackageInfo archive =
+          getPackageManager()
+              .getPackageArchiveInfo(apk.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
+      if (mine == null || archive == null) return AppUpdater.SIGNER_UNKNOWN;
+      String mineSigners = signerFingerprints(mine);
+      String archiveSigners = signerFingerprints(archive);
+      if (mineSigners.isEmpty() || archiveSigners.isEmpty()) return AppUpdater.SIGNER_UNKNOWN;
+      boolean compatible =
+          InstallCheck.sameSigners(mineSigners, archiveSigners)
+              || InstallCheck.signersCoverInstalled(mineSigners, archiveSigners);
+      return compatible ? AppUpdater.SIGNER_MATCH : AppUpdater.SIGNER_MISMATCH;
+    } catch (Exception e) {
+      return AppUpdater.SIGNER_UNKNOWN;
+    }
   }
 
   // ---------------------------------------------------------------- GUIDE tab
@@ -1696,7 +2099,13 @@ public final class MainActivity extends Activity {
         selected ? Views.medium() : Typeface.create("sans-serif", Typeface.NORMAL));
     label.setTextColor(ink(selected ? R.color.op_primary : R.color.op_text_secondary));
     label.setGravity(Gravity.CENTER);
+    // v1.2.9 large-font audit (PadCTS v1.2.8 parity): at a big system font a 12 sp icon name
+    // ellipsized to one line; wrap it onto two lines instead.
     label.setSingleLine(true);
+    if (getResources().getConfiguration().fontScale > 1.3f) {
+      label.setSingleLine(false);
+      label.setMaxLines(2);
+    }
     label.setEllipsize(TextUtils.TruncateAt.END);
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
     lp.setMargins(0, Views.dp(this, UiSpec.GROUP_GAP), 0, 0);
@@ -2177,14 +2586,24 @@ public final class MainActivity extends Activity {
     worker.submit(
         () -> {
           File dst = new File(getCacheDir(), "picked-font.ttf");
+          // v1.2.9: copy to a temp file first and rename only after inspect succeeds, so a failed
+          // or partial copy no longer truncates the last good cached preview / preview cache.
+          File tmp = new File(getCacheDir(), "picked-font.ttf.tmp");
           FontInspector.Info info = null;
           FontInspector.Coverage cov = null;
           String err = null;
           try {
-            copyUri(uri, dst);
-            info = FontInspector.inspect(dst);
-            cov = coverageQuiet(dst);
+            copyUri(uri, tmp);
+            info = FontInspector.inspect(tmp);
+            cov = coverageQuiet(tmp);
+            if (!tmp.renameTo(dst)) {
+              // rename(2) replaces the destination atomically; fall back only if refused.
+              if (dst.exists()) dst.delete();
+              if (!tmp.renameTo(dst)) throw new IOException("rename failed: picked-font.ttf");
+            }
           } catch (Exception e) {
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
             err = e.getMessage() == null ? e.toString() : e.getMessage();
           }
           final FontInspector.Info finfo = info;
@@ -2194,6 +2613,7 @@ public final class MainActivity extends Activity {
               (displayName == null || displayName.trim().isEmpty())
                   ? "picked-font.ttf"
                   : displayName;
+          final long fsize = dst.length();
           postUi(
               () -> {
                 busy = false;
@@ -2209,9 +2629,91 @@ public final class MainActivity extends Activity {
                   pickedCoverage = fcov;
                   pickedName = fname;
                   pickedError = null;
+                  // v1.2.9: remember the display name + cache size so the preview survives an app
+                  // restart without the original URI permission.
+                  savePickedCache(fname, fsize);
                   if (finfo.hasKorean && finfo.hasLatin) scope = FontInspector.SCOPE_ALL;
                   else if (finfo.hasKorean) scope = FontInspector.SCOPE_KOREAN;
                   else if (finfo.hasLatin) scope = FontInspector.SCOPE_LATIN;
+                }
+                render();
+              });
+        });
+  }
+
+  /** v1.2.9: remembers the last successfully picked font's cache copy (display name + size). */
+  private void savePickedCache(String name, long size) {
+    getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE)
+        .edit()
+        .putString(P_PICKED_NAME, name == null ? "" : name)
+        .putLong(P_PICKED_SIZE, size > 0 ? size : -1L)
+        .apply();
+  }
+
+  /** v1.2.9: drops the remembered preview when the cached copy is missing or unreadable. */
+  private void clearPickedCache() {
+    getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE)
+        .edit()
+        .remove(P_PICKED_NAME)
+        .remove(P_PICKED_SIZE)
+        .apply();
+  }
+
+  /**
+   * v1.2.9: restores the last picked font's preview after the app is reopened (fresh process):
+   * the cache copy picked-font.ttf plus its saved display name and size are re-inspected off the
+   * main thread, so the hero and compare preview show that font again without the original
+   * document URI permission. A missing or size-mismatched copy drops the stale name instead.
+   */
+  private void restorePickedCache() {
+    if (pickedFile != null) return;
+    SharedPreferences p = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
+    String name = p.getString(P_PICKED_NAME, "");
+    long size = p.getLong(P_PICKED_SIZE, -1L);
+    if (name == null || name.trim().isEmpty()) return;
+    final File cache = new File(getCacheDir(), "picked-font.ttf");
+    if (!cache.isFile() || cache.length() <= 0 || (size > 0 && cache.length() != size)) {
+      clearPickedCache();
+      return;
+    }
+    pickedFile = cache;
+    pickedName = name;
+    pickedError = null;
+    worker.submit(
+        () -> {
+          FontInspector.Info info;
+          FontInspector.Coverage cov;
+          String err = null;
+          try {
+            info = FontInspector.inspect(cache);
+            cov = coverageQuiet(cache);
+          } catch (Exception e) {
+            err = e.getMessage() == null ? e.toString() : e.getMessage();
+            info = null;
+            cov = null;
+          }
+          final FontInspector.Info fi = info;
+          final FontInspector.Coverage fc = cov;
+          final String ferr = err;
+          postUi(
+              () -> {
+                if (pickedFile != cache) return;
+                if (ferr != null) {
+                  pickedFile = null;
+                  pickedName = null;
+                  pickedInfo = null;
+                  pickedCoverage = null;
+                  pickedError = ferr;
+                  clearPickedCache();
+                } else {
+                  pickedInfo = fi;
+                  pickedCoverage = fc;
+                  pickedError = null;
+                  if (FontInspector.compatibilityError(fi, scope) != null) {
+                    if (fi.hasKorean && fi.hasLatin) scope = FontInspector.SCOPE_ALL;
+                    else if (fi.hasKorean) scope = FontInspector.SCOPE_KOREAN;
+                    else if (fi.hasLatin) scope = FontInspector.SCOPE_LATIN;
+                  }
                 }
                 render();
               });
@@ -2672,6 +3174,7 @@ public final class MainActivity extends Activity {
     lastUpdateCheckMs = p.getLong(P_UPDATE_LAST_MS, 0L);
     updateMessage = p.getString(P_UPDATE_MSG, "");
     lastUpdateTag = p.getString(P_UPDATE_TAG, "");
+    lastUpdatePageUrl = p.getString(P_UPDATE_PAGE, "");
     lastUpdateHadNewer = p.getBoolean(P_UPDATE_NEWER, false);
     promptedVersion = p.getString(P_UPDATE_PROMPTED, "");
     pendingInstall = null;
@@ -2700,6 +3203,7 @@ public final class MainActivity extends Activity {
         .putLong(P_UPDATE_LAST_MS, lastUpdateCheckMs)
         .putString(P_UPDATE_MSG, updateMessage == null ? "" : updateMessage)
         .putString(P_UPDATE_TAG, lastUpdateTag == null ? "" : lastUpdateTag)
+        .putString(P_UPDATE_PAGE, lastUpdatePageUrl == null ? "" : lastUpdatePageUrl)
         .putBoolean(P_UPDATE_NEWER, lastUpdateHadNewer)
         .putString(P_UPDATE_PROMPTED, promptedVersion == null ? "" : promptedVersion)
         .putBoolean(P_UPDATE_ACTIVE, updateDownloading)
@@ -2724,6 +3228,7 @@ public final class MainActivity extends Activity {
     if (AppUpdater.isNewer(versionLabel(), lastUpdateTag)) return;
     lastUpdateHadNewer = false;
     pendingInstall = null;
+    refreshPendingSummary();
     pendingRelease = null;
     updateMessage = Lang.f("update_up_to_date", AppUpdater.normalizeVersion(lastUpdateTag));
     saveUpdateState();
@@ -2857,6 +3362,7 @@ public final class MainActivity extends Activity {
           if (res.ok && res.updateAvailable) {
             pendingRelease = res.release;
             lastUpdateTag = res.release.displayTag();
+            lastUpdatePageUrl = res.release.htmlUrl == null ? "" : res.release.htmlUrl;
             lastUpdateHadNewer = true;
             updateMessage = Lang.f("update_available_status", res.release.version);
             saveUpdateState();
@@ -2867,6 +3373,7 @@ public final class MainActivity extends Activity {
           if (res.ok) {
             pendingRelease = null;
             lastUpdateTag = res.release.displayTag();
+            lastUpdatePageUrl = res.release.htmlUrl == null ? "" : res.release.htmlUrl;
             lastUpdateHadNewer = false;
             updateMessage = Lang.f("update_up_to_date", res.release.version);
           } else {
@@ -2878,6 +3385,7 @@ public final class MainActivity extends Activity {
         }
         if (res.ok) {
           lastUpdateTag = res.release.displayTag();
+          lastUpdatePageUrl = res.release.htmlUrl == null ? "" : res.release.htmlUrl;
           lastUpdateHadNewer = res.updateAvailable;
           pendingRelease = res.updateAvailable ? res.release : null;
           updateMessage =
@@ -3176,6 +3684,7 @@ public final class MainActivity extends Activity {
     if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
       pendingInstall = apk;
       savePendingInstall(apk);
+      refreshPendingSummary();
       Toast.makeText(this, Lang.t("update_need_install_permission"), Toast.LENGTH_LONG).show();
       try {
         Intent i =

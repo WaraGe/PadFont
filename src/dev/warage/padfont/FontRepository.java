@@ -812,7 +812,9 @@ public final class FontRepository {
           .append(META_FILE)
           .append(".new ")
           .append(STATUS_FILE)
-          .append(".tmp")
+          .append(".tmp ")
+          .append(DIR)
+          .append("/font.sh.new")
           .append(" || exit 14\n");
     }
     return s.toString();
@@ -833,7 +835,9 @@ public final class FontRepository {
         + LIST_FILE
         + ".new "
         + META_FILE
-        + ".new || true\n";
+        + ".new "
+        + DIR
+        + "/font.sh.new || true\n";
   }
 
   /**
@@ -1011,7 +1015,23 @@ public final class FontRepository {
     String marker = "PADFONT_EOF_" + Integer.toHexString(content.hashCode());
     while (content.contains(marker)) marker += "X";
     String body = content.endsWith("\n") ? content : content + "\n";
-    return "cat > " + path + " <<'" + marker + "'\n" + body + marker + "\n";
+    // v1.2.9 (FontMM lesson: never truncate a file in place while it can be read/executed): the
+    // script is written to a sibling .new file and renamed over the old one atomically, so a cold
+    // boot hook running font.sh and this update can never see a half-written script.
+    return "cat > "
+        + path
+        + ".new <<'"
+        + marker
+        + "'\n"
+        + body
+        + marker
+        + "\nchmod 700 "
+        + path
+        + ".new 2>/dev/null; mv -f "
+        + path
+        + ".new "
+        + path
+        + "\n";
   }
 
   /** Writes {@code content} to {@code path} with one or more small su scripts. Null = success. */

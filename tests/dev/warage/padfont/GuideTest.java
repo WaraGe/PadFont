@@ -131,9 +131,14 @@ public final class GuideTest {
       check(Lang.hasKey(key), "FAQ key exists: " + key);
       check(faqKeys.add(key), "FAQ key unique: " + key);
     }
-    check(Guide.NOTES.length == 5, "five original notes kept");
+    check(Guide.NOTES.length == 6, "five original notes kept + v1.2.9 OPD2515 C.10 OTA note");
     for (String key : Guide.NOTES) {
       check(Lang.hasKey(key), "note key exists: " + key);
+    }
+    for (String code : Lang.CODES) {
+      check(
+          Lang.t(code, "guide_ota_c10_note").contains("OPD2515 17.0.2.300(CN01)"),
+          "guide_ota_c10_note names the OPD2515 17.0.2.300(CN01) OTA in " + code);
     }
     check(Guide.SETUP_OPTIONS.length >= 5, "setup options documented");
     Set<String> opts = new HashSet<>(Arrays.asList(Guide.SETUP_OPTIONS));

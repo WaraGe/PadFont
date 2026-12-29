@@ -18,6 +18,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -78,6 +79,18 @@ final class Views {
 
   // ---- Layout ----
 
+  /**
+   * v1.2.9 (PadCTS v1.2.8 parity): host container whose width is capped at {@link
+   * #READABLE_WIDTH} dp (960) so the top bar lines up with the centred page on wide/landscape
+   * tablets (before, the page was clamped and centred while the top bar stayed at the far left
+   * edge).
+   */
+  static LinearLayout clamped(Context c) {
+    LinearLayout l = new Clamped(c, dp(c, READABLE_WIDTH));
+    l.setOrientation(LinearLayout.HORIZONTAL);
+    return l;
+  }
+
   /** A page body whose width is capped for readable line lengths on large screens. */
   static LinearLayout page(Context c) {
     return page(c, UiSpec.PAGE_BOTTOM_PADDING);
@@ -89,8 +102,7 @@ final class Views {
    */
   static LinearLayout page(Context c, int bottomDp) {
     LinearLayout l = new Clamped(c, dp(c, READABLE_WIDTH));
-    l.setOrientation(LinearLayout.VERTICAL);
-    int side = wide(c) ? UiSpec.PAGE_SIDE_WIDE : UiSpec.PAGE_SIDE_NARROW;
+    l.setOrientation(LinearLayout.VERTICAL);    int side = wide(c) ? UiSpec.PAGE_SIDE_WIDE : UiSpec.PAGE_SIDE_NARROW;
     l.setPadding(dp(c, side), dp(c, UiSpec.GROUP_GAP), dp(c, side), dp(c, bottomDp));
     return l;
   }
@@ -882,7 +894,9 @@ final class Views {
     label.setTypeface(medium());
     label.setTextColor(color(c, R.color.op_text));
     label.setSingleLine(false);
-    label.setMaxLines(2);
+    // v1.2.9 (PadCTS v1.2.8 large-font parity): 17 sp × 2.0 = 34 sp can need a third line; allow
+    // 3 so long 6-language section titles are not ellipsized at big system fonts.
+    label.setMaxLines(3);
     label.setEllipsize(TextUtils.TruncateAt.END);
     tap.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
     tap.setContentDescription(
@@ -920,6 +934,10 @@ final class Views {
       helpView.setTextSize(CAPTION);
       helpView.setTextColor(color(c, R.color.op_text_secondary));
       helpView.setLineSpacing(0, 1.15f);
+      // v1.2.9 (PadCTS v1.2.8 TalkBack parity): the help body is a polite live region and opening
+      // it announces the text right away (focus stays on the ? button, whose description switches
+      // to hide).
+      helpView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
       helpView.setVisibility(helpOpen ? View.VISIBLE : View.GONE);
       helpBtn.setOnClickListener(
           v -> {
@@ -929,6 +947,7 @@ final class Views {
             helpBtn.setContentDescription(
                 Lang.f(show ? "a11y_help_hide" : "a11y_help_show", title));
             helpBtn.setTooltipText(Lang.f(show ? "a11y_help_hide" : "a11y_help_show", title));
+            if (show) helpView.announceForAccessibility(help);
             prefs.edit().putBoolean(helpPref, show).apply();
           });
       header.addView(
@@ -993,5 +1012,23 @@ final class Views {
       if (size > max) widthSpec = MeasureSpec.makeMeasureSpec(max, MeasureSpec.EXACTLY);
       super.onMeasure(widthSpec, heightSpec);
     }
+  }
+
+  /**
+   * v1.2.9: the EditText inside a platform NumberPicker (its editable number field), or null
+   * when the platform build has none (same helper as PadCTS v1.2.9 Views.numberPickerInput).
+   * Used to validate direct keypad entry on the wheel with the same rule as the number field:
+   * an out-of-range text must show an error instead of being clamped silently.
+   */
+  static EditText numberPickerInput(View root) {
+    if (root instanceof EditText) return (EditText) root;
+    if (root instanceof ViewGroup) {
+      ViewGroup group = (ViewGroup) root;
+      for (int i = 0; i < group.getChildCount(); i++) {
+        EditText found = numberPickerInput(group.getChildAt(i));
+        if (found != null) return found;
+      }
+    }
+    return null;
   }
 }

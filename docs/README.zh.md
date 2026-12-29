@@ -10,7 +10,7 @@
 
 在 OPPO Pad Mini 上预览 TTF 或 OTF 字体，单独更换韩文、拉丁文字或同时更换两者。需要临时 root 权限，完全重启后恢复默认字体。
 
-> **v1.2.8** — **状态保持 · 大字体标题 · 边界滴答触感 · 安全/回滚审计** — `?` 帮助展开状态（`help.*`）与分区滚动锚点（`ScrollAnchor`，保存 anchorIndex/anchorOffset）让展开的折叠区、帮助文本和当前分区在旋转、深色模式切换与逐项复检后仍保持；34 sp 标题在系统大字体（1.3~2.0×）下由 `HeroFit` 自动缩放（上限 44.2 sp、下限 28 sp），明确 TalkBack 顺序并隐藏装饰视图；保留水晶玻璃标签栏 + 拖动跨格 `CLOCK_TICK` 触感（45 ms 节流）与选中胶囊透明度下限上调（亮色 26 / 暗色 51）；参考技能 5 项审计修正了 `AppUpdater` 下载重定向主机校验（`isAllowedDownloadUrl`，逐跳手动）、`Diagnostics` FORMAT 规则、`Guide.isWebUrl`，以及字体回滚快照与端上已存配置检查。详情：[CHANGELOG.md](../CHANGELOG.md) · [v1.2.8 发布说明](releases/v1.2.8.md)。
+> **v1.2.9** — **统一数字输入（键盘直接编辑 · ±1 步进 · 0~100 滚轮） · 超出范围明确报错 · 更新卡片发布页/安装摘要 · 保留最近所选字体预览** — 点按底部栏/卡片透明度胶囊中的数字即可用数字键盘直接编辑（超出范围的数字、非数字和空值会以“无效的值（允许范围：0–100 %）。”内联提示 + Toast 并阻止应用和保存），并新增 [−]/[+] 1% 步进与 [选择] 0~100 `NumberPicker` 滚轮（其内部输入与 [确定] 均再次校验）。更新卡片增加经校验的发布页链接与待安装 APK 的 SHA-256/签名摘要；`parseLatestRelease` 在解析时即校验资源 URL（`isAllowedDownloadUrl`），200 最新页的标签只从本仓库 `/releases/tag/` 路径读取（`tagFromLatestPageBody`）；最近所选字体预览可在重启后保留（`picked-font.ttf` 原子副本 + 显示名称），`font.sh` 采用原子替换（`.new` → `mv`）；6 种语言的 GUIDE 增加 OPD2515 17.0.2.300(CN01) OTA 后复查一行；标签栏交叉补丁（`isTapWithin`、`ACTION_POINTER_UP`、NaN 防护）与大字体下折叠标题 3 行。详情：[CHANGELOG.md](../CHANGELOG.md) · [v1.2.9 发布说明](releases/v1.2.9.md)。
 
 > 若旧版提示签名不匹配，请先恢复默认字体并软重启，再卸载应用。卸载会清除数据，重新安装后请再次授予 KernelSU 权限。
 

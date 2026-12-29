@@ -263,7 +263,12 @@ public final class LangTest {
         // A formatting failure inside Lang.format returns the raw pattern, still containing %.
         // A single trailing '%' is the percent sign itself (glass_value: "%1$d%%" -> "42%").
         String checkOut = out.endsWith("%") ? out.substring(0, out.length() - 1) : out;
-        if (leftSpec.matcher(checkOut).find() || checkOut.contains("%") || out.equals(pattern)) formatLeaks++;
+        // v1.2.9: an escaped literal percent (%%) legitimately stays in the output (e.g. "1%%" → "1%");
+        // only an unescaped stray % (String.format would have thrown and returned the pattern) is a leak.
+        boolean literalPercent = pattern.contains("%%");
+        if (leftSpec.matcher(checkOut).find()
+            || (!literalPercent && checkOut.contains("%"))
+            || out.equals(pattern)) formatLeaks++;
       }
     }
     check(formatLeaks == 0 && formatted >= 6 * 30,
@@ -584,13 +589,32 @@ public final class LangTest {
             && viewsSrc.contains("static LinearLayout actions(LinearLayout parent)")
             && mainUi.contains("final GlassSeekBar seek = new GlassSeekBar(this);")
             && mainUi.contains("seek.setMax(GlassLevel.MAX_PERCENT);")
-            && mainUi.contains("seek.setProgress(startPercent);")
+            && mainUi.contains("seek.setProgress(GlassLevel.clamp(startPercent));")
             && mainUi.contains("\"settings.glass_dock\"")
             && mainUi.contains("\"settings.glass_card\"")
             && !mainUi.contains("for (String gid : GlassLevel.IDS)")
             && !mainUi.contains("LinearLayout glassRow = Views.actions(glassCard);")
             && mainUi.contains("LinearLayout buttons = Views.buttonColumn(box);"),
         "MainActivity: the two glass transparency accordions (dock/card) replace the presets and the blocked dialog uses Views.buttonColumn");
+    // v1.2.9 unified numeric field: keypad edit + −/+ stepper + wheel picker + explicit range error.
+    check(mainUi.contains("final EditText value = new EditText(this);")
+            && mainUi.contains("value.setInputType(InputType.TYPE_CLASS_NUMBER);")
+            && mainUi.contains("openPercentPicker(")
+            && mainUi.contains("final NumberPicker picker = new NumberPicker(this);")
+            && mainUi.contains("picker.setMinValue(GlassLevel.MIN_PERCENT);")
+            && mainUi.contains("picker.setMaxValue(GlassLevel.MAX_PERCENT);")
+            && mainUi.contains("Views.numberPickerInput(picker)")
+            && mainUi.contains("GlassLevel.validateInput(raw)")
+            && mainUi.contains("GlassLevel.step(")
+            && mainUi.contains("GlassLevel.inputValue(raw)")
+            && mainUi.contains("GlassLevel.inputErrorKey(result)")
+            && mainUi.contains("error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);")
+            && mainUi.contains("Toast.makeText(MainActivity.this, error.getText(), Toast.LENGTH_SHORT).show();")
+            && !mainUi.contains("FOCUS_BLOCK_DESCENDANTS"),
+        "v1.2.9: every transparency field has keypad edit, −/+ 1% stepper, 0–100 NumberPicker and an inline polite range error (no FOCUS_BLOCK_DESCENDANTS)");
+    check(viewsSrc.contains("static EditText numberPickerInput(View root)")
+            && viewsSrc.contains("static LinearLayout clamped(Context c)"),
+        "v1.2.9: Views has numberPickerInput (NumberPicker EditText lookup) and clamped (wide top bar)");
 
     System.out.println("PASS: Lang JVM tests (" + checks + " checks)");
   }

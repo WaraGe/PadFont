@@ -2,6 +2,35 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.2.9 (2026-12-29) — 숫자 입력 통일(키패드·±1·휠) · 범위 초과 명시 오류 · 업데이트 카드 릴리스 페이지/설치 요약 · 최근 선택 폰트 미리보기 · 탭 바 교차 패치 (정식)
+
+- **① 숫자 입력 통일 — 키패드 직접 편집 + 1% 스텝 + 0~100 휠 + 명시적 범위 오류** (`GlassLevel`, `MainActivity`, `Views`):
+  - 하단 바·카드 투명도 % 칸의 값 배지를 편집 가능한 숫자 필드(`EditText`, `TYPE_CLASS_NUMBER`, `IME_ACTION_DONE`, `FOCUS_BLOCK_DESCENDANTS` 없음)로 바꿔 **숫자를 탭하면 키패드로 직접 입력**할 수 있습니다. 옆에 `%` 단위, 아래에 `GlassSeekBar`(0~100%)와 `0% · 불투명` / `100% · 완전 투명` 끝 캡션을 유지했습니다.
+  - 스텝퍼 행 `[−]` / `[고르기]` / `[+]`: `[−]`/`[+]`는 `GlassLevel.step(current, ±1)`로 1%씩 움직이고 0~100 밖으로 넘치지 않습니다(0에서 −, 100에서 +는 그대로). `[고르기]`는 0~100 `NumberPicker` 다이얼로그를 열며, 휠의 숫자를 탭해 키패드로 직접 입력할 수도 있습니다.
+  - **범위 초과·비숫자·빈 값은 조용히 클램프하지 않습니다**: `GlassLevel.validateInput`이 `INPUT_OK / INPUT_EMPTY / INPUT_NOT_NUMBER / INPUT_OUT_OF_RANGE`를 구분하고(101·150·1000·99999999999999999999는 OUT_OF_RANGE, -1·+5·4.5·abc는 NOT_NUMBER, 빈 값·`%`만은 EMPTY), 잘못된 값이면 **"잘못된 값입니다 (허용 범위: 0~100%)."** 를 인라인 오류(`ACCESSIBILITY_LIVE_REGION_POLITE`, danger 색)로 즉시 표시하고 완료·포커스 이탈·`[확인]`에는 토스트도 띄우며 적용·저장을 막습니다.
+  - `NumberPicker` 내부 `EditText`(`Views.numberPickerInput`)의 실시간 입력과 `[확인]` 버튼을 모두 같은 규칙으로 재검증합니다. 유효한 값만 `applyPercent`로 슬라이더·저장(`dock_glass_pct`/`card_glass_pct`)·실시간 미리보기에 반영됩니다.
+  - 날짜·시간 입력 칸과 애니 속도·미리보기 글꼴 크기 칸은 PadFont에 없습니다(전수 점검표는 릴리스 노트 참조). 비교 문장 입력은 텍스트 입력으로 그대로 둡니다.
+- **② 업데이트 카드 — 검증된 릴리스 페이지 + 대기 APK 설치 요약** (`AppUpdater`, `MainActivity`):
+  - `parseLatestRelease`가 로드 시점에 모든 자산의 `browser_download_url`을 `isAllowedDownloadUrl`(https GitHub 릴리스 호스트만)로 미리 검증해 통과하지 못한 자산은 버립니다. `html_url`도 `Guide.isWebUrl` + `isAllowedReleasePageUrl`을 통과할 때만 유지합니다.
+  - `fetchLatestTag`는 리다이렉트 `Location`을 이 저장소의 https `/releases/tag/` 경로로 제한(`isAllowedTagLocation`)하고, 200 본문 경로는 이 저장소의 `/releases/tag/<tag>` 링크에서만(닫는 따옴표 등 태그가 아닌 문자에서 끊어) 유효한 버전 태그를 읽습니다(`tagFromLatestPageBody` — 기존 구현은 HTML의 닫는 `"`가 태그에 붙어 200 경로가 항상 실패하던 실제 버그).
+  - 업데이트 카드에 `AppUpdater.releasePageUrl(lastUpdatePageUrl)`로 검증한 [릴리스 페이지 열기] 버튼을 추가했고(`update_page`에 저장), 설치 대기 중인 APK(`pendingInstall`)의 이름·SHA-256 앞 12자(`shortSha`)·서명 비교(`signerStateFor` → `SIGNER_MATCH/MISMATCH/UNKNOWN`)를 요약 캡션으로 보여 줍니다.
+- **③ 최근 선택 폰트 미리보기 유지 + 원자적 사본** (`MainActivity`):
+  - 고른 폰트를 `picked-font.ttf.tmp`에 복사·검사한 뒤에만 `picked-font.ttf`로 rename하여, 실패·부분 복사가 이전 미리보기 캐시를 잘라내지 않게 했습니다(기존에는 실패한 선택이 캐시를 덮어써 망가뜨렸습니다).
+  - 표시 이름·크기를 `picked_name` / `picked_size`에 저장하고 `restorePickedCache()`가 새 프로세스에서도 그 사본을 다시 검사해 히어로·비교 미리보기를 복원합니다(원본 URI 권한 없이 동작, 크기 불일치·손상 시 저장 이름 삭제).
+- **④ 제자리 truncate 금지 (FontMM 교훈) + 소스 검증** (`FontRepository`, `assets/padfont/font.sh`, 테스트):
+  - `FontRepository.writeHereDoc`이 `font.sh.new`에 쓴 뒤 `chmod 700` + `mv -f`로 원자적으로 교체합니다(콜드 부팅 훅이 `font.sh`를 실행하는 중에 반만 쓰인 스크립트를 볼 수 있던 경합 제거). `restoreScript`·`stagingCleanupScript`가 `font.sh.new`도 정리합니다.
+  - `FontInspectorTest`가 `font.sh`의 모든 리다이렉트가 `.tmp`/`.new`/`/dev/null`만 향하는지, `truncate`가 없는지, `FontRepository`가 `custom.ttf`·`mounts.list`·`meta`·`xml/*`를 제자리에서 쓰지 않는지 검증합니다.
+- **⑤ GUIDE 6개 언어 — OPD2515 17.0.2.300(CN01)(C.10) OTA 재확인** (`Guide`, `Lang`): "• OPD2515 17.0.2.300(CN01)(C.10) OTA 뒤에는 임시 루팅(Shark-en·KernelSU)과 PadFont 폰트 마운트 상태를 한 번 다시 확인하세요."를 6개 언어로 "더 알아두면 좋은 점"에 추가했습니다.
+- **⑥ 교차 패치( PadCTS v1.2.9 · PayCal v0.4.4 · PadCTS v1.2.8)**:
+  - `LiquidGlassTabBarModel`: `isTapWithin`(탭이 바 안에서·터치 슬롭 이내에 끝나야 함), `scaleRectInside`(1.07배 알약을 캡슐 안으로 클립), `clampPosition`/`nearestIndex`/`indexAtX`/`snapIndex`/`emphasisScale`의 NaN 방어.
+  - `LiquidGlassTabBar`: `isTapWithin`으로 바 밖·세로 스크롤 후 뗀 손가락에서의 탭 선택 방지(기존엔 손을 뗀 x 위치의 탭이 선택될 수 있던 실제 버그), `ACTION_POINTER_UP`에서 잡기/드래그 취소·스냅 복귀, NaN 이동 무시. 1.07× 확대가 최소 폭에서도 4 dp 동심원 패딩 안에 머무는지 테스트로 고정.
+  - `Views.sectionAccordion`: 제목 최대 3줄(큰 글꼴), `?` 도움말 본문 polite 라이브 리전 + 열 때 `announceForAccessibility`.
+  - `Views.clamped` + `topBar()`: 넓은/가로 화면에서 상단 바를 페이지와 같은 960 dp 폭으로 잘라 중앙 정렬(로고가 왼쪽 시작선에 맞음). 아이콘 라벨은 큰 글꼴에서 2줄.
+  - `LiquidGlassDrawable.setAlpha`: PadFont는 이미 `alpha/255` 배수(색 알파 위에 곱) 구조임을 테스트로 재확인.
+- 버전: `v1.2.9` (`versionName="1.2.9"`, `versionCode="43"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.2.9` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
+- 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 545 · Lang 3,766 · Guide 733 · AppUpdater+manifest 250 · UI model 1,716 · SliderTouchTest 49 · CompareSample 368 · font.sh 23 · CI 도우미 546 — 합계 7,996체크(v1.2.8 7,667 → +329).
+- 릴리스 노트: [docs/releases/v1.2.9.md](docs/releases/v1.2.9.md)
+
 ## v1.2.8 (2026-12-29) — 상태 유지 · 큰 글꼴 히어로 · 경계 틱 햅틱 · 보안/롤백 변형 감사 (정식)
 
 - **① 상태 유지** (`Views`, `MainActivity`, `ScrollAnchor`):

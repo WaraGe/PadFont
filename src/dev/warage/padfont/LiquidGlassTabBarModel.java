@@ -96,6 +96,8 @@ public final class LiquidGlassTabBarModel {
   /** Clamps an indicator position (tab units) into 0 .. count−1. */
   public static float clampPosition(float position, int count) {
     if (count <= 0) return 0f;
+    // v1.2.9 (PayCal v0.4.4 / PadCTS v1.2.9 parity): a NaN position never poisons the pill.
+    if (Float.isNaN(position)) return 0f;
     if (position < 0f) return 0f;
     if (position > count - 1) return count - 1;
     return position;
@@ -104,6 +106,7 @@ public final class LiquidGlassTabBarModel {
   /** Nearest tab index for a position in tab units (clamped). */
   public static int nearestIndex(float position, int count) {
     if (count <= 0) return 0;
+    if (Float.isNaN(position)) return 0;
     int idx = Math.round(position);
     if (idx < 0) return 0;
     if (idx > count - 1) return count - 1;
@@ -116,6 +119,7 @@ public final class LiquidGlassTabBarModel {
    */
   public static int indexAtX(float xPx, int barWidthPx, int paddingPx, int count) {
     if (count <= 0) return -1;
+    if (Float.isNaN(xPx)) return -1;
     float cell = cellWidth(barWidthPx, paddingPx, count);
     if (cell <= 0f) return 0;
     float rel = xPx - paddingPx;
@@ -125,11 +129,55 @@ public final class LiquidGlassTabBarModel {
   }
 
   /**
+   * v1.2.9 (PayCal v0.4.4 parity): true only for a tap that ends inside the bar and within the
+   * touch slop of where it started. A press released outside the bar, or moved past the touch
+   * slop without becoming a horizontal drag, is not a tap and must not select a tab; NaN
+   * coordinates fail closed.
+   */
+  public static boolean isTapWithin(
+      float downX, float downY, float upX, float upY, int widthPx, int heightPx, float touchSlopPx) {
+    if (widthPx <= 0 || heightPx <= 0) return false;
+    if (Float.isNaN(downX) || Float.isNaN(downY) || Float.isNaN(upX) || Float.isNaN(upY)) {
+      return false;
+    }
+    if (upX < 0f || upX > widthPx || upY < 0f || upY > heightPx) return false;
+    float slop = Math.max(0f, touchSlopPx);
+    return Math.abs(upX - downX) <= slop && Math.abs(upY - downY) <= slop;
+  }
+
+  /**
+   * v1.2.9 (PayCal v0.4.4 / PadCTS v1.2.9 parity): scales the rect {@code [left, top, right,
+   * bottom]} stored in {@code rect[0..3]} around its centre by {@code scale} and clips it inside
+   * {@code [minLeft, minTop, maxRight, maxBottom]} in place (no allocation). Keeps a magnified
+   * selection pill inside the capsule glass on wide screens and at the first/last tab. A NaN or
+   * below-1 scale is treated as 1.
+   */
+  public static void scaleRectInside(
+      float[] rect, float scale, float minLeft, float minTop, float maxRight, float maxBottom) {
+    if (rect == null || rect.length < 4) return;
+    float s = (Float.isNaN(scale) || scale < 1f) ? 1f : scale;
+    float cx = (rect[0] + rect[2]) / 2f;
+    float cy = (rect[1] + rect[3]) / 2f;
+    float hw = Math.max(0f, rect[2] - rect[0]) * s / 2f;
+    float hh = Math.max(0f, rect[3] - rect[1]) * s / 2f;
+    float l = cx - hw, r = cx + hw, t = cy - hh, b = cy + hh;
+    if (l < minLeft) l = minLeft;
+    if (r > maxRight) r = maxRight;
+    if (t < minTop) t = minTop;
+    if (b > maxBottom) b = maxBottom;
+    rect[0] = l;
+    rect[1] = t;
+    rect[2] = Math.max(l, r);
+    rect[3] = Math.max(t, b);
+  }
+
+  /**
    * Snap target for a drag position: the pill snaps to a tab once it has moved past the snap
    * threshold (0.5 cell) toward it; otherwise it returns to the index it started from.
    */
   public static int snapIndex(float position, float startIndex, int count) {
     if (count <= 0) return 0;
+    if (Float.isNaN(position)) position = startIndex;
     float p = clampPosition(position, count);
     int nearest = nearestIndex(p, count);
     if (Math.abs(nearest - startIndex) > 0) {
@@ -162,6 +210,8 @@ public final class LiquidGlassTabBarModel {
 
   /** Ripple emphasis scale for a tab icon {@code dist} cells from the held/settling pill centre. */
   public static float emphasisScale(float dist) {
+    // v1.2.9: a NaN distance means no ripple deformation (setScaleX(NaN) would hide the icon).
+    if (Float.isNaN(dist)) return 1f;
     float d = Math.abs(dist);
     if (d >= 1f) return 1f;
     return 1f + EMPHASIS_SCALE * (1f - d);

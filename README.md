@@ -8,7 +8,7 @@
 
 TTF·OTF 파일로 OPPO Pad Mini의 시스템 글꼴을 바꿉니다. 한글과 영문을 따로 선택하고 예문으로 미리 볼 수 있습니다. **임시 루팅 권한이 필요합니다.**
 
-> **v1.2.8** — **상태 유지 · 큰 글꼴 히어로 · 경계 틱 햅틱 · 보안/롤백 감사** — `?` 도움말 열림(`help.*`)과 섹션 앵커 스크롤(`ScrollAnchor`, `onSaveInstanceState`)로 회전·다크모드·재확인 뒤에도 펼친 아코디언·도움말·보던 자리를 유지, 34 sp 히어로가 큰 글꼴(1.3~2.0×)에서 44.2 sp 상한·28 sp 하한으로 자동 축소(`HeroFit`) + TalkBack 순서·장식 숨김, 크리스탈 유리 탭바 유지 + 드래그 경계 `CLOCK_TICK` 햅틱·선택 알약 알파 하한 상향(라이트 26/다크 51), 참고 스킬 5종 심층 감사에서 `AppUpdater` 다운로드 리다이렉트 호스트 검증(`isAllowedDownloadUrl`)·`Diagnostics` FORMAT 규칙·`Guide.isWebUrl`·폰트 롤백 스냅숏/온디바이스 확인을 수정했습니다. 자세한 변경점: [CHANGELOG.md](CHANGELOG.md) · [v1.2.8 릴리스 노트](docs/releases/v1.2.8.md)
+> **v1.2.9** — **숫자 입력 통일(키패드 직접 편집 · ±1 스텝 · 0~100 휠) · 범위 초과 명시 오류 · 업데이트 카드 릴리스 페이지/설치 요약 · 최근 선택 폰트 미리보기 유지** — 하단 바/카드 투명도 칸의 숫자를 탭하면 숫자 키패드로 직접 편집하고(범위 밖 숫자·비숫자·빈 값은 "잘못된 값입니다 (허용 범위: 0~100%)" 인라인 오류 + 토스트로 안내하고 적용·저장을 막음), `[−]`/`[+]` 1% 스텝과 `[고르기]` 0~100 `NumberPicker` 휠(내부 입력·`[확인]` 재검증)을 추가했습니다. 업데이트 카드에 검증된 릴리스 페이지 열기와 대기 APK의 SHA-256·서명 일치 요약, `parseLatestRelease` 자산 URL 사전 검증(`isAllowedDownloadUrl`)·200 본문 태그 경로 점검(`tagFromLatestPageBody`), 최근 선택 폰트 미리보기 유지(`picked-font.ttf` 원자적 사본 + 표시 이름)와 `font.sh` 원자적 교체(`.new` → `mv`), GUIDE 6개 언어의 OPD2515 17.0.2.300(CN01) OTA 재확인 한 줄, 탭 바 교차 패치(`isTapWithin`·`ACTION_POINTER_UP`·NaN 방어), 큰 글꼴 아코디언 제목 3줄을 반영했습니다. 자세한 변경점: [CHANGELOG.md](CHANGELOG.md) · [v1.2.9 릴리스 노트](docs/releases/v1.2.9.md)
 
 ## 어떻게 적용되나요?
 

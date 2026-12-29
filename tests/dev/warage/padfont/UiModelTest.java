@@ -467,7 +467,7 @@ public final class UiModelTest {
       "final GlassSeekBar seek = new GlassSeekBar(this);",
       "seek.setMax(GlassLevel.MAX_PERCENT);",
       "new GlassSeekBar.OnChangeListener()",
-      "Lang.f(\"glass_value\", p)",
+      "GlassLevel.validateInput(raw)",
       "GlassLevel.saveDock(store, p)",
       "GlassLevel.saveCard(store, p)",
       "applyDockPercentLive(p)",
@@ -832,16 +832,23 @@ public final class UiModelTest {
 
     // ---- 9. v1.2.8 version + documentation coherence (v1.2.7 history kept) ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.2.8\"")
-            && manifest.contains("android:versionCode=\"42\""),
-        "manifest is v1.2.8 / versionCode 42");
+    check(manifest.contains("android:versionName=\"1.2.9\"")
+            && manifest.contains("android:versionCode=\"43\""),
+        "manifest is v1.2.9 / versionCode 43");
     String changelog = read("CHANGELOG.md");
-    check(changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
+    check(changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
             && changelog.contains("## v1.2.5") && changelog.contains("## v1.2.4")
             && changelog.contains("## v1.2.3") && changelog.contains("## v1.2.2")
             && changelog.contains("## v1.2.1") && changelog.contains("## v1.2")
             && changelog.contains("## v1.1.9"),
         "CHANGELOG.md records v1.2.8 above v1.2.7 .. v1.1.9");
+    String notes129 = read("docs/releases/v1.2.9.md");
+    check(notes129.contains("PadFont v1.2.9") && notes129.contains("PadFont-1.2.9.apk")
+            && notes129.contains("versionCode 43") && notes129.contains("GlassLevel.validateInput")
+            && notes129.contains("NumberPicker") && notes129.contains("tagFromLatestPageBody")
+            && notes129.contains("isTapWithin") && notes129.contains("restorePickedCache")
+            && notes129.contains("v1.3.0"),
+        "docs/releases/v1.2.9.md exists and records the numeric field, update card, preview restore, cross patches, the APK and v1.3.0 candidates");
     String notes128 = read("docs/releases/v1.2.8.md");
     check(notes128.contains("PadFont v1.2.8") && notes128.contains("PadFont-1.2.8.apk")
             && notes128.contains("versionCode 42") && notes128.contains("HeroFit")
@@ -898,16 +905,16 @@ public final class UiModelTest {
     boolean readmesOk = true;
     for (String path : readmePaths) {
       String r = read(path);
-      if (!r.contains("v1.2.8") || !r.contains("CHANGELOG.md")
-          || !r.contains("releases/v1.2.8.md") || !r.contains("OPD2515"))
+      if (!r.contains("v1.2.9") || !r.contains("CHANGELOG.md")
+          || !r.contains("releases/v1.2.9.md") || !r.contains("OPD2515"))
         readmesOk = false;
     }
-    check(readmesOk, "all six READMEs + GUIDE carry the v1.2.8 summary, the CHANGELOG link and the v1.2.8 release notes link");
+    check(readmesOk, "all six READMEs + GUIDE carry the v1.2.9 summary, the CHANGELOG link and the v1.2.9 release notes link");
     String readmeKo = read("README.md");
     check(readmeKo.contains("한국어") && readmeKo.contains("English") && readmeKo.contains("简体中文")
             && readmeKo.contains("繁體中文") && readmeKo.contains("日本語") && readmeKo.contains("ไทย")
-            && readmeKo.contains("v1.2.8"),
-        "README.md keeps the 6-language switch links and carries v1.2.8");
+            && readmeKo.contains("v1.2.9"),
+        "README.md keeps the 6-language switch links and carries v1.2.9");
 
     // ---- 10. v1.2: launch popup ON/OFF + snooze + re-create guard, transparency slider ----
     // The old v1.1 behaviour (daily-only check, silent check showing the dialog however it was
@@ -981,18 +988,21 @@ public final class UiModelTest {
     String sliderCard = methodBody(main, "private void buildGlassSliderCard(LinearLayout body, final boolean dock)");
     check(sliderCard.contains("final GlassSeekBar seek = new GlassSeekBar(this);")
             && sliderCard.contains("seek.setMax(GlassLevel.MAX_PERCENT);")
-            && sliderCard.contains("seek.setProgress(startPercent);")
+            && sliderCard.contains("seek.setProgress(GlassLevel.clamp(startPercent));")
             && sliderCard.contains("new GlassSeekBar.OnChangeListener()")
-            && sliderCard.contains("Lang.f(\"glass_value\", p)")
+            && sliderCard.contains("GlassLevel.validateInput(raw)")
             && sliderCard.contains("GlassLevel.saveDock(store, p)")
             && sliderCard.contains("GlassLevel.saveCard(store, p)")
             && sliderCard.contains("applyDockPercentLive(p)")
             && sliderCard.contains("applyCardPercentLive(p)")
-            && sliderCard.contains("value.setGravity(Gravity.END);")
+            && sliderCard.contains("value.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);")
             && sliderCard.contains("seek.setColors(")
             && sliderCard.contains("Lang.t(dock ? \"glass_dock_hint\" : \"glass_card_hint\")")
+            && sliderCard.contains("final EditText value = new EditText(this);")
+            && sliderCard.contains("openPercentPicker(")
+            && sliderCard.contains("GlassLevel.step(applied[0], delta)")
             && !sliderCard.contains("new SeekBar(this)"),
-        "v1.2.1: each card has the custom GlassSeekBar, a top-right XX% value and its own save/live call");
+        "v1.2.9: each card has the custom GlassSeekBar, an editable XX% pill (keypad edit), the −/+ stepper, the 0–100 picker and its own save/live call");
     String dockLive = methodBody(main, "private void applyDockPercentLive(int percent)");
     String cardLive = methodBody(main, "private void applyCardPercentLive(int percent)");
     String walkV121 = methodBody(main, "private static void applyGlassPercent(View v, int percent, boolean dockScope)");
@@ -1185,7 +1195,7 @@ public final class UiModelTest {
             && compareBody.contains("Views.caption(pickCard, Lang.t(\"compare_privacy_note\"));"),
         "v1.2.5: example chips (batchim / symbols / arrows / digits / mixed) + reset chip through actionChip");
     check(compareBody.contains("final FontInspector.Coverage coverage = pickedCoverage;")
-            && methodBody(main, "protected void onActivityResult(int requestCode, int resultCode, Intent data)").contains("cov = coverageQuiet(dst);")
+            && methodBody(main, "protected void onActivityResult(int requestCode, int resultCode, Intent data)").contains("cov = coverageQuiet(tmp);")
             && main.contains("private static FontInspector.Coverage coverageQuiet(File font)")
             && main.contains("pickedCoverage = fcov;"),
         "v1.2.5: cmap coverage is read together with inspect() for the picked font");
@@ -1406,7 +1416,7 @@ public final class UiModelTest {
     // option buttons (scope / theme / language) use selectedButton instead.
     int primaryCallsMain = countOf(main, "Views.primaryButton(");
     int selectedCallsMain = countOf(main, "Views.selectedButton(");
-    check(primaryCallsMain == 3, "v1.2.7: MainActivity keeps primaryButton for update install + dialog positives only (Home's core CTA is Views.ctaButton): " + primaryCallsMain);
+    check(primaryCallsMain == 4, "v1.2.9: MainActivity keeps primaryButton for update install, the update/blocked dialogs and the numeric picker [OK] dialog positive only (Home's core CTA is Views.ctaButton): " + primaryCallsMain);
     check(selectedCallsMain >= 4 && main.contains("Views.selectedButton(scopeRow")
             && countOf(main, "Views.selectedButton(") >= 4,
         "v1.2.7: scope / theme / language selected options use Views.selectedButton");
@@ -1772,6 +1782,114 @@ public final class UiModelTest {
     check(snapScript.contains("/prev.tmp/custom.ttf") && snapScript.contains("mv " + FontRepository.DIR + "/prev.tmp " + FontRepository.DIR + "/prev")
             && !snapScript.contains("http://"),
         "v1.2.8: snapshotSavedScript stages into prev.tmp and swaps it in whole");
+
+    // ---- v1.2.9: unified numeric field model + tab bar cross-patch (PayCal v0.4.4 / PadCTS v1.2.9) ----
+    check(GlassLevel.STEP == 1 && GlassLevel.MIN_PERCENT == 0 && GlassLevel.MAX_PERCENT == 100,
+        "v1.2.9: numeric field step is 1% inside 0–100");
+    check(GlassLevel.step(50, 1) == 51 && GlassLevel.step(0, -1) == 0 && GlassLevel.step(100, 1) == 100
+            && GlassLevel.step(99, 1) == 100 && GlassLevel.step(1, -1) == 0,
+        "v1.2.9: step() moves by one and stays inside 0–100 without wrapping");
+    check(GlassLevel.validateInput("0") == GlassLevel.INPUT_OK
+            && GlassLevel.validateInput("37") == GlassLevel.INPUT_OK
+            && GlassLevel.validateInput("100") == GlassLevel.INPUT_OK
+            && GlassLevel.validateInput(" 42 ") == GlassLevel.INPUT_OK
+            && GlassLevel.validateInput("42%") == GlassLevel.INPUT_OK
+            && GlassLevel.validateInput("050") == GlassLevel.INPUT_OK
+            && GlassLevel.validateInput("\uff15\uff10\uff10\uff05") == GlassLevel.INPUT_NOT_NUMBER,
+        "v1.2.9: digits, blanks, one trailing % and leading zeros are accepted");
+    check(GlassLevel.validateInput("") == GlassLevel.INPUT_EMPTY
+            && GlassLevel.validateInput("   ") == GlassLevel.INPUT_EMPTY
+            && GlassLevel.validateInput(null) == GlassLevel.INPUT_EMPTY
+            && GlassLevel.validateInput("%") == GlassLevel.INPUT_EMPTY,
+        "v1.2.9: empty / blank / bare % is INPUT_EMPTY");
+    check(GlassLevel.validateInput("101") == GlassLevel.INPUT_OUT_OF_RANGE
+            && GlassLevel.validateInput("150") == GlassLevel.INPUT_OUT_OF_RANGE
+            && GlassLevel.validateInput("1000") == GlassLevel.INPUT_OUT_OF_RANGE
+            && GlassLevel.validateInput("99999999999999999999") == GlassLevel.INPUT_OUT_OF_RANGE
+            && GlassLevel.validateInput("13") == GlassLevel.INPUT_OK,
+        "v1.2.9: out-of-range numbers (>100) are INPUT_OUT_OF_RANGE, never clamped silently");
+    check(GlassLevel.validateInput("-1") == GlassLevel.INPUT_NOT_NUMBER
+            && GlassLevel.validateInput("+5") == GlassLevel.INPUT_NOT_NUMBER
+            && GlassLevel.validateInput("4.5") == GlassLevel.INPUT_NOT_NUMBER
+            && GlassLevel.validateInput("abc") == GlassLevel.INPUT_NOT_NUMBER
+            && GlassLevel.validateInput("12a") == GlassLevel.INPUT_NOT_NUMBER,
+        "v1.2.9: signs, decimals and letters are INPUT_NOT_NUMBER");
+    check(GlassLevel.inputValue("37") == 37 && GlassLevel.inputValue("050") == 50
+            && GlassLevel.inputValue("100") == 100 && GlassLevel.inputValue("42%") == 42
+            && GlassLevel.inputValue("150") == -1 && GlassLevel.inputValue("") == -1
+            && GlassLevel.inputValue("abc") == -1,
+        "v1.2.9: inputValue returns the parsed value only for INPUT_OK");
+    check("num_err_empty".equals(GlassLevel.inputErrorKey(GlassLevel.INPUT_EMPTY))
+            && "num_invalid_range".equals(GlassLevel.inputErrorKey(GlassLevel.INPUT_OUT_OF_RANGE))
+            && "num_invalid_range".equals(GlassLevel.inputErrorKey(GlassLevel.INPUT_NOT_NUMBER))
+            && "42%".equals(GlassLevel.label(42)) && "100%".equals(GlassLevel.label(150)),
+        "v1.2.9: error keys + percent label");
+    check(Lang.format("ko", "num_invalid_range", "0~100%").contains("잘못된 값입니다")
+            && Lang.format("ko", "num_invalid_range", "0~100%").contains("0~100%")
+            && Lang.format("en", "num_invalid_range", "0–100 %").contains("Invalid value")
+            && Lang.format("ko", "num_err_empty", "0~100%").contains("0~100%"),
+        "v1.2.9: the explicit invalid-value message names the allowed range in every language");
+    for (String code : Lang.CODES) {
+      for (String key : new String[] {"num_pick_btn", "num_confirm_btn", "num_cancel_btn",
+          "num_range_percent", "num_picker_hint", "num_field_caption", "num_invalid_range",
+          "num_err_empty", "a11y_num_dec", "a11y_num_inc", "a11y_num_pick", "a11y_num_picker",
+          "a11y_num_value"}) {
+        check(Lang.hasKey(key) && !Lang.t(code, key).trim().isEmpty() && !Lang.t(code, key).equals(key),
+            "v1.2.9 numeric string " + key + " in " + code);
+      }
+    }
+    // Tab bar cross-patch: tap-within, NaN guards, pill scale inside the capsule.
+    check(LiquidGlassTabBarModel.isTapWithin(100f, 30f, 104f, 32f, 328, 72, 8f)
+            && !LiquidGlassTabBarModel.isTapWithin(100f, 30f, 100f, 60f, 328, 72, 8f)
+            && !LiquidGlassTabBarModel.isTapWithin(100f, 30f, 400f, 30f, 328, 72, 8f)
+            && !LiquidGlassTabBarModel.isTapWithin(100f, 30f, -1f, 30f, 328, 72, 8f)
+            && !LiquidGlassTabBarModel.isTapWithin(Float.NaN, 30f, 100f, 30f, 328, 72, 8f)
+            && !LiquidGlassTabBarModel.isTapWithin(100f, 30f, 100f, 30f, 0, 72, 8f),
+        "v1.2.9: a tab tap must end inside the bar and within the touch slop (NaN fails closed)");
+    check(LiquidGlassTabBarModel.clampPosition(Float.NaN, 3) == 0f
+            && LiquidGlassTabBarModel.nearestIndex(Float.NaN, 3) == 0
+            && LiquidGlassTabBarModel.indexAtX(Float.NaN, 328, 4, 3) == -1
+            && LiquidGlassTabBarModel.snapIndex(Float.NaN, 1f, 3) == 1
+            && LiquidGlassTabBarModel.emphasisScale(Float.NaN) == 1f
+            && LiquidGlassTabBarModel.crossedBoundary(Float.NaN, 1f) == -1,
+        "v1.2.9: NaN touch positions never poison the pill position, snap target or icon scale");
+    float[] pill = {10f, 6f, 110f, 66f};
+    LiquidGlassTabBarModel.scaleRectInside(pill, 1.07f, 4f, 4f, 324f, 68f);
+    check(pill[0] >= 4f && pill[1] >= 4f && pill[2] <= 324f && pill[3] <= 68f,
+        "v1.2.9: a magnified selection pill is clipped inside the capsule bounds");
+    float[] nanPill = {0f, 0f, 10f, 10f};
+    LiquidGlassTabBarModel.scaleRectInside(nanPill, Float.NaN, 0f, 0f, 100f, 100f);
+    check(nanPill[2] == 10f && nanPill[3] == 10f,
+        "v1.2.9: a NaN scale never enlarges the pill rect");
+    // 1.07× pill growth stays within the 4 dp concentric padding at the minimum bar width.
+    float minCellDp = (UiSpec.BAR_MIN_WIDTH - 2f * UiSpec.BAR_PADDING) / 3f;
+    float growX = minCellDp * (LiquidGlassTabBarModel.GRAB_SCALE - 1f) / 2f;
+    float growY = (UiSpec.BAR_HEIGHT - 2f * UiSpec.BAR_PADDING) * (LiquidGlassTabBarModel.GRAB_SCALE - 1f) / 2f;
+    check(growX <= UiSpec.BAR_PADDING && growY <= UiSpec.BAR_PADDING,
+        "v1.2.9: the 1.07× grabbed pill stays inside the 4 dp padding (x " + growX + ", y " + growY + ")");
+    String tabBarSrc = read("src/dev/warage/padfont/LiquidGlassTabBar.java");
+    check(tabBarSrc.contains("LiquidGlassTabBarModel.isTapWithin(")
+            && tabBarSrc.contains("case MotionEvent.ACTION_POINTER_UP:")
+            && tabBarSrc.contains("if (Float.isNaN(dx) || Float.isNaN(dy)) return true;"),
+        "v1.2.9: tab bar applies isTapWithin, cancels on ACTION_POINTER_UP and ignores NaN moves");
+    String viewsV129 = read("src/dev/warage/padfont/Views.java");
+    check(viewsV129.contains("label.setMaxLines(3);")
+            && viewsV129.contains("helpView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);")
+            && viewsV129.contains("helpView.announceForAccessibility(help);")
+            && viewsV129.contains("static EditText numberPickerInput(View root)")
+            && viewsV129.contains("static LinearLayout clamped(Context c)"),
+        "v1.2.9: accordion title allows 3 lines, help is a polite live region announced on open, numberPickerInput + clamped exist");
+    String mainV129 = read("src/dev/warage/padfont/MainActivity.java");
+    check(mainV129.contains("LinearLayout top = (LinearLayout) topBar();")
+            && mainV129.contains("topLp.gravity = Gravity.CENTER_HORIZONTAL;")
+            && mainV129.contains("LinearLayout bar = Views.clamped(this);")
+            && !mainV129.contains("FOCUS_BLOCK_DESCENDANTS"),
+        "v1.2.9: the top bar is clamped and centred like the page (wide/landscape alignment), no FOCUS_BLOCK_DESCENDANTS");
+    String drawableV129 = read("src/dev/warage/padfont/LiquidGlassDrawable.java");
+    check(drawableV129.contains("((fillColorArgb >>> 24) & 0xFF) * alpha / 255")
+            && drawableV129.contains("((borderColorArgb >>> 24) & 0xFF) * alpha / 255")
+            && drawableV129.contains("rimPaint.setAlpha(alpha);"),
+        "v1.2.9: Drawable alpha is a multiplier over the translucent fill/border alpha (never overwrites it)");
 
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
   }

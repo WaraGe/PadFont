@@ -755,7 +755,7 @@ public final class FontInspectorTest {
         stageCleanup.equals(
             "rm -rf " + FontRepository.STAGE_DIR + " || true\n"
                 + "rm -f " + FontRepository.STAGE_LIST_FILE + " " + FontRepository.LIST_FILE + ".new "
-                + FontRepository.META_FILE + ".new || true\n"),
+                + FontRepository.META_FILE + ".new " + FontRepository.DIR + "/font.sh.new || true\n"),
         "staging cleanup removes only the stage slot and half-written canonical files");
     check(!stageCleanup.contains(FontRepository.FONT_FILE), "staging cleanup keeps the saved font copy");
     check(!stageCleanup.contains(FontRepository.DIR + "/xml"), "staging cleanup keeps the saved xml dir");
@@ -765,6 +765,41 @@ public final class FontInspectorTest {
     write(scf, stageCleanup.getBytes(StandardCharsets.UTF_8));
     RootRunner.Result scSyntax = runSh("sh -n " + RootRunner.q(scf.getAbsolutePath()));
     check(scSyntax.ok(), "staging cleanup script is valid sh: " + scSyntax.failureDetail());
+
+    // ---- v1.2.9 FontMM lesson: mapped/script files are never truncated in place ----
+    check(
+        restoreFull.contains("cat > " + FontRepository.DIR + "/font.sh.new <<"),
+        "v1.2.9: font.sh is written to a sibling .new file first");
+    check(
+        restoreFull.contains("mv -f " + FontRepository.DIR + "/font.sh.new " + FontRepository.DIR + "/font.sh\n"),
+        "v1.2.9: font.sh.new is renamed over font.sh atomically");
+    check(
+        !restoreFull.contains("cat > " + FontRepository.DIR + "/font.sh <<"),
+        "v1.2.9: font.sh is never truncated in place");
+    String repoNoTruncate = read(new File("src/dev/warage/padfont/FontRepository.java"));
+    check(
+        !repoNoTruncate.contains("\"truncate ") && !repoNoTruncate.contains("truncate -s"),
+        "v1.2.9: FontRepository generates no truncate command");
+    check(
+        !repoNoTruncate.contains("writeFileChunked(FONT_FILE")
+            && !repoNoTruncate.contains("writeFileChunked(LIST_FILE,")
+            && !repoNoTruncate.contains("writeFileChunked(META_FILE,")
+            && !repoNoTruncate.contains("writeFileChunked(DIR + \"/xml"),
+        "v1.2.9: no canonical mapped file is written in place by writeFileChunked");
+    check(
+        repoNoTruncate.contains("writeFileChunked(STAGE_XML_DIR + \"/\" + key")
+            && repoNoTruncate.contains("writeFileChunked(STAGE_LIST_FILE")
+            && repoNoTruncate.contains("writeFileChunked(META_FILE + \".new\"")
+            && repoNoTruncate.contains("writeFileChunked(LIST_FILE + \".new\""),
+        "v1.2.9: every canonical file write goes to stage/ or *.new (never a mounted custom.ttf/xml)");
+    String fontShSrc = read(new File("assets/padfont/font.sh"));
+    check(!fontShSrc.contains("truncate"), "v1.2.9: font.sh never calls truncate");
+    check(
+        fontShSrc.contains("> \"$STATUS.tmp\"") && fontShSrc.contains("mv -f \"$STATUS.tmp\" \"$STATUS\""),
+        "v1.2.9: font.sh writes status to .tmp then renames");
+    check(
+        fontShSrc.contains("cat > \"$POST_FS.new\"") && fontShSrc.contains("mv -f \"$POST_FS.new\" \"$POST_FS\""),
+        "v1.2.9: font.sh writes the boot hook to .new then renames");
 
     // ---- 10. Family name (name table, nameID 1) ----
     check(lat.familyName.isEmpty(), "missing name table -> empty family name");
@@ -1377,7 +1412,7 @@ public final class FontInspectorTest {
     int finalIdx = -1;
     for (int i = 0; i < fake.scripts.size(); i++) {
       String s = fake.scripts.get(i);
-      if (s.contains("cat > " + FontRepository.DIR + "/font.sh <<")) prepIdx = i;
+      if (s.contains("cat > " + FontRepository.DIR + "/font.sh.new <<")) prepIdx = i;
       else if (s.startsWith("FONT_LIST='") && s.contains("/font.sh apply")) stageIdx = i;
       else if (s.equals(FontRepository.commitUnmountScript())) unmountIdx = i;
       else if (s.startsWith("mv -f " + FontRepository.STAGE_FONT_FILE)) moveIdx = i;

@@ -43,13 +43,113 @@ public final class AppUpdater {
   public static final String RELEASES_TAG_BASE = "https://github.com/" + REPO + "/releases/tag/";
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
-  public static final String USER_AGENT = "PadFont/1.2.8";
+  public static final String USER_AGENT = "PadFont/1.2.9";
   public static final int TIMEOUT_MS = 8000;
   public static final int DOWNLOAD_READ_TIMEOUT_MS = 30000;
   public static final long MAX_APK_BYTES = 64L * 1024L * 1024L;
   public static final int MAX_NOTES_LINES = 6;
   /** Maximum redirect hops followed by a download (each hop must pass isAllowedDownloadUrl). */
   public static final int MAX_REDIRECT_HOPS = 5;
+
+  // ---------------------------------------------------------------- v1.2.9 update card helpers
+
+  /** Signer comparison states used by the pending-APK install summary. */
+  public static final int SIGNER_UNKNOWN = 0, SIGNER_MATCH = 1, SIGNER_MISMATCH = 2;
+
+  /**
+   * Short display form of a verified SHA-256 for the one-line install summary: the first 12 hex
+   * characters plus an ellipsis. Anything shorter (or null) comes back trimmed and unchanged.
+   */
+  public static String shortSha(String sha) {
+    if (sha == null) return "";
+    String s = sha.trim();
+    if (s.length() <= 16) return s;
+    return s.substring(0, 12) + "\u2026";
+  }
+
+  /** Lang key of the signer part of the pending-APK install summary (v1.2.9). */
+  public static String signerSummaryKey(int signerState) {
+    if (signerState == SIGNER_MATCH) return "update_signer_match";
+    if (signerState == SIGNER_MISMATCH) return "update_signer_mismatch";
+    return "update_signer_unknown";
+  }
+
+  /**
+   * v1.2.9: the release page the update card opens. The checked release's {@code html_url} is
+   * used only when it passes the same validation as the update metadata ({@link
+   * Guide#isWebUrl(String)} + {@link #isAllowedReleasePageUrl(String)}); otherwise the fixed
+   * https latest-releases page of this repository. Never returns a non-https or off-GitHub URL.
+   */
+  public static String releasePageUrl(String checkedHtmlUrl) {
+    if (checkedHtmlUrl != null
+        && Guide.isWebUrl(checkedHtmlUrl)
+        && isAllowedReleasePageUrl(checkedHtmlUrl)) {
+      return checkedHtmlUrl;
+    }
+    return RELEASES_LATEST_WEB;
+  }
+
+  /**
+   * v1.2.9: a redirect Location may only be a root-relative path or an https github.com URL of
+   * THIS repository's {@code /releases/tag/} pages — no user-info, unusual port, other host or
+   * scheme.
+   */
+  static boolean isAllowedTagLocation(String location) {
+    if (location == null) return false;
+    String l = location.trim();
+    if (l.isEmpty() || !l.equals(location)) return false;
+    if (l.startsWith("/")) return true;
+    try {
+      URL u = new URL(l);
+      if (!"https".equalsIgnoreCase(u.getProtocol())) return false;
+      if (u.getUserInfo() != null) return false;
+      int port = u.getPort();
+      if (port != -1 && port != 443) return false;
+      String host = u.getHost();
+      if (host == null) return false;
+      host = host.toLowerCase(Locale.ROOT);
+      if (!host.equals("github.com")) return false;
+      String path = u.getPath();
+      return path != null && path.startsWith("/" + REPO + "/releases/tag/");
+    } catch (Exception e) {
+      return false;
+    }
+  }
+
+  /**
+   * v1.2.9: extracts the latest tag from a 200 {@code /releases/latest} HTML body. Only links of
+   * THIS repository's {@code /<repo>/releases/tag/<tag>} path are accepted, the tag is read up to
+   * the first character that cannot be part of a tag (e.g. the closing quote of an {@code href})
+   * and must be a valid numeric version via {@link #isValidVersion(String)}. Pages of other
+   * repositories or bogus tags are rejected (null).
+   */
+  public static String tagFromLatestPageBody(String body) {
+    if (body == null) return null;
+    String marker = "/" + REPO + "/releases/tag/";
+    int from = 0;
+    while (true) {
+      int i = body.indexOf(marker, from);
+      if (i < 0) return null;
+      int start = i + marker.length();
+      int end = start;
+      while (end < body.length()) {
+        char ch = body.charAt(end);
+        boolean ok =
+            (ch >= 'a' && ch <= 'z')
+                || (ch >= 'A' && ch <= 'Z')
+                || (ch >= '0' && ch <= '9')
+                || ch == '.'
+                || ch == '_'
+                || ch == '-'
+                || ch == '+';
+        if (!ok) break;
+        end++;
+      }
+      String t = body.substring(start, end);
+      if (!t.isEmpty() && isValidVersion(normalizeVersion(t))) return t;
+      from = i + marker.length();
+    }
+  }
 
   /** One release asset from the GitHub API. */
   public static final class Asset {
@@ -258,19 +358,18 @@ public final class AppUpdater {
       int code = c.getResponseCode();
       String location = c.getHeaderField("Location");
       if (location == null) location = c.getHeaderField("location");
-      String tag = tagFromReleaseLocation(location);
+      // v1.2.9: a redirect to another host/scheme/repository is not this repo's release tag.
+      String tag = isAllowedTagLocation(location) ? tagFromReleaseLocation(location) : null;
       if (tag != null && (code == 301 || code == 302 || code == 303 || code == 307 || code == 308)) {
         return tag;
       }
       if (code == 200) {
-        // Some networks/proxies already resolve the redirect: look for /releases/tag/<tag> in the body.
+        // Some networks/proxies already resolve the redirect: look for this repository's
+        // /releases/tag/<tag> link in the body (validated: this repo's path + a numeric version).
         try (InputStream in = c.getInputStream()) {
           String body = readUtf8(in, 512 * 1024);
-          int i = body.indexOf("/releases/tag/");
-          if (i >= 0) {
-            String t = tagFromReleaseLocation("https://github.com" + body.substring(i));
-            if (t != null) return t;
-          }
+          String t = tagFromLatestPageBody(body);
+          if (t != null) return t;
         }
         throw new IOException("latest release tag not found in page");
       }
@@ -649,6 +748,11 @@ public final class AppUpdater {
     String name = optString(map, "name");
     String body = optString(map, "body");
     String htmlUrl = optString(map, "html_url");
+    // v1.2.9: html_url comes from remote JSON and is shown/opened from the update card, so it
+    // must pass the same https this-repository release-page rule as every other link; invalid → "".
+    if (htmlUrl == null || !Guide.isWebUrl(htmlUrl) || !isAllowedReleasePageUrl(htmlUrl)) {
+      htmlUrl = "";
+    }
     boolean prerelease = optBool(map, "prerelease");
     boolean draft = optBool(map, "draft");
 
@@ -662,6 +766,10 @@ public final class AppUpdater {
         String an = optString(am, "name");
         String au = optString(am, "browser_download_url");
         if (an == null || au == null) continue;
+        // v1.2.9: every asset URL is checked against isAllowedDownloadUrl (https GitHub release
+        // hosts only) when the release is loaded, so a tampered JSON can never select an APK or
+        // .sha256 URL on another host/scheme even before the download path re-checks it.
+        if (!isAllowedDownloadUrl(au)) continue;
         assets.add(
             new Asset(an, au, optString(am, "digest"), (long) optNumber(am, "size", 0)));
       }

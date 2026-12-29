@@ -332,6 +332,7 @@ final class LiquidGlassTabBar extends FrameLayout {
         if (!grabbing) return true;
         float dx = ev.getX() - downX;
         float dy = ev.getY() - downY;
+        if (Float.isNaN(dx) || Float.isNaN(dy)) return true; // v1.2.9: NaN touch never drags
         if (!dragging && Math.abs(dx) > touchSlop && Math.abs(dx) >= Math.abs(dy)) {
           dragging = true;
         }
@@ -371,6 +372,14 @@ final class LiquidGlassTabBar extends FrameLayout {
           snapTo(target);
           if (changed && listener != null) listener.onTabSelected(id);
         } else {
+          // v1.2.9 (PayCal v0.4.4 isTapWithin parity): a press released outside the bar or moved
+          // past the touch slop (e.g. a vertical page scroll that started on the bar) is not a
+          // tap — it must not select whichever tab sat under the finger at release.
+          if (!LiquidGlassTabBarModel.isTapWithin(
+              downX, downY, ev.getX(), ev.getY(), getWidth(), getHeight(), touchSlop)) {
+            snapTo(selectedIndex());
+            return true;
+          }
           int idx =
               LiquidGlassTabBarModel.indexAtX(
                   ev.getX(), getWidth(), Math.round(paddingPx), count);
@@ -379,6 +388,16 @@ final class LiquidGlassTabBar extends FrameLayout {
           } else {
             snapTo(selectedIndex());
           }
+        }
+        return true;
+      case MotionEvent.ACTION_POINTER_UP:
+        // v1.2.9 (PayCal v0.4.4 parity): another finger lifting cancels the grab/drag and snaps
+        // back to the current tab instead of turning the remaining finger into a tab tap.
+        if (grabbing) {
+          grabbing = false;
+          dragging = false;
+          animateGrabScale(false);
+          snapTo(selectedIndex());
         }
         return true;
       case MotionEvent.ACTION_CANCEL:
