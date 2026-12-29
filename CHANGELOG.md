@@ -11,7 +11,7 @@ PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다�
 - 버전: `v1.3.15` (`versionName="1.3.15"`, `versionCode="59"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.3.14`→`PadFont/1.3.15` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
 - APK: `PadFont-1.3.15.apk` · 626,814 bytes = 626.81 KB = 0.63 MB · SHA-256 `3cc2ed182c8624c55007ca4cc243b9cb50a5aaf2f06866feef5e5aa6f42cedeb`.
 - 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 566 · Lang 4,890 · Guide 733 · AppUpdater+manifest 924 · UI model 2,033 · SliderTouchTest 49 · CompareSample 405 · PrefsBackup 20 · font.sh 32 · CI 도우미 1,324 = 10,976체크 (v1.3.14 10,757 → +219).
-- 릴리스 노트: [docs/releases/v1.3.15.md](docs/releases/v1.3.15.md) · GitHub `Latest` 릴리스 게시 후 실제 302 `Location`·다운로드·SHA 일치 라이브 검증값은 후속 문서 커밋에 기록합니다.
+- 릴리스 노트: [docs/releases/v1.3.15.md](docs/releases/v1.3.15.md) · GitHub `Latest` 릴리스 id `502594450`, 라이브 검증: 실제 302 `Location` 949자·다운로드 626,814 B·596 ms·재시도 0회·SHA 일치(`3cc2ed18…`)·TalkBack 버킷 11단계(0~10)·성공 상세 157자·API 다이제스트 불일치 본문 140자·체크섬 불일치 본문 131자·chunked 표시 `0 B`/`1.41 MB`·`wholeElapsed` `0,0,275`·12인자 진단 575자.
 
 ## v1.3.14 (2026-12-29) — 다운로드 통계 한 줄 · 실패 상세 `[복사]`·길게 눌러 복사 · 긴 사유 ScrollView · SHA 앞부분 요약 · 잠금 감사 수정 (정식)
 
