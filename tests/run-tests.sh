@@ -16,6 +16,8 @@ mkdir -p build/test-classes
   src/dev/warage/padfont/Lang.java \
   src/dev/warage/padfont/Diagnostics.java \
   src/dev/warage/padfont/UiTokens.java \
+  src/dev/warage/padfont/HeroFit.java \
+  src/dev/warage/padfont/ScrollAnchor.java \
   src/dev/warage/padfont/Guide.java \
   src/dev/warage/padfont/FontInspector.java \
   src/dev/warage/padfont/RootRunner.java \

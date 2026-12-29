@@ -22,7 +22,7 @@ import java.util.Map;
 
 /**
  * Update checker for PadFont. It asks the public GitHub Releases API for the latest release of
- * {@link #REPO} (8-second connect/read timeout, {@code User-Agent: PadFont/1.2.7}), compares the
+ * {@link #REPO} (8-second connect/read timeout, {@code User-Agent: PadFont/1.2.8}), compares the
  * tag with the installed version, extracts the {@code PadFont-*.apk} and its {@code .sha256}
  * asset (or the API {@code digest}) and verifies the downloaded APK before it is handed to the
  * system installer. If the API is rate-limited (403) it falls back to the github.com
@@ -43,11 +43,13 @@ public final class AppUpdater {
   public static final String RELEASES_TAG_BASE = "https://github.com/" + REPO + "/releases/tag/";
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
-  public static final String USER_AGENT = "PadFont/1.2.7";
+  public static final String USER_AGENT = "PadFont/1.2.8";
   public static final int TIMEOUT_MS = 8000;
   public static final int DOWNLOAD_READ_TIMEOUT_MS = 30000;
   public static final long MAX_APK_BYTES = 64L * 1024L * 1024L;
   public static final int MAX_NOTES_LINES = 6;
+  /** Maximum redirect hops followed by a download (each hop must pass isAllowedDownloadUrl). */
+  public static final int MAX_REDIRECT_HOPS = 5;
 
   /** One release asset from the GitHub API. */
   public static final class Asset {
@@ -411,6 +413,99 @@ public final class AppUpdater {
     return true;
   }
 
+  /**
+   * v1.2.8 security audit (same rule as PadCTS v1.2.7 AppUpdater.isAllowedDownloadUrl): update
+   * downloads and every redirect hop must be https on GitHub's release hosts only — the asset URL
+   * comes from GitHub's API JSON / the release naming rule, and GitHub redirects release
+   * downloads to objects.githubusercontent.com. A tampered redirect (other scheme, host,
+   * {@code user@host} or non-standard port) is refused before any byte is written.
+   */
+  public static boolean isAllowedDownloadUrl(String url) {
+    if (url == null) return false;
+    try {
+      URL u = new URL(url);
+      if (!"https".equalsIgnoreCase(u.getProtocol())) return false;
+      if (u.getUserInfo() != null) return false;
+      int port = u.getPort();
+      if (port != -1 && port != 443) return false;
+      String host = u.getHost();
+      if (host == null || host.isEmpty()) return false;
+      host = host.toLowerCase(Locale.ROOT);
+      return host.equals("github.com")
+          || host.equals("api.github.com")
+          || host.equals("objects.githubusercontent.com")
+          || host.equals("release-assets.githubusercontent.com")
+          || host.endsWith(".githubusercontent.com");
+    } catch (Exception e) {
+      return false;
+    }
+  }
+
+  /**
+   * v1.2.8 security: the "open release page" link of the install-blocked dialog comes from the
+   * API {@code html_url}. Only this repository's https release pages are allowed to be opened.
+   */
+  public static boolean isAllowedReleasePageUrl(String url) {
+    if (url == null) return false;
+    String u = url.trim();
+    if (!u.equals(url) || !u.startsWith("https://github.com/" + REPO + "/releases/")) {
+      return false;
+    }
+    for (int i = 0; i < u.length(); i++) {
+      char ch = u.charAt(i);
+      if (ch <= 0x20 || ch == 0x7f || Character.getType(ch) == Character.FORMAT) return false;
+    }
+    return true;
+  }
+
+  /** Opens a connection that does not follow redirects by itself (each hop is validated here). */
+  private static HttpURLConnection openNoRedirect(
+      String url, int connectTimeoutMs, int readTimeoutMs) throws IOException {
+    HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+    c.setConnectTimeout(connectTimeoutMs);
+    c.setReadTimeout(readTimeoutMs);
+    c.setInstanceFollowRedirects(false);
+    c.setRequestProperty("User-Agent", USER_AGENT);
+    c.setRequestProperty("Accept", "application/vnd.github+json");
+    c.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
+    return c;
+  }
+
+  /** True for the redirect status codes GitHub answers with on release asset downloads. */
+  private static boolean isRedirect(int code) {
+    return code == 301 || code == 302 || code == 303 || code == 307 || code == 308;
+  }
+
+  /**
+   * GETs a small text resource from a validated download URL (used for the {@code .sha256} asset):
+   * https GitHub hosts only, every redirect hop re-validated, at most {@link #MAX_REDIRECT_HOPS}
+   * hops, response capped at 1 MB.
+   */
+  public static String httpGetAllowedString(String url, int connectTimeoutMs, int readTimeoutMs)
+      throws IOException {
+    String target = url;
+    for (int hop = 0; hop < MAX_REDIRECT_HOPS; hop++) {
+      if (!isAllowedDownloadUrl(target)) throw new IOException("disallowed download url");
+      HttpURLConnection c = openNoRedirect(target, connectTimeoutMs, readTimeoutMs);
+      try {
+        int code = c.getResponseCode();
+        if (isRedirect(code)) {
+          String loc = c.getHeaderField("Location");
+          if (loc == null || loc.isEmpty()) throw new IOException("redirect without location");
+          target = new URL(new URL(target), loc).toString();
+          continue;
+        }
+        if (code != 200) throw new IOException("HTTP " + code);
+        try (InputStream in = c.getInputStream()) {
+          return readUtf8(in, 1024 * 1024);
+        }
+      } finally {
+        c.disconnect();
+      }
+    }
+    throw new IOException("too many redirects");
+  }
+
   /** GETs a small text resource (8s timeouts by default) with the PadFont User-Agent. */
   public static String httpGetString(String url, int connectTimeoutMs, int readTimeoutMs)
       throws IOException {
@@ -448,9 +543,34 @@ public final class AppUpdater {
    * destination (rename(2) replaces it atomically); the old APK is deleted first only when the
    * platform refuses that rename, so a crash mid-replace cannot lose the previously verified
    * download.
+    * <p>v1.2.8 security: the URL and every redirect hop must pass {@link #isAllowedDownloadUrl}
+   * (https on GitHub's release hosts). Redirects are followed manually (at most
+   * {@link #MAX_REDIRECT_HOPS} hops) because the platform's automatic redirect following would
+   * jump to any host a response named.
    */
   public static long downloadToFile(String url, File dst) throws IOException {
-    return downloadToFile(open(url, TIMEOUT_MS, DOWNLOAD_READ_TIMEOUT_MS), dst);
+    String target = url;
+    for (int hop = 0; hop < MAX_REDIRECT_HOPS; hop++) {
+      if (!isAllowedDownloadUrl(target)) throw new IOException("disallowed download url");
+      HttpURLConnection c = openNoRedirect(target, TIMEOUT_MS, DOWNLOAD_READ_TIMEOUT_MS);
+      try {
+        int code = c.getResponseCode();
+        if (isRedirect(code)) {
+          String loc = c.getHeaderField("Location");
+          if (loc == null || loc.isEmpty()) throw new IOException("redirect without location");
+          target = new URL(new URL(target), loc).toString();
+          c.disconnect();
+          continue;
+        }
+      } catch (IOException e) {
+        c.disconnect();
+        throw e;
+      }
+      // Not a redirect: the live connection goes to the atomic writer below (getResponseCode()
+      // is cached on the connection, so it reads the same status again).
+      return downloadToFile(c, dst);
+    }
+    throw new IOException("too many redirects");
   }
 
   /** Same as {@link #downloadToFile(String, File)} with a caller-supplied connection (test seam). */
@@ -632,7 +752,9 @@ public final class AppUpdater {
     int used = 0;
     boolean inCode = false;
     for (String raw : lines) {
-      String line = raw == null ? "" : raw.trim();
+      // v1.2.8: release notes come from the GitHub API — sanitize control / format characters
+      // before a line can reach the popup.
+      String line = raw == null ? "" : Diagnostics.clean(raw);
       if (line.startsWith("```")) {
         inCode = !inCode;
         continue;
@@ -641,7 +763,11 @@ public final class AppUpdater {
       if (line.isEmpty() || line.equals("---") || line.startsWith("<!--")) continue;
       while (line.startsWith("#")) line = line.substring(1).trim();
       if (line.isEmpty()) continue;
-      if (line.length() > 140) line = line.substring(0, 139) + "…";
+      if (line.length() > 140) {
+        int end = 139;
+        if (Character.isHighSurrogate(line.charAt(end - 1))) end--;
+        line = line.substring(0, end) + "…";
+      }
       if (sb.length() > 0) sb.append('\n');
       sb.append(line);
       used++;

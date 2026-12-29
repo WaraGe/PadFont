@@ -1633,6 +1633,74 @@ public final class FontInspectorTest {
             && new File(sandbox5, "data/adb/padfont/mounts.list").isFile(),
         "saved font and mounts.list stay in place after a prep-time death");
 
+    // v1.2.8 rollback safety: a commit move that fails AFTER the font was moved must not leave
+    // the old mounts.list mounted with the new font file. The snapshot taken before the commit
+    // (DIR/prev) is copied back so the previously saved configuration is restored as a whole.
+    File sandbox7 = new File("build/jvm-tests/apply-sandbox-partial-commit");
+    deleteRec(sandbox7);
+    sandboxStock(sandbox7, stockXml);
+    File pf7 = new File(sandbox7, "data/adb/padfont");
+    File oldXmlDir7 = new File(pf7, "xml");
+    oldXmlDir7.mkdirs();
+    write(new File(pf7, "custom.ttf"), "OLD-FONT".getBytes(StandardCharsets.UTF_8));
+    write(new File(oldXmlDir7, "fonts.xml"), "<familyset>old</familyset>\n".getBytes(StandardCharsets.UTF_8));
+    write(
+        new File(pf7, "mounts.list"),
+        (new File(pf7, "custom.ttf").getAbsolutePath()
+                + "|/system/fonts/Roboto-Regular.ttf\n"
+                + new File(oldXmlDir7, "fonts.xml").getAbsolutePath()
+                + "|/system/etc/fonts.xml\n")
+            .getBytes(StandardCharsets.UTF_8));
+    write(new File(pf7, "meta"), "name=Old.ttf\n".getBytes(StandardCharsets.UTF_8));
+    SandboxRootRunner fake7 = new SandboxRootRunner(sandbox7);
+    fake7.failCommitAfterFontMove = true;
+    FontRepository.ApplyResult partialCommit =
+        new FontRepository(fake7)
+            .apply(bothStatic, "Pretendard.ttf", both, FontInspector.SCOPE_ALL, fontSh);
+    check(!partialCommit.ok, "a commit move failure after the font move makes apply fail");
+    check(partialCommit.message.contains("이전에 적용하던 폰트 설정으로 되돌렸어요(2개 마운트)"),
+        "partial commit failure rolls back to the previously saved configuration: " + partialCommit.message);
+    check("OLD-FONT".equals(read(new File(pf7, "custom.ttf"))),
+        "v1.2.8: the snapshot restores the previously saved custom.ttf after a partial commit (no old list + new font mix)");
+    check(read(new File(pf7, "xml/fonts.xml")).contains("<familyset>old</familyset>"),
+        "v1.2.8: the snapshot restores the previously saved xml files");
+    check(read(new File(pf7, "mounts.list")).contains("|/system/fonts/Roboto-Regular.ttf")
+            && !read(new File(pf7, "mounts.list")).contains("SysSans"),
+        "v1.2.8: the previously saved mounts.list is kept");
+    check(!new File(pf7, "prev").exists() && !new File(pf7, "prev.tmp").exists()
+            && !new File(pf7, "stage").exists(),
+        "v1.2.8: the rollback snapshot and stage files are cleaned up after the rollback");
+    check(fake7.mountedSources.size() == 2 && fake7.mountedSources.contains(new File(pf7, "custom.ttf").getAbsolutePath()),
+        "v1.2.8: the rollback re-mounts the old canonical files: " + fake7.mountedSources);
+    check(fake7.scripts.stream().anyMatch(s -> s.startsWith("rm -rf " + FontRepository.DIR + "/prev.tmp")),
+        "v1.2.8: the snapshot script runs before the commit move");
+
+    // v1.2.8 rollback safety: a prep failure BEFORE the @@had marker leaves hadSaved=false in
+    // Java, but the saved configuration is still on disk. The rollback must decide on-device:
+    // keep the boot hook and re-mount the saved configuration instead of removing the hook.
+    File sandbox8 = new File("build/jvm-tests/apply-sandbox-prep-early");
+    deleteRec(sandbox8);
+    sandboxStock(sandbox8, stockXml);
+    SandboxRootRunner fake8 = new SandboxRootRunner(sandbox8);
+    FontRepository.ApplyResult setup8 =
+        new FontRepository(fake8)
+            .apply(bothStatic, "Pretendard.ttf", both, FontInspector.SCOPE_ALL, fontSh);
+    check(setup8.ok, "prep-early setup: first apply succeeds: " + setup8.message);
+    File hook8 = new File(sandbox8, "data/adb/post-fs-data.d/padfont.sh");
+    check(hook8.isFile(), "prep-early setup: boot hook installed");
+    fake8.failPrepEarly = true;
+    FontRepository.ApplyResult earlyFail =
+        new FontRepository(fake8)
+            .apply(bothStatic, "Second.ttf", both, FontInspector.SCOPE_ALL, fontSh);
+    check(!earlyFail.ok, "early prep failure makes apply fail");
+    check(hook8.isFile() && read(hook8).contains("font.sh apply"),
+        "v1.2.8: an early prep failure keeps the boot hook (saved config detected on-device)");
+    check(earlyFail.message.contains("이전에 적용하던 폰트 설정으로 되돌렸어요"),
+        "v1.2.8: the on-device check re-mounts the saved font even when hadSaved was unknown: " + earlyFail.message);
+    check(fake8.mountedSources.size() == 5
+            && fake8.mountedSources.contains(new File(sandbox8, "data/adb/padfont/custom.ttf").getAbsolutePath()),
+        "v1.2.8: saved canonical files are mounted again after an early prep failure");
+
     String prepScript =
         FontRepository.applyPrepScript("#!/system/bin/sh\necho test-font-sh\n", bothStatic);
     check(
@@ -1783,6 +1851,10 @@ public final class FontInspectorTest {
     /** v1.1.4: simulates the app process dying right after the apply prep step ran. */
     boolean dieAfterPrep = false;
     boolean prepDied = false;
+    /** v1.2.8: simulates the commit move failing after the font was moved (an XML rename fails). */
+    boolean failCommitAfterFontMove = false;
+    /** v1.2.8: simulates the prep step failing before it prints @@had (hadSaved unknown). */
+    boolean failPrepEarly = false;
     int ebusyHits = 0;
     int runCount = 0;
 
@@ -1824,6 +1896,18 @@ public final class FontInspectorTest {
         prepDied = true;
         run(rewritten, timeoutSec);
         throw new RuntimeException("simulated process death after prep");
+      }
+      if (failPrepEarly && script.contains("@@had")) {
+        // Failure before the @@had marker: the Java side never learns a saved font exists.
+        return new RootRunner.Result(true, null, 11, false, "", "simulated early prep failure");
+      }
+      if (failCommitAfterFontMove
+          && script.startsWith("mv -f " + FontRepository.STAGE_FONT_FILE + " " + FontRepository.FONT_FILE)) {
+        // The first mv (stage/custom.ttf -> canonical custom.ttf) succeeds, the next one fails.
+        String firstMv = rewritten.split("\n", 2)[0];
+        run(firstMv, timeoutSec);
+        return new RootRunner.Result(
+            true, null, 52, false, "", "mv: simulated xml rename failure");
       }
       String padfontAbs = padfont.getAbsolutePath();
       String applyLine = "sh " + padfontAbs + "/font.sh apply";

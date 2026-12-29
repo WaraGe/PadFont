@@ -361,9 +361,9 @@ public final class UiModelTest {
     // ---- 3b. UiTokens: crystal alpha ranges, contrast, concentric / spacing / touch rules ----
     check(UiTokens.CAPSULE_LIGHT_ALPHA_MIN == 56 && UiTokens.CAPSULE_LIGHT_ALPHA_MAX == 89
             && UiTokens.CAPSULE_DARK_ALPHA_MIN == 20 && UiTokens.CAPSULE_DARK_ALPHA_MAX == 36
-            && UiTokens.PILL_LIGHT_ALPHA_MIN == 23 && UiTokens.PILL_LIGHT_ALPHA_MAX == 36
-            && UiTokens.PILL_DARK_ALPHA_MIN == 46 && UiTokens.PILL_DARK_ALPHA_MAX == 66,
-        "v1.2.7: crystal alpha ranges match PayCal v0.4.2 / PadCTS v1.2.6 (0.22–0.35, 0.08–0.14, 0.09–0.14, 0.18–0.26)");
+            && UiTokens.PILL_LIGHT_ALPHA_MIN == 26 && UiTokens.PILL_LIGHT_ALPHA_MAX == 36
+            && UiTokens.PILL_DARK_ALPHA_MIN == 51 && UiTokens.PILL_DARK_ALPHA_MAX == 66,
+        "v1.2.8: crystal alpha ranges (capsule 0.22–0.35 / 0.08–0.14, pill light floor 26 = 0.102 / dark floor 51 = 0.20 inside 0.09–0.14 / 0.18–0.26)");
     boolean mono = true;
     for (int p = 0; p <= 100; p++) {
       int lc = UiTokens.crystalCapsuleAlpha(false, p);
@@ -505,7 +505,7 @@ public final class UiModelTest {
       "private void beginInstall(File apk)",
       "private void launchInstaller(File apk)",
       "AppUpdater.checkLatest(current)",
-      "AppUpdater.httpGetString(",
+      "AppUpdater.httpGetAllowedString(",
       "AppUpdater.parseSha256File(",
       "AppUpdater.downloadToFile(",
       "AppUpdater.verifySha256(apk, expected)",
@@ -830,17 +830,24 @@ public final class UiModelTest {
             && buildUpdateV119.contains("installBtn.setEnabled(!running);"),
         "v1.1.9: the update buttons follow updateChecking, which a silent check no longer sets");
 
-    // ---- 9. v1.2.7 version + documentation coherence (v1.2.6 history kept) ----
+    // ---- 9. v1.2.8 version + documentation coherence (v1.2.7 history kept) ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.2.7\"")
-            && manifest.contains("android:versionCode=\"41\""),
-        "manifest is v1.2.7 / versionCode 41");
+    check(manifest.contains("android:versionName=\"1.2.8\"")
+            && manifest.contains("android:versionCode=\"42\""),
+        "manifest is v1.2.8 / versionCode 42");
     String changelog = read("CHANGELOG.md");
-    check(changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6") && changelog.contains("## v1.2.5")
-            && changelog.contains("## v1.2.4") && changelog.contains("## v1.2.3") && changelog.contains("## v1.2.2")
+    check(changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
+            && changelog.contains("## v1.2.5") && changelog.contains("## v1.2.4")
+            && changelog.contains("## v1.2.3") && changelog.contains("## v1.2.2")
             && changelog.contains("## v1.2.1") && changelog.contains("## v1.2")
             && changelog.contains("## v1.1.9"),
-        "CHANGELOG.md records v1.2.7 above v1.2.6 .. v1.1.9");
+        "CHANGELOG.md records v1.2.8 above v1.2.7 .. v1.1.9");
+    String notes128 = read("docs/releases/v1.2.8.md");
+    check(notes128.contains("PadFont v1.2.8") && notes128.contains("PadFont-1.2.8.apk")
+            && notes128.contains("versionCode 42") && notes128.contains("HeroFit")
+            && notes128.contains("ScrollAnchor") && notes128.contains("help.")
+            && notes128.contains("isAllowedDownloadUrl") && notes128.contains("v1.2.9"),
+        "docs/releases/v1.2.8.md exists and records HeroFit, ScrollAnchor, help persistence, URL validation, the APK and v1.2.9 candidates");
     String notes127 = read("docs/releases/v1.2.7.md");
     check(notes127.contains("PadFont v1.2.7") && notes127.contains("PadFont-1.2.7.apk")
             && notes127.contains("versionCode 41") && notes127.contains("UiTokens")
@@ -887,20 +894,20 @@ public final class UiModelTest {
       "docs/README.ru.md", "docs/README.th.md"
     };
     // The stream-ed README rewrite moved the full version history into CHANGELOG.md; every
-    // README carries the current v1.2.7 summary and the CHANGELOG / v1.2.7 notes links.
+    // README carries the current v1.2.8 summary and the CHANGELOG / v1.2.8 notes links.
     boolean readmesOk = true;
     for (String path : readmePaths) {
       String r = read(path);
-      if (!r.contains("v1.2.7") || !r.contains("CHANGELOG.md")
-          || !r.contains("releases/v1.2.7.md") || !r.contains("OPD2515"))
+      if (!r.contains("v1.2.8") || !r.contains("CHANGELOG.md")
+          || !r.contains("releases/v1.2.8.md") || !r.contains("OPD2515"))
         readmesOk = false;
     }
-    check(readmesOk, "all six READMEs + GUIDE carry the v1.2.7 summary, the CHANGELOG link and the v1.2.7 release notes link");
+    check(readmesOk, "all six READMEs + GUIDE carry the v1.2.8 summary, the CHANGELOG link and the v1.2.8 release notes link");
     String readmeKo = read("README.md");
     check(readmeKo.contains("한국어") && readmeKo.contains("English") && readmeKo.contains("简体中文")
             && readmeKo.contains("繁體中文") && readmeKo.contains("日本語") && readmeKo.contains("ไทย")
-            && readmeKo.contains("v1.2.7"),
-        "README.md keeps the 6-language switch links and carries v1.2.7");
+            && readmeKo.contains("v1.2.8"),
+        "README.md keeps the 6-language switch links and carries v1.2.8");
 
     // ---- 10. v1.2: launch popup ON/OFF + snooze + re-create guard, transparency slider ----
     // The old v1.1 behaviour (daily-only check, silent check showing the dialog however it was
@@ -1208,8 +1215,9 @@ public final class UiModelTest {
             && repo.contains("c.bootHook = bootHook;"),
         "v1.2.5: status read + font probe parse the boot hook and Status.copy keeps it");
     String rollbackBody = methodBody(repo, "private ApplyResult failAndRollback(boolean hadSaved, String message)");
-    check(rollbackBody.contains("FONT_KEEP_HOOK=1 sh ") && rollbackBody.contains("!hadSaved"),
-        "v1.2.5: rolling back a previously saved configuration keeps the boot hook (FONT_KEEP_HOOK=1)");
+    check(rollbackBody.contains("FONT_KEEP_HOOK=1 sh ") && rollbackBody.contains("if [ -s ")
+            && rollbackBody.contains("/prev/custom.ttf") && rollbackBody.contains("/prev/mounts.list"),
+        "v1.2.8: rollback keeps the boot hook (FONT_KEEP_HOOK=1) and decides the saved configuration on-device (prep @@had not required)");
 
     // v1.2.7 accordion settings: each group is a 1 dp divider-row accordion
     // (Views.sectionAccordion, state under "open.settings.<key>").
@@ -1515,10 +1523,11 @@ public final class UiModelTest {
         "v1.2.7: HOME = 34 sp hero + large sample preview in the picked font + one capsule CTA + four divider accordions");
     check(views.contains("static TextView hero(") && views.contains("static TextView heroSample(")
             && views.contains("static Button ctaButton(") && views.contains("static LinearLayout sectionAccordion(")
-            && views.contains("helpBtn.setText(\"?\");") && views.contains("helpBtn.setText(show ? \"×\" : \"?\");")
+            && views.contains("helpBtn.setText(helpOpen ? \"×\" : \"?\");") && views.contains("helpBtn.setText(show ? \"×\" : \"?\");")
             && views.contains("helpBtn.setTooltipText(")
             && views.contains("lang.t(\"a11y_help_show\")") == false
-            && views.contains("Lang.f(\"a11y_help_show\", title)")
+            && views.contains("Lang.f(helpOpen ? \"a11y_help_hide\" : \"a11y_help_show\", title)")
+            && views.contains("Lang.f(show ? \"a11y_help_hide\" : \"a11y_help_show\", title)")
             && views.contains("\"a11y_help_hide\"")
             && views.contains("setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE)")
             && views.contains("line.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO)"),
@@ -1605,6 +1614,164 @@ public final class UiModelTest {
     if (main.contains("MiB") || main.contains("GiB") || read("src/dev/warage/padfont/Lang.java").contains("MiB")) binarySuffix++;
     check(binarySuffix == 0, "v1.2.7: size notation uses KB/MB/GB only (no MiB/GiB/KiB)");
 
+    // ---- v1.2.8: state preservation (help.*, ScrollAnchor), HeroFit, TalkBack, boundary tick, audit ----
+    // ① HeroFit (pure Java): 28 sp floor, 1.3× growth cap (44.2 sp), SP conversion for fontScale.
+    check(HeroFit.MIN_SP == 28f && HeroFit.MAX_GROWTH == 1.3f && HeroFit.MAX_EFFECTIVE_SP == UiTokens.HERO_SP * 1.3f,
+        "v1.2.8: HeroFit keeps the 28 sp floor and 1.3× growth cap (44.2 sp)");
+    check(HeroFit.fontScale(Float.NaN) == 1f && HeroFit.fontScale(0f) == 1f && HeroFit.fontScale(-2f) == 1f
+            && HeroFit.fontScale(0.1f) == HeroFit.FONT_SCALE_MIN && HeroFit.fontScale(9f) == HeroFit.FONT_SCALE_MAX,
+        "v1.2.8: HeroFit clamps NaN / non-positive / extreme font scales");
+    check(Math.abs(HeroFit.maxEffectiveSp(1f) - 34f) < 0.01f
+            && Math.abs(HeroFit.maxEffectiveSp(1.3f) - 44.2f) < 0.01f
+            && Math.abs(HeroFit.maxEffectiveSp(2f) - 44.2f) < 0.01f
+            && Math.abs(HeroFit.minEffectiveSp(1f) - 28f) < 0.01f
+            && Math.abs(HeroFit.minEffectiveSp(2f) - 28f) < 0.01f
+            && Math.abs(HeroFit.minEffectiveSp(0.5f) - 17f) < 0.01f,
+        "v1.2.8: HeroFit effective range: 1.0× → 28–34 sp, 1.3× → 28–44.2 sp, 2.0× → 28–44.2 sp, 0.5× → 17 sp");
+    check(HeroFit.maxTextSizeSp(1f) == 34 && HeroFit.minTextSizeSp(1f) == 28
+            && HeroFit.maxTextSizeSp(2f) == 22 && HeroFit.minTextSizeSp(2f) == 14
+            && HeroFit.maxTextSizeSp(1.5f) == 29 && HeroFit.minTextSizeSp(1.5f) == 19
+            && HeroFit.maxTextSizeSp(0.7f) == 34 && HeroFit.minTextSizeSp(0.7f) == 34,
+        "v1.2.8: HeroFit SP bounds handed to TextView: 2.0× → 14–22 sp, 1.5× → 19–29 sp, 1.0× → 28–34 sp (a smaller 0.7× font scale keeps 34 SP = its own smaller size, never bigger)");
+    check(views.contains("HeroFit.minTextSizeSp(fontScale)") && views.contains("HeroFit.maxTextSizeSp(fontScale)")
+            && views.contains("setAutoSizeTextTypeUniformWithConfiguration(")
+            && views.contains("float fontScale = c.getResources().getConfiguration().fontScale;"),
+        "v1.2.8: Views.hero auto-sizes with HeroFit on the system font scale");
+
+    // ② ScrollAnchor (pure Java): capture / restore / clamp.
+    ScrollAnchor.Anchor anc = ScrollAnchor.capture(new int[] {0, 100, 400}, new int[] {100, 400, 700}, 150);
+    check(anc != null && anc.index == 1 && anc.offset == 50,
+        "v1.2.8: ScrollAnchor.capture picks the top visible section + offset inside it");
+    check(new ScrollAnchor.Anchor(1, 50).equals(anc) && new ScrollAnchor.Anchor(1, 50).hashCode() == anc.hashCode()
+            && new ScrollAnchor.Anchor(-3, -9).equals(new ScrollAnchor.Anchor(0, 0)),
+        "v1.2.8: ScrollAnchor equality + non-negative clamping");
+    check(ScrollAnchor.capture(new int[0], new int[0], 10) == null
+            && ScrollAnchor.capture(null, new int[] {1}, 0) == null
+            && ScrollAnchor.capture(new int[] {1, 2}, new int[] {1}, 0) == null,
+        "v1.2.8: ScrollAnchor.capture tolerates empty / mismatched input");
+    ScrollAnchor.Anchor lastAnc = ScrollAnchor.capture(new int[] {0, 100}, new int[] {100, 200}, 900);
+    check(lastAnc != null && lastAnc.index == 1 && lastAnc.offset == 800,
+        "v1.2.8: scrolling past the last section anchors to that section");
+    check(ScrollAnchor.restore(anc, 120, 1000, 600) == 170
+            && ScrollAnchor.restore(anc, 900, 1000, 600) == 400
+            && ScrollAnchor.restore(null, 100, 1000, 600) == 0,
+        "v1.2.8: ScrollAnchor.restore maps the anchor to the rebuilt page and clamps to the scroll range");
+    check(main.contains("private ScrollAnchor.Anchor liveAnchor()")
+            && main.contains("ScrollAnchor.capture(tops, bottoms, scroll.getScrollY())")
+            && main.contains("ScrollAnchor.restore(")
+            && main.contains("out.putInt(\"anchorIndex\", anchorNow.index);")
+            && main.contains("out.putInt(\"anchorOffset\", anchorNow.offset);")
+            && main.contains("state.containsKey(\"anchorIndex\")")
+            && main.contains("private ScrollAnchor.Anchor pendingAnchor;")
+            && main.contains("pendingAnchor = null;\n    pendingScrollY = 0;\n    scroll.scrollTo(0, 0);"),
+        "v1.2.8: MainActivity saves/restores the section anchor and resets it on tab switches");
+
+    // ③ Accordion "?" help persistence (help.<key>) + TalkBack traversal order / pane title.
+    check(views.contains("final String helpPref = \"help.\" + key;")
+            && views.contains("prefs.getBoolean(helpPref, false)")
+            && views.contains("helpBtn.setText(helpOpen ? \"×\" : \"?\");")
+            && views.contains("helpView.setVisibility(helpOpen ? View.VISIBLE : View.GONE);")
+            && views.contains("prefs.edit().putBoolean(helpPref, show).apply();")
+            && views.contains("Lang.f(helpOpen ? \"a11y_help_hide\" : \"a11y_help_show\", title)"),
+        "v1.2.8: ? help open state persists under help.<key> and restores the × icon, visibility, description and tooltip");
+    check(views.contains("tap.setId(View.generateViewId());")
+            && views.contains("helpBtn.setAccessibilityTraversalAfter(lastHeaderId);")
+            && views.contains("helpView.setAccessibilityTraversalAfter(helpBtn.getId());")
+            && views.contains("panel.setAccessibilityTraversalAfter(lastHeaderId);")
+            && views.contains("panel.setAccessibilityPaneTitle(title);"),
+        "v1.2.8: TalkBack order is explicit — title/expand → ? → help text → panel (with pane title)");
+    check(views.contains("dot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);")
+            && views.contains("hint.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);")
+            && views.contains("pb.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);")
+            && main.contains("logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);")
+            && main.contains("pb.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);"),
+        "v1.2.8: decorative status dots, refresh hints, spinners and the header logo are skipped by TalkBack");
+
+    // ④ Drag boundary tick haptic + selection pill alpha floor.
+    check(LiquidGlassTabBarModel.crossedBoundary(0.9f, 1.1f) == 1
+            && LiquidGlassTabBarModel.crossedBoundary(1.1f, 0.9f) == 1
+            && LiquidGlassTabBarModel.crossedBoundary(1.5f, 2.1f) == 2
+            && LiquidGlassTabBarModel.crossedBoundary(0.2f, 0.7f) == -1
+            && LiquidGlassTabBarModel.crossedBoundary(1f, 1f) == -1
+            && LiquidGlassTabBarModel.crossedBoundary(Float.NaN, 1f) == -1
+            && LiquidGlassTabBarModel.BOUNDARY_HAPTIC_MIN_MS == 45L,
+        "v1.2.8: crossedBoundary reports the integer slot boundary the dragged pill crossed (45 ms throttle)");
+    check(tabBar.contains("LiquidGlassTabBarModel.crossedBoundary(prevPos, pos)")
+            && tabBar.contains("LiquidGlassTabBarModel.BOUNDARY_HAPTIC_MIN_MS")
+            && tabBar.contains("private long lastBoundaryTickMs;")
+            && tabBar.contains("lastBoundaryTickMs = 0L;"),
+        "v1.2.8: LiquidGlassTabBar ticks CLOCK_TICK when a drag crosses a tab boundary");
+    check(UiTokens.PILL_LIGHT_ALPHA_MIN == 26 && UiTokens.PILL_DARK_ALPHA_MIN == 51
+            && UiTokens.crystalPillAlpha(false, 100) == 26 && UiTokens.crystalPillAlpha(true, 100) == 51
+            && 26 >= 23 && 26 <= 36 && 51 >= 46 && 51 <= 66,
+        "v1.2.8: selection pill alpha floor raised to 26 (0.102) light / 51 (0.20) dark inside the crystal design range");
+    int lcPillFloor = UiTokens.compositeOver((UiTokens.crystalPillAlpha(false, 100) << 24) | UiTokens.crystalPillRgb(false), 0xFFFFFFFF);
+    int dcPillFloor = UiTokens.compositeOver((UiTokens.crystalPillAlpha(true, 100) << 24) | UiTokens.crystalPillRgb(true), 0xFF000000);
+    check(contrast(0xFF111111, lcPillFloor) >= 7.0 && contrast(0xFFFFFFFF, dcPillFloor) >= 7.0,
+        "v1.2.8: selected ink still >= 7:1 even on the weakest (100 %) pill floor");
+
+    // ⑤ security-audit-skill variants (same root causes as PadCTS v1.2.7).
+    check(Diagnostics.isUnsafe('\u2060') && Diagnostics.isUnsafe('\u061C') && Diagnostics.isUnsafe('\u180E')
+            && Diagnostics.isUnsafe('\u202E') && Diagnostics.isUnsafe('\u200B') && Diagnostics.isUnsafe('\uFEFF')
+            && !Diagnostics.isUnsafe('A') && !Diagnostics.isUnsafe('한')
+            && diagSrc.contains("Character.getType(c) == Character.FORMAT"),
+        "v1.2.8 security: Diagnostics uses Character.FORMAT as the single invisible-character rule");
+    check(Diagnostics.clean("a\u2028b\u2029c").equals("a b c")
+            && Diagnostics.clean("x\u2060y").equals("xy")
+            && Diagnostics.clean("\u061Cz").equals("z"),
+        "v1.2.8 security: U+2028/U+2029 collapse to a space; word joiner / Arabic letter mark are stripped");
+    check(Diagnostics.clip("abcdef", 0).equals("") && Diagnostics.clip("abcdef", -5).equals("")
+            && Diagnostics.tail("abcdef", 0).equals("")
+            && diagSrc.contains("if (max <= 0) return \"\";"),
+        "v1.2.8 security: clip/tail with a non-positive limit return an empty string (never the unbounded text)");
+    int guideBad = 0;
+    for (Guide.Link l : Guide.LINKS) if (!Guide.isWebUrl(l.url)) guideBad++;
+    check(guideBad == 0 && Guide.LINKS.length == 8,
+        "v1.2.8 security: every GUIDE link passes Guide.isWebUrl (https)");
+    check(Guide.isWebUrl("https://github.com/WaraGe/PadFont/releases/latest")
+            && Guide.isWebUrl("https://example.com/path?q=1")
+            && Guide.isWebUrl("https://example.com:443/x")
+            && !Guide.isWebUrl("http://github.com/WaraGe/PadFont")
+            && !Guide.isWebUrl("javascript:alert(1)")
+            && !Guide.isWebUrl("file:///sdcard/x")
+            && !Guide.isWebUrl("https://user@example.com/x")
+            && !Guide.isWebUrl("https://example.com:8443/x")
+            && !Guide.isWebUrl("https://example.com/a b")
+            && !Guide.isWebUrl("https://example.com/\u202Ex")
+            && !Guide.isWebUrl(" https://example.com/x")
+            && !Guide.isWebUrl("https:///nohost")
+            && !Guide.isWebUrl(null)
+            && !Guide.isWebUrl("https://localhost/x"),
+        "v1.2.8 security: Guide.isWebUrl accepts only absolute https URLs with a host and no spaces/format chars");
+    String guideSrc = read("src/dev/warage/padfont/Guide.java");
+    check(guideSrc.contains("public static boolean isWebUrl(String url)"),
+        "v1.2.8 security: Guide.isWebUrl is the shared link gate");
+
+    // ⑥ FontRepository rollback safety: snapshot before commit, restore on partial failure,
+    //    on-device saved-config check (a prep failure before @@had no longer removes the hook).
+    check(notesRepo.contains("static String snapshotSavedScript()")
+            && notesRepo.contains("root.su(snapshotSavedScript(), 30)")
+            && notesRepo.contains("Lang.f(\"repo_snapshot_failed\", snapRes.failureDetail())")
+            && notesRepo.contains("commit.append(\"rm -rf \").append(DIR).append(\"/prev || true")
+            && notesRepo.contains("if [ -s ")
+            && notesRepo.contains("if [ -f ") && notesRepo.contains("/prev/custom.ttf ] && [ -f ")
+            && notesRepo.contains("/prev/mounts.list ]; then")
+            && notesRepo.contains("cp -f ") && notesRepo.contains("FONT_KEEP_HOOK=1 sh "),
+        "v1.2.8 rollback safety: snapshot before commit, restore prev on failure, on-device saved-config check");
+    check(Lang.hasKey("repo_snapshot_failed")
+            && !Lang.t("ko", "repo_snapshot_failed").equals("repo_snapshot_failed")
+            && Lang.format("ko", "repo_snapshot_failed", "x").contains("x")
+            && Lang.format("en", "repo_snapshot_failed", "x").contains("x")
+            && Lang.format("zh", "repo_snapshot_failed", "x").contains("x")
+            && Lang.format("ja", "repo_snapshot_failed", "x").contains("x")
+            && Lang.format("ru", "repo_snapshot_failed", "x").contains("x")
+            && Lang.format("th", "repo_snapshot_failed", "x").contains("x"),
+        "v1.2.8: repo_snapshot_failed resolves and formats with the detail in all 6 languages");
+    // The snapshot script writes prev.tmp first and swaps it in with one rename.
+    String snapScript = FontRepository.snapshotSavedScript();
+    check(snapScript.contains("/prev.tmp/custom.ttf") && snapScript.contains("mv " + FontRepository.DIR + "/prev.tmp " + FontRepository.DIR + "/prev")
+            && !snapScript.contains("http://"),
+        "v1.2.8: snapshotSavedScript stages into prev.tmp and swaps it in whole");
 
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
   }

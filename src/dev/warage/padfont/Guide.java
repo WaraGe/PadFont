@@ -140,4 +140,39 @@ public final class Guide {
   public static final String[] NOTES = {
     "guide_note1", "guide_note2", "guide_note3", "guide_note4", "guide_note5",
   };
+
+  /**
+   * v1.2.8 security (same rule as PadCTS v1.2.7 GuideLinks): a link handed to the browser must be
+   * an absolute {@code https://} URL with a host and no whitespace, control or invisible format
+   * characters. Unencrypted HTTP URLs, {@code javascript:}/{@code file:}/intent schemes, spaces and
+   * bidi/zero-width characters are rejected before {@code Intent.ACTION_VIEW} is built.
+   */
+  public static boolean isWebUrl(String url) {
+    if (url == null) return false;
+    String u = url.trim();
+    if (u.length() < 9 || !u.equals(url) || !u.regionMatches(true, 0, "https://", 0, 8)) {
+      return false;
+    }
+    for (int i = 0; i < u.length(); i++) {
+      char ch = u.charAt(i);
+      if (ch <= 0x20 || ch == 0x7f) return false;
+      if (Character.getType(ch) == Character.FORMAT || Character.isWhitespace(ch)) return false;
+      if (Character.isSpaceChar(ch)) return false;
+    }
+    String rest = u.substring(8);
+    int end = rest.length();
+    for (char stop : new char[] {'/', '?', '#'}) {
+      int k = rest.indexOf(stop);
+      if (k >= 0 && k < end) end = k;
+    }
+    String host = rest.substring(0, end);
+    if (host.isEmpty() || host.indexOf('@') >= 0) return false;
+    int colon = host.indexOf(':');
+    if (colon >= 0) {
+      String port = host.substring(colon + 1);
+      if (!"443".equals(port)) return false;
+      host = host.substring(0, colon);
+    }
+    return !host.isEmpty() && host.indexOf('.') > 0 && !host.startsWith(".") && !host.endsWith(".");
+  }
 }

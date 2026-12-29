@@ -148,13 +148,13 @@ if grep -qF 'out.putInt("scrollY", currentScrollY());' "$MAIN" && grep -qF 'pend
 else
   fail "MainActivity does not save/restore the scroll position across recreate"
 fi
-if awk '/private void render\(\)/{f=1} f&&/int oldY = currentScrollY\(\);/{a=1} f&&/pendingScrollY = oldY;/{b=1} f&&/if \(target == scroll\) target\.scrollTo\(0, oldY\);/{c=1} f&&/^  }/{f=0} END{exit a&&b&&c?0:1}' "$MAIN" && ! grep -qF 'pendingScrollY = 0;' "$MAIN"; then
-  ok "render() keeps the restored offset across onCreate's second render before layout"
+if awk '/private void render\(\)/{f=1} f&&/int oldY = currentScrollY\(\);/{a=1} f&&/ScrollAnchor.Anchor oldAnchor = liveAnchor\(\);/{an=1} f&&/pendingScrollY = oldY;/{b=1} f&&/if \(target != scroll\) return;/{c=1} f&&/target\.scrollTo\(0, y\);/{d=1} f&&/^  }/{f=0} END{exit a&&an&&b&&c&&d?0:1}' "$MAIN" && awk '/private void renderPageContent\(\)/{f=1} f&&/pendingScrollY = 0;/{p=1} f&&/^  }/{f=0} END{exit p?0:1}' "$MAIN"; then
+  ok "v1.2.8: render() keeps the restored offset/anchor across onCreate's second render before layout, resets it only on tab switch"
 else
   fail "render() clears pendingScrollY before the rebuilt ScrollView is laid out, so recreate() still jumps to top"
 fi
-if grep -qF 'if (oldY > 0) {' "$MAIN" && grep -qF 'target.addOnLayoutChangeListener(' "$MAIN" && grep -qF 'new View.OnLayoutChangeListener()' "$MAIN" && grep -qF 'target.removeOnLayoutChangeListener(this);' "$MAIN" && ! grep -qF 'target.post(' "$MAIN"; then
-  ok "restored scroll offset is applied after the rebuilt ScrollView is laid out, not in a pre-layout post()"
+if grep -qF 'if (anchor != null || oldY > 0) {' "$MAIN" && grep -qF 'target.addOnLayoutChangeListener(' "$MAIN" && grep -qF 'new View.OnLayoutChangeListener()' "$MAIN" && grep -qF 'target.removeOnLayoutChangeListener(this);' "$MAIN" && grep -qF 'ScrollAnchor.restore(' "$MAIN" && ! grep -qF 'target.post(' "$MAIN"; then
+  ok "restored section anchor/scroll offset is applied after the rebuilt ScrollView is laid out, not in a pre-layout post()"
 else
   fail "render() applies the scroll offset in a post() that runs before the rebuilt ScrollView is laid out (ScrollView clamps it to 0)"
 fi
@@ -193,10 +193,10 @@ if grep -qF 'android:configChanges="uiMode|orientation|screenSize|screenLayout|s
 else
   fail "configChanges lacks fontScale|density|locale|layoutDirection: a background config change destroys the activity mid-apply and lets a second apply overlap the running su script"
 fi
-if grep -qF 'android:versionName="1.2.7"' AndroidManifest.xml && grep -qF 'android:versionCode="41"' AndroidManifest.xml; then
-  ok "manifest version 1.2.7 / code 41"
+if grep -qF 'android:versionName="1.2.8"' AndroidManifest.xml && grep -qF 'android:versionCode="42"' AndroidManifest.xml; then
+  ok "manifest version 1.2.8 / code 42"
 else
-  fail "manifest version is not 1.2.7 / code 41"
+  fail "manifest version is not 1.2.8 / code 42"
 fi
 if command -v python3 >/dev/null 2>&1; then
   PERM_OUT=$(python3 - <<'PYEOF'
@@ -271,7 +271,7 @@ else
   fail "working() guard is missing from root actions"
 fi
 if grep -qF 'static ImageButton iconButton(' "$VIEWS" && grep -qF 'Views.hero(' "$MAIN" && grep -qF 'Lang.t("refresh_desc")' "$VIEWS" && grep -qF '"refresh_desc"' "$LANG"; then
-  ok "top-level 다시 확인 icon action is kept inside the v1.2.7 hero (localized)"
+  ok "top-level 다시 확인 icon action is kept inside the v1.2.8 hero (localized)"
 else
   fail "top-level 다시 확인 action is missing"
 fi
@@ -488,6 +488,27 @@ if grep -qF '**한국어** | [English](docs/README.en.md)' README.md && grep -qF
   ok "README language bar links all six languages (한국어 | English | 简体中文 | 繁體中文 | 日本語 | Русский | ไทย)"
 else
   fail "README language bar is missing or incomplete"
+fi
+if grep -qF 'public static boolean isAllowedDownloadUrl(String url)' src/dev/warage/padfont/AppUpdater.java \
+  && grep -qF 'public static boolean isAllowedReleasePageUrl(String url)' src/dev/warage/padfont/AppUpdater.java \
+  && grep -qF 'public static String httpGetAllowedString(' src/dev/warage/padfont/AppUpdater.java \
+  && grep -qF 'public static boolean isWebUrl(String url)' src/dev/warage/padfont/Guide.java \
+  && grep -qF 'Character.getType(c) == Character.FORMAT' src/dev/warage/padfont/Diagnostics.java \
+  && grep -qF 'static String snapshotSavedScript()' src/dev/warage/padfont/FontRepository.java \
+  && grep -qF 'public final class HeroFit' src/dev/warage/padfont/HeroFit.java \
+  && grep -qF 'public final class ScrollAnchor' src/dev/warage/padfont/ScrollAnchor.java; then
+  ok "v1.2.8: URL gates, Diagnostics FORMAT rule, rollback snapshot, HeroFit and ScrollAnchor are present"
+else
+  fail "v1.2.8: audit helper or rollback snapshot wiring is missing"
+fi
+if grep -qF 'final String helpPref = "help." + key;' src/dev/warage/padfont/Views.java \
+  && grep -qF 'panel.setAccessibilityPaneTitle(title);' src/dev/warage/padfont/Views.java \
+  && grep -qF 'setAutoSizeTextTypeUniformWithConfiguration(' src/dev/warage/padfont/Views.java \
+  && grep -qF 'LiquidGlassTabBarModel.crossedBoundary(prevPos, pos)' src/dev/warage/padfont/LiquidGlassTabBar.java \
+  && grep -qF 'ScrollAnchor.capture(' src/dev/warage/padfont/MainActivity.java; then
+  ok "v1.2.8: help persistence, TalkBack pane, HeroFit auto-size, boundary tick haptic and section anchor wiring are present"
+else
+  fail "v1.2.8: state-preservation / accessibility wiring is missing"
 fi
 for code in en zh ja ru th; do
   f="docs/README.$code.md"
@@ -802,7 +823,7 @@ for needle in \
   'https://api.github.com/repos/' \
   'REPO = "WaraGe/PadFont"' \
   'RELEASES_LATEST_API' \
-  'USER_AGENT = "PadFont/1.2.7"' \
+  'USER_AGENT = "PadFont/1.2.8"' \
   'RELEASES_LATEST_WEB' \
   'fetchLatestTag(' \
   'fallbackRelease(' \
@@ -934,10 +955,10 @@ else
 fi
 for code in en zh ja ru th; do
   f="docs/README.$code.md"
-  if [ -f "$f" ] && grep -qF 'v1.2.7' "$f" && grep -qF 'CHANGELOG.md' "$f" && grep -qF 'releases/v1.2.7.md' "$f" && grep -qF 'INTERNET' "$f" && grep -qF 'OPD2515' "$f"; then
-    ok "docs/README.$code.md presents v1.2.7, the INTERNET update note, OPD2515 and the CHANGELOG / v1.2.7 notes links"
+  if [ -f "$f" ] && grep -qF 'v1.2.8' "$f" && grep -qF 'CHANGELOG.md' "$f" && grep -qF 'releases/v1.2.8.md' "$f" && grep -qF 'INTERNET' "$f" && grep -qF 'OPD2515' "$f"; then
+    ok "docs/README.$code.md presents v1.2.8, the INTERNET update note, OPD2515 and the CHANGELOG / v1.2.8 notes links"
   else
-    fail "docs/README.$code.md is missing v1.2.7 presentation pieces"
+    fail "docs/README.$code.md is missing v1.2.8 presentation pieces"
   fi
 done
 if grep -qF 'v1.0.0' docs/releases/v1.0.0.md && grep -qF 'SHA-256' docs/releases/v1.0.0.md && grep -qF 'OPD2515' docs/releases/v1.0.0.md && grep -qF 'Liquid Glass' docs/releases/v1.0.0.md && grep -qF 'REQUEST_INSTALL_PACKAGES' docs/releases/v1.0.0.md; then

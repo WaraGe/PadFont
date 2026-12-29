@@ -48,6 +48,9 @@ public final class LiquidGlassTabBarModel {
   /** Extra scale a tab icon gains while the pill passes over its centre (ripple deformation). */
   public static final float EMPHASIS_SCALE = 0.06f;
 
+  /** v1.2.8: minimum gap between drag boundary tick haptics (ms) so fast drags stay light. */
+  public static final long BOUNDARY_HAPTIC_MIN_MS = 45L;
+
   // ---- v1.2.7 crystal glass tiers (blur 0 %) ----
   /** Tier 0: gradient-free fallback (software canvas) — flat tint + hairline only. */
   public static final int TIER_FALLBACK = 0;
@@ -142,6 +145,19 @@ public final class LiquidGlassTabBarModel {
   /** Magnified pill scale while grabbed (1.07), 1.0 otherwise. */
   public static float grabScale(boolean grabbed) {
     return grabbed ? GRAB_SCALE : REST_SCALE;
+  }
+
+  /**
+   * v1.2.8: the tab boundary crossed when the dragged pill moves from {@code prevPos} to
+   * {@code nextPos} (a continuous 0 … count−1 slot position). Returns the boundary index k
+   * (between slot k−1 and k, 1 … count−1), or −1 when no integer boundary was crossed.
+   */
+  public static int crossedBoundary(float prevPos, float nextPos) {
+    if (Float.isNaN(prevPos) || Float.isNaN(nextPos) || prevPos == nextPos) return -1;
+    int a = (int) Math.floor(prevPos);
+    int b = (int) Math.floor(nextPos);
+    int boundary = Math.max(a, b);
+    return boundary >= 1 ? boundary : -1;
   }
 
   /** Ripple emphasis scale for a tab icon {@code dist} cells from the held/settling pill centre. */

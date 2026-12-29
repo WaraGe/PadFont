@@ -2,6 +2,29 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.2.8 (2026-12-29) — 상태 유지 · 큰 글꼴 히어로 · 경계 틱 햅틱 · 보안/롤백 변형 감사 (정식)
+
+- **① 상태 유지** (`Views`, `MainActivity`, `ScrollAnchor`):
+  - **`?` 도움말 열림 상태 저장**: 아코디언의 `?` 도움말이 회전·다크모드 전환·준비 항목 재확인·언어 변경·프로세스 재생성마다 닫혔습니다. 이제 `help.<key>`에 저장하고 다시 그릴 때 `×` 아이콘·본문 표시·`a11y_help_hide` 설명/툴팁까지 복원합니다. 아코디언(`open.<key>`)은 그대로입니다.
+  - **섹션 앵커 스크롤 복원(`ScrollAnchor`, 순수 Java)**: 픽셀 오프셋 대신 화면 맨 위에 보이는 섹션(자식 인덱스) + 그 안의 오프셋을 저장·복원해 회전·재확인으로 높이가 바뀌어도 같은 섹션이 상단에 고정됩니다(스크롤 범위로 클램프). `onSaveInstanceState`에 `anchorIndex`/`anchorOffset` 저장, `onCreate`에서 복원. 탭 전환 시에만 맨 위로 이동하며 앵커를 비웁니다.
+- **② 큰 글꼴 히어로 자동 축소 + TalkBack 순서·장식 정리** (`HeroFit`, `Views`, `MainActivity`):
+  - **`HeroFit`(순수 Java)**: 34 sp 히어로가 시스템 글꼴 1.3×~2.0×·좁은 창에서 2줄을 넘지 않도록 자동 축소합니다. 상한은 34 × 1.3 = **44.2 sp**, 하한은 **28 sp**(작은 글꼴 설정 0.8× 등에서는 그보다 커지지 않음). 2.0× → 14~22 sp, 1.5× → 19~29 sp, 1.0× → 28~34 sp.
+  - **TalkBack 순서 명시**: 아코디언 헤더에 ID + `setAccessibilityTraversalAfter`로 제목/펼치기 → `?` → 도움말 → 패널 순서를 고정하고 패널에 `setAccessibilityPaneTitle(title)`을 지정했습니다.
+  - **장식 뷰 숨김**: 상태 점·새로고침 힌트·확인 중 스피너·홈 CTA 스피너·헤더 로고에 `IMPORTANT_FOR_ACCESSIBILITY_NO`.
+- **③ 크리스탈 유리 유지 + 경계 틱 햅틱·알약 대비** (`UiTokens`, `LiquidGlassTabBar`, `LiquidGlassTabBarModel`):
+  - 선택 알약 알파 하한을 라이트 23 → **26(0.102)**, 다크 46 → **51(0.20)**으로 올렸습니다(디자인 범위 0.09–0.14 / 0.18–0.26 내, 전 구간 단조 감소, 선택 아이콘 대비 7:1 이상).
+  - 드래그 중 알약이 탭 슬롯 경계를 넘을 때마다 가벼운 `CLOCK_TICK` 햅틱(`LiquidGlassTabBarModel.crossedBoundary`, 45 ms 간격 제한 `BOUNDARY_HAPTIC_MIN_MS`).
+- **④ 참고 스킬 5종 심층 감사 — 실제 결함 수정**:
+  - **`AppUpdater` 다운로드 리다이렉트 호스트 검증**: 자동 리다이렉트를 믿던 `downloadToFile(String, File)`을 수동 5홉 추적 + `isAllowedDownloadUrl`(https + GitHub 릴리스 호스트만, `user@host`·비표준 포트·타 스킴 거부)로 바꿨습니다. `.sha256` 자산은 검증 경로 `httpGetAllowedString`으로 옮기고, 설치 차단 대화상자의 릴리스 페이지 버튼은 `isAllowedReleasePageUrl`(이 저장소의 https 릴리스 페이지만) 통과 시에만 엽니다.
+  - **`Diagnostics` FORMAT 단일 규칙**: 보이지 않는 문자를 `Character.FORMAT`(Cf) 단일 규칙으로 제거(U+2060 word joiner, U+061C, U+180E, bidi isolate 등 포함), U+2028/U+2029는 공백으로, `clip`/`tail`은 `max ≤ 0`이면 빈 문자열을 반환합니다.
+  - **`Guide.isWebUrl` https 전용 게이트**: `openGuideLink`·`openUrl`은 `https://`·호스트 있음·공백/제어/format 문자 없음·표준 포트(443)만 허용합니다(안내 링크 8개 전부 통과).
+  - **업데이트 팝업 릴리스 노트 정제**: `summarizeNotes`가 줄마다 `Diagnostics.clean`으로 제어/format 문자를 걸러내고 서로게이트 페어를 깨지 않고 자릅니다.
+  - **폰트 롤백 안전성 2건 (`FontRepository`)**: ① 커밋 이동 직전 정식 설정(`custom.ttf`·`mounts.list`·`meta`·`xml/*`)을 `DIR/prev`로 스냅숏(prev.tmp → rename)해 두고, `commitMoveScript`가 중간에 실패하면(새 폰트는 이동, XML 이동 실패 등) 스냅숏을 되돌려 옛 설정을 다시 마운트합니다(성공 시 스냅숏 삭제). ② `failAndRollback`이 Java의 `hadSaved` 대신 기기에서 직접 저장 설정 존재를 확인해, prep이 `@@had`를 찍기 전에 실패해도 부팅 훅(`FONT_KEEP_HOOK=1`)과 저장 폰트를 보존합니다. 새 문자열 `repo_snapshot_failed` 6개 언어.
+- **⑤ 해외 ColorOS 17 동향**: LiquidFont 5슬롯·`OPSans-En`·`font_fallback.xml`·FontsProvider 우회, FontMM v26.12.0-beta.1(일본어·한국어 독립 슬롯, 매핑 중 파일 제자리 truncate 금지 → 임시 파일 rename 교체), font-settings v3.0.0·LiteFont·OFont(LSPosed 즉시 적용), OPD2515 `17.0.2.300(CN01)` C.10 — PadFont는 훅 0·`su`만 원칙 유지.
+- 버전: `v1.2.8` (`versionName="1.2.8"`, `versionCode="42"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.2.8` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
+- 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 536 · Lang 3,631 · Guide 718 · AppUpdater+manifest 231 · UI model 1,619 · SliderTouchTest 49 · CompareSample 368 · font.sh 23 · CI 도우미 492 — 합계 7,667체크(v1.2.7 7,606 → +61).
+- 릴리스 노트: [docs/releases/v1.2.8.md](docs/releases/v1.2.8.md)
+
 ## v1.2.7 (2026-12-29) — 전체 반투명 크리스탈 유리 탭바 · Nothing OS/애플 설정 전면 리디자인 · Diagnostics 감사 (정식)
 
 - **① 전체 다 선명한 반투명 크리스탈 유리 탭바** (`UiTokens.java` 신규 · `LiquidGlassDrawable` · `LiquidGlassTabBar` · `GlassDock`):

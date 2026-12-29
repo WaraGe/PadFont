@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PadFont — v1.2.7 UI/UX design tokens (pure Java, no Android imports).
+// PadFont — v1.2.8 UI/UX design tokens (pure Java, no Android imports).
 package dev.warage.padfont;
 
 /**
- * PadFont v1.2.7 — Nothing OS / Apple Settings monochrome design tokens (pure Java).
+ * PadFont v1.2.8 — Nothing OS / Apple Settings monochrome design tokens (pure Java).
  *
  * <p>On a pure {@code #FFFFFF} (light) / {@code #000000} (dark) canvas only a subtle single-step
  * flat surface is used for expanded detail panels:
@@ -130,11 +130,11 @@ public final class UiTokens {
   /** Dark outer capsule white glass alpha: 0.08–0.14. */
   public static final int CAPSULE_DARK_ALPHA_MIN = 20;
   public static final int CAPSULE_DARK_ALPHA_MAX = 36;
-  /** Light selection pill ink glass alpha: 0.09–0.14. */
-  public static final int PILL_LIGHT_ALPHA_MIN = 23;
+  /** Light selection pill ink glass alpha: 0.09–0.14; v1.2.8 floor 26 (0.102) for device contrast. */
+  public static final int PILL_LIGHT_ALPHA_MIN = 26;
   public static final int PILL_LIGHT_ALPHA_MAX = 36;
-  /** Dark selection pill white glass alpha: 0.18–0.26. */
-  public static final int PILL_DARK_ALPHA_MIN = 46;
+  /** Dark selection pill white glass alpha: 0.18–0.26; v1.2.8 floor 51 (0.20) for device contrast. */
+  public static final int PILL_DARK_ALPHA_MIN = 51;
   public static final int PILL_DARK_ALPHA_MAX = 66;
   /** Selected tab icon/label ink: light #111111 / dark #FFFFFF. */
   public static final int SELECTED_INK_LIGHT = 0xFF111111;

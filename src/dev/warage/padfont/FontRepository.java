@@ -600,6 +600,16 @@ public final class FontRepository {
     if (newListErr != null) {
       return failAndRollback(hadSaved, Lang.f("repo_mount_list_save_failed", newListErr));
     }
+    // v1.2.8 rollback safety: snapshot the previously saved canonical files into DIR/prev before
+    // the commit move so a commit that fails midway (font moved but an XML/list rename failed)
+    // can put the old files back instead of leaving an old mounts.list with a new font.
+    if (hadSaved) {
+      RootRunner.Result snapRes = root.su(snapshotSavedScript(), 30);
+      if (!snapRes.ok()) {
+        return failAndRollback(
+            hadSaved, Lang.f("repo_snapshot_failed", snapRes.failureDetail()));
+      }
+    }
     RootRunner.Result commitRes = root.su(commitMoveScript(stagedKeys), 30);
     if (!commitRes.ok()) {
       return failAndRollback(
@@ -669,35 +679,55 @@ public final class FontRepository {
   }
 
   /**
+   * v1.2.8 rollback safety: copies the previously saved canonical configuration into
+   * {@code DIR/prev} before the commit move starts. Written to {@code prev.tmp} first and swapped
+   * in whole with a rename, so a partial snapshot can never be mistaken for a full backup.
+   */
+  static String snapshotSavedScript() {
+    return "rm -rf " + DIR + "/prev.tmp " + DIR + "/prev || exit 61\n"
+        + "mkdir -p " + DIR + "/prev.tmp/xml || exit 61\n"
+        + "cp -f " + FONT_FILE + " " + DIR + "/prev.tmp/custom.ttf || exit 62\n"
+        + "cp -f " + LIST_FILE + " " + DIR + "/prev.tmp/mounts.list || exit 63\n"
+        + "cp -f " + META_FILE + " " + DIR + "/prev.tmp/meta 2>/dev/null || true\n"
+        + "cp -f " + DIR + "/xml/*.xml " + DIR + "/prev.tmp/xml/ 2>/dev/null || true\n"
+        + "mv " + DIR + "/prev.tmp " + DIR + "/prev || exit 64\n";
+  }
+
+  /**
    * Cleans the staging files and, when a previously saved configuration exists, re-mounts it so a
    * failed apply never leaves the device without the working font.
+   *
+   * <p>v1.2.8: whether a saved configuration exists is checked on the device inside the rollback
+   * script instead of trusting the Java {@code hadSaved} flag (a prep failure before the
+   * {@code @@had} marker used to look like "no saved font" and ran a plain restore that removed
+   * the boot hook and left the saved font unmounted). When the commit had already started, the
+   * {@code DIR/prev} snapshot is copied back over the canonical files first so a partial commit
+   * (new custom.ttf but old mounts.list) cannot survive as a mixed configuration.
    */
   private ApplyResult failAndRollback(boolean hadSaved, String message) {
     StringBuilder s = new StringBuilder();
-    s.append("rm -f ")
-        .append(LIST_FILE)
-        .append(".new ")
-        .append(META_FILE)
-        .append(".new ")
-        .append(STAGE_LIST_FILE)
-        .append(" || true\n");
-    if (!hadSaved) {
-      s.append("sh ").append(DIR).append("/font.sh restore >/dev/null 2>&1 || true\n");
-      s.append("rm -rf ").append(STAGE_DIR).append(" || true\n");
-      root.su(s.toString(), 60);
-      return new ApplyResult(false, message, 0);
-    }
-    // v1.2.5: the rollback of a previously saved configuration must keep the post-fs-data boot
-    // hook (FONT_KEEP_HOOK=1). A plain restore here deleted the hook before the rollback apply;
-    // if that apply then failed (or the process died in between), the saved font stayed
-    // unmounted with no hook, so a rooted cold reboot stopped re-applying it. The apply below
-    // re-installs the same hook anyway when it succeeds.
+    s.append("if [ -s ").append(FONT_FILE).append(" ] && [ -f ").append(LIST_FILE).append(" ]; then\n");
+    s.append("if [ -f ").append(DIR).append("/prev/custom.ttf ] && [ -f ").append(DIR).append("/prev/mounts.list ]; then\n");
+    s.append("cp -f ").append(DIR).append("/prev/custom.ttf ").append(FONT_FILE).append(" || true\n");
+    s.append("cp -f ").append(DIR).append("/prev/mounts.list ").append(LIST_FILE).append(" || true\n");
+    s.append("[ -f ").append(DIR).append("/prev/meta ] && cp -f ").append(DIR).append("/prev/meta ").append(META_FILE).append(" || true\n");
+    s.append("rm -rf ").append(DIR).append("/xml && mkdir -p ").append(DIR).append("/xml && cp -f ").append(DIR).append("/prev/xml/*.xml ").append(DIR).append("/xml/ 2>/dev/null || true\n");
+    s.append("fi\n");
+    s.append("rm -rf ").append(DIR).append("/prev ").append(STAGE_DIR).append(" || true\n");
+    s.append("rm -f ").append(LIST_FILE).append(".new ").append(META_FILE).append(".new ").append(STAGE_LIST_FILE).append(" || true\n");
+    // v1.2.5: keep the post-fs-data boot hook (FONT_KEEP_HOOK=1) while rolling back to the saved
+    // configuration; if the rollback apply itself fails the hook still re-applies on cold boot.
     s.append("FONT_KEEP_HOOK=1 sh ").append(DIR).append("/font.sh restore >/dev/null 2>&1 || true\n");
-    s.append("rm -rf ").append(STAGE_DIR).append(" || true\n");
     s.append("sh ").append(DIR).append("/font.sh apply\n");
     s.append("rc=$?\n");
     s.append("echo \"@@rc=$rc\"\n");
     s.append("exit $rc\n");
+    s.append("else\n");
+    s.append("rm -rf ").append(DIR).append("/prev ").append(STAGE_DIR).append(" || true\n");
+    s.append("rm -f ").append(LIST_FILE).append(".new ").append(META_FILE).append(".new ").append(STAGE_LIST_FILE).append(" || true\n");
+    s.append("sh ").append(DIR).append("/font.sh restore >/dev/null 2>&1 || true\n");
+    s.append("exit 0\n");
+    s.append("fi\n");
     RootRunner.Result rr = root.su(s.toString(), 60);
     int mounts = parseAppliedCount(rr.stdout);
     String suffix;
@@ -910,6 +940,9 @@ public final class FontRepository {
         .append(DIR)
         .append("/xml/*.xml 2>/dev/null || true\n");
     commit.append("rm -rf ").append(STAGE_DIR).append(' ').append(STAGE_LIST_FILE).append(" || true\n");
+    // v1.2.8: a successful move also drops the rollback snapshot (a failed move exits above and
+    // leaves DIR/prev for failAndRollback to restore).
+    commit.append("rm -rf ").append(DIR).append("/prev || true\n");
     return commit.toString();
   }
 

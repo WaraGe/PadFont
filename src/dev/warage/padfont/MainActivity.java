@@ -142,6 +142,8 @@ public final class MainActivity extends Activity {
    * attached, so reading scroll.getScrollY() (always 0 before layout) would drop the offset.
    */
   private int pendingScrollY;
+  /** v1.2.8: section anchor to restore after the next layout (rotation, re-check, re-render). */
+  private ScrollAnchor.Anchor pendingAnchor;
 
   // ---- UI state ----
   private FontRepository.Status status;
@@ -272,6 +274,14 @@ public final class MainActivity extends Activity {
     out.putString("iconError", iconError);
     out.putString("tab", tab);
     out.putInt("scrollY", currentScrollY());
+    // v1.2.8: remember the top visible section (child index + offset) so rotation/recreation
+    // keeps the same section on top even when line wrapping or row heights change.
+    ScrollAnchor.Anchor anchorNow = liveAnchor();
+    if (anchorNow == null) anchorNow = pendingAnchor;
+    if (anchorNow != null) {
+      out.putInt("anchorIndex", anchorNow.index);
+      out.putInt("anchorOffset", anchorNow.offset);
+    }
   }
 
   private void restoreState(Bundle state) {
@@ -282,6 +292,11 @@ public final class MainActivity extends Activity {
     iconError = state.getString("iconError");
     tab = Tabs.normalize(state.getString("tab"));
     pendingScrollY = state.getInt("scrollY", 0);
+    if (state.containsKey("anchorIndex")) {
+      pendingAnchor =
+          new ScrollAnchor.Anchor(
+              state.getInt("anchorIndex", 0), state.getInt("anchorOffset", 0));
+    }
     notice = state.getString("notice");
     problem = state.getString("problem");
     String ci = state.getString("checkedItem");
@@ -533,9 +548,34 @@ public final class MainActivity extends Activity {
     return pendingScrollY;
   }
 
+  /**
+   * v1.2.8: anchor of the top visible section in the currently laid-out page (null before the
+   * first layout). Used instead of a raw pixel offset so a re-render keeps the same section in
+   * view when the page width or a row's height changes.
+   */
+  private ScrollAnchor.Anchor liveAnchor() {
+    if (scroll == null || scroll.getHeight() <= 0 || scroll.getChildCount() == 0) return null;
+    View child = scroll.getChildAt(0);
+    if (!(child instanceof ViewGroup)) return null;
+    ViewGroup page = (ViewGroup) child;
+    int n = page.getChildCount();
+    if (n == 0) return null;
+    int[] tops = new int[n];
+    int[] bottoms = new int[n];
+    for (int i = 0; i < n; i++) {
+      View v = page.getChildAt(i);
+      tops[i] = v.getTop();
+      bottoms[i] = v.getBottom();
+    }
+    return ScrollAnchor.capture(tops, bottoms, scroll.getScrollY());
+  }
+
   private void render() {
     if (applyDeferredThemeRecreate()) return;
     int oldY = currentScrollY();
+    ScrollAnchor.Anchor oldAnchor = liveAnchor();
+    if (oldAnchor == null) oldAnchor = pendingAnchor;
+    pendingAnchor = oldAnchor;
     pendingScrollY = oldY;
     lastRenderedDark = ThemePreference.dark(this);
     styleSystemBars();
@@ -564,7 +604,8 @@ public final class MainActivity extends Activity {
     // native drag-to-select bar, backdrop blur inset = the bar's 4 dp concentric padding).
     frame.addView(GlassDock.wrap(scroll, buildNavBar(), UiSpec.BAR_PADDING), navLayoutParams());
     final ScrollView target = scroll;
-    if (oldY > 0) {
+    final ScrollAnchor.Anchor anchor = oldAnchor;
+    if (anchor != null || oldY > 0) {
       // ScrollView.scrollTo() clamps to the laid-out height of the view and its child. When this
       // render() runs on an already attached screen (status refresh, quiet refresh, per-item
       // re-check), View.post() executes before the next traversal's measure/layout pass: the
@@ -572,6 +613,9 @@ public final class MainActivity extends Activity {
       // the top. Apply the offset once, right after the new ScrollView's first layout instead —
       // the listener also covers the onCreate()/recreate() path, where it fires at that first
       // traversal after layout.
+      // v1.2.8: prefer the section anchor (child index + offset) over the raw pixel offset so a
+      // rotation (different line wrapping) or a re-checked row whose height changed keeps the
+      // same section at the top; fall back to oldY when there is no anchor.
       target.addOnLayoutChangeListener(
           new View.OnLayoutChangeListener() {
             @Override
@@ -588,7 +632,22 @@ public final class MainActivity extends Activity {
               target.removeOnLayoutChangeListener(this);
               // A newer render may have replaced this ScrollView before it was laid out; that
               // render registers its own listener, so a stale one must not move the current one.
-              if (target == scroll) target.scrollTo(0, oldY);
+              if (target != scroll) return;
+              int y = oldY;
+              View pageView = target.getChildAt(0);
+              if (anchor != null && pageView instanceof ViewGroup) {
+                ViewGroup pageGroup = (ViewGroup) pageView;
+                if (pageGroup.getChildCount() > 0) {
+                  int idx = Math.min(anchor.index, pageGroup.getChildCount() - 1);
+                  y =
+                      ScrollAnchor.restore(
+                          anchor,
+                          pageGroup.getChildAt(idx).getTop(),
+                          pageGroup.getHeight(),
+                          target.getHeight());
+                }
+              }
+              target.scrollTo(0, y);
             }
           });
     }
@@ -607,6 +666,9 @@ public final class MainActivity extends Activity {
     buildPage(page);
     scroll.removeAllViews();
     scroll.addView(page, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_HORIZONTAL));
+    // A tab switch starts at the top of the new page (drop any carried section anchor).
+    pendingAnchor = null;
+    pendingScrollY = 0;
     scroll.scrollTo(0, 0);
   }
 
@@ -659,6 +721,8 @@ public final class MainActivity extends Activity {
     logo.setBackground(Views.rounded(this, 0x00000000, UiSpec.INNER_RADIUS));
     logo.setClipToOutline(true);
     logo.setContentDescription("PadFont");
+    // v1.2.8: decorative — the brand TextView beside it already reads "PadFont" to TalkBack.
+    logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     LinearLayout.LayoutParams lp =
         new LinearLayout.LayoutParams(Views.dp(this, 32), Views.dp(this, 32));
     lp.setMargins(0, 0, Views.dp(this, UiSpec.GROUP_GAP), 0);
@@ -775,6 +839,7 @@ public final class MainActivity extends Activity {
       busyRow.setGravity(Gravity.CENTER_VERTICAL);
       busyRow.setPadding(0, Views.dp(this, UiSpec.GROUP_GAP), 0, Views.dp(this, UiSpec.GROUP_GAP));
       ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleSmall);
+      pb.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
       pb.setIndeterminateTintList(ColorStateList.valueOf(ink(R.color.op_primary)));
       busyRow.addView(pb, new LinearLayout.LayoutParams(Views.dp(this, UiSpec.THREE), Views.dp(this, UiSpec.THREE)));
       TextView bt = new TextView(this);
@@ -1462,6 +1527,12 @@ public final class MainActivity extends Activity {
 
   /** Opens a guide link in the browser; with no browser available, copies the URL instead. */
   private void openGuideLink(Guide.Link link) {
+    // v1.2.8 security: only https web URLs may reach the browser (no cleartext / intent / format
+    // character tricks); a rejected link is copied instead of opened.
+    if (link == null || !Guide.isWebUrl(link.url)) {
+      Toast.makeText(this, Lang.t("guide_link_copied"), Toast.LENGTH_LONG).show();
+      return;
+    }
     Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(link.url));
     view.addCategory(Intent.CATEGORY_BROWSABLE);
     try {
@@ -2937,7 +3008,7 @@ public final class MainActivity extends Activity {
             if (rel.shaUrl != null) {
               try {
                 String shaText =
-                    AppUpdater.httpGetString(
+                    AppUpdater.httpGetAllowedString(
                         rel.shaUrl, AppUpdater.TIMEOUT_MS, AppUpdater.TIMEOUT_MS);
                 assetSha = AppUpdater.parseSha256File(shaText);
               } catch (IOException ignored) {
@@ -3152,7 +3223,8 @@ public final class MainActivity extends Activity {
           if (holder[0] != null) holder[0].dismiss();
         });
     final AppUpdater.Release rel = pendingRelease;
-    if (rel != null && rel.htmlUrl != null && !rel.htmlUrl.isEmpty()) {
+    if (rel != null
+        && AppUpdater.isAllowedReleasePageUrl(rel.htmlUrl)) {
       Views.primaryButton(
           buttons,
           Lang.t("update_open_release_page"),
@@ -3174,6 +3246,8 @@ public final class MainActivity extends Activity {
 
   /** Opens a link in the browser, falling back to the clipboard when no browser is available. */
   private void openUrl(String url) {
+    // v1.2.8 security: refuse anything that is not a plain https web URL.
+    if (!Guide.isWebUrl(url)) return;
     try {
       Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
       view.addCategory(Intent.CATEGORY_BROWSABLE);

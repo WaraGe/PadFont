@@ -41,7 +41,7 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.2.7".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.2.7");
+    check("PadFont/1.2.8".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.2.8");
     // v1.1.9: only a manual check / check-then-install shows the busy state (busy line +
     // disabled update buttons); the silent daily auto check must not touch the UI state.
     check(!AppUpdater.checkShowsBusy(false, false),
@@ -277,7 +277,7 @@ public final class AppUpdaterTest {
     // ---- 6. Static source checks: timeouts, User-Agent, no cleartext ----
     String updaterSrc = read("src/dev/warage/padfont/AppUpdater.java");
     for (String needle : new String[] {
-      "https://api.github.com/repos/", "PadFont/1.2.7", "setConnectTimeout(connectTimeoutMs)",
+      "https://api.github.com/repos/", "PadFont/1.2.8", "setConnectTimeout(connectTimeoutMs)",
       "setReadTimeout(readTimeoutMs)", "MessageDigest.getInstance(\"SHA-256\")",
       "setRequestProperty(\"User-Agent\", USER_AGENT)", "MAX_NOTES_LINES = 6", "TIMEOUT_MS = 8000"
     }) {
@@ -467,8 +467,28 @@ public final class AppUpdaterTest {
       server.start();
       String httpBody = AppUpdater.httpGetString("http://127.0.0.1:" + port + "/hello", 3000, 3000);
       check("abc".equals(httpBody), "httpGetString reads an HTTP 200 body");
-      long bytes = AppUpdater.downloadToFile("http://127.0.0.1:" + port + "/apk", dl);
+      // v1.2.8 security: the validated download paths refuse cleartext / non-GitHub hosts before
+      // any connection is made (the test server seam passes a caller-supplied connection).
+      HttpURLConnection dlConn =
+          (HttpURLConnection) new URL("http://127.0.0.1:" + port + "/apk").openConnection();
+      long bytes = AppUpdater.downloadToFile(dlConn, dl);
       check(bytes == 3 && dl.isFile() && dl.length() == 3, "downloadToFile writes the APK atomically");
+      File rejected = new File(System.getProperty("java.io.tmpdir"), "padfont-rejected-" + System.nanoTime() + ".apk");
+      boolean rejectedDisallowed = false;
+      try {
+        AppUpdater.downloadToFile("http://127.0.0.1:" + port + "/apk", rejected);
+      } catch (IOException e) {
+        rejectedDisallowed = e.getMessage() != null && e.getMessage().contains("disallowed download url");
+      }
+      check(rejectedDisallowed && !rejected.exists(),
+          "downloadToFile(String) refuses a cleartext / non-GitHub URL before downloading");
+      boolean shaRejected = false;
+      try {
+        AppUpdater.httpGetAllowedString("http://127.0.0.1:" + port + "/hello", 3000, 3000);
+      } catch (IOException e) {
+        shaRejected = e.getMessage() != null && e.getMessage().contains("disallowed download url");
+      }
+      check(shaRejected, "httpGetAllowedString refuses a non-GitHub / cleartext .sha256 URL");
       check(AppUpdater.verifySha256(dl, abcSha), "downloaded file passes SHA-256 verification");
       check(!dl.getName().endsWith(".part") && !new File(dl.getAbsolutePath() + ".part").exists(),
           "download leaves no .part file behind");
@@ -602,8 +622,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.2.7\""), "manifest versionName 1.2.7");
-    check(manifest.contains("android:versionCode=\"41\""), "manifest versionCode 41");
+    check(manifest.contains("android:versionName=\"1.2.8\""), "manifest versionName 1.2.8");
+    check(manifest.contains("android:versionCode=\"42\""), "manifest versionCode 42");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");
@@ -728,6 +748,62 @@ public final class AppUpdaterTest {
     check(AppUpdater.fallbackRelease("v1.2.5").apkName.equals("PadFont-1.2.5.apk")
             && AppUpdater.safeApkName(AppUpdater.fallbackRelease("v1.2.5").apkName),
         "fallbackRelease keeps the PadFont-<version>.apk naming rule for a real version tag");
+
+    // ---- 8c. v1.2.8 security: download host allowlist, redirect hops, release page + notes ----
+    String updaterV128 = read("src/dev/warage/padfont/AppUpdater.java");
+    check(updaterV128.contains("public static boolean isAllowedDownloadUrl(String url)")
+            && updaterV128.contains("if (!isAllowedDownloadUrl(target)) throw new IOException(\"disallowed download url\");")
+            && updaterV128.contains("MAX_REDIRECT_HOPS = 5")
+            && updaterV128.contains("setInstanceFollowRedirects(false)")
+            && updaterV128.contains("private static HttpURLConnection openNoRedirect(")
+            && updaterV128.contains("public static String httpGetAllowedString("),
+        "v1.2.8 security: downloadToFile / httpGetAllowedString validate every redirect hop manually");
+    check(AppUpdater.isAllowedDownloadUrl("https://github.com/WaraGe/PadFont/releases/download/v1.2.8/PadFont-1.2.8.apk")
+            && AppUpdater.isAllowedDownloadUrl("https://github.com/WaraGe/PadFont/releases/download/v1.2.8/PadFont-1.2.8.apk.sha256")
+            && AppUpdater.isAllowedDownloadUrl("https://objects.githubusercontent.com/github-production-release-asset-2e65be/x")
+            && AppUpdater.isAllowedDownloadUrl("https://release-assets.githubusercontent.com/x")
+            && AppUpdater.isAllowedDownloadUrl("https://api.github.com/repos/WaraGe/PadFont/releases/latest")
+            && AppUpdater.isAllowedDownloadUrl("https://github.com:443/x.apk"),
+        "v1.2.8 security: https GitHub release hosts are allowed download targets");
+    check(!AppUpdater.isAllowedDownloadUrl("http://github.com/WaraGe/PadFont/x.apk")
+            && !AppUpdater.isAllowedDownloadUrl("https://evil.example/PadFont-1.2.8.apk")
+            && !AppUpdater.isAllowedDownloadUrl("https://github.com.evil.example/x.apk")
+            && !AppUpdater.isAllowedDownloadUrl("https://user@github.com/x.apk")
+            && !AppUpdater.isAllowedDownloadUrl("https://github.com:8443/x.apk")
+            && !AppUpdater.isAllowedDownloadUrl("file:///etc/passwd")
+            && !AppUpdater.isAllowedDownloadUrl("javascript:alert(1)")
+            && !AppUpdater.isAllowedDownloadUrl(null)
+            && !AppUpdater.isAllowedDownloadUrl(""),
+        "v1.2.8 security: other schemes, hosts, userinfo and ports are refused");
+    check(AppUpdater.isAllowedReleasePageUrl("https://github.com/WaraGe/PadFont/releases/tag/v1.2.8")
+            && AppUpdater.isAllowedReleasePageUrl("https://github.com/WaraGe/PadFont/releases/latest")
+            && !AppUpdater.isAllowedReleasePageUrl("https://github.com/WaraGe/PadFont.evil/releases/tag/v1")
+            && !AppUpdater.isAllowedReleasePageUrl("https://github.com/other/repo/releases/tag/v1")
+            && !AppUpdater.isAllowedReleasePageUrl("http://github.com/WaraGe/PadFont/releases/tag/v1")
+            && !AppUpdater.isAllowedReleasePageUrl("https://github.com/WaraGe/PadFont/releases/tag/v1\u202Eevil")
+            && !AppUpdater.isAllowedReleasePageUrl(null),
+        "v1.2.8 security: the release-page button only opens this repo's https release pages");
+    check(AppUpdater.isAllowedDownloadUrl(
+            new java.net.URL(new java.net.URL("https://github.com/WaraGe/PadFont/releases/download/v1.2.8/PadFont-1.2.8.apk"),
+                "https://objects.githubusercontent.com/github-production-release-asset-2e65be/x").toString()),
+        "v1.2.8 security: a redirect from github.com to objects.githubusercontent.com resolves to an allowed hop");
+    check(!AppUpdater.isAllowedDownloadUrl(
+            new java.net.URL(new java.net.URL("https://github.com/WaraGe/PadFont/releases/download/v1.2.8/PadFont-1.2.8.apk"),
+                "https://evil.example/steal.apk").toString()),
+        "v1.2.8 security: a redirect to an unrelated host resolves to a refused hop");
+    String notesDirty = "@@@# 제목\u001b[31m 빨강\u001b[0m\n\n\u202E미리보기\u2028다음 줄\n" + repeat('a', 200);
+    String cleanedNotes = AppUpdater.summarizeNotes(notesDirty, 6);
+    check(cleanedNotes.contains("제목 빨강")
+            && !cleanedNotes.contains("\u001b") && !cleanedNotes.contains("\u202E") && !cleanedNotes.contains("\u2028")
+            && cleanedNotes.contains("미리보기")
+            && cleanedNotes.length() < 400,
+        "v1.2.8 security: release-note lines are sanitized and clipped before the update popup");
+    String mainV128 = read("src/dev/warage/padfont/MainActivity.java");
+    check(mainV128.contains("AppUpdater.httpGetAllowedString(")
+            && mainV128.contains("AppUpdater.isAllowedReleasePageUrl(rel.htmlUrl)")
+            && mainV128.contains("Guide.isWebUrl(link.url)")
+            && mainV128.contains("if (!Guide.isWebUrl(url)) return;"),
+        "v1.2.8 security: MainActivity uses the validated sha fetch, release-page check and Guide.isWebUrl");
 
     System.out.println("PASS: AppUpdater + manifest JVM tests (" + checks + " checks)");
   }

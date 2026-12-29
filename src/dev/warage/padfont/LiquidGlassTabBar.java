@@ -29,7 +29,9 @@ import android.widget.TextView;
  *   <li><b>Drag to select</b>: press and drag — the pill follows the finger; tabs near it flex
  *       slightly ({@link LiquidGlassTabBarModel#emphasisScale}).
  *   <li><b>Magnify on grab</b>: the pill scales to 1.07 (1.06–1.08 lens range) the moment it is
- *       grabbed with a haptic tick and shrinks back when released.
+ *       grabbed with a haptic tick and shrinks back when released; v1.2.8 adds a light
+ *       {@code CLOCK_TICK} each time the dragged pill crosses a tab boundary (throttled by
+ *       {@link LiquidGlassTabBarModel#BOUNDARY_HAPTIC_MIN_MS}).
  *   <li><b>Spring snap</b>: on release the pill springs to the nearest tab (stiffness 220,
  *       damping 16, mass 0.8, semi-implicit Euler in 2 ms sub-steps — all in
  *       {@link LiquidGlassTabBarModel}, desktop-tested).
@@ -77,6 +79,8 @@ final class LiquidGlassTabBar extends FrameLayout {
   private float downX;
   private float downY;
   private float grabStartPos;
+  /** v1.2.8: event time of the last drag boundary tick (throttle for CLOCK_TICK haptics). */
+  private long lastBoundaryTickMs;
 
   private final DecelerateInterpolator decelerate = new DecelerateInterpolator();
   private final Runnable frame =
@@ -319,6 +323,7 @@ final class LiquidGlassTabBar extends FrameLayout {
         grabStartPos = pos;
         spring[0] = pos;
         spring[1] = 0f;
+        lastBoundaryTickMs = 0L;
         // v1.2.7: haptic tick the moment the pill is grabbed (lens magnify 1.07×).
         performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
         animateGrabScale(true);
@@ -333,7 +338,18 @@ final class LiquidGlassTabBar extends FrameLayout {
         if (dragging) {
           float cell = cellWidthPx();
           if (cell > 0f) {
+            float prevPos = pos;
             pos = LiquidGlassTabBarModel.clampPosition(grabStartPos + dx / cell, count);
+            // v1.2.8: a light CLOCK_TICK each time the dragged pill crosses a tab boundary
+            // (throttled by BOUNDARY_HAPTIC_MIN_MS so a fast drag stays subtle).
+            int crossed = LiquidGlassTabBarModel.crossedBoundary(prevPos, pos);
+            long now = SystemClock.uptimeMillis();
+            if (crossed >= 1
+                && (lastBoundaryTickMs == 0L
+                    || now - lastBoundaryTickMs >= LiquidGlassTabBarModel.BOUNDARY_HAPTIC_MIN_MS)) {
+              performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+              lastBoundaryTickMs = now;
+            }
             spring[0] = pos;
             spring[1] = 0f;
             applyPosition();
