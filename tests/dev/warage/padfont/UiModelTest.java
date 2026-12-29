@@ -838,11 +838,11 @@ public final class UiModelTest {
 
     // ---- 9. v1.2.8 version + documentation coherence (v1.2.7 history kept) ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.3.5\"")
-            && manifest.contains("android:versionCode=\"49\""),
-        "manifest is v1.3.5 / versionCode 49");
+    check(manifest.contains("android:versionName=\"1.3.6\"")
+            && manifest.contains("android:versionCode=\"50\""),
+        "manifest is v1.3.6 / versionCode 50");
     String changelog = read("CHANGELOG.md");
-    check(changelog.contains("## v1.3.5") && changelog.contains("## v1.3.4") && changelog.contains("## v1.3.3") && changelog.contains("## v1.3.2") && changelog.contains("## v1.3.1") && changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
+    check(changelog.contains("## v1.3.6") && changelog.contains("## v1.3.5") && changelog.contains("## v1.3.4") && changelog.contains("## v1.3.3") && changelog.contains("## v1.3.2") && changelog.contains("## v1.3.1") && changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
             && changelog.contains("## v1.2.5") && changelog.contains("## v1.2.4")
             && changelog.contains("## v1.2.3") && changelog.contains("## v1.2.2")
             && changelog.contains("## v1.2.1") && changelog.contains("## v1.2")
@@ -917,16 +917,16 @@ public final class UiModelTest {
     boolean readmesOk = true;
     for (String path : readmePaths) {
       String r = read(path);
-      if (!r.contains("v1.3.5") || !r.contains("CHANGELOG.md")
-          || !r.contains("releases/v1.3.5.md") || !r.contains("OPD2515"))
+      if (!r.contains("v1.3.6") || !r.contains("CHANGELOG.md")
+          || !r.contains("releases/v1.3.6.md") || !r.contains("OPD2515"))
         readmesOk = false;
     }
-    check(readmesOk, "all six READMEs + GUIDE carry the v1.3.5 summary, the CHANGELOG link and the v1.3.5 release notes link");
+    check(readmesOk, "all six READMEs + GUIDE carry the v1.3.6 summary, the CHANGELOG link and the v1.3.6 release notes link");
     String readmeKo = read("README.md");
     check(readmeKo.contains("한국어") && readmeKo.contains("English") && readmeKo.contains("简体中文")
             && readmeKo.contains("繁體中文") && readmeKo.contains("日本語") && readmeKo.contains("ไทย")
-            && readmeKo.contains("v1.3.5"),
-        "README.md keeps the 6-language switch links and carries v1.3.5");
+            && readmeKo.contains("v1.3.6"),
+        "README.md keeps the 6-language switch links and carries v1.3.6");
 
     // ---- 10. v1.2: launch popup ON/OFF + snooze + re-create guard, transparency slider ----
     // The old v1.1 behaviour (daily-only check, silent check showing the dialog however it was
@@ -2339,10 +2339,10 @@ public final class UiModelTest {
             && copyMethod.contains("cm.setPrimaryClip(clip);")
             && copyMethod.contains("catch (RuntimeException e) {\n      return false;\n    }"),
         "v1.3.4 clipboard: null/empty text is refused, a null manager/ClipData or exception returns false");
-    check(countOf(mainV133, "Lang.t(copied ?") == 7
-            && countOf(mainV133, "\"copy_failed_toast\"") == 7
+    check(countOf(mainV133, "Lang.t(copied ?") == 8
+            && countOf(mainV133, "\"copy_failed_toast\"") == 8
             && !mainV133.contains("private void copyToClipboard") ,
-        "v1.3.4 clipboard: all 7 copy/fallback toasts pick the success or copy_failed_toast string from the boolean result");
+        "v1.3.4/v1.3.6 clipboard: all 8 copy/fallback toasts (7 from v1.3.4 + the v1.3.6 diagnostics toastCopied helper) pick the success or copy_failed_toast string from the boolean result");
     String buildUpdateV134 = methodBody(mainV133, "private void buildUpdateCard(LinearLayout body)");
     check(buildUpdateV134.contains("if (!(lastUpdateHadNewer && !lastUpdateTag.isEmpty())")
             && buildUpdateV134.contains("clearNotesToggle(uiPrefs);")
@@ -2428,6 +2428,117 @@ public final class UiModelTest {
         "docs/releases/v1.3.4.md exists and records the audit/cross-patch fixes, the APK and v1.3.5 candidates");
     check(read("docs/releases/v1.3.3.md").contains("v1.3.4"),
         "docs/releases/v1.3.3.md still records its v1.3.4 candidates");
+
+    // ---- v1.3.6: check-history clear, classified reasons, diagnostics copy/share, audit ----
+    String cardV136 = methodBody(mainV133, "private void buildUpdateCard(LinearLayout body)");
+    check(cardV136.contains("Views.caption(body, \"\\u2022 \" + UpdateHistory.line(rec, formatHistoryTime(rec.atMs)));")
+            && cardV136.contains("Views.button(\n              historyRow, Lang.t(\"update_history_clear_btn\"), this::confirmClearCheckHistory);")
+            && cardV136.contains("this::confirmClearCheckHistory")
+            && cardV136.contains("Lang.f(\"update_history_clear_a11y\", checkHistory.size())")
+            && cardV136.contains("Views.button(diagColumn, Lang.t(\"update_diag_copy_btn\"), this::copyUpdateDiagnostics)")
+            && cardV136.contains("Views.button(diagColumn, Lang.t(\"update_diag_share_btn\"), this::shareUpdateDiagnostics)")
+            && cardV136.contains("LinearLayout diagColumn = Views.buttonColumn(body);")
+            && cardV136.contains("diagCopy.setContentDescription(Lang.t(\"update_diag_copy_a11y\"));")
+            && cardV136.contains("diagShare.setContentDescription(Lang.t(\"update_diag_share_a11y\"));"),
+        "v1.3.6: the update card shows classified history lines, [기록 비우기] with a count a11y description and the [진단 복사]·[진단 공유] full-width column");
+    String mainV136 = read("src/dev/warage/padfont/MainActivity.java");
+    check(mainV136.contains("private void confirmClearCheckHistory()")
+            && mainV136.contains("final int count = checkHistory().size();")
+            && mainV136.contains("if (count <= 0) return;")
+            && mainV136.contains("Lang.f(\"update_history_clear_body\", count)")
+            && mainV136.contains("private void clearCheckHistory()")
+            && mainV136.contains(".remove(P_UPDATE_HISTORY)")
+            && mainV136.contains("Lang.t(\"update_history_cleared_toast\")")
+            && mainV136.contains("return UpdateHistory.diagnostics(")
+            && mainV136.contains("Lang.f(\n              lastUpdateHadNewer ? \"update_diag_latest_newer\" : \"update_diag_latest_current\", ver);")
+            && mainV136.contains("for (UpdateHistory.Record rec : checkHistory()) {\n      histLines.add(UpdateHistory.line(rec, formatHistoryTime(rec.atMs)));")
+            && mainV136.contains("private void copyUpdateDiagnostics()")
+            && mainV136.contains("boolean copied = copyToClipboard(buildUpdateDiagnostics());")
+            && mainV136.contains("toastCopied(copied, Lang.t(\"update_diag_copied_toast\"));")
+            && mainV136.contains("private void shareUpdateDiagnostics()")
+            && mainV136.contains("send.setType(\"text/plain\");")
+            && mainV136.contains("send.putExtra(Intent.EXTRA_TEXT, report);")
+            && mainV136.contains("startActivity(Intent.createChooser(send, Lang.t(\"update_diag_share_chooser\")));")
+            && mainV136.contains("boolean copied = copyToClipboard(report);")
+            && mainV136.contains("UpdateHistory.shareFallbackMessage(copied)"),
+        "v1.3.6: [기록 비우기] asks with the fresh count and removes only update_check_history; [진단 복사]/[진단 공유] share one report (ACTION_SEND, clipboard fallback)");
+    check(mainV136.contains("private static String formatHistoryTime(long ms)")
+            && mainV136.contains("new SimpleDateFormat(\"MM-dd HH:mm\", Locale.getDefault())")
+            && mainV136.contains("lastUpdateCheckMs = UpdateHistory.cleanAt(safeLongPref(p, P_UPDATE_LAST_MS, 0L));")
+            && mainV136.contains("lastUpdateError = UpdateHistory.sanitizeError(safeStringPref(p, P_UPDATE_LAST_ERROR, \"\"));")
+            && mainV136.contains("if (safe <= 0L) return \"\";"),
+        "v1.3.6: history lines use the short MM-dd HH:mm form and stored last-check time/reason values are clamped and cleaned on load");
+    // 360 dp / 600 dp 1.15× button and line budgets for the new labels: the diagnostics buttons
+    // stay a full-width column because a 600 dp 2-up row (208 dp per button) cannot hold the
+    // Russian "Поделиться диагностикой" (241 dp) or Thai "คัดลอกการวินิจฉัย" (224 dp).
+    double widestDiag = 0;
+    String widestDiagName = "";
+    for (String code : Lang.CODES) {
+      for (String key : new String[] {"update_diag_copy_btn", "update_diag_share_btn"}) {
+        double w = estWidthDp(Lang.t(code, key), 15f) * 1.15;
+        if (w > widestDiag) {
+          widestDiag = w;
+          widestDiagName = code + ":" + Lang.t(code, key);
+        }
+      }
+    }
+    check(widestDiag > NarrowLayout.buttonTextBudgetDp(600, 2),
+        "v1.3.6 reproduced: the widest diagnostics label (" + Math.round(widestDiag) + "dp " + widestDiagName
+            + ") exceeds the old 600 dp 2-up budget " + Math.round(NarrowLayout.buttonTextBudgetDp(600, 2)) + "dp");
+    check(widestDiag <= NarrowLayout.cardContentWidthDp(360) - 36f,
+        "v1.3.6: [진단 복사] · [진단 공유] fit their full-width column even at 360 dp 1.15× font ("
+            + Math.round(widestDiag) + "dp ≤ " + Math.round(NarrowLayout.cardContentWidthDp(360) - 36f) + "dp)");
+    double widestClear = 0;
+    for (String code : Lang.CODES) {
+      double w = estWidthDp(Lang.t(code, "update_history_clear_btn"), 15f) * 1.15;
+      if (w > widestClear) widestClear = w;
+    }
+    check(widestClear <= NarrowLayout.cardContentWidthDp(360) - 36f,
+        "v1.3.6: [기록 비우기] fits its own full-width row at 360 dp 1.15× font (" + Math.round(widestClear)
+            + "dp ≤ " + Math.round(NarrowLayout.cardContentWidthDp(360) - 36f) + "dp)");
+    int worstHistLines = 0;
+    for (String code : Lang.CODES) {
+      String line = Lang.t(code, "update_hist_fail") + " · 12-29 17:40 — " + Lang.t(code, "update_reason_http_403");
+      double w = estWidthDp("• " + line, 12f) * 1.15;
+      int lines = (int) Math.ceil(w / NarrowLayout.cardContentWidthDp(360));
+      if (lines > worstHistLines) worstHistLines = lines;
+    }
+    check(worstHistLines <= 2,
+        "v1.3.6: a classified history line wraps to at most 2 lines on a 360 dp card at 1.15× font ("
+            + worstHistLines + " lines)");
+    for (String key : new String[] {"update_history_clear_btn", "update_history_clear_a11y",
+        "update_history_clear_title", "update_history_clear_body", "update_history_clear_positive",
+        "update_history_clear_negative", "update_history_cleared_toast", "update_reason_http_403",
+        "update_reason_offline", "update_reason_timeout", "update_reason_http", "update_reason_tls",
+        "update_reason_bad_response", "update_reason_blocked", "update_diag_copy_btn",
+        "update_diag_share_btn", "update_diag_copy_a11y", "update_diag_share_a11y",
+        "update_diag_copied_toast", "update_diag_share_chooser", "update_diag_share_fallback_copied",
+        "update_diag_share_fallback_failed", "update_diag_title", "update_diag_app", "update_diag_last",
+        "update_diag_latest", "update_diag_latest_newer", "update_diag_latest_current",
+        "update_diag_apk_size", "update_diag_pending", "update_diag_signer", "update_diag_history",
+        "update_diag_never_checked"}) {
+      check(Lang.hasKey(key) && !Lang.t("ko", key).equals(key),
+          "v1.3.6: Lang has the 6-language string " + key);
+    }
+    check(Lang.t("ko", "update_history_clear_btn").equals("기록 비우기")
+            && Lang.t("ko", "update_diag_copy_btn").equals("진단 복사")
+            && Lang.t("ko", "update_diag_share_btn").equals("진단 공유")
+            && Lang.t("ko", "update_reason_offline").equals("오프라인")
+            && Lang.t("ko", "update_reason_timeout").equals("시간 초과")
+            && Lang.t("ko", "update_reason_http_403").startsWith("HTTP 403")
+            && Lang.t("ko", "update_reason_tls").contains("보안 연결")
+            && Lang.t("ko", "update_reason_bad_response").contains("응답 형식")
+            && Lang.t("ko", "update_reason_blocked").contains("차단"),
+        "v1.3.6: the Korean labels match the brief's wording (기록 비우기 · 진단 복사 · 진단 공유 · 오프라인 · 시간 초과 · HTTP 403 · TLS · 형식 오류 · 차단)");
+    String notes136 = read("docs/releases/v1.3.6.md");
+    check(notes136.contains("PadFont v1.3.6") && notes136.contains("PadFont-1.3.6.apk")
+            && notes136.contains("versionCode 50") && notes136.contains("update_history_clear_btn")
+            && notes136.contains("update_reason_http_403") && notes136.contains("update_diag_copy_btn")
+            && notes136.contains("MAX_AT_MS") && notes136.contains("MAX_DEPTH")
+            && notes136.contains("v1.3.7"),
+        "docs/releases/v1.3.6.md exists and records the new features, audit fixes, the APK, versionCode 50 and v1.3.7 candidates");
+    check(read("docs/releases/v1.3.5.md").contains("v1.3.6"),
+        "docs/releases/v1.3.5.md still records its v1.3.6 candidates");
 
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
   }

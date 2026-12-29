@@ -59,6 +59,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -1986,18 +1987,34 @@ public final class MainActivity extends Activity {
 
     // v1.3.5 (SmoothOS v0.4.5 · PadRemote v0.1.24 cross-patch): the last three check results
     // (success/failure · time — cleaned reason) so a flaky connection is visible at a glance.
+    // v1.3.6 (PadCTS v1.3.7 · PadRemote v0.1.25 · PayCal v0.5.2 cross-patch): classified reason
+    // lines, a count-checked [기록 비우기] button (clears only the history; the last result and
+    // any pending APK stay) and the [진단 복사] / [진단 공유] full-width column.
     java.util.List<UpdateHistory.Record> checkHistory = checkHistory();
     if (!checkHistory.isEmpty()) {
       Views.caption(body, Lang.f("update_history_title", checkHistory.size()));
       for (UpdateHistory.Record rec : checkHistory) {
-        String histLine =
-            (rec.ok ? Lang.t("update_hist_ok") : Lang.t("update_hist_fail"))
-                + " \u00b7 "
-                + formatCheckTime(rec.atMs);
-        if (rec.hasError()) histLine += " \u2014 " + rec.error;
-        Views.caption(body, "\u2022 " + histLine);
+        Views.caption(body, "\u2022 " + UpdateHistory.line(rec, formatHistoryTime(rec.atMs)));
       }
+      LinearLayout historyRow = Views.actions(body);
+      Button clearHistory =
+          Views.button(
+              historyRow, Lang.t("update_history_clear_btn"), this::confirmClearCheckHistory);
+      clearHistory.setContentDescription(
+          Lang.f("update_history_clear_a11y", checkHistory.size()));
     }
+    // v1.3.6: [진단 복사] (honest success/failure toast) and [진단 공유] (ACTION_SEND, no new
+    // permission; clipboard fallback when no share sheet opens) use the same report text.
+    // v1.3.6 budget: a 600 dp 2-up row left 208 dp of text per button and the Russian/Thai
+    // labels ("Поделиться диагностикой" 241 dp, "คัดลอกการวินิจฉัย" 224 dp at 1.15×) wrapped, so
+    // the buttons use the full-width column (same rule as the v1.3.4 guide links).
+    LinearLayout diagColumn = Views.buttonColumn(body);
+    Button diagCopy =
+        Views.button(diagColumn, Lang.t("update_diag_copy_btn"), this::copyUpdateDiagnostics);
+    diagCopy.setContentDescription(Lang.t("update_diag_copy_a11y"));
+    Button diagShare =
+        Views.button(diagColumn, Lang.t("update_diag_share_btn"), this::shareUpdateDiagnostics);
+    diagShare.setContentDescription(Lang.t("update_diag_share_a11y"));
 
     // v1.3.4 audit + v1.3.5 (PadCTS v1.3.6 cross-patch): pref hygiene — the remembered
     // release-notes toggle and its version marker only mean something while a newer release is
@@ -2269,12 +2286,18 @@ public final class MainActivity extends Activity {
    */
   private void recordCheckFailure(final String error) {
     final String reason = Diagnostics.clip(error == null ? "" : error, 300);
-    getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE)
-        .edit()
-        .putLong(P_UPDATE_LAST_MS, System.currentTimeMillis())
-        .putBoolean(P_UPDATE_LAST_OK, false)
-        .putString(P_UPDATE_LAST_ERROR, reason)
-        .apply();
+    // v1.3.6 audit: a prefs failure (restricted ROM, disk full, ClassCastException) must never
+    // abort the check worker before UPDATE_CHECK.complete() — that left the update check slot
+    // busy forever and every later [check now] / [install] tap was ignored.
+    try {
+      getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE)
+          .edit()
+          .putLong(P_UPDATE_LAST_MS, System.currentTimeMillis())
+          .putBoolean(P_UPDATE_LAST_OK, false)
+          .putString(P_UPDATE_LAST_ERROR, reason)
+          .apply();
+    } catch (RuntimeException ignored) {
+    }
   }
 
   /**
@@ -2297,6 +2320,126 @@ public final class MainActivity extends Activity {
           UpdateHistory.append(safeStringPref(p, P_UPDATE_HISTORY, ""), ok, atMs, ok ? "" : error);
       if (!updated.isEmpty()) p.edit().putString(P_UPDATE_HISTORY, updated).apply();
     } catch (RuntimeException ignored) {
+    }
+  }
+
+  /**
+   * v1.3.6 (PadCTS v1.3.7 · PadRemote v0.1.25 cross-patch): [기록 비우기] — removes only the
+   * stored check history. The last check result, the remembered newer release and any pending
+   * APK stay exactly as they are.
+   */
+  private void clearCheckHistory() {
+    try {
+      getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE)
+          .edit()
+          .remove(P_UPDATE_HISTORY)
+          .apply();
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  /**
+   * v1.3.6: confirmation dialog for [기록 비우기]. The count is read again here, so a stale card
+   * (history already cleared, or a new check finished since the last render) never clears the
+   * wrong number of entries.
+   */
+  private void confirmClearCheckHistory() {
+    final int count = checkHistory().size();
+    if (count <= 0) return;
+    new AlertDialog.Builder(this)
+        .setTitle(Lang.t("update_history_clear_title"))
+        .setMessage(Lang.f("update_history_clear_body", count))
+        .setNegativeButton(Lang.t("update_history_clear_negative"), null)
+        .setPositiveButton(
+            Lang.t("update_history_clear_positive"),
+            (d, w) -> {
+              clearCheckHistory();
+              Toast.makeText(this, Lang.t("update_history_cleared_toast"), Toast.LENGTH_SHORT)
+                  .show();
+              if (Tabs.SETTINGS.equals(tab)) render();
+            })
+        .show();
+  }
+
+  /**
+   * v1.3.6: [진단 복사]·[진단 공유] share one report: app version, last check result, latest
+   * version, APK size, downloaded update, installed signing key and the last three check lines
+   * (with the classified reason). Built by the pure-Java UpdateHistory.diagnostics so every value
+   * is cleaned to one line and the whole report is capped at 2,000 characters.
+   */
+  private String buildUpdateDiagnostics() {
+    String lastLine;
+    if (lastUpdateCheckMs <= 0L) {
+      lastLine = Lang.t("update_diag_never_checked");
+    } else {
+      StringBuilder sb = new StringBuilder(formatCheckTime(lastUpdateCheckMs));
+      sb.append(" \u00b7 ").append(Lang.t(lastUpdateOk ? "update_hist_ok" : "update_hist_fail"));
+      if (!lastUpdateOk && lastUpdateError != null && !lastUpdateError.isEmpty()) {
+        sb.append(" \u2014 ").append(UpdateHistory.reasonLabel(lastUpdateError));
+      }
+      lastLine = sb.toString();
+    }
+    String latestLine = "";
+    if (!lastUpdateTag.isEmpty()) {
+      String ver =
+          lastUpdateTag.startsWith("v") || lastUpdateTag.startsWith("V")
+              ? lastUpdateTag
+              : "v" + lastUpdateTag;
+      latestLine =
+          Lang.f(
+              lastUpdateHadNewer ? "update_diag_latest_newer" : "update_diag_latest_current", ver);
+    }
+    long apkSize = 0L;
+    String pendingLine = "";
+    if (pendingInstall != null && pendingInstall.isFile()) {
+      apkSize = pendingInstall.length();
+      pendingLine = pendingInstall.getName();
+    } else if (pendingRelease != null && pendingRelease.apkSize > 0L) {
+      apkSize = pendingRelease.apkSize;
+    }
+    String apkSizeLine = apkSize > 0L ? AppUpdater.formatBytes(apkSize) : "";
+    List<String> histLines = new ArrayList<>();
+    for (UpdateHistory.Record rec : checkHistory()) {
+      histLines.add(UpdateHistory.line(rec, formatHistoryTime(rec.atMs)));
+    }
+    return UpdateHistory.diagnostics(
+        versionLabel(),
+        lastLine,
+        latestLine,
+        apkSizeLine,
+        pendingLine,
+        installedSignerFingerprint(),
+        histLines);
+  }
+
+  /** v1.3.6: honest toast — the success sentence only when the clipboard really took the text. */
+  private void toastCopied(boolean copied, String okMessage) {
+    Toast.makeText(this, Lang.t(copied ? okMessage : "copy_failed_toast"), Toast.LENGTH_LONG).show();
+  }
+
+  /** v1.3.6: [진단 복사] — copies the diagnostics report; a failure shows copy_failed_toast. */
+  private void copyUpdateDiagnostics() {
+    boolean copied = copyToClipboard(buildUpdateDiagnostics());
+    toastCopied(copied, Lang.t("update_diag_copied_toast"));
+  }
+
+  /**
+   * v1.3.6: [진단 공유] — sends the same diagnostics report through the OS share sheet
+   * (ACTION_SEND text/plain, no new permission). When the share sheet cannot be opened the
+   * report is copied to the clipboard instead and a toast says which outcome happened.
+   */
+  private void shareUpdateDiagnostics() {
+    String report = buildUpdateDiagnostics();
+    if (report == null || report.isEmpty()) return;
+    Intent send = new Intent(Intent.ACTION_SEND);
+    send.setType("text/plain");
+    send.putExtra(Intent.EXTRA_SUBJECT, Lang.t("update_diag_title"));
+    send.putExtra(Intent.EXTRA_TEXT, report);
+    try {
+      startActivity(Intent.createChooser(send, Lang.t("update_diag_share_chooser")));
+    } catch (RuntimeException e) {
+      boolean copied = copyToClipboard(report);
+      Toast.makeText(this, UpdateHistory.shareFallbackMessage(copied), Toast.LENGTH_LONG).show();
     }
   }
 
@@ -3890,14 +4033,17 @@ public final class MainActivity extends Activity {
     // ClassCastException and crash the start screen.
     autoUpdate = safeBoolPref(p, P_UPDATE_AUTO, true);
     launchPopup = safeBoolPref(p, P_UPDATE_POPUP, true);
-    lastUpdateCheckMs = safeLongPref(p, P_UPDATE_LAST_MS, 0L);
+    // v1.3.6 audit: a damaged or far-future timestamp (for example 1e300 written into the prefs
+    // XML, or a negative value) is discarded instead of being shown as a bogus "last checked"
+    // date and defeating the daily check gate.
+    lastUpdateCheckMs = UpdateHistory.cleanAt(safeLongPref(p, P_UPDATE_LAST_MS, 0L));
     updateMessage = safeStringPref(p, P_UPDATE_MSG, "");
     lastUpdateTag = safeStringPref(p, P_UPDATE_TAG, "");
     lastUpdatePageUrl = safeStringPref(p, P_UPDATE_PAGE, "");
     lastUpdateHadNewer = safeBoolPref(p, P_UPDATE_NEWER, false);
     promptedVersion = safeStringPref(p, P_UPDATE_PROMPTED, "");
     lastUpdateOk = safeBoolPref(p, P_UPDATE_LAST_OK, false);
-    lastUpdateError = safeStringPref(p, P_UPDATE_LAST_ERROR, "");
+    lastUpdateError = UpdateHistory.sanitizeError(safeStringPref(p, P_UPDATE_LAST_ERROR, ""));
     latestNotesBody = safeStringPref(p, P_UPDATE_NOTES, "");
     notesExpanded = safeBoolPref(p, P_UPDATE_NOTES_OPEN, false);
     pendingInstall = null;
@@ -4066,28 +4212,44 @@ public final class MainActivity extends Activity {
         () -> {
           AppUpdater.Result res;
           try {
-            res = AppUpdater.checkLatest(current);
-          } catch (Throwable t) {
-            final String err = t.getMessage() == null ? t.toString() : t.getMessage();
-            // v1.3.2 audit: an unexpected runtime failure of the background check must still
-            // record the failed check time, last_ok=false and the reason, so the retry/snooze
-            // state advances instead of re-checking on every launch (PadCTS v1.3.3 cross-patch).
-            recordCheckFailure(err);
-            res = AppUpdater.Result.failure(err);
+            try {
+              res = AppUpdater.checkLatest(current);
+            } catch (Throwable t) {
+              final String err = t.getMessage() == null ? t.toString() : t.getMessage();
+              // v1.3.2 audit: an unexpected runtime failure of the background check must still
+              // record the failed check time, last_ok=false and the reason, so the retry/snooze
+              // state advances instead of re-checking on every launch (PadCTS v1.3.3 cross-patch).
+              recordCheckFailure(err);
+              res = AppUpdater.Result.failure(err);
+            }
+            // v1.3.5: every finished check (manual, launch popup, silent daily, check-then-install
+            // and a runtime failure) is kept in the three-line history before delivery, so it is
+            // recorded even when no screen is left to receive the result.
+            recordCheckHistory(res.ok, System.currentTimeMillis(), res.ok ? "" : res.error);
+          } catch (Throwable fatal) {
+            // v1.3.6 audit: nothing done before delivery (even an unexpected Error) may leave the
+            // single-flight slot RUNNING forever — a later [check now] would be silently ignored.
+            res =
+                AppUpdater.Result.failure(
+                    fatal.getMessage() == null ? fatal.toString() : fatal.getMessage());
           }
-          // v1.3.5: every finished check (manual, launch popup, silent daily, check-then-install
-          // and a runtime failure) is kept in the three-line history before delivery, so it is
-          // recorded even when no screen is left to receive the result.
-          recordCheckHistory(res.ok, System.currentTimeMillis(), res.ok ? "" : res.error);
           // Mark the flight deliverable first, then take the callback on the main thread. A
-          // screen recreated in between still adopts and receives this result.
+          // screen recreated in between still adopts and receives this result. complete() is
+          // always reached (both catches above return a Result) so the slot never sticks.
           UPDATE_CHECK.complete();
+
           final AppUpdater.Result result = res;
-          UPDATE_CHECK_MAIN.post(
-              () -> {
-                CheckDelivery target = UPDATE_CHECK.take();
-                if (target != null) target.onChecked(result, current);
-              });
+          try {
+            UPDATE_CHECK_MAIN.post(
+                () -> {
+                  CheckDelivery target = UPDATE_CHECK.take();
+                  if (target != null) target.onChecked(result, current);
+                });
+          } catch (RuntimeException e) {
+            // v1.3.6: if the main looper rejects the delivery, release the slot instead of
+            // leaving it in DELIVERING forever (no take() would ever run).
+            UPDATE_CHECK.reset();
+          }
         });
   }
 
@@ -4697,10 +4859,26 @@ public final class MainActivity extends Activity {
   }
 
   private static String formatCheckTime(long ms) {
+    long safe = UpdateHistory.cleanAt(ms);
+    if (safe <= 0L) return "";
     try {
-      return new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(new Date(ms));
+      return new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(new Date(safe));
     } catch (RuntimeException e) {
-      return String.valueOf(ms);
+      return String.valueOf(safe);
+    }
+  }
+
+  /**
+   * v1.3.6 (PadCTS v1.3.7 cross-patch): short check-history time (MM-dd HH:mm) so a line with a
+   * classified reason stays compact at 360 dp · 1.15× font. Out-of-range values show "".
+   */
+  private static String formatHistoryTime(long ms) {
+    long safe = UpdateHistory.cleanAt(ms);
+    if (safe <= 0L) return "";
+    try {
+      return new SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(new Date(safe));
+    } catch (RuntimeException e) {
+      return String.valueOf(safe);
     }
   }
 }

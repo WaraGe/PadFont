@@ -2,6 +2,16 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.3.6 (2026-12-29) — 확인 기록 비우기·실패 사유 분류·진단 복사/공유 · 자산 폴백 제거·시각 상한·JSON 깊이 제한 (정식)
+
+- **① 확인 기록 마무리**: 카드의 최근 확인 기록 3줄 아래에 `[기록 비우기]`(건수 안내 확인 창 → `update_check_history`만 제거, 마지막 결과·대기 APK 유지, TalkBack `update_history_clear_a11y`), `[진단 복사]`(성공/실패 토스트 구분), `[진단 공유]`(`ACTION_SEND`, 새 권한 0, 실패 시 클립보드 폴백)를 추가했습니다. `UpdateHistory.line`이 `성공/실패 · MM-dd HH:mm — 분류 라벨` 한 줄을 만들고, `UpdateHistory.failureReasonKey`/`reasonLabel`/`httpStatus`가 `HTTP 403` → 오프라인 → 시간 초과 → 기타 HTTP → TLS → 응답 형식 오류 → 요청 차단 순으로 6개 언어 분류합니다(`HTTP 403 / timed out`은 `HTTP 403` 우선).
+- **② 교차 패치 (`PadGuard v0.3.0` · `PadCTS v1.3.7` · `PadRemote v0.1.25` · `PayCal v0.5.2`)**: `parseLatestRelease` 다른 버전 자산 폴백 제거(자기 버전 `PadFont-<ver>.apk`/`.sha256`만) · `UpdateHistory.MAX_AT_MS`(2100년) 시각 상한·`1e300` 거부·`cleanAt` · `recordCheckFailure` prefs `RuntimeException` 가드 + `UPDATE_CHECK.complete()`/`reset()` 슬롯 해제 · 저장된 마지막 확인 시각·사유 정제.
+- **③ 감사 수정**: `sha512:` 다이제스트를 SHA-256으로 오인하던 문제(알고리즘 검사), JSON 중첩 `MAX_DEPTH` 64 제한(`StackOverflowError` 방지), 손상된 `update_last_ms` 상한, `startCheck` 실패 경로 prefs 예외로 인한 확인 슬롯 영구 잠금.
+- 버전: `v1.3.6` (`versionName="1.3.6"`, `versionCode="50"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.3.5`→`PadFont/1.3.6` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
+- APK: `PadFont-1.3.6.apk` · 585,780 bytes = 585.78 KB = 0.59 MB · SHA-256 `5d3a431727f25f3f5152abc39652517156ff6d98fe421782d9f99313d79318ae`.
+- 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 566 · Lang 4,190 · Guide 733 · AppUpdater+manifest 533 · UI model 1,839 · SliderTouchTest 49 · CompareSample 405 · font.sh 32 · CI 도우미 840 — 합계 9,187체크(v1.3.5 8,655 → +532).
+- 릴리스 노트: [docs/releases/v1.3.6.md](docs/releases/v1.3.6.md)
+
 ## v1.3.5 (2026-12-29) — 팝업 링크 2줄 버튼 · 확인 기록 3줄(`UpdateHistory`) · 비교 입력 80자 필터 · 릴리스 경로 자산 바인딩 · 타입 안전 pref (정식)
 
 - **① 업데이트 팝업 2줄 링크 버튼**: `showUpdateDialog`에도 카드와 같은 `[릴리스 페이지 열기]`(단독 전체 폭 줄) + `[주소 복사]`·`[공유]`(둘째 줄) 버튼을 넣었습니다. 모두 `AppUpdater.releasePageUrl(rel.htmlUrl)` 검증 링크를 쓰고 `copyReleasePage`/`shareReleasePage`가 실행 직전에 `isAllowedReleasePageUrl`을 다시 확인합니다.

@@ -41,7 +41,7 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.3.5".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.5");
+    check("PadFont/1.3.6".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.6");
     // v1.1.9: only a manual check / check-then-install shows the busy state (busy line +
     // disabled update buttons); the silent daily auto check must not touch the UI state.
     check(!AppUpdater.checkShowsBusy(false, false),
@@ -277,7 +277,7 @@ public final class AppUpdaterTest {
     // ---- 6. Static source checks: timeouts, User-Agent, no cleartext ----
     String updaterSrc = read("src/dev/warage/padfont/AppUpdater.java");
     for (String needle : new String[] {
-      "https://api.github.com/repos/", "PadFont/1.3.5", "setConnectTimeout(connectTimeoutMs)",
+      "https://api.github.com/repos/", "PadFont/1.3.6", "setConnectTimeout(connectTimeoutMs)",
       "setReadTimeout(readTimeoutMs)", "MessageDigest.getInstance(\"SHA-256\")",
       "setRequestProperty(\"User-Agent\", USER_AGENT)", "MAX_NOTES_LINES = 6", "TIMEOUT_MS = 8000"
     }) {
@@ -822,8 +822,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.3.5\""), "manifest versionName 1.3.5");
-    check(manifest.contains("android:versionCode=\"49\""), "manifest versionCode 49");
+    check(manifest.contains("android:versionName=\"1.3.6\""), "manifest versionName 1.3.6");
+    check(manifest.contains("android:versionCode=\"50\""), "manifest versionCode 50");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");
@@ -1365,8 +1365,8 @@ public final class AppUpdaterTest {
             && updaterV134.contains("public static long cleanAssetSize(long size)")
             && updaterV134.contains("this.size = cleanAssetSize(size);")
             && updaterV134.contains("this.apkSize = cleanAssetSize(apkSize);")
-            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.5\";"),
-        "v1.3.4: AppUpdater source applies cleanAssetSize to Asset and Release.apkSize and carries the current 1.3.5 User-Agent");
+            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.6\";"),
+        "v1.3.4: AppUpdater source applies cleanAssetSize to Asset and Release.apkSize and carries the current 1.3.6 User-Agent");
 
     // ---- v1.3.5: release-path asset binding (SmoothOS v0.4.5 · PadRemote v0.1.24 · PadCTS v1.3.6) ----
     check(AppUpdater.isAllowedDownloadUrl("https://github.com/WaraGe/PadFont/releases/download/v1.3.5/PadFont-1.3.5.apk")
@@ -1464,7 +1464,7 @@ public final class AppUpdaterTest {
     check(mainSrc.contains("UpdateHistory.parse(safeStringPref(p, P_UPDATE_HISTORY, \"\"))")
             && mainSrc.contains("recordCheckHistory(res.ok, System.currentTimeMillis(), res.ok ? \"\" : res.error);")
             && mainSrc.contains("Lang.f(\"update_history_title\", checkHistory.size())")
-            && mainSrc.contains("rec.hasError()")
+            && mainSrc.contains("UpdateHistory.line(rec, formatHistoryTime(rec.atMs))")
             && mainSrc.contains("final String releasePage = AppUpdater.releasePageUrl(rel.htmlUrl);")
             && mainSrc.split("\\(\\) -> openUrl\\(releasePage\\)", -1).length - 1 == 2
             && mainSrc.split("\\(\\) -> copyReleasePage\\(releasePage\\)", -1).length - 1 == 2
@@ -1487,6 +1487,247 @@ public final class AppUpdaterTest {
         "v1.3.5: update history and compare limit strings exist in 6 languages");
     check(UpdateHistory.MAX_RECORDS == 3 && UpdateHistory.MAX_ERROR_CHARS == 120 && UpdateHistory.MAX_RAW_CHARS == 4096,
         "v1.3.5: UpdateHistory keeps the documented 3-record / 120-char / 4096-raw limits");
+    // ---- v1.3.6: other-version asset fallback removed, digest algorithm, JSON depth, MAX_AT_MS, classified reasons, diagnostics ----
+    AppUpdater.Release otherVersionOnly =
+        AppUpdater.parseLatestRelease(
+            "{\"tag_name\":\"v1.3.6\",\"assets\":["
+                + "{\"name\":\"PadFont-1.3.5.apk\",\"size\":100,\"browser_download_url\":\"https://github.com/WaraGe/PadFont/releases/download/v1.3.5/PadFont-1.3.5.apk\"}]}");
+    check(otherVersionOnly.apkName == null && otherVersionOnly.apkUrl == null
+            && otherVersionOnly.shaName == null && otherVersionOnly.shaUrl == null,
+        "v1.3.6: a release carrying only another version's APK offers no download (fallback removed)");
+    AppUpdater.Release mixedAssets =
+        AppUpdater.parseLatestRelease(
+            "{\"tag_name\":\"v1.3.6\",\"assets\":["
+                + "{\"name\":\"PadFont-1.3.5.apk\",\"size\":100,\"browser_download_url\":\"https://github.com/WaraGe/PadFont/releases/download/v1.3.5/PadFont-1.3.5.apk\"},"
+                + "{\"name\":\"PadFont-1.3.5.apk.sha256\",\"size\":64,\"browser_download_url\":\"https://github.com/WaraGe/PadFont/releases/download/v1.3.5/PadFont-1.3.5.apk.sha256\"},"
+                + "{\"name\":\"PadFont-1.3.6.apk\",\"size\":300,\"browser_download_url\":\"https://github.com/WaraGe/PadFont/releases/download/v1.3.6/PadFont-1.3.6.apk\"}]}");
+    check("PadFont-1.3.6.apk".equals(mixedAssets.apkName) && mixedAssets.apkSize == 300L
+            && "https://github.com/WaraGe/PadFont/releases/download/v1.3.6/PadFont-1.3.6.apk".equals(mixedAssets.apkUrl)
+            && mixedAssets.shaName == null,
+        "v1.3.6: only PadFont-<version>.apk is picked; an older version's APK/.sha256 is never bound");
+    AppUpdater.Release onlyOldSha =
+        AppUpdater.parseLatestRelease(
+            "{\"tag_name\":\"v1.3.6\",\"assets\":["
+                + "{\"name\":\"PadFont-1.3.6.apk\",\"size\":300,\"browser_download_url\":\"https://github.com/WaraGe/PadFont/releases/download/v1.3.6/PadFont-1.3.6.apk\"},"
+                + "{\"name\":\"PadFont-1.3.5.apk.sha256\",\"size\":64,\"browser_download_url\":\"https://github.com/WaraGe/PadFont/releases/download/v1.3.5/PadFont-1.3.5.apk.sha256\"}]}");
+    check("PadFont-1.3.6.apk".equals(onlyOldSha.apkName) && onlyOldSha.shaName == null,
+        "v1.3.6: the .sha256 asset must belong to the chosen PadFont-<version>.apk");
+    String hex128 = repeat('b', 128);
+    String shaJsonTemplate =
+        "{\"tag_name\":\"v1.3.6\",\"assets\":[{\"name\":\"PadFont-1.3.6.apk\",\"size\":300,"
+            + "\"browser_download_url\":\"https://github.com/WaraGe/PadFont/releases/download/v1.3.6/PadFont-1.3.6.apk\","
+            + "\"digest\":\"%s\"}]}";
+    AppUpdater.Release sha512Rel = AppUpdater.parseLatestRelease(String.format(shaJsonTemplate, "sha512:" + hex128));
+    check(sha512Rel.digestSha256 == null && "PadFont-1.3.6.apk".equals(sha512Rel.apkName),
+        "v1.3.6 audit: a sha512: API digest is not misread as the first 64 hex characters of a SHA-256");
+    AppUpdater.Release sha256Upper = AppUpdater.parseLatestRelease(String.format(shaJsonTemplate, "SHA256:" + abcSha.toUpperCase(java.util.Locale.ROOT)));
+    check(abcSha.equals(sha256Upper.digestSha256),
+        "v1.3.6 audit: a SHA256: digest (any case) is lower-cased and accepted");
+    AppUpdater.Release bareDigest = AppUpdater.parseLatestRelease(String.format(shaJsonTemplate, abcSha));
+    check(abcSha.equals(bareDigest.digestSha256), "v1.3.6 audit: a bare 64-hex digest is still accepted");
+    AppUpdater.Release badDigest = AppUpdater.parseLatestRelease(String.format(shaJsonTemplate, "md5:" + abcSha));
+    check(badDigest.digestSha256 == null, "v1.3.6 audit: another algorithm digest is never treated as SHA-256");
+
+    // JSON nesting depth (v1.3.6 audit: StackOverflowError on a hostile deep response / stored pref)
+    String deep5000 = repeat('[', 5000) + repeat(']', 5000);
+    check(AppUpdater.parseJsonDocument(deep5000) == null,
+        "v1.3.6 audit: parseJsonDocument refuses a 5,000-deep array instead of StackOverflowError");
+    boolean deepRejected = false;
+    try {
+      AppUpdater.parseLatestRelease(deep5000);
+    } catch (IOException expected) {
+      deepRejected = true;
+    }
+    check(deepRejected, "v1.3.6 audit: parseLatestRelease rejects a deeply nested response with IOException");
+    String depth63 = repeat('[', 63) + "1" + repeat(']', 63);
+    String depth64 = repeat('[', 64) + "1" + repeat(']', 64);
+    check(AppUpdater.parseJsonDocument(depth63) instanceof List,
+        "v1.3.6 audit: JSON nesting of 64 levels (63 arrays + the number) still parses");
+    check(AppUpdater.parseJsonDocument(depth64) == null,
+        "v1.3.6 audit: JSON nesting past 64 levels is refused");
+    String nestedHistory = repeat('[', 2000) + repeat(']', 2000);
+    check(nestedHistory.length() <= UpdateHistory.MAX_RAW_CHARS && UpdateHistory.parse(nestedHistory).isEmpty(),
+        "v1.3.6 audit: a deeply nested stored history parses as an empty list (no StackOverflowError)");
+    check(updaterSrc.contains("private static final int MAX_DEPTH = 64;")
+            && updaterSrc.contains("if (++depth > MAX_DEPTH) throw new IOException(\"JSON nesting too deep\");")
+            && updaterSrc.contains("depth--;"),
+        "v1.3.6 audit: AppUpdater Parser carries the MAX_DEPTH guard and decrements in finally");
+
+    // UpdateHistory.MAX_AT_MS (2100-01-01T00:00:00Z) — 1e300 and far-future values are discarded
+    check(UpdateHistory.MAX_AT_MS == 4_102_444_800_000L, "v1.3.6: MAX_AT_MS is 2100-01-01T00:00:00Z");
+    String atBoundary = "[{\"ok\":true,\"at\":" + UpdateHistory.MAX_AT_MS + "}]";
+    check(UpdateHistory.parse(atBoundary).size() == 1 && UpdateHistory.parse(atBoundary).get(0).atMs == UpdateHistory.MAX_AT_MS,
+        "v1.3.6: a check time at MAX_AT_MS is accepted");
+    String atRejected =
+        "[{\"ok\":true,\"at\":" + (UpdateHistory.MAX_AT_MS + 1) + "},"
+            + "{\"ok\":true,\"at\":1e300},"
+            + "{\"ok\":true,\"at\":-1e300},"
+            + "{\"ok\":true,\"at\":1.5},"
+            + "{\"ok\":true,\"at\":\"1798536000000\"},"
+            + "{\"ok\":true,\"at\":true},"
+            + "{\"ok\":true,\"at\":" + histAt + "}]";
+    List<UpdateHistory.Record> atParsed = UpdateHistory.parse(atRejected);
+    check(atParsed.size() == 1 && atParsed.get(0).atMs == histAt,
+        "v1.3.6: MAX_AT_MS+1, 1e300, -1e300, fractional, string and boolean times are discarded while a valid entry stays");
+    check(UpdateHistory.cleanAt(0L) == 0L && UpdateHistory.cleanAt(-5L) == 0L
+            && UpdateHistory.cleanAt(UpdateHistory.MAX_AT_MS) == UpdateHistory.MAX_AT_MS
+            && UpdateHistory.cleanAt(UpdateHistory.MAX_AT_MS + 1) == 0L
+            && UpdateHistory.cleanAt(Long.MAX_VALUE) == 0L,
+        "v1.3.6: cleanAt accepts only 1..MAX_AT_MS");
+    String appendHuge = UpdateHistory.append(hist0, false, UpdateHistory.MAX_AT_MS + 1, "x");
+    List<UpdateHistory.Record> appendHugeParsed = UpdateHistory.parse(appendHuge);
+    check(appendHugeParsed.size() == 1 && appendHugeParsed.get(0).ok && appendHugeParsed.get(0).atMs == histAt,
+        "v1.3.6: append past MAX_AT_MS stores nothing and keeps the previous history");
+
+    // Failure classification (HTTP 403 -> offline -> timeout -> other HTTP -> TLS -> format -> blocked)
+    check("update_reason_http_403".equals(UpdateHistory.failureReasonKey("HTTP 403 rate limit exceeded")),
+        "v1.3.6: HTTP 403 is its own class");
+    check("update_reason_http_403".equals(UpdateHistory.failureReasonKey("HTTP 403 rate limit exceeded / timed out")),
+        "v1.3.6: combined 'HTTP 403 / timed out' is HTTP 403 first");
+    check("update_reason_http_403".equals(UpdateHistory.failureReasonKey("redirect HTTP 403 / Unable to resolve host api.github.com")),
+        "v1.3.6: HTTP 403 also wins over an offline fallback error");
+    check("update_reason_offline".equals(UpdateHistory.failureReasonKey("Unable to resolve host \"api.github.com\": No address associated with hostname")),
+        "v1.3.6: DNS failure is offline");
+    check("update_reason_offline".equals(UpdateHistory.failureReasonKey("api.github.com")),
+        "v1.3.6: a host-only UnknownHostException message is offline");
+    check("update_reason_offline".equals(UpdateHistory.failureReasonKey("api.github.com / github.com")),
+        "v1.3.6: the checker's joined host-only message is offline");
+    check("update_reason_offline".equals(UpdateHistory.failureReasonKey("failed to connect to api.github.com:443")),
+        "v1.3.6: failed to connect is offline");
+    check("update_reason_timeout".equals(UpdateHistory.failureReasonKey("request timed out")),
+        "v1.3.6: timed out is the timeout class");
+    check("update_reason_timeout".equals(UpdateHistory.failureReasonKey("java.net.SocketTimeoutException: timeout")),
+        "v1.3.6: SocketTimeoutException is the timeout class");
+    check("update_reason_http".equals(UpdateHistory.failureReasonKey("redirect HTTP 404")),
+        "v1.3.6: another HTTP status is the generic HTTP class");
+    check("update_reason_http".equals(UpdateHistory.failureReasonKey("HTTP 503 Service Unavailable / timed out")),
+        "v1.3.6: another HTTP status is checked before timeout");
+    check("update_reason_tls".equals(UpdateHistory.failureReasonKey("javax.net.ssl.SSLHandshakeException: certificate verify failed")),
+        "v1.3.6: TLS handshake / certificate errors are the TLS class");
+    check("update_reason_bad_response".equals(UpdateHistory.failureReasonKey("invalid release JSON")),
+        "v1.3.6: invalid release JSON is a response format error");
+    check("update_reason_bad_response".equals(UpdateHistory.failureReasonKey("bad release tag v")),
+        "v1.3.6: a bogus tag is a response format error");
+    check("update_reason_bad_response".equals(UpdateHistory.failureReasonKey("latest release tag not found in page")),
+        "v1.3.6: a page without a tag is a response format error");
+    check("update_reason_bad_response".equals(UpdateHistory.failureReasonKey("JSON nesting too deep")),
+        "v1.3.6: a too-deep JSON response is a response format error");
+    check("update_reason_blocked".equals(UpdateHistory.failureReasonKey("redirect to untrusted tag location")),
+        "v1.3.6: an untrusted redirect is a blocked request");
+    check("update_reason_blocked".equals(UpdateHistory.failureReasonKey("disallowed download url")),
+        "v1.3.6: a disallowed download URL is a blocked request");
+    check("".equals(UpdateHistory.failureReasonKey("something odd happened"))
+            && UpdateHistory.reasonLabel("something odd happened").equals("something odd happened")
+            && "".equals(UpdateHistory.failureReasonKey(null))
+            && "".equals(UpdateHistory.failureReasonKey("\u001b[31m")),
+        "v1.3.6: an unclassified reason returns no key and reasonLabel falls back to the cleaned text");
+    check("HTTP 503".equals(UpdateHistory.reasonLabel("HTTP 503 Service Unavailable / timed out")),
+        "v1.3.6: the generic HTTP label carries the status code");
+    check("HTTP 403 (한도 초과·접근 거부)".equals(UpdateHistory.reasonLabel("HTTP 403 rate limit exceeded")),
+        "v1.3.6: reasonLabel localizes HTTP 403");
+    check(UpdateHistory.httpStatus("HTTP 403") == 403 && UpdateHistory.httpStatus("redirect HTTP 404") == 404
+            && UpdateHistory.httpStatus("HTTP 599") == 599 && UpdateHistory.httpStatus("HTTP 600") == 0
+            && UpdateHistory.httpStatus("HTTP 399") == 0 && UpdateHistory.httpStatus("HTTPS 403") == 0
+            && UpdateHistory.httpStatus("http 403") == 403 && UpdateHistory.httpStatus("HTTP 4030") == 0,
+        "v1.3.6: httpStatus reads only a standalone HTTP 400–599 code");
+    for (String code : Lang.CODES) {
+      for (String key : new String[] {"update_reason_http_403", "update_reason_offline", "update_reason_timeout",
+          "update_reason_tls", "update_reason_bad_response", "update_reason_blocked",
+          "update_history_clear_btn", "update_history_clear_title", "update_history_clear_body",
+          "update_history_clear_positive", "update_history_clear_negative", "update_history_cleared_toast",
+          "update_diag_copy_btn", "update_diag_share_btn", "update_diag_copied_toast",
+          "update_diag_share_chooser", "update_diag_share_fallback_copied",
+          "update_diag_share_fallback_failed", "update_diag_title", "update_diag_app",
+          "update_diag_last", "update_diag_latest", "update_diag_apk_size", "update_diag_pending",
+          "update_diag_signer", "update_diag_history", "update_diag_never_checked"}) {
+        String label = Lang.t(code, key);
+        check(label != null && !label.isEmpty() && !label.equals(key),
+            "v1.3.6: " + code + " has the 6-language string " + key);
+      }
+    }
+    check(Lang.format("en", "update_reason_http", "503").equals("HTTP 503")
+            && Lang.format("ko", "update_diag_latest_newer", "v1.3.6").equals("v1.3.6 · 새 버전 있음")
+            && Lang.format("ko", "update_history_clear_a11y", 2).equals("업데이트 확인 기록 2건 비우기"),
+        "v1.3.6: reason/diag/clear patterns substitute their placeholders in every language");
+
+    // Card line + diagnostics report
+    UpdateHistory.Record okRec = new UpdateHistory.Record(true, histAt, "");
+    UpdateHistory.Record failRec = new UpdateHistory.Record(false, histAt, "HTTP 403 rate limit / timed out");
+    check(UpdateHistory.line(okRec, "12-29 17:40").equals("성공 · 12-29 17:40")
+            && UpdateHistory.line(failRec, "12-29 17:40").equals("실패 · 12-29 17:40 — HTTP 403 (한도 초과·접근 거부)")
+            && UpdateHistory.line(failRec, "").equals("실패 — HTTP 403 (한도 초과·접근 거부)")
+            && UpdateHistory.line(null, "x").isEmpty()
+            && UpdateHistory.line(new UpdateHistory.Record(false, histAt, "raw oddity"), "12-29 17:40")
+                    .equals("실패 · 12-29 17:40 — raw oddity"),
+        "v1.3.6: UpdateHistory.line builds localized success/failure lines with the classified reason");
+    List<String> diagHist = new ArrayList<>();
+    diagHist.add("실패 · 12-29 17:40 — HTTP 403 (한도 초과·접근 거부)");
+    diagHist.add("성공 · 12-29 17:30");
+    String report =
+        UpdateHistory.diagnostics(
+            "v1.3.6", "12-29 17:40 · 실패 — HTTP 403 (한도 초과·접근 거부)", "v1.3.5 · 새 버전 있음",
+            "581.68 KB", "PadFont-1.3.5.apk", "408e290b…fd239d", diagHist);
+    check(report.startsWith("[PadFont 업데이트 진단]")
+            && report.contains("\n앱: v1.3.6")
+            && report.contains("\n마지막 확인: 12-29 17:40 · 실패 — HTTP 403 (한도 초과·접근 거부)")
+            && report.contains("\n최신 버전: v1.3.5 · 새 버전 있음")
+            && report.contains("\nAPK 크기: 581.68 KB")
+            && report.contains("\n받아 둔 업데이트: PadFont-1.3.5.apk")
+            && report.contains("\n설치 서명 키: 408e290b…fd239d")
+            && report.contains("\n확인 기록 (최근 2건):\n• 실패 · 12-29 17:40 — HTTP 403 (한도 초과·접근 거부)\n• 성공 · 12-29 17:30")
+            && !report.contains("null") && !report.contains("MiB") && !report.contains("KiB"),
+        "v1.3.6: the diagnostics report carries the version, last/latest state, APK size, pending APK, signer key and the check lines");
+    String dirtyReport =
+        UpdateHistory.diagnostics(
+            "v1.3.6\u001b[31m\nsecond", "", "", "", "", "fp\nline",
+            Arrays.asList("a", "", "b", "c", "d"));
+    check(dirtyReport.contains("\n앱: v1.3.6 second")
+            && !dirtyReport.contains("\u001b")
+            && !dirtyReport.contains("\n\n")
+            && !dirtyReport.contains("\n마지막 확인:") && !dirtyReport.contains("\n최신 버전:")
+            && dirtyReport.contains("\n설치 서명 키: fp line")
+            && dirtyReport.contains("확인 기록 (최근 3건):")
+            && dirtyReport.contains("• c") && !dirtyReport.contains("• d"),
+        "v1.3.6: diagnostics cleans every value to one line, skips empty fields and caps the history at three lines");
+    StringBuilder hugeReportArg = new StringBuilder();
+    for (int i = 0; i < 5000; i++) hugeReportArg.append('x');
+    String hugeReport =
+        UpdateHistory.diagnostics(
+            hugeReportArg.toString(), hugeReportArg.toString(), hugeReportArg.toString(),
+            hugeReportArg.toString(), hugeReportArg.toString(), hugeReportArg.toString(), null);
+    check(hugeReport.length() <= UpdateHistory.MAX_REPORT_CHARS && hugeReport.endsWith("…"),
+        "v1.3.6: a hostile diagnostics report is capped at MAX_REPORT_CHARS (" + hugeReport.length() + " chars)");
+    check(UpdateHistory.clipReport("abc").equals("abc") && UpdateHistory.clipReport(null).isEmpty()
+            && UpdateHistory.cleanLine(null).isEmpty()
+            && UpdateHistory.cleanLine(repeat('x', 500)).length() == UpdateHistory.MAX_LINE_CHARS,
+        "v1.3.6: clipReport/cleanLine guard null and the 2,000/200 character caps");
+    check(UpdateHistory.shareFallbackMessage(true).equals(Lang.t("ko", "update_diag_share_fallback_copied"))
+            && UpdateHistory.shareFallbackMessage(false).equals(Lang.t("ko", "update_diag_share_fallback_failed")),
+        "v1.3.6: the share fallback message distinguishes a successful clipboard fallback from a failed one");
+
+    // Static source checks: MainActivity wiring of the new v1.3.6 features
+    check(mainSrc.contains("private void confirmClearCheckHistory()")
+            && mainSrc.contains("private void clearCheckHistory()")
+            && mainSrc.contains("Lang.f(\"update_history_clear_a11y\", checkHistory.size())")
+            && mainSrc.contains("Views.caption(body, \"\\u2022 \" + UpdateHistory.line(rec, formatHistoryTime(rec.atMs)));")
+            && mainSrc.contains("private String buildUpdateDiagnostics()")
+            && mainSrc.contains("private void copyUpdateDiagnostics()")
+            && mainSrc.contains("private void shareUpdateDiagnostics()")
+            && mainSrc.contains("private void toastCopied(boolean copied, String okMessage)")
+            && mainSrc.contains("Intent.createChooser(send, Lang.t(\"update_diag_share_chooser\"))")
+            && mainSrc.contains("UpdateHistory.shareFallbackMessage(copied)")
+            && mainSrc.contains("toastCopied(copied, Lang.t(\"update_diag_copied_toast\"))")
+            && mainSrc.contains("Lang.t(copied ? okMessage : \"copy_failed_toast\")")
+            && mainSrc.contains("private static String formatHistoryTime(long ms)")
+            && mainSrc.contains("lastUpdateCheckMs = UpdateHistory.cleanAt(safeLongPref(p, P_UPDATE_LAST_MS, 0L));")
+            && mainSrc.contains("UPDATE_CHECK.reset();"),
+        "v1.3.6: MainActivity wires history clear, classified lines, diagnostics copy/share and the slot reset");
+    int failStart = mainSrc.indexOf("private void recordCheckFailure(final String error)");
+    String failBody = failStart < 0 ? "" : mainSrc.substring(failStart, Math.min(mainSrc.length(), failStart + 800));
+    check(failBody.contains("try {") && failBody.contains("catch (RuntimeException ignored)")
+            && mainSrc.contains("try {\n            UPDATE_CHECK_MAIN.post(")
+            && mainSrc.contains("UPDATE_CHECK.complete();"),
+        "v1.3.6 audit: a prefs RuntimeException in recordCheckFailure cannot skip UPDATE_CHECK.complete(), and a rejected main-thread post resets the slot");
 
     System.out.println("PASS: AppUpdater + manifest JVM tests (" + checks + " checks)");
   }

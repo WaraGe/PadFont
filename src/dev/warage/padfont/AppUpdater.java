@@ -22,11 +22,11 @@ import java.util.Map;
 
 /**
  * Update checker for PadFont. It asks the public GitHub Releases API for the latest release of
- * {@link #REPO} (8-second connect/read timeout, {@code User-Agent: PadFont/1.3.5}), compares the
- * tag with the installed version, extracts the {@code PadFont-*.apk} and its {@code .sha256}
- * asset (or the API {@code digest}) and verifies the downloaded APK before it is handed to the
- * system installer. If the API is rate-limited (403) it falls back to the github.com
- * {@code /releases/latest} redirect and the {@code PadFont-<version>.apk} naming rule.
+ * {@link #REPO} (8-second connect/read timeout, {@code User-Agent: PadFont/1.3.6}), compares the
+ * tag with the installed version, extracts this release's own {@code PadFont-<version>.apk} and
+ * its {@code .sha256} asset (or the API {@code digest}) and verifies the downloaded APK before
+ * it is handed to the system installer. If the API is rate-limited (403) it falls back to the
+ * github.com {@code /releases/latest} redirect and the {@code PadFont-<version>.apk} naming rule.
  */
 public final class AppUpdater {
   private AppUpdater() {}
@@ -43,7 +43,7 @@ public final class AppUpdater {
   public static final String RELEASES_TAG_BASE = "https://github.com/" + REPO + "/releases/tag/";
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
-  public static final String USER_AGENT = "PadFont/1.3.5";
+  public static final String USER_AGENT = "PadFont/1.3.6";
   public static final int TIMEOUT_MS = 8000;
   public static final int DOWNLOAD_READ_TIMEOUT_MS = 30000;
   public static final long MAX_APK_BYTES = 64L * 1024L * 1024L;
@@ -1133,22 +1133,16 @@ public final class AppUpdater {
       }
     }
 
-    // Prefer PadFont-<version>.apk; otherwise the first PadFont-*.apk asset. v1.2.5: only names
-    // that pass safeApkName() can become the download file name under cache/updates.
+    // v1.3.6 (PadGuard v0.3.0 · NextStop v0.1.27 cross-patch): the update asset is bound to THIS
+    // release's version — only PadFont-<version>.apk (and its .apk.sha256) is accepted. Before,
+    // any safe PadFont-*.apk asset was taken when the exact name was missing, so a release
+    // carrying only an older version's APK could still be offered as this update.
     Asset apk = null;
     String desired = "PadFont-" + version + ".apk";
     for (Asset a : assets) {
       if (a.name.equals(desired) && safeApkName(a.name)) {
         apk = a;
         break;
-      }
-    }
-    if (apk == null) {
-      for (Asset a : assets) {
-        if (safeApkName(a.name)) {
-          apk = a;
-          break;
-        }
       }
     }
     Asset sha = null;
@@ -1160,12 +1154,17 @@ public final class AppUpdater {
         }
       }
     }
+    // v1.3.6 audit: only a SHA-256 digest is accepted here. Before, another algorithm such as
+    // "sha512:<128 hex>" had its first 64 hex characters taken as a SHA-256 value, so a perfectly
+    // good APK failed verification (or a mismatched digest was compared under the wrong rule).
     String digestSha = null;
     if (apk != null && apk.digest != null) {
       String d = apk.digest.trim();
       int colon = d.indexOf(':');
-      String hex = colon >= 0 ? d.substring(colon + 1) : d;
-      digestSha = parseSha256File(hex);
+      String algo = colon >= 0 ? d.substring(0, colon).trim().toLowerCase(Locale.ROOT) : "sha256";
+      if ("sha256".equals(algo)) {
+        digestSha = parseSha256File(colon >= 0 ? d.substring(colon + 1) : d);
+      }
     }
     return new Release(
         tag,
@@ -1503,8 +1502,16 @@ public final class AppUpdater {
   }
 
   private static final class Parser {
+    /**
+     * v1.3.6 audit: nesting cap (objects + arrays). A crafted 20k-deep array used to recurse
+     * until StackOverflowError, which parseJsonDocument (IOException | RuntimeException) did
+     * not catch and which could crash the update card from a stored pref. A real release JSON
+     * nests at most 3 levels.
+     */
+    private static final int MAX_DEPTH = 64;
     private final String s;
     private int pos;
+    private int depth;
 
     Parser(String s) {
       this.s = s;
@@ -1525,26 +1532,31 @@ public final class AppUpdater {
     Object value() throws IOException {
       ws();
       if (eof()) throw new IOException("unexpected end of JSON");
-      char c = s.charAt(pos);
-      switch (c) {
-        case '{':
-          return object();
-        case '[':
-          return array();
-        case '"':
-          return string();
-        case 't':
-          expect("true");
-          return Boolean.TRUE;
-        case 'f':
-          expect("false");
-          return Boolean.FALSE;
-        case 'n':
-          expect("null");
-          return null;
-        default:
-          if (c == '-' || (c >= '0' && c <= '9')) return number();
-          throw new IOException("unexpected character '" + c + "' at " + pos);
+      if (++depth > MAX_DEPTH) throw new IOException("JSON nesting too deep");
+      try {
+        char c = s.charAt(pos);
+        switch (c) {
+          case '{':
+            return object();
+          case '[':
+            return array();
+          case '"':
+            return string();
+          case 't':
+            expect("true");
+            return Boolean.TRUE;
+          case 'f':
+            expect("false");
+            return Boolean.FALSE;
+          case 'n':
+            expect("null");
+            return null;
+          default:
+            if (c == '-' || (c >= '0' && c <= '9')) return number();
+            throw new IOException("unexpected character '" + c + "' at " + pos);
+        }
+      } finally {
+        depth--;
       }
     }
 

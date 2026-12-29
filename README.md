@@ -8,7 +8,7 @@
 
 TTF·OTF 파일로 OPPO Pad Mini의 시스템 글꼴을 바꿉니다. 한글과 영문을 따로 선택하고 예문으로 미리 볼 수 있습니다. **임시 루팅 권한이 필요합니다.**
 
-> **v1.3.5** — **업데이트 팝업 릴리스 페이지 2줄 버튼(`[릴리스 페이지 열기]` / `[주소 복사]`·`[공유]`) · 업데이트 확인 기록 3줄(`UpdateHistory`) · 비교 입력 80 코드포인트 필터(`filterInsert`) · GitHub 릴리스 경로 자산 바인딩(`releaseDownloadPath`) · 타입 안전 pref(`getAll()` `instanceof`)** — 업데이트 팝업에서도 카드와 같은 검증된 릴리스 페이지 링크 버튼(열기 단독 줄 + 복사·공유 둘째 줄)을 쓰고, 최근 확인 결과 3건(성공/실패·시각·정제한 사유)을 설정 카드에 보여 줍니다. 내 문장 비교 입력 칸은 `InputFilter`로 80 코드포인트를 넘는 입력·붙여넣기를 잘라내고 서로게이트 쌍을 자르지 않으며 상한 안내를 표시합니다. github.com 다운로드 경로는 `<tag>/PadFont-<ver>.apk[.sha256]` 두 세그먼트만, `api.github.com`은 이 저장소 `releases` 경로만 허용하고, pref는 `getAll()` `instanceof`로 타입 안전하게 읽습니다. 감사 수정: 원격 오류 문구 정제, 팝업 펼침 상태 버전 위생(`update_notes_version`/`update_sha_apk`), 80자 입력 불일치. 자세한 변경점: [CHANGELOG.md](CHANGELOG.md) · [v1.3.5 릴리스 노트](docs/releases/v1.3.5.md)
+> **v1.3.6** — **확인 기록 비우기(`[기록 비우기]`) · 실패 사유 분류(6개 언어) · 업데이트 진단 복사·공유(`[진단 복사]`/`[진단 공유]`) · 다른 버전 자산 폴백 제거 · `UpdateHistory` 시각 상한(`MAX_AT_MS`) · JSON 깊이 제한(`MAX_DEPTH`)** — 최근 확인 기록 3줄에 건수 안내 확인 창을 거치는 `[기록 비우기]`(마지막 결과·대기 APK는 유지)를 넣고, 실패 사유를 `HTTP 403` → 오프라인 → 시간 초과 → TLS → 형식 오류 → 차단으로 분류해 6개 언어로 표시합니다(`HTTP 403 / timed out`은 `HTTP 403` 우선). `[진단 복사]`(성공/실패 토스트 구분)와 `[진단 공유]`(`ACTION_SEND`, 새 권한 없음, 실패 시 클립보드 폴백)가 버전·마지막 확인·최신 버전·APK 크기·대기 APK·서명 키·확인 기록 3줄을 담은 진단 본문을 내보냅니다. 감사 수정: `parseLatestRelease`의 다른 버전 자산 폴백 제거(`PadFont-<ver>.apk`/`.sha256`만), `sha512:` 다이제스트를 SHA-256으로 오인하던 문제, 깊은 JSON 중첩의 `StackOverflowError`, `UpdateHistory` 시각 상한 2100년(`1e300` 거부), 확인 실패 경로 prefs 예외 시 확인 슬롯 잠금 방지. 자세한 변경점: [CHANGELOG.md](CHANGELOG.md) · [v1.3.6 릴리스 노트](docs/releases/v1.3.6.md)
 
 ## 어떻게 적용되나요?
 

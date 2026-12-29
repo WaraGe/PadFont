@@ -10,7 +10,7 @@
 
 在 OPPO Pad Mini 上预览 TTF 或 OTF 字体，单独更换韩文、拉丁文字或同时更换两者。需要临时 root 权限，完全重启后恢复默认字体。
 
-> **v1.3.5** — **更新弹窗两行发布页按钮（`[打开发布页]` / `[复制地址]`·`[分享]`） · 三行更新检查记录（`UpdateHistory`） · 比较输入 80 代码点过滤（`filterInsert`） · GitHub 发布路径资源绑定（`releaseDownloadPath`） · 类型安全的偏好读取（`getAll()` `instanceof`）** — 更新弹窗也带有与卡片相同的已验证发布页链接按钮（打开单独一行，复制/分享第二行），更新卡片显示最近三次检查结果（成功/失败 · 时间 · 清理后的原因）。比较句子输入框通过 InputFilter 限制为 80 个代码点且不拆分代理对，并显示上限说明。github.com 下载路径精确绑定 `<tag>/PadFont-<ver>.apk[.sha256]`，api.github.com 仅限本仓库 releases 路径；偏好值全部通过 `getAll()` `instanceof` 类型安全读取。审计修复：清理远程错误文本、按版本/APK 清理折叠状态（`update_notes_version`/`update_sha_apk`）、输入与预览 80 字一致。详情：[CHANGELOG.md](../CHANGELOG.md) · [v1.3.5 发布说明](releases/v1.3.5.md)
+> **v1.3.6** — **清空检查记录（`[清空记录]`） · 失败原因分类（6 种语言） · 更新诊断复制/分享（`[复制诊断]`/`[分享诊断]`） · 移除其他版本资源回退 · `UpdateHistory` 时间上限（`MAX_AT_MS`） · JSON 嵌套深度限制（`MAX_DEPTH`）** — 最近三条检查记录新增带数量说明确认框的 `[清空记录]`（保留上次检查结果和待安装 APK），失败原因按 HTTP 403 → 离线 → 超时 → TLS → 响应格式错误 → 请求被拦截分类并以 6 种语言显示（`HTTP 403 / timed out` 优先为 HTTP 403）。`[复制诊断]`（成功/失败提示区分）与 `[分享诊断]`（ACTION_SEND，无新权限，失败时回退到剪贴板）导出版本、上次检查、最新版本、APK 大小、待安装 APK、签名密钥和最近三条检查记录。审计修复：`parseLatestRelease` 不再回退到其他版本资源（仅 `PadFont-<version>.apk`/`.sha256`），`sha512:` 摘要不再被误读为 SHA-256，深层 JSON 不再导致 StackOverflowError，`UpdateHistory` 时间上限为 2100 年（拒绝 `1e300`），失败路径写入偏好设置异常时不会再锁死检查槽位。详情：[CHANGELOG.md](../CHANGELOG.md) · [v1.3.6 发布说明](releases/v1.3.6.md)
 
 > 若旧版提示签名不匹配，请先恢复默认字体并软重启，再卸载应用。卸载会清除数据，重新安装后请再次授予 KernelSU 权限。
 
