@@ -44,7 +44,7 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.3.8".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.8");
+    check("PadFont/1.3.9".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.9");
     // v1.1.9: only a manual check / check-then-install shows the busy state (busy line +
     // disabled update buttons); the silent daily auto check must not touch the UI state.
     check(!AppUpdater.checkShowsBusy(false, false),
@@ -281,7 +281,7 @@ public final class AppUpdaterTest {
     // ---- 6. Static source checks: timeouts, User-Agent, no cleartext ----
     String updaterSrc = read("src/dev/warage/padfont/AppUpdater.java");
     for (String needle : new String[] {
-      "https://api.github.com/repos/", "PadFont/1.3.8", "setConnectTimeout(connectTimeoutMs)",
+      "https://api.github.com/repos/", "PadFont/1.3.9", "setConnectTimeout(connectTimeoutMs)",
       "setReadTimeout(readTimeoutMs)", "MessageDigest.getInstance(\"SHA-256\")",
       "setRequestProperty(\"User-Agent\", USER_AGENT)", "MAX_NOTES_LINES = 6", "TIMEOUT_MS = 8000"
     }) {
@@ -826,8 +826,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.3.8\""), "manifest versionName 1.3.8");
-    check(manifest.contains("android:versionCode=\"52\""), "manifest versionCode 52");
+    check(manifest.contains("android:versionName=\"1.3.9\""), "manifest versionName 1.3.9");
+    check(manifest.contains("android:versionCode=\"53\""), "manifest versionCode 53");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");
@@ -1383,8 +1383,8 @@ public final class AppUpdaterTest {
             && updaterV134.contains("public static long cleanAssetSize(long size)")
             && updaterV134.contains("this.size = cleanAssetSize(size);")
             && updaterV134.contains("this.apkSize = cleanAssetSize(apkSize);")
-            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.8\";"),
-        "v1.3.4: AppUpdater source applies cleanAssetSize to Asset and Release.apkSize and carries the current 1.3.8 User-Agent");
+            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.9\";"),
+        "v1.3.4: AppUpdater source applies cleanAssetSize to Asset and Release.apkSize and carries the current 1.3.9 User-Agent");
 
     // ---- v1.3.5: release-path asset binding (SmoothOS v0.4.5 · PadRemote v0.1.24 · PadCTS v1.3.6) ----
     check(AppUpdater.isAllowedDownloadUrl("https://github.com/WaraGe/PadFont/releases/download/v1.3.5/PadFont-1.3.5.apk")
@@ -1431,11 +1431,12 @@ public final class AppUpdaterTest {
     String hist2 = UpdateHistory.append(hist1, true, histAt + 2000L, "");
     String hist3 = UpdateHistory.append(hist2, false, histAt + 3000L, "timeout");
     List<UpdateHistory.Record> parsedHist = UpdateHistory.parse(hist3);
-    check(parsedHist.size() == UpdateHistory.MAX_RECORDS
+    check(parsedHist.size() == 4
             && parsedHist.get(0).atMs == histAt + 3000L && !parsedHist.get(0).ok && "timeout".equals(parsedHist.get(0).error)
             && parsedHist.get(1).atMs == histAt + 2000L && parsedHist.get(1).ok
-            && parsedHist.get(2).atMs == histAt + 1000L && !parsedHist.get(2).ok && "HTTP 403 rate limited".equals(parsedHist.get(2).error),
-        "v1.3.5: UpdateHistory keeps the newest 3 records newest-first with ok/at/error");
+            && parsedHist.get(2).atMs == histAt + 1000L && !parsedHist.get(2).ok && "HTTP 403 rate limited".equals(parsedHist.get(2).error)
+            && parsedHist.get(3).atMs == histAt && parsedHist.get(3).ok,
+        "v1.3.5: UpdateHistory keeps the newest records newest-first with ok/at/error (v1.3.9: up to 5)");
     check(parsedHist.get(0).hasError() && !parsedHist.get(1).hasError() && parsedHist.get(2).hasError(),
         "v1.3.5: Record.hasError() is true only for a failure with a reason");
     String dirtyErr = "\u001b[31mbad\u001b[0m\nline\u202Erev\uD83D\uDE00" + repeat('x', 200);
@@ -1480,7 +1481,8 @@ public final class AppUpdaterTest {
 
     // ---- v1.3.5: update card/popup/compare source checks ----
     check(mainSrc.contains("UpdateHistory.parse(safeStringPref(p, P_UPDATE_HISTORY, \"\"))")
-            && mainSrc.contains("recordCheckHistory(res.ok, System.currentTimeMillis(), res.ok ? \"\" : res.error);")
+            && mainSrc.contains("UpdateHistory.cleanElapsed((System.nanoTime() - checkStartNanos) / 1_000_000L)")
+            && mainSrc.contains("recordCheckHistory(\n                res.ok, System.currentTimeMillis(), res.ok ? \"\" : res.error, elapsedMs);")
             && mainSrc.contains("Lang.f(\"update_history_title\", checkHistory.size())")
             && mainSrc.contains("UpdateHistory.line(rec, formatHistoryTime(rec.atMs))")
             && mainSrc.contains("final String releasePage = AppUpdater.releasePageUrl(rel.htmlUrl);")
@@ -1503,8 +1505,8 @@ public final class AppUpdaterTest {
     check(Lang.hasKey("update_history_title") && Lang.hasKey("update_hist_ok") && Lang.hasKey("update_hist_fail")
             && Lang.hasKey("compare_limit_note"),
         "v1.3.5: update history and compare limit strings exist in 6 languages");
-    check(UpdateHistory.MAX_RECORDS == 3 && UpdateHistory.MAX_ERROR_CHARS == 120 && UpdateHistory.MAX_RAW_CHARS == 4096,
-        "v1.3.5: UpdateHistory keeps the documented 3-record / 120-char / 4096-raw limits");
+    check(UpdateHistory.MAX_RECORDS == 5 && UpdateHistory.MAX_ERROR_CHARS == 120 && UpdateHistory.MAX_RAW_CHARS == 4096,
+        "v1.3.9: UpdateHistory keeps the documented 5-record / 120-char / 4096-raw limits");
     // ---- v1.3.6: other-version asset fallback removed, digest algorithm, JSON depth, MAX_AT_MS, classified reasons, diagnostics ----
     AppUpdater.Release otherVersionOnly =
         AppUpdater.parseLatestRelease(
@@ -1698,15 +1700,15 @@ public final class AppUpdaterTest {
     String dirtyReport =
         UpdateHistory.diagnostics(
             "v1.3.6\u001b[31m\nsecond", "", "", "", "", "fp\nline",
-            Arrays.asList("a", "", "b", "c", "d"));
+            Arrays.asList("a", "", "b", "c", "d", "e", "f", "g"));
     check(dirtyReport.contains("\n앱: v1.3.6 second")
             && !dirtyReport.contains("\u001b")
             && !dirtyReport.contains("\n\n")
             && !dirtyReport.contains("\n마지막 확인:") && !dirtyReport.contains("\n최신 버전:")
             && dirtyReport.contains("\n설치 서명 키: fp line")
-            && dirtyReport.contains("확인 기록 (최근 3건):")
-            && dirtyReport.contains("• c") && !dirtyReport.contains("• d"),
-        "v1.3.6: diagnostics cleans every value to one line, skips empty fields and caps the history at three lines");
+            && dirtyReport.contains("확인 기록 (최근 5건):")
+            && dirtyReport.contains("• e") && !dirtyReport.contains("• f"),
+        "v1.3.6: diagnostics cleans every value to one line, skips empty fields and caps the history at five lines (v1.3.9)");
     StringBuilder hugeReportArg = new StringBuilder();
     for (int i = 0; i < 5000; i++) hugeReportArg.append('x');
     String hugeReport =
@@ -1862,7 +1864,7 @@ public final class AppUpdaterTest {
             && dialogBody.contains("Views.buttonColumn(box)"),
         "v1.3.7: the update popup shows the 3-line history summary, next-action callout and [진단 복사] (full-width column, a11y)");
     int cardStart = mainSrc.indexOf("private void buildUpdateCard(LinearLayout body)");
-    String cardBodyV137 = cardStart < 0 ? "" : mainSrc.substring(cardStart, Math.min(mainSrc.length(), cardStart + 7000));
+    String cardBodyV137 = cardStart < 0 ? "" : mainSrc.substring(cardStart, Math.min(mainSrc.length(), cardStart + 11000));
     check(cardBodyV137.contains("String historySummary = UpdateHistory.summaryLine(checkHistory);")
             && cardBodyV137.contains("if (!historySummary.isEmpty()) Views.caption(body, historySummary);")
             && cardBodyV137.contains("String nextAction = UpdateHistory.nextAction(checkHistory.get(0));")
@@ -2286,6 +2288,390 @@ public final class AppUpdaterTest {
     check(updaterV138.contains("static String httpGetFollowing(")
             && updaterV138.contains("static String fetchLatestTag(\n      String webLatestUrl,\n      java.util.function.Predicate<String> hopAllowed,\n      final long deadlineNanos)"),
         "v1.3.8: budget-aware httpGetFollowing/fetchLatestTag overloads exist alongside the existing seams");
+
+    // ==================================================================== v1.3.9
+    // ---- v1.3.9 A. five check records + elapsed ms unit boundaries ----
+    check(UpdateHistory.MAX_RECORDS == 5 && UpdateHistory.MAX_ELAPSED_MS == 60000L,
+        "v1.3.9: UpdateHistory keeps 5 records and caps a stored elapsed at 60,000 ms");
+    check(UpdateHistory.cleanElapsed(0L) == 0L && UpdateHistory.cleanElapsed(-5L) == 0L
+            && UpdateHistory.cleanElapsed(1L) == 1L && UpdateHistory.cleanElapsed(60000L) == 60000L
+            && UpdateHistory.cleanElapsed(60001L) == 0L && UpdateHistory.cleanElapsed(Long.MAX_VALUE) == 0L,
+        "v1.3.9: cleanElapsed accepts only 1..60,000 ms");
+    check("1,234 ms".equals(UpdateHistory.elapsedText(1234L)) && "".equals(UpdateHistory.elapsedText(0L))
+            && "".equals(UpdateHistory.elapsedText(-1L)) && "".equals(UpdateHistory.elapsedText(60001L))
+            && "60,000 ms".equals(UpdateHistory.elapsedText(60000L)),
+        "v1.3.9: elapsedText formats 1..60,000 ms with grouping and is empty otherwise");
+    String hist5 = "";
+    for (int i = 0; i < 7; i++) {
+      hist5 = UpdateHistory.append(hist5, i % 2 == 0, histAt + i * 1000L, i % 2 == 0 ? "" : "HTTP 503", 100L + i);
+    }
+    List<UpdateHistory.Record> parsed5 = UpdateHistory.parse(hist5);
+    check(parsed5.size() == 5 && parsed5.get(0).atMs == histAt + 6000L && parsed5.get(0).elapsedMs == 106L
+            && parsed5.get(4).atMs == histAt + 2000L && parsed5.get(4).elapsedMs == 102L,
+        "v1.3.9: append keeps the newest 5 records (oldest two dropped) with each elapsed ms");
+    check(hist5.contains("\"ms\":106") && !hist5.contains("\"ms\":0"),
+        "v1.3.9: a sane elapsed is stored as JSON \"ms\"");
+    String noMs = UpdateHistory.append("", true, histAt, "", 0L);
+    String badMs1 = UpdateHistory.append("", true, histAt, "", -10L);
+    String badMs2 = UpdateHistory.append("", true, histAt, "", 60001L);
+    check(!noMs.contains("\"ms\"") && !badMs1.contains("\"ms\"") && !badMs2.contains("\"ms\"")
+            && UpdateHistory.parse(noMs).get(0).elapsedMs == 0L
+            && UpdateHistory.parse(badMs1).get(0).elapsedMs == 0L
+            && UpdateHistory.parse(badMs2).get(0).elapsedMs == 0L,
+        "v1.3.9: an out-of-range elapsed is not stored and reads back as 0");
+    String tamperedMs = "[{\"ok\":true,\"at\":" + histAt + ",\"ms\":\"123\"},"
+        + "{\"ok\":true,\"at\":" + (histAt + 1L) + ",\"ms\":1.5},"
+        + "{\"ok\":true,\"at\":" + (histAt + 2L) + ",\"ms\":-5},"
+        + "{\"ok\":true,\"at\":" + (histAt + 3L) + ",\"ms\":60001},"
+        + "{\"ok\":true,\"at\":" + (histAt + 4L) + ",\"ms\":1e300}]";
+    List<UpdateHistory.Record> tamperedMsParsed = UpdateHistory.parse(tamperedMs);
+    boolean allZeroMs = tamperedMsParsed.size() == 5;
+    for (UpdateHistory.Record r : tamperedMsParsed) if (r.elapsedMs != 0L) allZeroMs = false;
+    check(allZeroMs, "v1.3.9: tampered \"ms\" values (string, fraction, negative, over cap, 1e300) read as 0");
+    String fiveHeavy = "";
+    String heavyErr = repeat('\uD83D', 30) + repeat('\uDE00', 30) + repeat('x', 60);
+    for (int i = 0; i < 5; i++) {
+      fiveHeavy = UpdateHistory.append(fiveHeavy, false, histAt + i, heavyErr + i, 60000L);
+    }
+    check(fiveHeavy.length() < UpdateHistory.MAX_RAW_CHARS && UpdateHistory.parse(fiveHeavy).size() == 5,
+        "v1.3.9: five worst-case emoji-reason records stay under MAX_RAW_CHARS and parse back (" + fiveHeavy.length() + " chars)");
+    UpdateHistory.Record okRec139 = new UpdateHistory.Record(true, histAt, "", 1234L);
+    UpdateHistory.Record failRec139 = new UpdateHistory.Record(false, histAt, "HTTP 403 rate limit / timed out", 2500L);
+    UpdateHistory.Record noElapsed = new UpdateHistory.Record(false, histAt, "timeout");
+    check("성공 · 12-29 17:40 · 1,234 ms".equals(UpdateHistory.line(okRec139, "12-29 17:40")),
+        "v1.3.9: the card line shows the elapsed ms between time and reason: " + UpdateHistory.line(okRec139, "12-29 17:40"));
+    check("실패 · 12-29 17:40 · 2,500 ms — HTTP 403 (한도 초과·접근 거부)".equals(UpdateHistory.line(failRec139, "12-29 17:40")),
+        "v1.3.9: a failed line with elapsed ms and classified reason: " + UpdateHistory.line(failRec139, "12-29 17:40"));
+    check("실패 · 12-29 17:40 — 시간 초과".equals(UpdateHistory.line(noElapsed, "12-29 17:40")),
+        "v1.3.9: an old record without elapsed ms omits the elapsed fragment");
+
+    // ---- v1.3.9 B. filter chips, counts, success rate + word-boundary HTTP classification ----
+    check(UpdateHistory.FILTERS.length == 3 && "all".equals(UpdateHistory.FILTERS[0])
+            && "success".equals(UpdateHistory.FILTERS[1]) && "failure".equals(UpdateHistory.FILTERS[2])
+            && "all".equals(UpdateHistory.normalizeFilter(null))
+            && "all".equals(UpdateHistory.normalizeFilter("bogus"))
+            && "success".equals(UpdateHistory.normalizeFilter("success")),
+        "v1.3.9: FILTERS are all/success/failure and unknown filters normalize to all");
+    List<UpdateHistory.Record> mixed =
+        Arrays.asList(
+            new UpdateHistory.Record(true, histAt + 4, "", 100L),
+            new UpdateHistory.Record(false, histAt + 3, "HTTP 403", 200L),
+            new UpdateHistory.Record(true, histAt + 2, "", 300L),
+            new UpdateHistory.Record(true, histAt + 1, "", 400L),
+            new UpdateHistory.Record(false, histAt, "timeout", 500L));
+    check(UpdateHistory.count(mixed, "all") == 5 && UpdateHistory.count(mixed, "success") == 3
+            && UpdateHistory.count(mixed, "failure") == 2 && UpdateHistory.count(null, "all") == 0
+            && UpdateHistory.count(Arrays.asList((UpdateHistory.Record) null), "all") == 0,
+        "v1.3.9: count(records, filter) counts all/success/failure and skips nulls");
+    check("전체 5".equals(UpdateHistory.chipLabel("all", mixed))
+            && "성공 3".equals(UpdateHistory.chipLabel("success", mixed))
+            && "실패 2".equals(UpdateHistory.chipLabel("failure", mixed))
+            && "전체 0".equals(UpdateHistory.chipLabel("all", null)),
+        "v1.3.9: chip labels carry counts (전체 5 · 성공 3 · 실패 2)");
+    List<UpdateHistory.Record> onlyOk = UpdateHistory.filter(mixed, "success");
+    List<UpdateHistory.Record> onlyFail = UpdateHistory.filter(mixed, "failure");
+    check(onlyOk.size() == 3 && onlyOk.get(0).atMs == histAt + 4 && onlyOk.get(2).atMs == histAt + 1
+            && onlyFail.size() == 2 && onlyFail.get(0).atMs == histAt + 3 && UpdateHistory.filter(mixed, "nope").size() == 5
+            && UpdateHistory.filter(null, "success").isEmpty(),
+        "v1.3.9: filter keeps the newest-first order and an unknown filter shows everything");
+    check("성공 기록이 없어요.".equals(UpdateHistory.emptyFilterText("success"))
+            && "실패 기록이 없어요.".equals(UpdateHistory.emptyFilterText("failure"))
+            && "".equals(UpdateHistory.emptyFilterText("all")),
+        "v1.3.9: empty filter notes exist for success/failure and none for all");
+    check("최근 5건 중 성공 3건 (60%)".equals(UpdateHistory.rateLine(mixed)),
+        "v1.3.9: rateLine reports the recent success rate: " + UpdateHistory.rateLine(mixed));
+    check("최근 3건 중 성공 1건 (33%)".equals(
+            UpdateHistory.rateLine(Arrays.asList(
+                new UpdateHistory.Record(true, histAt, ""), new UpdateHistory.Record(false, histAt - 1, ""),
+                new UpdateHistory.Record(false, histAt - 2, ""))))
+            && "최근 3건 중 성공 2건 (67%)".equals(
+                UpdateHistory.rateLine(Arrays.asList(
+                    new UpdateHistory.Record(true, histAt, ""), new UpdateHistory.Record(true, histAt - 1, ""),
+                    new UpdateHistory.Record(false, histAt - 2, ""))))
+            && "".equals(UpdateHistory.rateLine(null)) && "".equals(UpdateHistory.rateLine(Arrays.asList()))
+            && "".equals(UpdateHistory.rateLine(Arrays.asList((UpdateHistory.Record) null))),
+        "v1.3.9: rateLine rounds 1/3→33%, 2/3→67% and is empty without records");
+    List<UpdateHistory.Record> sixOk = Arrays.asList(
+        new UpdateHistory.Record(false, histAt, ""), new UpdateHistory.Record(false, histAt - 1, ""),
+        new UpdateHistory.Record(false, histAt - 2, ""), new UpdateHistory.Record(false, histAt - 3, ""),
+        new UpdateHistory.Record(false, histAt - 4, ""), new UpdateHistory.Record(true, histAt - 5, ""));
+    check("최근 5건 중 성공 0건 (0%)".equals(UpdateHistory.rateLine(sixOk)),
+        "v1.3.9: rateLine only counts the newest 5 records");
+    check(UpdateHistory.httpStatus("HTTP 403 rate limit / timed out") == 403
+            && UpdateHistory.httpStatus("redirect HTTP 404") == 404
+            && UpdateHistory.httpStatus("myhttp 500") == 0
+            && UpdateHistory.httpStatus("http_403") == 0
+            && "update_reason_http_403".equals(UpdateHistory.failureReasonKey("HTTP 403 rate limit / timed out"))
+            && "update_reason_http".equals(UpdateHistory.failureReasonKey("HTTP 503 / timed out"))
+            && "".equals(UpdateHistory.failureReasonKey("myhttp 500"))
+            && "update_reason_offline".equals(UpdateHistory.failureReasonKey("api.github.com"))
+            && "update_reason_offline".equals(UpdateHistory.failureReasonKey("github.com / api.github.com"))
+            && "".equals(UpdateHistory.failureReasonKey(" / , "))
+            && "".equals(UpdateHistory.failureReasonKey("/")),
+        "v1.3.9: httpStatus requires a word boundary, HTTP is classified first and a separator-only reason is not offline");
+
+    // ---- v1.3.9 C. UpdateCheck overflow-safe clock arithmetic + hopTimeout(deadline) ----
+    check(UpdateCheck.NO_DEADLINE == Long.MAX_VALUE, "v1.3.9: NO_DEADLINE is Long.MAX_VALUE");
+    check(!UpdateCheck.expired(1_000_000_001L, 1_000_000_000L) && UpdateCheck.expired(1_000_000_000L, 1_000_000_000L)
+            && UpdateCheck.expired(Long.MIN_VALUE, Long.MAX_VALUE) && !UpdateCheck.expired(Long.MAX_VALUE, Long.MIN_VALUE)
+            && !UpdateCheck.expired(UpdateCheck.NO_DEADLINE, Long.MAX_VALUE - 1),
+        "v1.3.9: expired() compares directly — exact to 1 ns and overflow-free for any long pair");
+    check(UpdateCheck.remainingMs(Long.MAX_VALUE - 1L, Long.MIN_VALUE) == Long.MAX_VALUE / 4
+            && UpdateCheck.remainingMs(Long.MIN_VALUE, Long.MAX_VALUE) == 0L
+            && UpdateCheck.remainingMs(1_000_000_001L, 1_000_000_000L) == 0L,
+        "v1.3.9: remainingMs treats a wrapped subtraction as a large budget and a past deadline as 0");
+    check(UpdateCheck.hopTimeout(8000, 1000L, 1000L) == 0 && UpdateCheck.hopTimeout(8000, 500L, 900L) == 0,
+        "v1.3.9: hopTimeout is 0 once the deadline is reached (caller must not connect)");
+    check(UpdateCheck.hopTimeout(8000, 1_000_000L, 0L) == 1
+            && UpdateCheck.hopTimeout(8000, 1_000_001L, 0L) == 2
+            && UpdateCheck.hopTimeout(8000, 5_000_500_000L, 0L) == 5001
+            && UpdateCheck.hopTimeout(8000, 20_000_000_000L, 0L) == 8000,
+        "v1.3.9: hopTimeout rounds a sub-ms remainder up to 1 ms and caps at the configured wait");
+    check(UpdateCheck.hopTimeout(0, 500_000_000L, 0L) == 500
+            && UpdateCheck.hopTimeout(-1, 500_000_000L, 0L) == 500
+            && UpdateCheck.hopTimeout(8000, UpdateCheck.NO_DEADLINE, 0L) == 8000
+            && UpdateCheck.hopTimeout(0, UpdateCheck.NO_DEADLINE, 0L) == Integer.MAX_VALUE
+            && UpdateCheck.hopTimeout(8000, Long.MAX_VALUE - 1L, Long.MIN_VALUE) == 8000
+            && UpdateCheck.hopTimeout(0, Long.MAX_VALUE - 1L, Long.MIN_VALUE) == Integer.MAX_VALUE,
+        "v1.3.9: hopTimeout bounds a 0/unset wait by the budget, honours NO_DEADLINE and survives a wrapped subtraction");
+
+    // ---- v1.3.9 D. real local server: retry progress listener, cancel, Error .part cleanup, redirect ----
+    final File dirV139 = new File(System.getProperty("java.io.tmpdir"), "padfont-v139-" + System.nanoTime());
+    check(dirV139.mkdirs() || dirV139.isDirectory(), "v1.3.9 temp dir");
+    final Map<String, AtomicInteger> hits139 = new ConcurrentHashMap<>();
+    try (ServerSocket ss = new ServerSocket(0)) {
+      final int port = ss.getLocalPort();
+      final String base = "http://127.0.0.1:" + port;
+      final java.util.function.Predicate<String> allowLocal =
+          u -> AppUpdater.isAllowedCheckUrl(u) || u.startsWith("http://127.0.0.1:");
+      Thread server = new Thread(() -> {
+        while (true) {
+          try {
+            final Socket sock = ss.accept();
+            Thread handler = new Thread(() -> {
+              try {
+                InputStream in = sock.getInputStream();
+                byte[] buf = new byte[2048];
+                int n;
+                StringBuilder req = new StringBuilder();
+                while ((n = in.read(buf)) != -1) {
+                  req.append(new String(buf, 0, n, StandardCharsets.ISO_8859_1));
+                  if (req.indexOf("\r\n\r\n") >= 0) break;
+                }
+                String r = req.toString();
+                String path = "/";
+                int sp1 = r.indexOf(' ');
+                int sp2 = sp1 >= 0 ? r.indexOf(' ', sp1 + 1) : -1;
+                if (sp1 >= 0 && sp2 > sp1) path = r.substring(sp1 + 1, sp2);
+                hits139.computeIfAbsent(path, k -> new AtomicInteger()).incrementAndGet();
+                OutputStream out = sock.getOutputStream();
+                if (path.equals("/flaky2") || path.equals("/flaky3")) {
+                  if (hits139.get(path).get() <= 2) {
+                    out.write("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                        .getBytes(StandardCharsets.ISO_8859_1));
+                  } else {
+                    String body139 = "APK-139-OK";
+                    out.write(("HTTP/1.1 200 OK\r\nContent-Length: " + body139.length()
+                        + "\r\nConnection: close\r\n\r\n" + body139).getBytes(StandardCharsets.ISO_8859_1));
+                  }
+                } else if (path.equals("/always503")) {
+                  out.write("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                      .getBytes(StandardCharsets.ISO_8859_1));
+                } else if (path.equals("/redir")) {
+                  out.write("HTTP/1.1 302 Found\r\nLocation: /okapk\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                      .getBytes(StandardCharsets.ISO_8859_1));
+                } else if (path.equals("/okapk")) {
+                  String body139b = "OK-APK";
+                  out.write(("HTTP/1.1 200 OK\r\nContent-Length: " + body139b.length()
+                      + "\r\nConnection: close\r\n\r\n" + body139b).getBytes(StandardCharsets.ISO_8859_1));
+                } else {
+                  out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                      .getBytes(StandardCharsets.ISO_8859_1));
+                }
+                out.flush();
+              } catch (Exception ignored) {
+              } finally {
+                try {
+                  sock.close();
+                } catch (IOException ignored) {
+                }
+              }
+            });
+            handler.setDaemon(true);
+            handler.start();
+          } catch (IOException e) {
+            return;
+          }
+        }
+      });
+      server.setDaemon(true);
+      server.start();
+      java.util.function.Function<String, Integer> hitOf =
+          p -> {
+            AtomicInteger a = hits139.get(p);
+            return a == null ? 0 : a.get();
+          };
+
+      // D1. retry progress listener sees (1/2) then (2/2) before each pause; success on try 3.
+      File dstListener = new File(dirV139, "PadFont-1.3.9-listener.apk");
+      List<String> retryEvents = new ArrayList<>();
+      List<Long> pauses139 = new ArrayList<>();
+      AppUpdater.DownloadResult withListener =
+          AppUpdater.downloadWithRetries(
+              base + "/flaky2", dstListener, 3, allowLocal, 3000, 3000,
+              ms -> pauses139.add(ms),
+              null,
+              (retry, total) -> retryEvents.add(retry + "/" + total));
+      check(withListener.ok && withListener.attempts == 3 && withListener.bytes == "APK-139-OK".length()
+              && retryEvents.equals(Arrays.asList("1/2", "2/2")) && pauses139.equals(Arrays.asList(800L, 1600L))
+              && !new File(dstListener.getAbsolutePath() + ".part").exists(),
+          "v1.3.9: retry listener reports '1/2' then '2/2' before the 800/1,600 ms pauses and the 3rd try succeeds");
+
+      // D2. cancel: the retry pause throws InterruptedException -> "interrupted", no .part, no further try.
+      File dstCancel = new File(dirV139, "PadFont-1.3.9-cancel.apk");
+      final int beforeCancel = hitOf.apply("/always503");
+      List<String> cancelEvents = new ArrayList<>();
+      AppUpdater.DownloadResult canceled =
+          AppUpdater.downloadWithRetries(
+              base + "/always503", dstCancel, 3, allowLocal, 3000, 3000,
+              ms -> {
+                throw new InterruptedException("cancel");
+              },
+              null,
+              (retry, total) -> cancelEvents.add(retry + "/" + total));
+      check(!canceled.ok && "interrupted".equals(canceled.error) && canceled.attempts == 1
+              && cancelEvents.equals(Arrays.asList("1/2")) && hitOf.apply("/always503") == beforeCancel + 1
+              && !dstCancel.exists() && !new File(dstCancel.getAbsolutePath() + ".part").exists()
+              && AppUpdater.isInterruptError(canceled.error) && !AppUpdater.isInterruptError("HTTP 503")
+              && !AppUpdater.isInterruptError(null),
+          "v1.3.9 cancel: an interrupted retry pause returns 'interrupted' after 1 try with no .part and no retry");
+      // The retry core restores the interrupt flag on the catching thread (the download worker clears
+      // it in its finally); clear it on the test thread so the next latch await is not interrupted.
+      Thread.interrupted();
+
+      // D3. cancel by Thread.interrupt(): a real 800 ms Thread.sleep pause wakes up at once.
+      File dstThreadCancel = new File(dirV139, "PadFont-1.3.9-thcancel.apk");
+      final List<AppUpdater.DownloadResult> threadResult = new ArrayList<>();
+      final java.util.concurrent.CountDownLatch inPause = new java.util.concurrent.CountDownLatch(1);
+      Thread dlThread = new Thread(() -> {
+        AppUpdater.DownloadResult r =
+            AppUpdater.downloadWithRetries(
+                base + "/always503", dstThreadCancel, 3, allowLocal, 3000, 3000,
+                ms -> {
+                  inPause.countDown();
+                  Thread.sleep(ms);
+                },
+                null,
+                null);
+        synchronized (threadResult) {
+          threadResult.add(r);
+        }
+      });
+      dlThread.start();
+      boolean latched = inPause.await(5, java.util.concurrent.TimeUnit.SECONDS);
+      long cancelT0 = System.nanoTime();
+      dlThread.interrupt();
+      dlThread.join(5000L);
+      long cancelMs = (System.nanoTime() - cancelT0) / 1_000_000L;
+      AppUpdater.DownloadResult tc = threadResult.isEmpty() ? null : threadResult.get(0);
+      check(latched && tc != null && !tc.ok && "interrupted".equals(tc.error) && tc.attempts == 1
+              && cancelMs < 600L && !dstThreadCancel.exists()
+              && !new File(dstThreadCancel.getAbsolutePath() + ".part").exists(),
+          "v1.3.9 cancel: Thread.interrupt() wakes the 800 ms retry pause immediately ('interrupted', no .part, " + cancelMs + " ms)");
+
+      // D4. an unchecked Error (OOM) deletes the .part before it is rethrown (no retry).
+      File dstError = new File(dirV139, "PadFont-1.3.9-error.apk");
+      final int beforeErrOk = hitOf.apply("/okapk");
+      boolean errorRethrown = false;
+      try {
+        AppUpdater.downloadWithRetries(
+            base + "/okapk", dstError, 3, allowLocal, 3000, 3000, ms -> {
+            },
+            part -> {
+              new FileOutputStream(part).close();
+              throw new OutOfMemoryError("oom-test");
+            },
+            null);
+      } catch (OutOfMemoryError e) {
+        errorRethrown = "oom-test".equals(e.getMessage());
+      }
+      check(errorRethrown && !dstError.exists() && !new File(dstError.getAbsolutePath() + ".part").exists()
+              && hitOf.apply("/okapk") == beforeErrOk + 1,
+          "v1.3.9 audit: an Error during a download deletes the .part and is rethrown without a retry");
+
+      // D5. redirect hop (302 -> /okapk) is followed, disconnected and the final body is renamed.
+      File dstRedirect = new File(dirV139, "PadFont-1.3.9-redir.apk");
+      AppUpdater.DownloadResult redirected =
+          AppUpdater.downloadWithRetries(
+              base + "/redir", dstRedirect, 3, allowLocal, 3000, 3000, ms -> {
+              }, null);
+      check(redirected.ok && redirected.bytes == "OK-APK".length() && "OK-APK".equals(readText(dstRedirect))
+              && hitOf.apply("/redir") == 1 && !new File(dstRedirect.getAbsolutePath() + ".part").exists(),
+          "v1.3.9: a 302 download hop to a relative Location succeeds on the first try with no .part");
+
+      // D6. the public downloadToFile(url, dst, listener) seam holds the production GitHub-only
+      // URL policy (a 127.0.0.1 URL is refused before connecting, listener never fires).
+      File dstPublic = new File(dirV139, "PadFont-1.3.9-public.apk");
+      List<String> publicEvents = new ArrayList<>();
+      boolean publicDenied = false;
+      try {
+        AppUpdater.downloadToFile(base + "/flaky3", dstPublic, (r1, t1) -> publicEvents.add(r1 + "/" + t1));
+      } catch (IOException e) {
+        publicDenied = "disallowed download url".equals(e.getMessage());
+      }
+      check(publicDenied && publicEvents.isEmpty() && !dstPublic.exists()
+              && hitOf.apply("/flaky3") == 0
+              && !new File(dstPublic.getAbsolutePath() + ".part").exists(),
+          "v1.3.9: public downloadToFile(url, dst, RetryListener) keeps the GitHub-only policy and never connects to a refused URL");
+    }
+    File[] kids139 = dirV139.listFiles();
+    if (kids139 != null) for (File k : kids139) k.delete();
+    dirV139.delete();
+
+    // ---- v1.3.9 E. source contracts ----
+    String updaterV139 = read("src/dev/warage/padfont/AppUpdater.java");
+    String updateCheckV139 = read("src/dev/warage/padfont/UpdateCheck.java");
+    String historyV139 = read("src/dev/warage/padfont/UpdateHistory.java");
+    check(updaterV139.contains("USER_AGENT = \"PadFont/1.3.9\";")
+            && updaterV139.contains("interface RetryListener {")
+            && updaterV139.contains("void onRetry(int retry, int totalRetries);")
+            && updaterV139.contains("public static long downloadToFile(String url, File dst, RetryListener listener)")
+            && updaterV139.contains("RetryListener retryListener) {")
+            && updaterV139.contains("retryListener.onRetry(attempt, totalRetries);")
+            && updaterV139.contains("public static boolean isInterruptError(String error)")
+            && updaterV139.contains("if (t instanceof Error) {")
+            && updaterV139.contains("if (Thread.currentThread().isInterrupted()) throw new IOException(\"interrupted\");")
+            && updaterV139.contains("if (Thread.currentThread().isInterrupted()) {\n        return new DownloadResult(false, 0L, attempt, \"interrupted\");")
+            && updaterV139.contains("if (!handedOff) c.disconnect();"),
+        "v1.3.9 AppUpdater: RetryListener progress, interrupt cancel, Error .part cleanup and disconnect-on-every-path are wired");
+    check(updateCheckV139.contains("public static final long NO_DEADLINE = Long.MAX_VALUE;")
+            && updateCheckV139.contains("public static int hopTimeout(int configuredMs, long deadlineNanos, long nowNanos)")
+            && updateCheckV139.contains("leftNanos % 1_000_000L == 0L")
+            && updateCheckV139.contains("return nowNanos >= deadlineNanos;"),
+        "v1.3.9 UpdateCheck: overflow-safe expired()/remainingMs() and the nanosecond hopTimeout(deadline) overload exist");
+    check(historyV139.contains("public static final int MAX_RECORDS = 5;")
+            && historyV139.contains("public static final long MAX_ELAPSED_MS = 60000L;")
+            && historyV139.contains("public static final String[] FILTERS = {FILTER_ALL, FILTER_SUCCESS, FILTER_FAILURE};")
+            && historyV139.contains("public static String rateLine(List<Record> history)")
+            && historyV139.contains("public static String chipLabel(String filter, List<Record> history)")
+            && historyV139.contains("public static String emptyFilterText(String filter)")
+            && historyV139.contains("private static boolean isWordChar(char c)")
+            && historyV139.contains("private static final String[] GITHUB_HOSTS"),
+        "v1.3.9 UpdateHistory: 5 records, elapsed ms, counted filter chips, rate line and word-boundary HTTP classification exist");
+    for (String key : new String[] {"update_hist_elapsed", "update_hist_rate", "update_filter_all",
+        "update_filter_empty_ok", "update_filter_empty_fail", "update_history_more", "update_history_less",
+        "update_download_retry", "update_download_cancel_btn", "update_download_canceling",
+        "update_download_canceled", "a11y_chip_selected"}) {
+      check(Lang.hasKey(key) && !Lang.t("ko", key).equals(key) && !Lang.t("en", key).equals(key)
+              && !Lang.t("zh", key).equals(key) && !Lang.t("ja", key).equals(key)
+              && !Lang.t("ru", key).equals(key) && !Lang.t("th", key).equals(key),
+          "v1.3.9: Lang has the 6-language string " + key);
+    }
+    check("다시 시도 1/2 — 연결이 끊겨 다시 내려받는 중…".equals(Lang.format("ko", "update_download_retry", 1, 2))
+            && "Retry 2/2 — connection dropped, downloading again…".equals(Lang.format("en", "update_download_retry", 2, 2))
+            && "확인 기록 자세히".equals(Lang.t("ko", "update_history_more"))
+            && "전체".equals(Lang.t("ko", "update_filter_all")),
+        "v1.3.9: the retry progress sentence formats as '다시 시도 1/2 — 연결이 끊겨 다시 내려받는 중…' in all six languages");
 
     System.out.println("PASS: AppUpdater + manifest JVM tests (" + checks + " checks)");
   }

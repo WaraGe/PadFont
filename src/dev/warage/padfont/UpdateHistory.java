@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PadFont v1.3.6 → v1.3.7 — the last three update-check results (success/failure, time, classified reason),
-// per-failure next-step guidance and a failure-count summary, plus diagnostics text, pure Java.
+// PadFont v1.3.6 → v1.3.9 — the last five update-check results (success/failure, time, elapsed ms,
+// classified reason), per-failure next-step guidance, failure summary and success rate, 전체/성공/실패
+// filter chips with counts, plus diagnostics text, pure Java.
 package dev.warage.padfont;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -42,13 +44,33 @@ import java.util.Map;
  *       three failures a user can act on (offline · HTTP 403 · timed out), shown as a callout on
  *       the update card and popup; {@link #summaryLine(List)} condenses the stored records into
  *       one localized line (success/failure counts and per-reason counts).</li>
+ *   <li>v1.3.9 (PadCTS v1.3.10 · SmoothOS v0.5.0 · NextStop v0.1.29/v0.1.30 cross-patch):
+ *       {@link #MAX_RECORDS} is 5 (was 3); each record stores how long the check took in
+ *       milliseconds ({@link Record#elapsedMs}, JSON {@code "ms"}, {@link #MAX_ELAPSED_MS},
+ *       {@link #cleanElapsed(long)}, {@link #elapsedText(long)}) shown on the card line and in the
+ *       diagnostics report; {@link #rateLine(List)} gives the recent success-rate line
+ *       ({@code 최근 5건 중 성공 3건 (60%)}); {@link #FILTERS}, {@link #normalizeFilter(String)},
+ *       {@link #filterLabel(String)}, {@link #filter(List, String)}, {@link #emptyFilterText(String)},
+ *       {@link #count(List, String)} and {@link #chipLabel(String, List)} back the counted
+ *       전체/성공/실패 filter chips ({@code 전체 5 · 성공 3 · 실패 2}).</li>
+ *   <li>v1.3.9 audit (NextStop v0.1.29 · PadCTS v1.3.10 cross-patch): {@link #httpStatus(String)}
+ *       only reads a word-boundary {@code HTTP 400–599} ({@code myhttp 500} is refused) and HTTP is
+ *       checked before offline/timeout ({@code HTTP 403 / timed out} → HTTP 403); {@link
+ *       #isHostOnlyOffline(String)} treats a host-only DNS error ({@code api.github.com}) as
+ *       offline only when a GitHub host is really present (a separator-only string is not
+ *       offline).</li>
  * </ul>
  */
 public final class UpdateHistory {
   private UpdateHistory() {}
 
-  /** Entries kept for the card (three lines). */
-  public static final int MAX_RECORDS = 3;
+  /** v1.3.9: entries kept for the card (five lines; was three in v1.3.5–v1.3.8). */
+  public static final int MAX_RECORDS = 5;
+  /**
+   * v1.3.9: sane upper bound for a stored check elapsed time — the check itself is budgeted at
+   * {@link UpdateCheck#TOTAL_MS} (16 s), so anything past 60 s is a damaged value and is not shown.
+   */
+  public static final long MAX_ELAPSED_MS = 60000L;
   /** Longest failure reason on one line (surrogate-safe clip with an ellipsis). */
   public static final int MAX_ERROR_CHARS = 120;
   /** Stored history text longer than this is treated as damaged and not read. */
@@ -66,22 +88,60 @@ public final class UpdateHistory {
   /** Longest whole diagnostics report shared or copied (surrogate-safe clip with an ellipsis). */
   public static final int MAX_REPORT_CHARS = 2000;
 
+  /** v1.3.9: filter chip value — all records (unknown values normalize to this). */
+  public static final String FILTER_ALL = "all";
+  /** v1.3.9: filter chip value — successful checks only. */
+  public static final String FILTER_SUCCESS = "success";
+  /** v1.3.9: filter chip value — failed checks only. */
+  public static final String FILTER_FAILURE = "failure";
+  /** v1.3.9: the three filter chips in display order (전체 · 성공 · 실패). */
+  public static final String[] FILTERS = {FILTER_ALL, FILTER_SUCCESS, FILTER_FAILURE};
+
+  /** v1.3.9: GitHub hosts whose bare host name is a desktop-JVM UnknownHostException message. */
+  private static final String[] GITHUB_HOSTS = {
+    "api.github.com", "github.com", "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com"
+  };
+
   /** One check result. */
   public static final class Record {
     public final boolean ok;
     public final long atMs;
     public final String error;
+    /** v1.3.9: how long the check took in milliseconds (0 = not recorded / damaged). */
+    public final long elapsedMs;
 
     public Record(boolean ok, long atMs, String error) {
+      this(ok, atMs, error, 0L);
+    }
+
+    /** v1.3.9: a record with the check's elapsed time in milliseconds. */
+    public Record(boolean ok, long atMs, String error, long elapsedMs) {
       this.ok = ok;
       this.atMs = atMs;
       this.error = error == null ? "" : error;
+      this.elapsedMs = cleanElapsed(elapsedMs);
     }
 
     /** True only for a failed check with a reason. */
     public boolean hasError() {
       return !ok && !error.isEmpty();
     }
+  }
+
+  /** v1.3.9: a plausible elapsed time — strictly positive and at most {@link #MAX_ELAPSED_MS}, else 0. */
+  public static long cleanElapsed(long elapsedMs) {
+    return elapsedMs > 0L && elapsedMs <= MAX_ELAPSED_MS ? elapsedMs : 0L;
+  }
+
+  /**
+   * v1.3.9: localized elapsed-time fragment — {@code 1,234 ms}, or "" when the record has no sane
+   * elapsed time (old records, damaged values).
+   */
+  public static String elapsedText(long elapsedMs) {
+    long ms = cleanElapsed(elapsedMs);
+    if (ms <= 0L) return "";
+    return Lang.f("update_hist_elapsed", String.format(Locale.ROOT, "%,d", ms));
   }
 
   /** A sane stored/derived check time: 0 or below and anything past {@link #MAX_AT_MS} → 0. */
@@ -187,8 +247,11 @@ public final class UpdateHistory {
   }
 
   /**
-   * The first {@code HTTP <3-digit>} status code (400–599) in the cleaned reason — also matches
-   * the checker's {@code redirect HTTP 404} wording — or 0 when there is none.
+   * The first word-boundary {@code HTTP <3-digit>} status code (400–599) in the cleaned reason —
+   * also matches the checker's {@code redirect HTTP 404} wording — or 0 when there is none.
+   *
+   * <p>v1.3.9 audit (NextStop v0.1.29 · PadCTS v1.3.10 cross-patch): {@code myhttp 500} or
+   * {@code http_403} (inside a longer word) is not an HTTP status.
    */
   public static int httpStatus(String rawError) {
     String lower = sanitizeError(rawError).toLowerCase(Locale.ROOT);
@@ -196,6 +259,12 @@ public final class UpdateHistory {
     while (from < lower.length()) {
       int i = lower.indexOf("http ", from);
       if (i < 0) return 0;
+      // v1.3.9 audit: "http " inside a longer word ("myhttp 500") is not an HTTP status.
+      boolean wordStart = i == 0 || !isWordChar(lower.charAt(i - 1));
+      if (!wordStart) {
+        from = i + 5;
+        continue;
+      }
       int p = i + 5;
       if (p + 3 <= lower.length()) {
         char a = lower.charAt(p);
@@ -220,16 +289,20 @@ public final class UpdateHistory {
     return false;
   }
 
+  private static boolean isWordChar(char c) {
+    return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
+  }
+
   /**
    * True when the cleaned error text is nothing but this project's GitHub hosts (one or two of
    * them joined by the checker's " / " separator or spaces) — a DNS failure whose exception
-   * message is only the host name ({@code UnknownHostException: api.github.com}).
+   * message is only the host name ({@code UnknownHostException: api.github.com}). A separator-only
+   * string ({@code "/ , "}) has no host and is not offline (v1.3.9: the anyHost guard is pinned).
    */
   private static boolean isHostOnlyOffline(String lower) {
     boolean anyHost = false;
     String rest = lower;
-    for (String host : new String[] {"api.github.com", "github.com",
-        "objects.githubusercontent.com", "release-assets.githubusercontent.com"}) {
+    for (String host : GITHUB_HOSTS) {
       if (rest.contains(host)) {
         anyHost = true;
         rest = rest.replace(host, " ");
@@ -241,9 +314,10 @@ public final class UpdateHistory {
   }
 
   /**
-   * One localized card line: {@code 성공 · 12-29 17:40} or {@code 실패 · 12-29 17:40 — HTTP 403
-   * (한도 초과·접근 거부)}. A reason that matches no classification is shown as the cleaned text.
-   * When {@code timeText} is empty the time is omitted.
+   * One localized card line: {@code 성공 · 12-29 17:40 · 1,200 ms} or {@code 실패 · 12-29 17:40 ·
+   * 2,500 ms — HTTP 403 (한도 초과·접근 거부)}. v1.3.9: the check's elapsed time sits between the
+   * time and a failure reason and is omitted when the record has none. A reason that matches no
+   * classification is shown as the cleaned text. When {@code timeText} is empty the time is omitted.
    */
   public static String line(Record rec, String timeText) {
     if (rec == null) return "";
@@ -251,11 +325,98 @@ public final class UpdateHistory {
     StringBuilder sb = new StringBuilder();
     sb.append(Lang.t(rec.ok ? "update_hist_ok" : "update_hist_fail"));
     if (!t.isEmpty()) sb.append(" \u00b7 ").append(t);
+    String elapsed = elapsedText(rec.elapsedMs);
+    if (!elapsed.isEmpty()) sb.append(" \u00b7 ").append(elapsed);
     if (rec.hasError()) {
       String why = reasonLabel(rec.error);
       if (!why.isEmpty()) sb.append(" \u2014 ").append(why);
     }
     return sb.toString();
+  }
+
+  // ---------------------------------------------------------------- v1.3.9 filter chips + rate
+
+  /** v1.3.9: unknown filter values (including null) mean 전체. */
+  public static String normalizeFilter(String filter) {
+    if (FILTER_SUCCESS.equals(filter)) return FILTER_SUCCESS;
+    if (FILTER_FAILURE.equals(filter)) return FILTER_FAILURE;
+    return FILTER_ALL;
+  }
+
+  /** v1.3.9: localized filter chip name — 전체 · 성공 · 실패. */
+  public static String filterLabel(String filter) {
+    String f = normalizeFilter(filter);
+    if (FILTER_SUCCESS.equals(f)) return Lang.t("update_hist_ok");
+    if (FILTER_FAILURE.equals(f)) return Lang.t("update_hist_fail");
+    return Lang.t("update_filter_all");
+  }
+
+  /**
+   * v1.3.9: the records matching the filter (전체/성공/실패) in their original newest-first order;
+   * null lists and null records are skipped and an unknown filter means 전체.
+   */
+  public static List<Record> filter(List<Record> source, String filter) {
+    List<Record> out = new ArrayList<>();
+    if (source == null) return Collections.unmodifiableList(out);
+    String f = normalizeFilter(filter);
+    for (Record r : source) {
+      if (r == null) continue;
+      if (FILTER_SUCCESS.equals(f) && !r.ok) continue;
+      if (FILTER_FAILURE.equals(f) && r.ok) continue;
+      out.add(r);
+    }
+    return Collections.unmodifiableList(out);
+  }
+
+  /** v1.3.9: one-line empty note for a filter with no records (전체 gives ""). */
+  public static String emptyFilterText(String filter) {
+    String f = normalizeFilter(filter);
+    if (FILTER_SUCCESS.equals(f)) return Lang.t("update_filter_empty_ok");
+    if (FILTER_FAILURE.equals(f)) return Lang.t("update_filter_empty_fail");
+    return "";
+  }
+
+  /** v1.3.9: number of stored records matching the filter (null lists/records are not counted). */
+  public static int count(List<Record> source, String filter) {
+    if (source == null) return 0;
+    String f = normalizeFilter(filter);
+    int n = 0;
+    for (Record r : source) {
+      if (r == null) continue;
+      if (FILTER_SUCCESS.equals(f) && !r.ok) continue;
+      if (FILTER_FAILURE.equals(f) && r.ok) continue;
+      n++;
+    }
+    return n;
+  }
+
+  /** v1.3.9: filter chip label with its count — {@code 전체 5} · {@code 성공 3} · {@code 실패 2}. */
+  public static String chipLabel(String filter, List<Record> history) {
+    String f = normalizeFilter(filter);
+    return filterLabel(f) + " " + count(history, f);
+  }
+
+  /**
+   * v1.3.9: one-line recent success rate over the stored records (newest first, at most
+   * {@link #MAX_RECORDS}) — {@code 최근 5건 중 성공 3건 (60%)}. Null records are skipped; the
+   * percentage is rounded to the nearest integer (1/3 → 33%, 2/3 → 67%) and clamped to 0–100.
+   * Empty when there is no record.
+   */
+  public static String rateLine(List<Record> history) {
+    if (history == null) return "";
+    int total = 0;
+    int ok = 0;
+    for (Record r : history) {
+      if (r == null) continue;
+      if (total >= MAX_RECORDS) break;
+      total++;
+      if (r.ok) ok++;
+    }
+    if (total == 0) return "";
+    int pct = (int) Math.round(ok * 100.0 / total);
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+    return Lang.f("update_hist_rate", total, ok, pct);
   }
 
   // ---------------------------------------------------------------- v1.3.7 next action + summary
@@ -409,7 +570,10 @@ public final class UpdateHistory {
       boolean ok = (Boolean) okVal;
       Object errVal = m.get("error");
       String err = !ok && errVal instanceof String ? sanitizeError((String) errVal) : "";
-      out.add(new Record(ok, at, err));
+      // v1.3.9: the optional elapsed ms — wrong types, non-positive, fractional or over-cap
+      // values read as 0 (no elapsed shown); old records without "ms" stay valid.
+      long elapsedMs = cleanElapsed(wholeNumber(m.get("ms")));
+      out.add(new Record(ok, at, err, elapsedMs));
     }
     return out;
   }
@@ -438,10 +602,19 @@ public final class UpdateHistory {
    * a damaged old value is ignored.
    */
   public static String append(String raw, boolean ok, long atMs, String error) {
+    return append(raw, ok, atMs, error, 0L);
+  }
+
+  /**
+   * v1.3.9: the same append with the check's elapsed time in milliseconds (stored as "ms" only
+   * when sane and positive, 1..{@link #MAX_ELAPSED_MS}).
+   */
+  public static String append(
+      String raw, boolean ok, long atMs, String error, long elapsedMs) {
     List<Record> prev = parse(raw);
     List<Record> all = new ArrayList<>(MAX_RECORDS);
     if (atMs > 0L && atMs <= MAX_AT_MS) {
-      all.add(new Record(ok, atMs, ok ? "" : sanitizeError(error)));
+      all.add(new Record(ok, atMs, ok ? "" : sanitizeError(error), elapsedMs));
     }
     for (Record r : prev) {
       if (all.size() >= MAX_RECORDS) break;
@@ -454,7 +627,9 @@ public final class UpdateHistory {
       if (i > 0) b.append(',');
       b.append("{\"ok\":").append(r.ok)
           .append(",\"at\":").append(r.atMs)
-          .append(",\"error\":").append(jsonString(r.error)).append('}');
+          .append(",\"error\":").append(jsonString(r.error));
+      if (r.elapsedMs > 0L) b.append(",\"ms\":").append(r.elapsedMs);
+      b.append('}');
     }
     return b.append(']').toString();
   }

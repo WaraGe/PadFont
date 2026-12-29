@@ -50,7 +50,7 @@ public final class AppUpdater {
   public static final String RELEASES_TAG_BASE = "https://github.com/" + REPO + "/releases/tag/";
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
-  public static final String USER_AGENT = "PadFont/1.3.8";
+  public static final String USER_AGENT = "PadFont/1.3.9";
   public static final int TIMEOUT_MS = 8000;
   public static final int DOWNLOAD_READ_TIMEOUT_MS = 30000;
   public static final long MAX_APK_BYTES = 64L * 1024L * 1024L;
@@ -1139,6 +1139,24 @@ public final class AppUpdater {
     void sleep(long ms) throws InterruptedException;
   }
 
+  /**
+   * v1.3.9: download retry progress — called before each retry pause with the retry number
+   * (1..totalRetries) and the number of retries that will be attempted (DOWNLOAD_MAX_TRIES - 1 = 2),
+   * so the card can show "다시 시도 1/2".
+   */
+  interface RetryListener {
+    void onRetry(int retry, int totalRetries);
+  }
+
+  /**
+   * v1.3.9: true when a download failure is an interrupted (user-cancelled) download — the
+   * worker thread was interrupted while pausing between retries or while reading the body.
+   */
+  public static boolean isInterruptError(String error) {
+    if (error == null) return false;
+    return error.toLowerCase(Locale.ROOT).contains("interrupted");
+  }
+
   /** v1.3.8: opens the .part writer (tests inject an ENOSPC / short-write stream). */
   interface PartOpener {
     OutputStream open(File part) throws IOException;
@@ -1220,6 +1238,18 @@ public final class AppUpdater {
    * try, and an immediate stop on a full volume (ENOSPC) or any non-retryable failure.
    */
   public static long downloadToFile(String url, File dst) throws IOException {
+    return downloadToFile(url, dst, null);
+  }
+
+  /**
+   * v1.3.9: the same download with a retry-progress listener — before each retry pause the
+   * listener receives (retry 1/2, 2/2) so the update card can show "다시 시도 1/2". Cancelling
+   * the download interrupts the worker thread (Thread.interrupt()): the pause throws
+   * InterruptedException and the retry core returns the final error "interrupted" without
+   * leaving a .part file.
+   */
+  public static long downloadToFile(String url, File dst, RetryListener listener)
+      throws IOException {
     DownloadResult r =
         downloadWithRetries(
             url,
@@ -1229,7 +1259,8 @@ public final class AppUpdater {
             TIMEOUT_MS,
             DOWNLOAD_READ_TIMEOUT_MS,
             THREAD_SLEEPER,
-            FILE_PART_OPENER);
+            FILE_PART_OPENER,
+            listener);
     if (r.ok) return r.bytes;
     throw new IOException(r.error);
   }
@@ -1251,22 +1282,59 @@ public final class AppUpdater {
       int readTimeoutMs,
       Sleeper sleeper,
       PartOpener opener) {
+    return downloadWithRetries(
+        url, dst, maxTries, allowed, connectTimeoutMs, readTimeoutMs, sleeper, opener, null);
+  }
+
+  /**
+   * v1.3.9: the retry core with a retry-progress listener (null = none) and interruption cancel.
+   * An unchecked Error (for example OutOfMemoryError) deletes the .part file before it is
+   * rethrown, so a cancelled or failed download never leaves a partial file behind.
+   */
+  static DownloadResult downloadWithRetries(
+      String url,
+      File dst,
+      int maxTries,
+      java.util.function.Predicate<String> allowed,
+      int connectTimeoutMs,
+      int readTimeoutMs,
+      Sleeper sleeper,
+      PartOpener opener,
+      RetryListener retryListener) {
     final int tries = Math.max(1, maxTries);
+    final int totalRetries = Math.max(0, tries - 1);
     String lastError = "";
     for (int attempt = 1; attempt <= tries; attempt++) {
       File part = new File(dst.getAbsolutePath() + ".part");
       //noinspection ResultOfMethodCallIgnored
       part.delete();
+      // v1.3.9: a download cancelled before this attempt starts stops here (no new connection).
+      if (Thread.currentThread().isInterrupted()) {
+        return new DownloadResult(false, 0L, attempt, "interrupted");
+      }
       try {
         long bytes = downloadAttempt(url, dst, allowed, connectTimeoutMs, readTimeoutMs, opener);
         return new DownloadResult(true, bytes, attempt, "");
-      } catch (IOException e) {
-        lastError = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+      } catch (Throwable t) {
+        if (t instanceof Error) {
+          // v1.3.9 audit: an unchecked Error (OOM …) must not leave a .part behind either.
+          //noinspection ResultOfMethodCallIgnored
+          part.delete();
+          throw (Error) t;
+        }
+        lastError = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
       }
       //noinspection ResultOfMethodCallIgnored
       part.delete();
       if (isSpaceFailure(lastError) || !isRetryableDownloadError(lastError) || attempt >= tries) {
         return new DownloadResult(false, 0L, attempt, lastError);
+      }
+      // v1.3.9: tell the UI which retry is about to run ("다시 시도 1/2") before the pause.
+      if (retryListener != null) {
+        try {
+          retryListener.onRetry(attempt, totalRetries);
+        } catch (RuntimeException ignored) {
+        }
       }
       try {
         if (sleeper != null) sleeper.sleep(downloadRetryPauseMs(attempt));
@@ -1294,6 +1362,8 @@ public final class AppUpdater {
       throws IOException {
     String target = url;
     for (int hop = 0; hop < MAX_REDIRECT_HOPS; hop++) {
+      // v1.3.9: a cancelled download stops between redirect hops (no further connection).
+      if (Thread.currentThread().isInterrupted()) throw new IOException("interrupted");
       if (allowed == null) {
         if (!isAllowedDownloadUrl(target)) throw new IOException("disallowed download url");
       } else if (!allowed.test(target)) {
@@ -1314,6 +1384,9 @@ public final class AppUpdater {
         handedOff = true;
         return downloadToFile(c, dst, opener);
       } finally {
+        // v1.3.9 audit (NextStop v0.1.30 openFollowingRedirects parity): every non-return path
+        // (redirect hop, error status, exception while reading status/headers) disconnects here;
+        // the live 200 connection is disconnected inside downloadToFile's own finally.
         if (!handedOff) c.disconnect();
       }
     }
@@ -1345,6 +1418,8 @@ public final class AppUpdater {
         byte[] buf = new byte[64 * 1024];
         int n;
         while ((n = in.read(buf)) != -1) {
+          // v1.3.9: a cancelled download stops at the next chunk (Thread.interrupt() cancel).
+          if (Thread.currentThread().isInterrupted()) throw new IOException("interrupted");
           total += n;
           if (total > MAX_APK_BYTES) throw new IOException("APK is larger than 64 MB");
           out.write(buf, 0, n);

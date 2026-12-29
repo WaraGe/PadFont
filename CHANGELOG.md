@@ -2,6 +2,24 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.3.9 (2026-12-29) — 확인 기록 5건 · 건수 배지 필터 칩 · 최근 성공률 · 소요 시간(ms) · 다운로드 재시도 안내와 취소 · 팝업 확인 기록 자세히 + [진단 공유]·[기록 비우기] (정식)
+
+- **① 다운로드 재시도 진행 안내 + `[다운로드 취소]`**: 새 `AppUpdater.RetryListener.onRetry(retry, totalRetries)`(및 `downloadToFile(url, dst, listener)` 공개 오버로드)가 재시도 대기 전에 `1/2` → `2/2`로 불려 카드 상태 줄이 6개 언어로 `다시 시도 1/2 — 연결이 끊겨 다시 내려받는 중…`(`update_download_retry`)을 표시합니다. 다운로드 중 나타나는 `[다운로드 취소]`(`update_download_cancel_btn`)는 `UPDATE_DOWNLOAD_THREAD`를 `Thread.interrupt()`해 재시도 대기(`Thread.sleep`)를 즉시 깨우고 `.part`를 지운 채 `"interrupted"`로 끝냅니다(다음 연결 시도 없음, 취소 문구 `update_download_canceled`, 워커 `finally`에서 `Thread.interrupted()`로 플래그 정리).
+- **② 업데이트 팝업 정리**: 확인 기록을 접이식 **"확인 기록 자세히"**(`update_history_more`/`update_history_less`, prefs `update_history_open`) 아래로 넣고, 팝업에도 카드와 같은 **[진단 공유]**·**[기록 비우기]**(개수 확인 창, 비운 뒤 팝업 자동 다시 열기)를 전체 너비 열에 추가했습니다.
+- **③ 교차 패치 (`NextStop v0.1.30` · `PadCTS v1.3.10` · `SmoothOS v0.5.0`)**: `UpdateHistory.MAX_RECORDS` 3→5, `Record.elapsedMs`·`cleanElapsed`(1..60,000 ms)·`elapsedText`·JSON `"ms"`(확인 소요 시간을 카드 줄 `성공 · 12-29 17:40 · 1,234 ms`와 진단 보고서에 표시), 전체/성공/실패 필터 칩(`FILTERS`·`normalizeFilter`·`filterLabel`·`filter`·`emptyFilterText`·`count`·`chipLabel` → `전체 5 · 성공 3 · 실패 2`, `Views.filterChip` 48 dp·리플·TalkBack 선택 상태, prefs `update_check_history_filter`), 최근 성공률 1줄(`rateLine` → `최근 5건 중 성공 3건 (60%)`), `UpdateCheck.NO_DEADLINE`·나노초 정확 `expired`·오버플로 안전 `remainingMs`·새 `hopTimeout(configured, deadlineNanos, nowNanos)`(몫·나머지 올림).
+- **④ 심층 감사 수정**:
+  - **`httpStatus` 단어 경계**: `myhttp 500`·`http_403`을 상태 코드로 읽지 않도록 단어 시작만 인정(HTTP 우선 분류·호스트-only 오프라인 `anyHost` 가드 유지).
+  - **`expired` 1 ns 경계**: `remainingMs` 0 내림값 대신 `nowNanos >= deadlineNanos` 비교만 해 나노초 정확·오버플로 없음.
+  - **`downloadWithRetries` `Error` 처리**: `Throwable`을 잡아 `.part`를 지우고 `Error`는 다시 던집니다(재시도 없음). 리다이렉트 모든 비반환 경로에서 `if (!handedOff) c.disconnect();`로 연결 누수 방지.
+  - **실패 확인의 소요 시간**: `startCheck`가 워커 시작에서 `checkStartNanos`를 잡아 성공·실패 모두 `cleanElapsed`로 기록.
+  - **`[다음 행동]` 폴백**: 마지막 확인 실패인데 기록 쓰기가 빗나가 최신 기록이 이전 성공이면 `lastUpdateError`로 다음 행동을 채웁니다(카드·팝업).
+  - **필터/기록 정리**: `clearCheckHistory`가 `update_check_history_filter`도 제거, 기록이 비면 카드 렌더에서 필터 pref 제거, 팝업 비우기 뒤 자동 다시 열기.
+- **⑤ 문서·다국어**: README 6개 언어 + `GUIDE-v1.0.md` v1.3.9, 신규 문자열 12개 × 6개 언어.
+- 버전: `v1.3.9` (`versionName="1.3.9"`, `versionCode="53"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.3.8`→`PadFont/1.3.9` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
+- APK: `PadFont-1.3.9.apk` · 598,068 bytes = 598.07 KB = 0.60 MB · SHA-256 `89f6442986cd62cd8e045530c6ed4a63bab206c958e7613fcfb8c1b77aa6668c`.
+- 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 566 · Lang 4,323 · Guide 733 · AppUpdater+manifest 685 · UI model 1,890 · SliderTouchTest 49 · CompareSample 405 · font.sh 32 · CI 도우미 985 — 합계 9,668체크 (v1.3.8 9,438 → +230).
+- 릴리스 노트: [docs/releases/v1.3.9.md](docs/releases/v1.3.9.md)
+
 ## v1.3.8 (2026-12-29) — 업데이트 확인 16초 시간 예산 · 다운로드 3회 재시도·`.part` 정리 · 엄격 `.sha256`/`digest`/`reconcileSha` · 감사 수정 (정식)
 
 - **① 업데이트 다운로드 재시도(최대 3회, 800/1,600 ms) + `.part` 정리**: `AppUpdater.downloadToFile`을 순수 Java 다운로드 코어 `downloadWithRetries`/`downloadAttempt`/`DownloadResult`에 연결했습니다. 일시적 오류(네트워크·5xx·408/429·짧은 본문)는 800 ms → 1,600 ms 간격으로 최대 3회 다시 시도하고, 시도마다 `.part`를 새로 시작해 실패 시 지우며 성공 시 한 번의 rename으로 덮어씁니다. **ENOSPC(저장공간 부족)는 재시도 없이 첫 시도에서 즉시 중단**하고 `update_download_space` 문구를 보여 줍니다. 4xx·정책 거부(`disallowed download url`)·64 MB 초과·로컬 파일시스템 오류는 재시도하지 않습니다. 선언된 `Content-Length`가 64 MB를 넘으면 읽기 전에 거부하고, 본문이 선언 길이보다 짧으면 `short read`로 실패 처리합니다.

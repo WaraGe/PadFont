@@ -111,6 +111,12 @@ public final class MainActivity extends Activity {
   private static final String P_UPDATE_SHA_APK = "update_sha_apk";
   /** v1.3.5: last three update-check results as compact JSON (UpdateHistory). */
   private static final String P_UPDATE_HISTORY = "update_check_history";
+  /** v1.3.9: 전체/성공/실패 filter chip of the check history (ui prefs, cleared with the history). */
+  private static final String P_UPDATE_HISTORY_FILTER = "update_check_history_filter";
+  /** v1.3.9: whether the update popup's "확인 기록 자세히" section is expanded (ui prefs). */
+  private static final String P_UPDATE_HISTORY_OPEN = "update_history_open";
+  /** v1.3.9: the thread running the in-flight update download; [다운로드 취소] interrupts it. */
+  private static volatile Thread UPDATE_DOWNLOAD_THREAD;
   private static final long UPDATE_INTERVAL_MS = 24L * 60L * 60L * 1000L;
 
   private final RootRunner root = new RootRunner();
@@ -153,6 +159,9 @@ public final class MainActivity extends Activity {
 
   /** Result channel of the in-flight update download; every call lands on the main thread. */
   private interface UpdateDelivery {
+    /** v1.3.9: the download failed a try and will retry — retry 1..totalRetries ("다시 시도 1/2"). */
+    void onRetry(int retry, int totalRetries);
+
     /** The download finished and SHA-256 verification is starting (progress line). */
     void onVerifying();
 
@@ -1967,6 +1976,14 @@ public final class MainActivity extends Activity {
     boolean running = updateChecking || updateDownloading;
     checkBtn.setEnabled(!running);
     checkBtn.setAlpha(running ? 0.5f : 1f);
+    // v1.3.9: while a download (or its retry pause) runs, [다운로드 취소] interrupts the worker.
+    // The download stops at once (InterruptedException in the retry pause), removes its .part
+    // and leaves any earlier verified APK untouched.
+    if (updateDownloading) {
+      Button cancelDownloadBtn =
+          Views.button(upRow, Lang.t("update_download_cancel_btn"), this::cancelUpdateDownload);
+      cancelDownloadBtn.setContentDescription(Lang.t("update_download_cancel_btn"));
+    }
     // A newer release is already known (last check or before): give the install action its own
     // prominent button so dismissing the popup with "Later" never locks the user out of updating.
     if (lastUpdateHadNewer && !lastUpdateTag.isEmpty()) {
@@ -1995,17 +2012,61 @@ public final class MainActivity extends Activity {
     // v1.3.6 (PadCTS v1.3.7 · PadRemote v0.1.25 · PayCal v0.5.2 cross-patch): classified reason
     // lines, a count-checked [기록 비우기] button (clears only the history; the last result and
     // any pending APK stay) and the [진단 복사] / [진단 공유] full-width column.
+    // v1.3.9: five records, the recent success-rate line, counted 전체/성공/실패 filter chips
+    // (전체 5 · 성공 3 · 실패 2) and each line's elapsed ms.
+    final SharedPreferences uiPrefs = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
     java.util.List<UpdateHistory.Record> checkHistory = checkHistory();
+    // v1.3.9: no history means no chips — the filter pref is dropped so the next check starts
+    // from 전체 (the same reset [기록 비우기] does).
+    if (checkHistory.isEmpty() && uiPrefs.contains(P_UPDATE_HISTORY_FILTER)) {
+      uiPrefs.edit().remove(P_UPDATE_HISTORY_FILTER).apply();
+    }
     if (!checkHistory.isEmpty()) {
       Views.caption(body, Lang.f("update_history_title", checkHistory.size()));
+      // v1.3.9: recent success rate (최근 5건 중 성공 3건 (60%)) — always over the whole history.
+      String historyRate = UpdateHistory.rateLine(checkHistory);
+      if (!historyRate.isEmpty()) Views.caption(body, historyRate);
       // v1.3.7: one summary line (success/failure counts + per-reason counts) and a one-line
       // next step for the newest failure (offline · HTTP 403 · timed out).
       String historySummary = UpdateHistory.summaryLine(checkHistory);
       if (!historySummary.isEmpty()) Views.caption(body, historySummary);
-      for (UpdateHistory.Record rec : checkHistory) {
+      // v1.3.9: 전체/성공/실패 filter chips with counts — kept in the ui prefs across rotation,
+      // theme and language changes; they flow onto a second line in a 360 dp window.
+      final String currentFilter =
+          UpdateHistory.normalizeFilter(safeStringPref(uiPrefs, P_UPDATE_HISTORY_FILTER, ""));
+      ViewGroup filterRow = Views.chipFlow(this);
+      for (String f : UpdateHistory.FILTERS) {
+        filterRow.addView(
+            Views.filterChip(
+                this,
+                UpdateHistory.chipLabel(f, checkHistory),
+                f.equals(currentFilter),
+                () -> {
+                  if (f.equals(
+                      UpdateHistory.normalizeFilter(
+                          safeStringPref(uiPrefs, P_UPDATE_HISTORY_FILTER, "")))) return;
+                  uiPrefs.edit().putString(P_UPDATE_HISTORY_FILTER, f).apply();
+                  if (Tabs.SETTINGS.equals(tab)) render();
+                }));
+      }
+      LinearLayout.LayoutParams filterParams = new LinearLayout.LayoutParams(-1, -2);
+      filterParams.setMargins(0, Views.dp(this, UiSpec.GROUP_GAP), 0, 0);
+      body.addView(filterRow, filterParams);
+      java.util.List<UpdateHistory.Record> shownHistory =
+          UpdateHistory.filter(checkHistory, currentFilter);
+      if (shownHistory.isEmpty()) {
+        Views.caption(body, UpdateHistory.emptyFilterText(currentFilter));
+      }
+      for (UpdateHistory.Record rec : shownHistory) {
         Views.caption(body, "\u2022 " + UpdateHistory.line(rec, formatHistoryTime(rec.atMs)));
       }
       String nextAction = UpdateHistory.nextAction(checkHistory.get(0));
+      // v1.3.9 audit: when the last check failed but its history write did not land, the newest
+      // stored record can still be an older success — fall back to the last error so the
+      // [다음 행동] callout is not lost.
+      if (nextAction.isEmpty() && lastUpdateCheckMs > 0L && !lastUpdateOk) {
+        nextAction = UpdateHistory.nextAction(lastUpdateError);
+      }
       if (!nextAction.isEmpty()) {
         Views.callout(body, Views.Tone.WARNING, Lang.t("update_next_title"), nextAction);
       }
@@ -2033,7 +2094,6 @@ public final class MainActivity extends Activity {
     // release-notes toggle and its version marker only mean something while a newer release is
     // known. Once that release is installed (no newer version), both are dropped so the next
     // release starts collapsed again; a different release clears the previous expand state.
-    final SharedPreferences uiPrefs = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
     if (!(lastUpdateHadNewer && !lastUpdateTag.isEmpty())) {
       clearNotesToggle(uiPrefs);
       notesExpanded = false;
@@ -2327,10 +2387,16 @@ public final class MainActivity extends Activity {
    * edits are thread-safe and a prefs failure never throws).
    */
   private void recordCheckHistory(boolean ok, long atMs, String error) {
+    recordCheckHistory(ok, atMs, error, 0L);
+  }
+
+  /** v1.3.9: the same append with the check's elapsed time in milliseconds (stored as "ms"). */
+  private void recordCheckHistory(boolean ok, long atMs, String error, long elapsedMs) {
     try {
       SharedPreferences p = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
       String updated =
-          UpdateHistory.append(safeStringPref(p, P_UPDATE_HISTORY, ""), ok, atMs, ok ? "" : error);
+          UpdateHistory.append(
+              safeStringPref(p, P_UPDATE_HISTORY, ""), ok, atMs, ok ? "" : error, elapsedMs);
       if (!updated.isEmpty()) p.edit().putString(P_UPDATE_HISTORY, updated).apply();
     } catch (RuntimeException ignored) {
     }
@@ -2346,6 +2412,8 @@ public final class MainActivity extends Activity {
       getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE)
           .edit()
           .remove(P_UPDATE_HISTORY)
+          // v1.3.9: clearing the history also resets the 전체/성공/실패 filter chip.
+          .remove(P_UPDATE_HISTORY_FILTER)
           .apply();
     } catch (RuntimeException ignored) {
     }
@@ -2357,6 +2425,14 @@ public final class MainActivity extends Activity {
    * wrong number of entries.
    */
   private void confirmClearCheckHistory() {
+    confirmClearCheckHistory(null);
+  }
+
+  /**
+   * v1.3.9: the same confirmation with a continuation — the update popup reopens itself after
+   * the history was cleared so the cleared state shows there right away.
+   */
+  private void confirmClearCheckHistory(final Runnable onCleared) {
     final int count = checkHistory().size();
     if (count <= 0) return;
     new AlertDialog.Builder(this)
@@ -2370,6 +2446,7 @@ public final class MainActivity extends Activity {
               Toast.makeText(this, Lang.t("update_history_cleared_toast"), Toast.LENGTH_SHORT)
                   .show();
               if (Tabs.SETTINGS.equals(tab)) render();
+              if (onCleared != null) onCleared.run();
             })
         .show();
   }
@@ -2382,11 +2459,17 @@ public final class MainActivity extends Activity {
    */
   private String buildUpdateDiagnostics() {
     String lastLine;
+    // v1.3.9: the newest history record carries the last check's elapsed ms.
+    java.util.List<UpdateHistory.Record> hist = checkHistory();
     if (lastUpdateCheckMs <= 0L) {
       lastLine = Lang.t("update_diag_never_checked");
     } else {
       StringBuilder sb = new StringBuilder(formatCheckTime(lastUpdateCheckMs));
       sb.append(" \u00b7 ").append(Lang.t(lastUpdateOk ? "update_hist_ok" : "update_hist_fail"));
+      if (!hist.isEmpty() && hist.get(0) != null && hist.get(0).atMs == lastUpdateCheckMs) {
+        String elapsed = UpdateHistory.elapsedText(hist.get(0).elapsedMs);
+        if (!elapsed.isEmpty()) sb.append(" \u00b7 ").append(elapsed);
+      }
       if (!lastUpdateOk && lastUpdateError != null && !lastUpdateError.isEmpty()) {
         sb.append(" \u2014 ").append(UpdateHistory.reasonLabel(lastUpdateError));
       }
@@ -4265,6 +4348,9 @@ public final class MainActivity extends Activity {
       UPDATE_CHECK_WORKER.execute(
           () -> {
           AppUpdater.Result res;
+          // v1.3.9: how long this check took (monotonic clock, success or failure) — stored with
+          // the history record and shown on the card line and in the diagnostics report.
+          final long checkStartNanos = System.nanoTime();
           try {
             try {
               res = AppUpdater.checkLatest(current);
@@ -4277,9 +4363,13 @@ public final class MainActivity extends Activity {
               res = AppUpdater.Result.failure(err);
             }
             // v1.3.5: every finished check (manual, launch popup, silent daily, check-then-install
-            // and a runtime failure) is kept in the three-line history before delivery, so it is
+            // and a runtime failure) is kept in the five-line history before delivery, so it is
             // recorded even when no screen is left to receive the result.
-            recordCheckHistory(res.ok, System.currentTimeMillis(), res.ok ? "" : res.error);
+            // v1.3.9: the check's elapsed ms is stored in the same record.
+            final long elapsedMs =
+                UpdateHistory.cleanElapsed((System.nanoTime() - checkStartNanos) / 1_000_000L);
+            recordCheckHistory(
+                res.ok, System.currentTimeMillis(), res.ok ? "" : res.error, elapsedMs);
           } catch (Throwable fatal) {
             // v1.3.6 audit: nothing done before delivery (even an unexpected Error) may leave the
             // single-flight slot RUNNING forever — a later [check now] would be silently ignored.
@@ -4536,18 +4626,37 @@ public final class MainActivity extends Activity {
         Views.caption(box, Lang.f("update_pending_signer_fingerprint", pendingApkSignerFp));
       }
     }
-    // v1.3.7: the popup carries the same last-three check history as the card (summary line,
-    // three classified lines, a next-step callout for the newest failure) plus [진단 복사] so a
-    // check that just ran from the launch popup can be diagnosed without opening Settings.
-    java.util.List<UpdateHistory.Record> dialogHistory = checkHistory();
+    // v1.3.7: the popup carries the same check history as the card (summary line, classified
+    // lines, a next-step callout for the newest failure) plus [진단 복사] so a check that just ran
+    // from the launch popup can be diagnosed without opening Settings.
+    // v1.3.9: the history sits behind a collapsible "확인 기록 자세히" toggle (state kept in
+    // update_history_open) and the popup offers the same [진단 공유] · [기록 비우기](확인 창)
+    // actions as the card, full-width column like [진단 복사].
+    final java.util.List<UpdateHistory.Record> dialogHistory = checkHistory();
+    final boolean historyOpen = safeBoolPref(uiPrefs, P_UPDATE_HISTORY_OPEN, false);
     if (!dialogHistory.isEmpty()) {
+      Views.button(
+          Views.buttonColumn(box),
+          Lang.t(historyOpen ? "update_history_less" : "update_history_more"),
+          () -> {
+            uiPrefs.edit().putBoolean(P_UPDATE_HISTORY_OPEN, !historyOpen).apply();
+            if (holder[0] != null) holder[0].dismiss();
+            showUpdateDialog(rel, currentVersion);
+          });
+    }
+    if (!dialogHistory.isEmpty() && historyOpen) {
       Views.caption(box, Lang.f("update_history_title", dialogHistory.size()));
+      String dialogRate = UpdateHistory.rateLine(dialogHistory);
+      if (!dialogRate.isEmpty()) Views.caption(box, dialogRate);
       String dialogSummary = UpdateHistory.summaryLine(dialogHistory);
       if (!dialogSummary.isEmpty()) Views.caption(box, dialogSummary);
       for (UpdateHistory.Record rec : dialogHistory) {
         Views.caption(box, "\u2022 " + UpdateHistory.line(rec, formatHistoryTime(rec.atMs)));
       }
       String dialogNext = UpdateHistory.nextAction(dialogHistory.get(0));
+      if (dialogNext.isEmpty() && lastUpdateCheckMs > 0L && !lastUpdateOk) {
+        dialogNext = UpdateHistory.nextAction(lastUpdateError);
+      }
       if (!dialogNext.isEmpty()) {
         Views.callout(box, Views.Tone.WARNING, Lang.t("update_next_title"), dialogNext);
       }
@@ -4558,6 +4667,26 @@ public final class MainActivity extends Activity {
         Views.button(
             Views.buttonColumn(box), Lang.t("update_diag_copy_btn"), this::copyUpdateDiagnostics);
     dialogDiagCopy.setContentDescription(Lang.t("update_diag_copy_a11y"));
+    // v1.3.9: [진단 공유] · [기록 비우기](확인 창) match the card's actions inside the popup;
+    // clearing the history reopens the popup so the cleared state shows there right away.
+    Button dialogDiagShare =
+        Views.button(
+            Views.buttonColumn(box), Lang.t("update_diag_share_btn"), this::shareUpdateDiagnostics);
+    dialogDiagShare.setContentDescription(Lang.t("update_diag_share_a11y"));
+    if (!dialogHistory.isEmpty()) {
+      Button dialogClearHistory =
+          Views.button(
+              Views.buttonColumn(box),
+              Lang.t("update_history_clear_btn"),
+              () ->
+                  confirmClearCheckHistory(
+                      () -> {
+                        if (holder[0] != null) holder[0].dismiss();
+                        showUpdateDialog(rel, currentVersion);
+                      }));
+      dialogClearHistory.setContentDescription(
+          Lang.f("update_history_clear_a11y", dialogHistory.size()));
+    }
     // v1.3.5 (SmoothOS v0.4.4 · PadCTS v1.3.4 cross-patch): the popup now carries the same
     // two-row release-page buttons as the update card — [Open release page] on its own full-width
     // row and [Copy address] · [Share] on the second row. Every handler re-checks the page rule.
@@ -4635,6 +4764,8 @@ public final class MainActivity extends Activity {
     try {
       UPDATE_DOWNLOAD_WORKER.execute(
           () -> {
+          final Thread self = Thread.currentThread();
+          UPDATE_DOWNLOAD_THREAD = self;
           final File dir = new File(app.getCacheDir(), "updates");
           File apk = new File(dir, apkName);
           boolean ok = false;
@@ -4664,7 +4795,18 @@ public final class MainActivity extends Activity {
             String expected = AppUpdater.reconcileSha(digest, shaText);
             if (expected == null) throw new IOException(Lang.t("update_no_asset"));
 
-            AppUpdater.downloadToFile(rel.apkUrl, apk);
+            // v1.3.9: retry progress ("다시 시도 1/2") goes to whichever screen owns the callback
+            // right now; the same worker thread can be interrupted by [다운로드 취소].
+            AppUpdater.downloadToFile(
+                rel.apkUrl,
+                apk,
+                (retry, totalRetries) -> {
+                  final UpdateDelivery running = UPDATE_DOWNLOAD.peek();
+                  UPDATE_MAIN.post(
+                      () -> {
+                        if (running != null) running.onRetry(retry, totalRetries);
+                      });
+                });
             // Progress goes to whichever screen owns the callback right now (nil when the
             // screen is gone and nobody adopted the flight yet).
             final UpdateDelivery running = UPDATE_DOWNLOAD.peek();
@@ -4690,12 +4832,23 @@ public final class MainActivity extends Activity {
             // v1.3.8: a full cache volume (ENOSPC) is reported with its own sentence — the retry
             // loop stops at once, and the raw OS error ("write failed: ENOSPC ...") never reaches
             // the card.
-            message =
-                AppUpdater.isSpaceFailure(msg)
-                    ? Lang.t("update_download_space")
-                    : Lang.f("update_download_failed", msg);
+            // v1.3.9: a user-cancelled download (worker interrupted by [다운로드 취소]) is not an
+            // error — show the canceled sentence instead of the internal "interrupted".
+            if (AppUpdater.isInterruptError(msg)) {
+              message = Lang.t("update_download_canceled");
+            } else {
+              message =
+                  AppUpdater.isSpaceFailure(msg)
+                      ? Lang.t("update_download_space")
+                      : Lang.f("update_download_failed", msg);
+            }
             apk = null;
             ok = false;
+          } finally {
+            // v1.3.9: clear the interrupt flag so the pooled worker thread stays reusable, and
+            // forget this thread reference unless a newer download already took it over.
+            Thread.interrupted();
+            if (UPDATE_DOWNLOAD_THREAD == self) UPDATE_DOWNLOAD_THREAD = null;
           }
           // v1.1.7: mark the flight deliverable first, then take the callback on the main
           // thread. A screen recreated in between still adopts and receives this result.
@@ -4737,8 +4890,30 @@ public final class MainActivity extends Activity {
     UPDATE_DOWNLOAD.adopt(updateDelivery());
   }
 
+  /**
+   * v1.3.9: [다운로드 취소] — interrupts the download worker. The retry pause wakes up with
+   * InterruptedException (and the body/redirect loops notice the flag at the next step), so the
+   * download ends as "interrupted" with its .part removed and any earlier verified APK untouched.
+   */
+  private void cancelUpdateDownload() {
+    if (!updateDownloading) return;
+    updateMessage = Lang.t("update_download_canceling");
+    saveUpdateState();
+    if (Tabs.SETTINGS.equals(tab)) render();
+    final Thread t = UPDATE_DOWNLOAD_THREAD;
+    if (t != null) t.interrupt();
+  }
+
   private UpdateDelivery updateDelivery() {
     return new UpdateDelivery() {
+      @Override
+      public void onRetry(int retry, int totalRetries) {
+        if (isDestroyed() || isFinishing()) return;
+        // v1.3.9: the retry pause is running — show "다시 시도 1/2" (6 languages).
+        updateMessage = Lang.f("update_download_retry", retry, totalRetries);
+        if (Tabs.SETTINGS.equals(tab)) render();
+      }
+
       @Override
       public void onVerifying() {
         if (isDestroyed() || isFinishing()) return;

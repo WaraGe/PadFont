@@ -587,7 +587,7 @@ public final class UiModelTest {
     // Order inside startUpdate: download -> verify -> beginInstall (compatibility -> permission -> installer).
     // (onResume also calls beginInstall(apk) when returning from the permission screen, so the
     //  check looks for the call after the verify step rather than the first match in the file.)
-    int dl = main.indexOf("AppUpdater.downloadToFile(rel.apkUrl, apk)");
+    int dl = main.indexOf("AppUpdater.downloadToFile(");
     int verify = main.indexOf("AppUpdater.verifySha256(apk, expected)");
     int install = verify > 0 ? main.indexOf("beginInstall(apk);", verify) : -1;
     check(dl > 0 && verify > dl && install > verify,
@@ -838,9 +838,9 @@ public final class UiModelTest {
 
     // ---- 9. v1.2.8 version + documentation coherence (v1.2.7 history kept) ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.3.8\"")
-            && manifest.contains("android:versionCode=\"52\""),
-        "manifest is v1.3.8 / versionCode 52");
+    check(manifest.contains("android:versionName=\"1.3.9\"")
+            && manifest.contains("android:versionCode=\"53\""),
+        "manifest is v1.3.9 / versionCode 53");
     String changelog = read("CHANGELOG.md");
     check(changelog.contains("## v1.3.8") && changelog.contains("## v1.3.7") && changelog.contains("## v1.3.6") && changelog.contains("## v1.3.5") && changelog.contains("## v1.3.4") && changelog.contains("## v1.3.3") && changelog.contains("## v1.3.2") && changelog.contains("## v1.3.1") && changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
             && changelog.contains("## v1.2.5") && changelog.contains("## v1.2.4")
@@ -917,16 +917,16 @@ public final class UiModelTest {
     boolean readmesOk = true;
     for (String path : readmePaths) {
       String r = read(path);
-      if (!r.contains("v1.3.8") || !r.contains("CHANGELOG.md")
-          || !r.contains("releases/v1.3.8.md") || !r.contains("OPD2515"))
+      if (!r.contains("v1.3.9") || !r.contains("CHANGELOG.md")
+          || !r.contains("releases/v1.3.9.md") || !r.contains("OPD2515"))
         readmesOk = false;
     }
-    check(readmesOk, "all six READMEs + GUIDE carry the v1.3.8 summary, the CHANGELOG link and the v1.3.8 release notes link");
+    check(readmesOk, "all six READMEs + GUIDE carry the v1.3.9 summary, the CHANGELOG link and the v1.3.9 release notes link");
     String readmeKo = read("README.md");
     check(readmeKo.contains("한국어") && readmeKo.contains("English") && readmeKo.contains("简体中文")
             && readmeKo.contains("繁體中文") && readmeKo.contains("日本語") && readmeKo.contains("ไทย")
-            && readmeKo.contains("v1.3.8"),
-        "README.md keeps the 6-language switch links and carries v1.3.8");
+            && readmeKo.contains("v1.3.9"),
+        "README.md keeps the 6-language switch links and carries v1.3.9");
 
     // ---- 10. v1.2: launch popup ON/OFF + snooze + re-create guard, transparency slider ----
     // The old v1.1 behaviour (daily-only check, silent check showing the dialog however it was
@@ -2669,6 +2669,132 @@ public final class UiModelTest {
             && notes138.contains("downloadWithRetries") && notes138.contains("reconcileSha")
             && notes138.contains("update_download_space") && notes138.contains("v1.3.9"),
         "docs/releases/v1.3.8.md exists and records the 16 s budget, download retries, strict sha, audit fixes, the APK and v1.3.9 candidates");
+
+    // ---- v1.3.9: five records, counted filter chips, success rate, elapsed ms, retry progress + cancel, popup actions ----
+    String mainV139 = read("src/dev/warage/padfont/MainActivity.java");
+    String viewsV139 = read("src/dev/warage/padfont/Views.java");
+    String cardV139 = methodBody(mainV139, "private void buildUpdateCard(LinearLayout body)");
+    check(cardV139.contains("private static final String P_UPDATE_HISTORY_FILTER") == false
+            && mainV139.contains("private static final String P_UPDATE_HISTORY_FILTER = \"update_check_history_filter\";")
+            && mainV139.contains("private static final String P_UPDATE_HISTORY_OPEN = \"update_history_open\";")
+            && cardV139.contains("if (checkHistory.isEmpty() && uiPrefs.contains(P_UPDATE_HISTORY_FILTER))")
+            && cardV139.contains("String historyRate = UpdateHistory.rateLine(checkHistory);")
+            && cardV139.contains("if (!historyRate.isEmpty()) Views.caption(body, historyRate);")
+            && cardV139.contains("final String currentFilter =\n          UpdateHistory.normalizeFilter(safeStringPref(uiPrefs, P_UPDATE_HISTORY_FILTER, \"\"));")
+            && cardV139.contains("for (String f : UpdateHistory.FILTERS)")
+            && cardV139.contains("UpdateHistory.chipLabel(f, checkHistory)")
+            && cardV139.contains("Views.filterChip(")
+            && cardV139.contains("java.util.List<UpdateHistory.Record> shownHistory =\n          UpdateHistory.filter(checkHistory, currentFilter);")
+            && cardV139.contains("UpdateHistory.emptyFilterText(currentFilter)")
+            && cardV139.contains("for (UpdateHistory.Record rec : shownHistory) {")
+            && cardV139.contains("if (nextAction.isEmpty() && lastUpdateCheckMs > 0L && !lastUpdateOk) {")
+            && cardV139.contains("nextAction = UpdateHistory.nextAction(lastUpdateError);")
+            && cardV139.contains("Views.button(upRow, Lang.t(\"update_download_cancel_btn\"), this::cancelUpdateDownload)"),
+        "v1.3.9 card: 5-record rate line, counted 전체/성공/실패 filter chips (kept/reset in prefs), filtered lines, next-action fallback and [다운로드 취소]");
+    check(mainV139.contains("private void clearCheckHistory()")
+            && mainV139.contains(".remove(P_UPDATE_HISTORY_FILTER)")
+            && mainV139.contains("private void confirmClearCheckHistory(final Runnable onCleared)")
+            && mainV139.contains("if (onCleared != null) onCleared.run();")
+            && mainV139.contains("confirmClearCheckHistory(null);")
+            && mainV139.contains("private void recordCheckHistory(boolean ok, long atMs, String error, long elapsedMs)")
+            && mainV139.contains("UpdateHistory.append(\n              safeStringPref(p, P_UPDATE_HISTORY, \"\"), ok, atMs, ok ? \"\" : error, elapsedMs);")
+            && mainV139.contains("final long checkStartNanos = System.nanoTime();")
+            && mainV139.contains("UpdateHistory.cleanElapsed((System.nanoTime() - checkStartNanos) / 1_000_000L)")
+            && mainV139.contains("recordCheckHistory(\n                res.ok, System.currentTimeMillis(), res.ok ? \"\" : res.error, elapsedMs);")
+            && mainV139.contains("String elapsed = UpdateHistory.elapsedText(hist.get(0).elapsedMs);")
+            && mainV139.contains("if (!hist.isEmpty() && hist.get(0) != null && hist.get(0).atMs == lastUpdateCheckMs) {"),
+        "v1.3.9 elapsed ms: the check worker measures it on success/failure, stores it in the record and the diagnostics last-check line shows it; clearing the history resets the filter");
+    String dialogV139 = methodBody(mainV139, "private void showUpdateDialog(final AppUpdater.Release rel, String currentVersion)");
+    check(dialogV139.contains("final boolean historyOpen = safeBoolPref(uiPrefs, P_UPDATE_HISTORY_OPEN, false);")
+            && dialogV139.contains("Lang.t(historyOpen ? \"update_history_less\" : \"update_history_more\")")
+            && dialogV139.contains("uiPrefs.edit().putBoolean(P_UPDATE_HISTORY_OPEN, !historyOpen).apply();")
+            && dialogV139.contains("if (!dialogHistory.isEmpty() && historyOpen) {")
+            && dialogV139.contains("String dialogRate = UpdateHistory.rateLine(dialogHistory);")
+            && dialogV139.contains("if (dialogNext.isEmpty() && lastUpdateCheckMs > 0L && !lastUpdateOk) {")
+            && dialogV139.contains("Lang.t(\"update_diag_share_btn\"), this::shareUpdateDiagnostics")
+            && dialogV139.contains("dialogDiagShare.setContentDescription(Lang.t(\"update_diag_share_a11y\"));")
+            && dialogV139.contains("Lang.t(\"update_history_clear_btn\")")
+            && dialogV139.contains("confirmClearCheckHistory(\n                      () -> {")
+            && dialogV139.contains("dialogClearHistory.setContentDescription(\n          Lang.f(\"update_history_clear_a11y\", dialogHistory.size()));"),
+        "v1.3.9 popup: collapsible '확인 기록 자세히' section (update_history_open), [진단 공유] and [기록 비우기](확인 창) with the card's a11y descriptions");
+    String startUpdateV139 = methodBody(mainV139, "private void startUpdate(final AppUpdater.Release rel)");
+    String deliveryV139 = methodBody(mainV139, "private UpdateDelivery updateDelivery()");
+    check(startUpdateV139.contains("final Thread self = Thread.currentThread();")
+            && startUpdateV139.contains("UPDATE_DOWNLOAD_THREAD = self;")
+            && startUpdateV139.contains("(retry, totalRetries) -> {")
+            && startUpdateV139.contains("if (running != null) running.onRetry(retry, totalRetries);")
+            && startUpdateV139.contains("if (AppUpdater.isInterruptError(msg)) {")
+            && startUpdateV139.contains("message = Lang.t(\"update_download_canceled\");")
+            && startUpdateV139.contains("Thread.interrupted();")
+            && startUpdateV139.contains("if (UPDATE_DOWNLOAD_THREAD == self) UPDATE_DOWNLOAD_THREAD = null;")
+            && mainV139.contains("private void cancelUpdateDownload()")
+            && mainV139.contains("updateMessage = Lang.t(\"update_download_canceling\");")
+            && mainV139.contains("if (t != null) t.interrupt();")
+            && deliveryV139.contains("public void onRetry(int retry, int totalRetries)")
+            && deliveryV139.contains("updateMessage = Lang.f(\"update_download_retry\", retry, totalRetries);"),
+        "v1.3.9 download: retry progress ('다시 시도 1/2') from the worker to the card, [다운로드 취소] interrupts the worker thread, 'interrupted' maps to the canceled sentence and the interrupt flag is cleared for the pooled thread");
+    check(viewsV139.contains("static TextView filterChip(Context c, String label, boolean selected, Runnable onClick)")
+            && viewsV139.contains("Lang.f(\"a11y_chip_selected\", label)")
+            && viewsV139.contains("t.setSelected(selected);")
+            && viewsV139.contains("t.setMinHeight(dp(c, UiSpec.TOUCH_MIN));")
+            && viewsV139.contains("R.color.op_primary_container") && viewsV139.contains("R.color.op_outline"),
+        "v1.3.9 Views.filterChip: 48 dp touch, selected state + TalkBack description, ripple and outline/interior palette");
+    for (String key : new String[] {"update_hist_elapsed", "update_hist_rate", "update_filter_all",
+        "update_filter_empty_ok", "update_filter_empty_fail", "update_history_more", "update_history_less",
+        "update_download_retry", "update_download_cancel_btn", "update_download_canceling",
+        "update_download_canceled", "a11y_chip_selected"}) {
+      check(Lang.hasKey(key) && !Lang.t("ko", key).equals(key) && !Lang.t("en", key).equals(key)
+              && !Lang.t("zh", key).equals(key) && !Lang.t("ja", key).equals(key)
+              && !Lang.t("ru", key).equals(key) && !Lang.t("th", key).equals(key),
+          "v1.3.9: Lang has the 6-language string " + key);
+    }
+    // 360 dp / 1.15× font budgets: a counted filter chip (caption 12 sp + 16 dp × 2 horizontal padding +
+    // 8 dp right margin) stays on one line, the new full-width labels fit a 360 dp card, and a
+    // history line with elapsed ms still wraps to at most 2 lines.
+    double widestChip = 0;
+    String widestChipName = "";
+    for (String code : Lang.CODES) {
+      for (String f : new String[] {"all", "success", "failure"}) {
+        String label = Lang.t(code, "all".equals(f) ? "update_filter_all" : "success".equals(f) ? "update_hist_ok" : "update_hist_fail") + " 5";
+        double w = estWidthDp(label, 12f) * 1.15 + 2 * UiSpec.TWO + UiSpec.GROUP_GAP;
+        if (w > widestChip) {
+          widestChip = w;
+          widestChipName = code + ":" + label;
+        }
+      }
+    }
+    check(widestChip <= NarrowLayout.cardContentWidthDp(360),
+        "v1.3.9 budget: every counted filter chip fits the 360 dp card on one line (" + Math.round(widestChip)
+            + "dp " + widestChipName + " ≤ " + Math.round(NarrowLayout.cardContentWidthDp(360)) + "dp)");
+    for (String key : new String[] {"update_download_cancel_btn", "update_download_retry", "update_download_canceled",
+        "update_history_more", "update_history_less", "update_hist_rate"}) {
+      double widest = 0;
+      String widestName = "";
+      for (String code : Lang.CODES) {
+        String text = Lang.format(code, key, 2, 2, 99);
+        double w = estWidthDp(text, 13f) * 1.15;
+        if (w > widest) {
+          widest = w;
+          widestName = code;
+        }
+      }
+      int lines = (int) Math.ceil(widest / Math.max(1.0, NarrowLayout.cardContentWidthDp(360)));
+      check(lines <= 2, "v1.3.9 budget: " + key + " wraps to at most 2 caption lines at 360 dp 1.15× (widest "
+          + widestName + " " + Math.round(widest) + "dp → " + lines + " lines)");
+    }
+    String koLine139 = Lang.t("ko", "update_hist_fail") + " · 12-29 17:40 · 2,500 ms — " + Lang.t("ko", "update_reason_http_403");
+    int koLines139 = (int) Math.ceil(estWidthDp("• " + koLine139, 12f) * 1.15 / NarrowLayout.cardContentWidthDp(360));
+    check(koLines139 <= 2,
+        "v1.3.9 budget: a failed history line with elapsed ms wraps to at most 2 lines at 360 dp 1.15× (" + koLines139 + " lines)");
+    String notes139 = read("docs/releases/v1.3.9.md");
+    check(notes139.contains("PadFont v1.3.9") && notes139.contains("PadFont-1.3.9.apk")
+            && notes139.contains("versionCode 53") && notes139.contains("downloadWithRetries")
+            && notes139.contains("RetryListener") && notes139.contains("rateLine")
+            && notes139.contains("update_download_retry") && notes139.contains("update_history_less")
+            && notes139.contains("v1.3.10"),
+        "docs/releases/v1.3.9.md exists and records the 5-record history, counted filter chips, rate line, elapsed ms, retry progress/cancel, popup actions, audit fixes, the APK and v1.3.10 candidates");
+    check(read("CHANGELOG.md").contains("## v1.3.9") && read("docs/releases/v1.3.8.md").contains("v1.3.9"),
+        "CHANGELOG.md records v1.3.9 above v1.3.8 and the v1.3.8 notes keep their v1.3.9 candidates");
 
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
   }

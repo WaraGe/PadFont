@@ -726,6 +726,46 @@ final class Views {
     return new FlowLayout(c);
   }
 
+  /**
+   * v1.3.9 (PadCTS v1.3.10 parity): single-select filter chip for the update check-history
+   * (전체 5 · 성공 3 · 실패 2). Selected: primary-container fill + 2 dp primary stroke; unselected:
+   * surface-high fill + 1 dp outline. 48 dp touch height, ripple, TalkBack reads "&lt;label&gt;,
+   * 선택됨" when selected.
+   */
+  static TextView filterChip(Context c, String label, boolean selected, Runnable onClick) {
+    TextView t = new TextView(c);
+    t.setText(label);
+    t.setTextSize(CAPTION);
+    t.setTypeface(medium());
+    t.setTextColor(color(c, selected ? R.color.op_on_primary_container : R.color.op_text));
+    GradientDrawable bg = rounded(c, color(c, selected ? R.color.op_primary_container : R.color.op_surface_high), 999);
+    if (selected) {
+      bg.setStroke(2 * Math.max(1, dp(c, 1)), color(c, R.color.op_primary));
+    } else {
+      bg.setStroke(Math.max(1, dp(c, 1)), color(c, R.color.op_outline));
+    }
+    t.setBackground(
+        new RippleDrawable(
+            ColorStateList.valueOf(color(c, R.color.op_outline)),
+            bg,
+            rounded(c, 0xffffffff, 999)));
+    t.setPadding(dp(c, UiSpec.TWO), dp(c, UiSpec.GROUP_GAP), dp(c, UiSpec.TWO), dp(c, UiSpec.GROUP_GAP));
+    t.setMinHeight(dp(c, UiSpec.TOUCH_MIN));
+    t.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));
+    t.setMinWidth(dp(c, UiSpec.TOUCH_MIN));
+    t.setGravity(Gravity.CENTER);
+    t.setClickable(true);
+    t.setFocusable(true);
+    t.setSelected(selected);
+    t.setContentDescription(
+        selected ? Lang.f("a11y_chip_selected", label) : label);
+    t.setOnClickListener(v -> onClick.run());
+    LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+    p.setMargins(0, dp(c, UiSpec.GROUP_GAP), dp(c, UiSpec.GROUP_GAP), 0);
+    t.setLayoutParams(p);
+    return t;
+  }
+
   /** Minimal wrap layout for chips (rows of children broken at the available width). */
   private static final class FlowLayout extends ViewGroup {
     FlowLayout(Context c) {
