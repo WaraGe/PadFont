@@ -334,6 +334,17 @@ public final class UpdateHistory {
         "redirect to untrusted tag location", "untrusted tag location", "request blocked")) {
       return "update_reason_blocked";
     }
+    // v1.3.15 (SmoothOS v0.5.6 · PadCTS v1.3.17 parity): a downloaded file whose actual SHA-256
+    // did not match (checksum mismatch) and the API digest disagreeing with the published .sha256
+    // asset are two different failures with their own labels.
+    if (containsAny(lower, "sha-256 mismatch", "sha256 mismatch", "checksum mismatch",
+        "sha-256 verification failed")) {
+      return "update_reason_checksum_mismatch";
+    }
+    if (lower.contains("digest-disagree") || lower.contains("api digest mismatch")
+        || lower.contains("asset and api digest disagree")) {
+      return "update_reason_digest_mismatch";
+    }
     return "";
   }
 

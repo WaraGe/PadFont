@@ -44,7 +44,7 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.3.14".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.14");
+    check("PadFont/1.3.15".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.15");
     // v1.1.9: only a manual check / check-then-install shows the busy state (busy line +
     // disabled update buttons); the silent daily auto check must not touch the UI state.
     check(!AppUpdater.checkShowsBusy(false, false),
@@ -281,7 +281,7 @@ public final class AppUpdaterTest {
     // ---- 6. Static source checks: timeouts, User-Agent, no cleartext ----
     String updaterSrc = read("src/dev/warage/padfont/AppUpdater.java");
     for (String needle : new String[] {
-      "https://api.github.com/repos/", "PadFont/1.3.14", "setConnectTimeout(connectTimeoutMs)",
+      "https://api.github.com/repos/", "PadFont/1.3.15", "setConnectTimeout(connectTimeoutMs)",
       "setReadTimeout(readTimeoutMs)", "MessageDigest.getInstance(\"SHA-256\")",
       "setRequestProperty(\"User-Agent\", USER_AGENT)", "MAX_NOTES_LINES = 6", "TIMEOUT_MS = 8000"
     }) {
@@ -826,8 +826,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.3.14\""), "manifest versionName 1.3.14");
-    check(manifest.contains("android:versionCode=\"58\""), "manifest versionCode 58");
+    check(manifest.contains("android:versionName=\"1.3.15\""), "manifest versionName 1.3.15");
+    check(manifest.contains("android:versionCode=\"59\""), "manifest versionCode 59");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");
@@ -1383,8 +1383,8 @@ public final class AppUpdaterTest {
             && updaterV134.contains("public static long cleanAssetSize(long size)")
             && updaterV134.contains("this.size = cleanAssetSize(size);")
             && updaterV134.contains("this.apkSize = cleanAssetSize(apkSize);")
-            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.14\";"),
-        "v1.3.4: AppUpdater source applies cleanAssetSize to Asset and Release.apkSize and carries the current 1.3.14 User-Agent");
+            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.15\";"),
+        "v1.3.4: AppUpdater source applies cleanAssetSize to Asset and Release.apkSize and carries the current 1.3.15 User-Agent");
 
     // ---- v1.3.5: release-path asset binding (SmoothOS v0.4.5 · PadRemote v0.1.24 · PadCTS v1.3.6) ----
     check(AppUpdater.isAllowedDownloadUrl("https://github.com/WaraGe/PadFont/releases/download/v1.3.5/PadFont-1.3.5.apk")
@@ -2632,7 +2632,7 @@ public final class AppUpdaterTest {
     String updaterV139 = read("src/dev/warage/padfont/AppUpdater.java");
     String updateCheckV139 = read("src/dev/warage/padfont/UpdateCheck.java");
     String historyV139 = read("src/dev/warage/padfont/UpdateHistory.java");
-    check(updaterV139.contains("USER_AGENT = \"PadFont/1.3.14\";")
+    check(updaterV139.contains("USER_AGENT = \"PadFont/1.3.15\";")
             && updaterV139.contains("interface RetryListener {")
             && updaterV139.contains("void onRetry(int retry, int totalRetries);")
             && updaterV139.contains("public static long downloadToFile(String url, File dst, RetryListener listener)")
@@ -3482,7 +3482,7 @@ public final class AppUpdaterTest {
                 DownloadHistory.line(new DownloadHistory.Record("space", t0V1312, "", "No space left on device"), "12-29 21:40"))
             && "실패 · 12-29 21:40 · HTTP 503".equals(
                 DownloadHistory.line(new DownloadHistory.Record("failed", t0V1312, "", "HTTP 503"), "12-29 21:40"))
-            && "실패 · 12-29 21:40 · SHA-256 mismatch".equals(
+            && "실패 · 12-29 21:40 · 체크섬 불일치".equals(
                 DownloadHistory.line(new DownloadHistory.Record("sha", t0V1312, "", "SHA-256 mismatch"), "12-29 21:40"))
             && "".equals(DownloadHistory.line(null, "12-29 21:40"))
             && "".equals(DownloadHistory.line(new DownloadHistory.Record("ok", t0V1312, "x", ""), "")),
@@ -3743,11 +3743,16 @@ public final class AppUpdaterTest {
             && DownloadHistory.detailTitle(http503Rec1313)
                 .startsWith(Lang.t("update_dl_detail_title_plain") + " · ")
             // v1.3.14 audit: a space failure is named from its result code even when the raw OS
-            // text is unclassified; an unclassified sha failure keeps the plain title.
+            // text is unclassified.
             && DownloadHistory.detailTitle(spaceRec1313)
                 .equals(Lang.f("update_dl_detail_title_fail", Lang.t("update_dl_reason_space")))
-            && Lang.t("update_dl_detail_title_plain").equals(DownloadHistory.detailTitle(shaRec1313)),
-        "v1.3.13/1.3.14 dl detail: detailTitle adds the classified reason (HTTP 503 · space by result code) and stays plain when unclassified");
+            // v1.3.15 (SmoothOS v0.5.6 · PadCTS v1.3.17 parity): a checksum mismatch has its own
+            // label (체크섬 불일치), while a truly unclassified sha failure keeps the plain title.
+            && DownloadHistory.detailTitle(shaRec1313)
+                .equals(Lang.f("update_dl_detail_title_fail", Lang.t("update_reason_checksum_mismatch")))
+            && Lang.t("update_dl_detail_title_plain")
+                .equals(DownloadHistory.detailTitle(new DownloadHistory.Record("sha", t0V1313, "", "x"))),
+        "v1.3.13/1.3.14/1.3.15 dl detail: detailTitle adds the classified reason (HTTP 503 · space by result code · 체크섬 불일치) and stays plain when unclassified");
     check(Lang.t("update_dl_next_space").equals(DownloadHistory.nextAction(spaceRec1313))
             && Lang.t("update_dl_next_verify").equals(DownloadHistory.nextAction(shaRec1313))
             && Lang.t("update_dl_next_offline").equals(DownloadHistory.nextAction(offlineRec1313))
@@ -4059,6 +4064,285 @@ public final class AppUpdaterTest {
             && dlSrcV1314.contains("public static String shaSummaryLine(String expected, String actual) {")
             && dlSrcV1314.contains("public static String cleanSha(String raw) {"),
         "v1.3.14 source: DownloadHistory stays pure Java with statsLine / detailRowA11y / SHA summary helpers and no binary unit literals");
+
+
+    // ==================================================================== v1.3.15
+    // ---- v1.3.15 A. wholeElapsed strict JSON integer literal + empty-time line guard ----
+    Lang.setActive("ko");
+    long t0V1315 = 1_790_020_000_000L;
+    check(DownloadHistory.wholeElapsed(Long.valueOf(275L)) == 275L
+            && DownloadHistory.wholeElapsed(Integer.valueOf(275)) == 275L
+            && DownloadHistory.wholeElapsed(Short.valueOf((short) 275)) == 275L
+            && DownloadHistory.wholeElapsed(Byte.valueOf((byte) 100)) == 100L
+            && DownloadHistory.wholeElapsed(Long.valueOf(600_000L)) == 600_000L,
+        "v1.3.15 wholeElapsed: true JSON integer literals in 1..600,000 keep the elapsed ms (PadGuard v0.3.8 parity)");
+    check(DownloadHistory.wholeElapsed(Double.valueOf(1000.0)) == 0L
+            && DownloadHistory.wholeElapsed(Double.valueOf(1.9)) == 0L
+            && DownloadHistory.wholeElapsed(Double.valueOf(1e300)) == 0L
+            && DownloadHistory.wholeElapsed("275") == 0L
+            && DownloadHistory.wholeElapsed(Boolean.TRUE) == 0L
+            && DownloadHistory.wholeElapsed(null) == 0L
+            && DownloadHistory.wholeElapsed(Long.valueOf(0L)) == 0L
+            && DownloadHistory.wholeElapsed(Long.valueOf(-5L)) == 0L
+            && DownloadHistory.wholeElapsed(Long.valueOf(600_001L)) == 0L,
+        "v1.3.15 wholeElapsed: exponent (1e3), fractional (1.9), out-of-range, string, boolean and null read as 0");
+    check(AppUpdater.parseJsonDocument("[275]") instanceof List
+            && ((List<?>) AppUpdater.parseJsonDocument("[275]")).get(0) instanceof Long
+            && ((List<?>) AppUpdater.parseJsonDocument("[1e3]")).get(0) instanceof Double
+            && ((List<?>) AppUpdater.parseJsonDocument("[1.9]")).get(0) instanceof Double,
+        "v1.3.15 JSON parser: a plain integer literal becomes a Long while an exponent / fraction literal stays a Double");
+    String msJsonV1315 =
+        "[{\"result\":\"ok\",\"at\":" + t0V1315 + ",\"ms\":1e3,\"file\":\"PadFont-1.3.15.apk\"},"
+            + "{\"result\":\"ok\",\"at\":" + t0V1315 + ",\"ms\":1.9},"
+            + "{\"result\":\"ok\",\"at\":" + t0V1315 + ",\"ms\":275}]";
+    List<DownloadHistory.Record> msParsedV1315 = DownloadHistory.parse(msJsonV1315);
+    List<DownloadHistory.Record> msStringParsedV1315 =
+        DownloadHistory.parse("[{\"result\":\"ok\",\"at\":" + t0V1315 + ",\"ms\":\"275\"}]");
+    check(msParsedV1315.size() == 3
+            && msParsedV1315.get(0).elapsedMs == 0L
+            && msParsedV1315.get(1).elapsedMs == 0L
+            && msParsedV1315.get(2).elapsedMs == 275L
+            && msStringParsedV1315.size() == 1
+            && msStringParsedV1315.get(0).elapsedMs == 0L,
+        "v1.3.15 wholeElapsed parse: stored ms 1e3 / 1.9 / string are ignored as no elapsed time while \"ms\":275 is kept");
+    DownloadHistory.Record okElapsedV1315 =
+        new DownloadHistory.Record("ok", t0V1315, 275L, "PadFont-1.3.15.apk", "");
+    DownloadHistory.Record failElapsedV1315 =
+        new DownloadHistory.Record("failed", t0V1315, 275L, "", "HTTP 503 Service Unavailable");
+    check("".equals(DownloadHistory.line(okElapsedV1315, ""))
+            && "".equals(DownloadHistory.line(okElapsedV1315, null))
+            && "".equals(DownloadHistory.line(okElapsedV1315, "   "))
+            && "".equals(DownloadHistory.line(failElapsedV1315, ""))
+            && "".equals(DownloadHistory.detailA11y(failElapsedV1315, ""))
+            && "".equals(DownloadHistory.detailRowA11y(failElapsedV1315, ""))
+            && "".equals(DownloadHistory.rowA11y(failElapsedV1315, "", true))
+            && "".equals(DownloadHistory.rowA11y(okElapsedV1315, "", true))
+            && "실패 · 12-29 21:40 · 275 ms · HTTP 503"
+                .equals(DownloadHistory.line(failElapsedV1315, "12-29 21:40")),
+        "v1.3.15 empty time: no \" · 275 ms\" orphan line and no orphan TalkBack hint when the time is missing (PadGuard v0.3.8 parity)");
+
+    // ---- v1.3.15 B. digest-disagree vs checksum mismatch labels (SmoothOS v0.5.6 · PadCTS v1.3.17) ----
+    String wantFullV1315 = "408e290bda558fecf8bf5031134cba5d64ac4d55b7aa29ee6cae21c908fd239d";
+    String gotFullV1315 = "fedcba9876543210abcdef0123456789fedcba9876543210abcdef0123456789";
+    check("update_reason_digest_mismatch".equals(UpdateHistory.failureReasonKey("digest-disagree"))
+            && "update_reason_digest_mismatch".equals(UpdateHistory.failureReasonKey("API digest mismatch"))
+            && "update_reason_digest_mismatch".equals(UpdateHistory.failureReasonKey("SHA-256 asset and API digest disagree"))
+            && "update_reason_checksum_mismatch".equals(UpdateHistory.failureReasonKey("SHA-256 mismatch"))
+            && "update_reason_checksum_mismatch".equals(UpdateHistory.failureReasonKey("sha256 mismatch"))
+            && "update_reason_checksum_mismatch".equals(UpdateHistory.failureReasonKey("checksum mismatch"))
+            && "update_reason_checksum_mismatch".equals(UpdateHistory.failureReasonKey("SHA-256 verification failed")),
+        "v1.3.15 labels: API digest vs .sha256 disagreement classifies as API 다이제스트 불일치 and a downloaded file mismatch as 체크섬 불일치");
+    DownloadHistory.Record digestRecV1315 =
+        new DownloadHistory.Record("sha", t0V1315, 88L, "", "digest-disagree", wantFullV1315, gotFullV1315);
+    DownloadHistory.Record checksumRecV1315 =
+        new DownloadHistory.Record("sha", t0V1315, 101L, "", "SHA-256 mismatch", wantFullV1315, gotFullV1315);
+    check("다운로드 실패 상세 · API 다이제스트 불일치".equals(DownloadHistory.detailTitle(digestRecV1315))
+            && "다운로드 실패 상세 · 체크섬 불일치".equals(DownloadHistory.detailTitle(checksumRecV1315))
+            && "실패 · 12-29 21:40 · 88 ms · API 다이제스트 불일치"
+                .equals(DownloadHistory.line(digestRecV1315, "12-29 21:40"))
+            && "실패 · 12-29 21:40 · 101 ms · 체크섬 불일치"
+                .equals(DownloadHistory.line(checksumRecV1315, "12-29 21:40")),
+        "v1.3.15 labels: the detail title and the history line read API 다이제스트 불일치 for digest-disagree and 체크섬 불일치 for a checksum mismatch");
+    String digestMsgV1315 = DownloadHistory.detailMessage(digestRecV1315, "12-29 21:40");
+    check(digestMsgV1315.contains("오류 사유\nAPI 다이제스트 불일치\n\nAPI 다이제스트 408e290b… · 체크섬 fedcba98…")
+            && !digestMsgV1315.contains("digest-disagree")
+            && !digestMsgV1315.contains(wantFullV1315) && !digestMsgV1315.contains(gotFullV1315),
+        "v1.3.15 digest detail: the raw token becomes API 다이제스트 불일치 with API 다이제스트 … · 체크섬 … (no full digest)");
+    String checksumMsgV1315 = DownloadHistory.detailMessage(checksumRecV1315, "12-29 21:40");
+    check(checksumMsgV1315.contains("오류 사유\n체크섬 불일치\n\nSHA 기대 408e290b… · 실제 fedcba98…")
+            && !checksumMsgV1315.contains(wantFullV1315) && !checksumMsgV1315.contains(gotFullV1315)
+            && "".equals(DownloadHistory.shaApiSummaryLine("", gotFullV1315))
+            && "".equals(DownloadHistory.shaApiSummaryLine(wantFullV1315, "zzz"))
+            && "SHA 기대 408e290b… · 실제 fedcba98…".equals(DownloadHistory.shaSummaryLine(wantFullV1315, gotFullV1315)),
+        "v1.3.15 checksum detail: the raw token becomes 체크섬 불일치 with SHA 기대 … · 실제 … (and the API summary needs both sides)");
+    check(DownloadHistory.retryable(digestRecV1315) && DownloadHistory.retryable(checksumRecV1315)
+            && Lang.t("update_dl_next_verify").equals(DownloadHistory.nextAction(digestRecV1315))
+            && Lang.t("update_dl_next_verify").equals(DownloadHistory.nextAction(checksumRecV1315)),
+        "v1.3.15 labels: both hash failures stay sha failures — retryable with the verification next step");
+
+    // ---- v1.3.15 C. pending APK summary + success detail + detailOpenable + rowA11y (PayCal v0.6.1) ----
+    String pendingLineV1315 =
+        DownloadHistory.pendingSummary("PadFont-1.3.15.apk", 622_718L, wantFullV1315);
+    check("받아 둔 업데이트 파일 · PadFont-1.3.15.apk · 622.72 KB · SHA-256 408e290bda55…"
+            .equals(pendingLineV1315)
+            && "받아 둔 업데이트 파일 · PadFont-1.3.15.apk · 1.41 MB · SHA-256 408e290bda55…"
+                .equals(DownloadHistory.pendingSummary("PadFont-1.3.15.apk", 1_411_300L, wantFullV1315))
+            && "받아 둔 업데이트 파일 · PadFont-1.3.15.apk"
+                .equals(DownloadHistory.pendingSummary("PadFont-1.3.15.apk", 0L, "bad"))
+            && "".equals(DownloadHistory.pendingSummary("", 622_718L, wantFullV1315))
+            && "".equals(DownloadHistory.pendingSummary(null, 622_718L, wantFullV1315)),
+        "v1.3.15 pending: one line with the cleaned file name, decimal size (KB/MB) and 12-hex SHA-256; unknown size/digest are omitted");
+    DownloadHistory.Record okRecV1315 =
+        new DownloadHistory.Record("ok", t0V1315, 305L, "PadFont-1.3.15.apk", "");
+    DownloadHistory.Record canceledV1315 =
+        new DownloadHistory.Record("canceled", t0V1315, 50L, "", "interrupted");
+    check(DownloadHistory.detailOpenable(okRecV1315, true)
+            && !DownloadHistory.detailOpenable(okRecV1315, false)
+            && DownloadHistory.detailOpenable(checksumRecV1315, false)
+            && DownloadHistory.detailOpenable(digestRecV1315, false)
+            && !DownloadHistory.detailOpenable(canceledV1315, true)
+            && !DownloadHistory.detailOpenable(null, true),
+        "v1.3.15 detailOpenable: failed rows open, a success row opens only while its verified APK waits, canceled rows never open");
+    check("다운로드 성공 상세".equals(DownloadHistory.detailTitle(okRecV1315))
+            && "다운로드 성공 상세".equals(Lang.t("update_dl_detail_title_ok")),
+        "v1.3.15 success detail: an ok record has its own 다운로드 성공 상세 title");
+    String okDetailV1315 =
+        DownloadHistory.detailMessage(okRecV1315, "12-29 21:40", "PadFont-1.3.15.apk", 622_718L, wantFullV1315);
+    String expectedOkDetailV1315 =
+        "시각 · 12-29 21:40 · 305 ms\n결과 · 성공\n파일 · PadFont-1.3.15.apk\n\n"
+            + "SHA-256 검증까지 끝난 업데이트 파일이에요.\n\n"
+            + "받아 둔 업데이트 파일 · PadFont-1.3.15.apk · 622.72 KB · SHA-256 408e290bda55…";
+    check(expectedOkDetailV1315.equals(okDetailV1315)
+            && "".equals(DownloadHistory.detailMessage(okRecV1315, "12-29 21:40"))
+            && DownloadHistory.detailMessage(okRecV1315, "12-29 21:40", "", 0L, "")
+                .endsWith("SHA-256 검증까지 끝난 업데이트 파일이에요."),
+        "v1.3.15 success detail: time · elapsed, result 성공, file name, the verification note and the pending-file block (the 2-arg body stays failure-only)");
+    String failedWithPendingV1315 =
+        DownloadHistory.detailMessage(
+            checksumRecV1315, "12-29 21:40", "PadFont-1.3.14.apk", 622_718L, wantFullV1315);
+    check(failedWithPendingV1315.endsWith("\n\n받아 둔 업데이트 파일 · PadFont-1.3.14.apk · 622.72 KB · SHA-256 408e290bda55…")
+            && failedWithPendingV1315.contains("오류 사유\n체크섬 불일치"),
+        "v1.3.15 pending block: a failed record's detail also names the waiting update file");
+    check(DownloadHistory.rowA11y(okRecV1315, "12-29 21:40", true)
+            .equals(
+                DownloadHistory.line(okRecV1315, "12-29 21:40")
+                    + ". "
+                    + Lang.t("update_dl_open_pending_a11y")
+                    + ". "
+                    + Lang.t("update_dl_longpress_a11y"))
+            && DownloadHistory.rowA11y(okRecV1315, "12-29 21:40", false)
+                .equals(DownloadHistory.line(okRecV1315, "12-29 21:40"))
+            && DownloadHistory.rowA11y(failElapsedV1315, "12-29 21:40", true)
+                .equals(DownloadHistory.detailRowA11y(failElapsedV1315, "12-29 21:40"))
+            && "".equals(DownloadHistory.rowA11y(null, "12-29 21:40", true)),
+        "v1.3.15 rowA11y: a success row with a waiting APK says it opens the downloaded file details, a failure keeps the reason hint, both add the long-press copy hint");
+
+    // ---- v1.3.15 D. pending file cleanup helpers (symlink link-only, directory kept) ----
+    File tmpDirV1315 = new File("build/test-classes", "v1315-" + System.nanoTime());
+    check(tmpDirV1315.mkdirs(), "v1.3.15 tmp: test directory created");
+    File apkV1315 = new File(tmpDirV1315, "PadFont-1.3.15.apk");
+    Files.write(apkV1315.toPath(), "apk-bytes".getBytes(StandardCharsets.UTF_8));
+    check(AppUpdater.deletePendingUpdateFile(tmpDirV1315, "PadFont-1.3.15.apk")
+            && !apkV1315.exists()
+            && AppUpdater.deletePendingUpdateFile(tmpDirV1315, "PadFont-1.3.15.apk")
+            && AppUpdater.deletePendingUpdateFile(tmpDirV1315, "../PadFont-1.3.15.apk")
+            && !AppUpdater.deletePendingUpdateFile(null, "PadFont-1.3.15.apk"),
+        "v1.3.15 delete: a regular waiting APK is removed, a missing file or unsafe name counts as gone, and a null dir is refused");
+    File dirEntryV1315 = new File(tmpDirV1315, "PadFont-1.3.15.apk");
+    dirEntryV1315.mkdirs();
+    check(!AppUpdater.deletePendingUpdateFile(tmpDirV1315, "PadFont-1.3.15.apk")
+            && dirEntryV1315.isDirectory(),
+        "v1.3.15 delete: a real directory with the APK name is preserved and reported as not deleted");
+    dirEntryV1315.delete();
+    File targetV1315 = new File(tmpDirV1315, "outside-target.bin");
+    Files.write(targetV1315.toPath(), "keep-me".getBytes(StandardCharsets.UTF_8));
+    File linkV1315 = new File(tmpDirV1315, "PadFont-1.3.15.apk");
+    boolean linkMadeV1315 = false;
+    try {
+      Files.createSymbolicLink(linkV1315.toPath(), targetV1315.toPath());
+      linkMadeV1315 = true;
+    } catch (UnsupportedOperationException | IOException ignored) {
+    }
+    if (linkMadeV1315) {
+      check(AppUpdater.isSymlink(linkV1315)
+              && AppUpdater.deletePendingUpdateFile(tmpDirV1315, "PadFont-1.3.15.apk")
+              && !Files.exists(linkV1315.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+              && targetV1315.isFile()
+              && "keep-me".equals(new String(Files.readAllBytes(targetV1315.toPath()), StandardCharsets.UTF_8)),
+          "v1.3.15 delete: a symbolic link is removed as the link only — its target file stays untouched");
+    } else {
+      check(true, "v1.3.15 delete: symlink creation unsupported on this filesystem (link-only rule pinned by source)");
+    }
+    File oldApkV1315 = new File(tmpDirV1315, "PadFont-1.3.14.apk");
+    File partV1315 = new File(tmpDirV1315, "PadFont-1.3.15.apk.part");
+    File otherV1315 = new File(tmpDirV1315, "notes.txt");
+    File subDirV1315 = new File(tmpDirV1315, "PadFont-old.apk");
+    Files.write(oldApkV1315.toPath(), "old".getBytes(StandardCharsets.UTF_8));
+    Files.write(partV1315.toPath(), "part".getBytes(StandardCharsets.UTF_8));
+    Files.write(otherV1315.toPath(), "note".getBytes(StandardCharsets.UTF_8));
+    subDirV1315.mkdirs();
+    int prunedV1315 = AppUpdater.pruneUpdateDownloads(tmpDirV1315, null);
+    check(prunedV1315 == 2 && !oldApkV1315.exists() && !partV1315.exists()
+            && otherV1315.exists() && subDirV1315.isDirectory(),
+        "v1.3.15 delete: older PadFont-* APKs and .part files are pruned after the waiting file is deleted; other files and directories stay");
+
+    // ---- v1.3.15 E. chunked decimal bytes + TalkBack bucket (SmoothOS v0.5.6 · PadCTS v1.3.17) ----
+    check("".equals(UpdateProgress.format(0L, -1L))
+            && "0 B".equals(UpdateProgress.size(0L))
+            && "999 B".equals(UpdateProgress.size(999L))
+            && "1 KB".equals(UpdateProgress.size(1_000L))
+            && "273 KB".equals(UpdateProgress.size(273_456L))
+            && "1.41 MB".equals(UpdateProgress.size(1_411_300L))
+            && "1.00 MB".equals(UpdateProgress.size(999_999L))
+            && "1.50 GB".equals(UpdateProgress.size(1_500_000_000L))
+            && "".equals(UpdateProgress.size(-1L)),
+        "v1.3.15 chunked bytes: decimal KB/MB/GB sizes are used (0 B at the start, 1.00 MB promotion) and no invented percentage exists without a total");
+    check("내려받는 중 0 B".equals(
+                Lang.format("ko", "update_download_progress", UpdateProgress.size(Math.max(0L, 0L))))
+            && "내려받는 중 1.41 MB".equals(
+                Lang.format("ko", "update_download_progress", UpdateProgress.size(1_411_300L)))
+            && "다시 시도 1/2 · 내려받는 중 621 KB".equals(
+                Lang.format(
+                    "ko",
+                    "update_download_retry_prefix",
+                    1,
+                    2,
+                    Lang.format("ko", "update_download_progress", UpdateProgress.size(621_000L)))),
+        "v1.3.15 chunked line: the progress sentence names the decimal size received so far (0 B at the start, 다시 시도 prefix keeps it)");
+    check(UpdateProgress.announceBucket(0L, -1L) == 0
+            && UpdateProgress.announceBucket(999_999L, -1L) == 0
+            && UpdateProgress.announceBucket(1_000_000L, -1L) == 1
+            && UpdateProgress.announceBucket(1_411_300L, -1L) == 1
+            && UpdateProgress.announceBucket(2_000_000L, -1L) == 2
+            && UpdateProgress.announceBucket(10_000_000L, -1L) == 10
+            && UpdateProgress.announceBucket(64_000_000L, -1L) == 64
+            && UpdateProgress.announceBucket(Long.MAX_VALUE, -1L) == 64
+            && UpdateProgress.announceBucket(-10L, -1L) == 0
+            && UpdateProgress.announceBucket(Long.MAX_VALUE, 1_000_000_000_000L) == 10
+            && UpdateProgress.announceBucket(Long.MAX_VALUE, Long.MAX_VALUE) == 10,
+        "v1.3.15 TalkBack buckets: chunked progress advances once per decimal megabyte (0..64), overflow-safe and clamped");
+    check(Lang.t("en", "update_reason_checksum_mismatch").equals("Checksum mismatch")
+            && Lang.t("en", "update_reason_digest_mismatch").equals("API digest mismatch")
+            && Lang.format("en", "update_dl_detail_sha_api", "408e290b…", "fedcba98…")
+                .equals("API digest 408e290b… · checksum fedcba98…")
+            && Lang.format("ko", "update_dl_detail_sha_api", "408e290b…", "fedcba98…")
+                .equals("API 다이제스트 408e290b… · 체크섬 fedcba98…")
+            && Lang.t("en", "update_dl_delete_btn").equals("Delete file")
+            && Lang.t("en", "update_digest_failed").startsWith("The API digest and the published checksum file disagree"),
+        "v1.3.15 strings: the new digest/checksum, delete and chunked labels read as specified in Korean and English");
+
+    // ---- v1.3.15 F. new 6-language strings + source purity ----
+    for (String key : new String[] {"update_dl_detail_title_ok", "update_dl_pending_file",
+        "update_dl_detail_file_label", "update_dl_detail_ok_body", "update_dl_open_pending_a11y",
+        "update_dl_delete_btn", "update_dl_delete_a11y", "update_dl_delete_busy_toast",
+        "update_dl_deleted_toast", "update_dl_delete_failed_toast",
+        "update_reason_checksum_mismatch", "update_reason_digest_mismatch", "update_digest_failed",
+        "update_dl_detail_sha_api"}) {
+      check(Lang.hasKey(key) && !Lang.t("ko", key).equals(key) && !Lang.t("en", key).equals(key)
+              && !Lang.t("zh", key).equals(key) && !Lang.t("ja", key).equals(key)
+              && !Lang.t("ru", key).equals(key) && !Lang.t("th", key).equals(key),
+          "v1.3.15: Lang has the 6-language string " + key);
+    }
+    String dlSrcV1315 = read("src/dev/warage/padfont/DownloadHistory.java");
+    String updSrcV1315 = read("src/dev/warage/padfont/AppUpdater.java");
+    check(!dlSrcV1315.contains("import android")
+            && !dlSrcV1315.contains("MiB")
+            && !dlSrcV1315.contains("KiB")
+            && dlSrcV1315.contains("public static String pendingSummary(String name, long sizeBytes, String sha256) {")
+            && dlSrcV1315.contains("public static String shaApiSummaryLine(String apiDigest, String checksumAsset) {")
+            && dlSrcV1315.contains("public static boolean detailOpenable(Record rec, boolean hasPendingApk) {")
+            && dlSrcV1315.contains("public static String rowA11y(Record rec, String timeText, boolean hasPendingApk) {")
+            && dlSrcV1315.contains("public static long wholeElapsed(Object v) {")
+            && dlSrcV1315.contains("if (time.trim().isEmpty()) return \"\";")
+            && dlSrcV1315.contains(
+                "public static String detailMessage(\n      Record rec, String timeText, String pendingName, long pendingSizeBytes, String pendingSha256) {"),
+        "v1.3.15 source: DownloadHistory stays pure Java with pendingSummary / shaApiSummaryLine / detailOpenable / rowA11y / wholeElapsed and no binary unit literals");
+    check(updSrcV1315.contains("public static boolean deletePendingUpdateFile(File dir, String name) {")
+            && updSrcV1315.contains("public static boolean isSymlink(File f) {")
+            && updSrcV1315.contains("static boolean isRegularNoFollow(File f) {")
+            && updSrcV1315.contains("return Long.valueOf(Long.parseLong(token));")
+            && updSrcV1315.contains("USER_AGENT = \"PadFont/1.3.15\";"),
+        "v1.3.15 source: AppUpdater deletes only the link for a symbolic pending file, keeps directories, and the JSON parser preserves integer literals as Long");
 
     System.out.println("PASS: AppUpdater + manifest JVM tests (" + checks + " checks)");
   }

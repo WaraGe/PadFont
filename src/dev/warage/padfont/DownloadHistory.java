@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PadFont v1.3.12 → v1.3.14 — last three update-download outcomes (result · time · elapsed ms ·
-// file · reason) with a failed-row detail dialog, [다시 다운로드] shortcut, [복사] / long-press
-// copy, one-line statistics and a masked expected/actual SHA-256 summary, pure Java.
-// PadCTS v1.3.14 · v1.3.15 · v1.3.16, SmoothOS v0.5.4 / v0.5.5 parity.
+// PadFont v1.3.12 → v1.3.15 — last three update-download outcomes (result · time · elapsed ms ·
+// file · reason) with failed/success detail dialogs, the [다시 다운로드] shortcut, pending-APK
+// cleanup, [복사] / long-press copy, one-line statistics and separate checksum / API digest labels,
+// pure Java. PadCTS v1.3.14 → v1.3.17, SmoothOS v0.5.4 → v0.5.6, PayCal v0.6.1 parity.
 package dev.warage.padfont;
 
 import java.util.ArrayList;
@@ -198,6 +198,38 @@ public final class DownloadHistory {
     return Lang.f("update_dl_detail_sha", e, a);
   }
 
+  /**
+   * v1.3.15 (SmoothOS v0.5.6 parity): {@code API 다이제스트 a1b2c3d4… · 체크섬 9f8e7d6c…} — the
+   * separate wording for a digest-disagree failure (two published values, not a file hash). ""
+   * when either side is missing.
+   */
+  public static String shaApiSummaryLine(String apiDigest, String checksumAsset) {
+    String e = shaPrefix(apiDigest);
+    String a = shaPrefix(checksumAsset);
+    if (e.isEmpty() || a.isEmpty()) return "";
+    return Lang.f("update_dl_detail_sha_api", e, a);
+  }
+
+  /**
+   * v1.3.15 (PayCal v0.6.1 parity): one line of the waiting update file —
+   * {@code 받아 둔 업데이트 파일 · PadFont-1.3.15.apk · 0.62 MB · SHA-256 408e290bda55…}. The
+   * decimal size (KB/MB/GB/TB) and the first-12-hex digest are omitted when unknown; "" when the
+   * file name is empty.
+   */
+  public static String pendingSummary(String name, long sizeBytes, String sha256) {
+    String file = cleanFile(name);
+    if (file.isEmpty()) return "";
+    StringBuilder sb = new StringBuilder(Lang.t("update_dl_pending_file"));
+    sb.append(" \u00b7 ").append(file);
+    if (sizeBytes > 0L) sb.append(" \u00b7 ").append(AppUpdater.formatBytes(sizeBytes));
+    String sha =
+        AppUpdater.isSha256Hex(sha256)
+            ? AppUpdater.shortSha(sha256.trim().toLowerCase(Locale.ROOT))
+            : "";
+    if (!sha.isEmpty()) sb.append(" \u00b7 SHA-256 ").append(sha);
+    return sb.toString();
+  }
+
   /** v1.3.12: a safe single-line file name — cleaned, token-masked, clipped to 80 chars. */
   public static String cleanFile(String raw) {
     if (raw == null) return "";
@@ -224,6 +256,9 @@ public final class DownloadHistory {
   public static String line(Record rec, String timeText) {
     if (rec == null) return "";
     String time = UpdateHistory.cleanLine(timeText);
+    // v1.3.15 (PadGuard v0.3.8 parity): an empty time never turns into a line that starts with
+    // " · 275 ms" — the record has no readable time, so there is nothing to show.
+    if (time.trim().isEmpty()) return "";
     String elapsed = elapsedText(rec.elapsedMs);
     String timePart = elapsed.isEmpty() ? time : time + " \u00b7 " + elapsed;
     return UpdateHistory.lastDownloadLine(rec.result, rec.file, rec.detail, timePart);
@@ -235,6 +270,10 @@ public final class DownloadHistory {
    * 다운로드 실패 상세}. Never null.
    */
   public static String detailTitle(Record rec) {
+    // v1.3.15 (PayCal v0.6.1 parity): a successful record with a waiting APK has its own detail.
+    if (rec != null && RESULT_OK.equals(normalizeResult(rec.result))) {
+      return Lang.t("update_dl_detail_title_ok");
+    }
     if (!isFailure(rec)) return Lang.t("update_dl_detail_title_plain");
     // v1.3.14 audit (PadCTS v1.3.16 parity): a space failure is known from its result code even
     // when the raw OS text ("No space left on device") is not classified by failureReasonKey —
@@ -284,14 +323,26 @@ public final class DownloadHistory {
         .append(" \u00b7 ")
         .append(Lang.t("update_hist_fail"));
     String reason = cleanDetail(rec.detail);
+    // v1.3.15: the two hash-failure tokens read as their localized labels instead of the raw
+    // technical token; any other reason keeps its cleaned text.
+    if ("digest-disagree".equals(reason)) {
+      reason = Lang.t("update_reason_digest_mismatch");
+    } else if ("SHA-256 mismatch".equalsIgnoreCase(reason)
+        || "SHA-256 verification failed".equalsIgnoreCase(reason)) {
+      reason = Lang.t("update_reason_checksum_mismatch");
+    }
     sb.append("\n\n")
         .append(Lang.t("update_detail_reason"))
         .append('\n')
         .append(reason.isEmpty() ? Lang.t("update_detail_no_reason") : reason);
-    // v1.3.14 (SmoothOS v0.5.5 parity): a checksum mismatch adds one short line with the masked
-    // expected / actual SHA-256 prefixes (SHA 기대 01234567… · 실제 fedcba98…).
-    String shaLine = shaSummaryLine(rec.shaExpected, rec.shaActual);
-    if (!shaLine.isEmpty()) sb.append("\n\n").append(shaLine);
+    // v1.3.14 (SmoothOS v0.5.5 parity) + v1.3.15 (SmoothOS v0.5.6): a hash failure adds one short
+    // prefix line — the API digest vs the published checksum for digest-disagree, or expected
+    // vs actual for a file hash mismatch. No full digest or non-hex text ever enters the dialog.
+    String shaShown =
+        "update_reason_digest_mismatch".equals(UpdateHistory.failureReasonKey(rec.detail))
+            ? shaApiSummaryLine(rec.shaExpected, rec.shaActual)
+            : shaSummaryLine(rec.shaExpected, rec.shaActual);
+    if (!shaShown.isEmpty()) sb.append("\n\n").append(shaShown);
     String next = nextAction(rec);
     if (!next.isEmpty()) {
       sb.append("\n\n").append(Lang.t("update_next_title")).append('\n').append(next);
@@ -300,11 +351,68 @@ public final class DownloadHistory {
   }
 
   /**
+   * v1.3.15 (PayCal v0.6.1 parity): true when a record's detail dialog can be opened — a failed
+   * (or canceled) record, or a successful record while its verified APK is still waiting on disk.
+   */
+  public static boolean detailOpenable(Record rec, boolean hasPendingApk) {
+    if (rec == null) return false;
+    if (isFailure(rec)) return true;
+    return hasPendingApk && RESULT_OK.equals(normalizeResult(rec.result));
+  }
+
+  /**
+   * v1.3.15: detail body of a successful download record (time · elapsed, result, file, note).
+   */
+  private static String successDetailMessage(Record rec, String timeText) {
+    String t = UpdateHistory.cleanLine(timeText);
+    StringBuilder sb = new StringBuilder();
+    sb.append(Lang.t("update_detail_time"))
+        .append(" \u00b7 ")
+        .append(t.isEmpty() ? Lang.t("update_detail_unknown_time") : t);
+    String elapsed = elapsedText(rec.elapsedMs);
+    if (!elapsed.isEmpty()) sb.append(" \u00b7 ").append(elapsed);
+    sb.append('\n')
+        .append(Lang.t("update_detail_result"))
+        .append(" \u00b7 ")
+        .append(Lang.t("update_hist_ok"));
+    if (!rec.file.isEmpty()) {
+      sb.append('\n')
+          .append(Lang.t("update_dl_detail_file_label"))
+          .append(" \u00b7 ")
+          .append(rec.file);
+    }
+    sb.append("\n\n").append(Lang.t("update_dl_detail_ok_body"));
+    return sb.toString();
+  }
+
+  /**
+   * v1.3.15 (PayCal v0.6.1 · PadCTS v1.3.17 parity): the detail body with the waiting APK summary
+   * (name · decimal size · SHA-256 first 12 hex) appended as its own block. Works for a failed
+   * record and for a successful record (when the verified file is still waiting); the 2-argument
+   * {@link #detailMessage(Record, String)} stays failure-only.
+   */
+  public static String detailMessage(
+      Record rec, String timeText, String pendingName, long pendingSizeBytes, String pendingSha256) {
+    if (rec == null) return "";
+    String base = detailMessage(rec, timeText);
+    if (base.isEmpty()) {
+      if (!RESULT_OK.equals(normalizeResult(rec.result))) return "";
+      base = successDetailMessage(rec, timeText);
+    }
+    String pending = pendingSummary(pendingName, pendingSizeBytes, pendingSha256);
+    if (pending.isEmpty()) return base;
+    return base + "\n\n" + pending;
+  }
+
+  /**
    * v1.3.13: TalkBack description of a failed download row — the visible line plus "tap to see
    * the full error reason (and next step)". Non-failure rows keep their plain line.
    */
   public static String detailA11y(Record rec, String timeText) {
     String line = line(rec, timeText);
+    // v1.3.15 audit: with no readable time there is no line to describe — never emit an orphan
+    // ". 탭하여 …" hint.
+    if (line.isEmpty()) return "";
     if (!isFailure(rec)) return line;
     String tail =
         nextAction(rec).isEmpty()
@@ -319,7 +427,25 @@ public final class DownloadHistory {
    */
   public static String detailRowA11y(Record rec, String timeText) {
     String base = detailA11y(rec, timeText);
-    if (!isFailure(rec)) return base;
+    if (base.isEmpty() || !isFailure(rec)) return base;
+    return base + ". " + Lang.t("update_dl_longpress_a11y");
+  }
+
+  /**
+   * v1.3.15 (PayCal v0.6.1 parity): TalkBack description of a download row that can be opened —
+   * a failed row keeps its tap-to-open-reason hint, a successful row with a waiting APK says it
+   * opens the waiting file details, and both add the long-press copy hint. Rows that cannot be
+   * opened keep their plain line.
+   */
+  public static String rowA11y(Record rec, String timeText, boolean hasPendingApk) {
+    if (rec == null) return "";
+    String line = line(rec, timeText);
+    if (line.isEmpty()) return "";
+    if (!detailOpenable(rec, hasPendingApk)) return line;
+    String base =
+        isFailure(rec)
+            ? detailA11y(rec, timeText)
+            : line + ". " + Lang.t("update_dl_open_pending_a11y");
     return base + ". " + Lang.t("update_dl_longpress_a11y");
   }
 
@@ -400,7 +526,7 @@ public final class DownloadHistory {
       if (result.isEmpty()) continue;
       long at = wholeTime(m.get("at"));
       if (at <= 0L || at > MAX_TIME_MS) continue;
-      long elapsed = cleanElapsed(UpdateHistory.wholeNumber(m.get("ms")));
+      long elapsed = wholeElapsed(m.get("ms"));
       Object fileVal = m.get("file");
       Object detailVal = m.get("detail");
       Object shaWantVal = m.get("shaWant");
@@ -422,6 +548,19 @@ public final class DownloadHistory {
   private static long wholeTime(Object v) {
     long n = UpdateHistory.wholeNumber(v);
     return n <= 0L || n > MAX_TIME_MS ? -1L : n;
+  }
+
+  /**
+   * v1.3.15 (PadGuard v0.3.8 · PadCTS v1.3.17 parity): the stored {@code ms} must be a true JSON
+   * integer literal (Long/Integer/Short/Byte) in 1..{@link #MAX_ELAPSED_MS} — a fractional
+   * ({@code 1.9}), exponent ({@code 1e3} / {@code 1e300}), NaN/Infinity, string or boolean reads
+   * as 0 (no elapsed time).
+   */
+  public static long wholeElapsed(Object v) {
+    if (v instanceof Long || v instanceof Integer || v instanceof Short || v instanceof Byte) {
+      return cleanElapsed(((Number) v).longValue());
+    }
+    return 0L;
   }
 
   /**

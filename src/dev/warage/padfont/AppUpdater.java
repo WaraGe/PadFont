@@ -50,7 +50,7 @@ public final class AppUpdater {
   public static final String RELEASES_TAG_BASE = "https://github.com/" + REPO + "/releases/tag/";
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
-  public static final String USER_AGENT = "PadFont/1.3.14";
+  public static final String USER_AGENT = "PadFont/1.3.15";
   public static final int TIMEOUT_MS = 8000;
   public static final int DOWNLOAD_READ_TIMEOUT_MS = 30000;
   public static final long MAX_APK_BYTES = 64L * 1024L * 1024L;
@@ -2156,6 +2156,49 @@ public final class AppUpdater {
     return deleted;
   }
 
+  /**
+   * v1.3.15: true when {@code f} is a symbolic link — a waiting update file that is a link is
+   * never followed (the link itself is removed, its target is left alone).
+   */
+  public static boolean isSymlink(File f) {
+    try {
+      return f != null && java.nio.file.Files.isSymbolicLink(f.toPath());
+    } catch (RuntimeException e) {
+      return false;
+    }
+  }
+
+  /** True when {@code f} is a regular file without following symbolic links. */
+  static boolean isRegularNoFollow(File f) {
+    try {
+      return f != null
+          && java.nio.file.Files.isRegularFile(f.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS);
+    } catch (RuntimeException e) {
+      return false;
+    }
+  }
+
+  /**
+   * v1.3.15 (PayCal v0.6.1 · PadCTS v1.3.17 parity): [파일 지우기] for the waiting update file.
+   * A symbolic link is deleted as the link only (its target is never followed), a regular file
+   * is deleted, and a real directory or special entry is left untouched (false). A missing file
+   * or an unsafe name counts as gone (true) — only the pending preference needs clearing. Never
+   * throws.
+   */
+  public static boolean deletePendingUpdateFile(File dir, String name) {
+    if (dir == null) return false;
+    if (!safeApkName(name)) return true;
+    File f = new File(dir, name);
+    try {
+      if (isSymlink(f)) return f.delete();
+      if (isRegularNoFollow(f)) return f.delete();
+      if (f.exists()) return false; // a real directory or special file is never removed
+      return true;
+    } catch (RuntimeException e) {
+      return false;
+    }
+  }
+
   // ---------------------------------------------------------------- minimal JSON
 
   /** v1.3.5: package-private JSON reader for the pure-Java {@link UpdateHistory} (null on error). */
@@ -2366,7 +2409,7 @@ public final class AppUpdater {
       throw new IOException("unterminated string");
     }
 
-    private Double number() throws IOException {
+    private Object number() throws IOException {
       int start = pos;
       if (!eof() && s.charAt(pos) == '-') pos++;
       if (eof()) throw new IOException("bad number at " + start);
@@ -2381,7 +2424,9 @@ public final class AppUpdater {
       } else {
         throw new IOException("bad number at " + start);
       }
+      boolean integral = true;
       if (!eof() && s.charAt(pos) == '.') {
+        integral = false;
         pos++;
         if (eof() || s.charAt(pos) < '0' || s.charAt(pos) > '9') {
           throw new IOException("bad fraction in number at " + start);
@@ -2389,6 +2434,7 @@ public final class AppUpdater {
         while (!eof() && s.charAt(pos) >= '0' && s.charAt(pos) <= '9') pos++;
       }
       if (!eof() && (s.charAt(pos) == 'e' || s.charAt(pos) == 'E')) {
+        integral = false;
         pos++;
         if (!eof() && (s.charAt(pos) == '+' || s.charAt(pos) == '-')) pos++;
         if (eof() || s.charAt(pos) < '0' || s.charAt(pos) > '9') {
@@ -2397,12 +2443,21 @@ public final class AppUpdater {
         while (!eof() && s.charAt(pos) >= '0' && s.charAt(pos) <= '9') pos++;
       }
       String token = s.substring(start, pos);
+      // v1.3.15 (PadGuard v0.3.8 parity): a plain integer literal becomes a Long so callers can
+      // tell it apart from a fractional / exponent literal (1e3, 1.9), which stays a Double.
+      if (integral) {
+        try {
+          return Long.valueOf(Long.parseLong(token));
+        } catch (NumberFormatException ignored) {
+          // falls through to the Double parse (huge integer literal)
+        }
+      }
       try {
         double d = Double.parseDouble(token);
         if (Double.isInfinite(d) || Double.isNaN(d)) {
           throw new IOException("number out of range at " + start);
         }
-        return d;
+        return Double.valueOf(d);
       } catch (NumberFormatException e) {
         throw new IOException("bad number at " + start);
       }
