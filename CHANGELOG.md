@@ -2,6 +2,27 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.3.10 (2026-12-29) — 화면(아코디언) 상태 백업/복원 JSON · 다운로드 3분 예산 · 토큰 마스킹 · 시간 초과 예산 라벨 · [진단 공유] 템플릿 · 감사 수정 (정식)
+
+- **① 화면 상태 백업/복원 (`PrefsBackup`)**: `AccordionPrefs.KEYS` 17개 섹션의 `open.*`/`help.*`(34개) + `update_history_open` + `update_check_history_filter` = 36키를 엄격한 JSON(`{"app":"PadFont","schema":1,"prefs":{…}}`, 정렬·공백 없음, 8,192자 상한)으로 복사·복원합니다. 설정 맨 아래 크리스탈 유리 카드(아코디언 추가 없음)의 `[백업 복사]`는 올바른 타입의 화이트리스트 값만 내보내고(`lang`·테마·업데이트 pref 제외), `[백업 복원]`은 붙여넣기 창에서 `PrefsBackup.parse`로 검증한 뒤에만 화이트리스트 키를 한 번의 prefs 커밋으로 적용합니다(스냅샷에 없는 화이트리스트 키는 지우고, 알 수 없는 키·잘못된 타입·잘못된 필터 값은 버리며 개수를 토스트로 표시).
+- **② 교차 패치 (`PadRemote v0.1.29` · `SmoothOS v0.5.1` · `PadCTS v1.3.12`)**:
+  - **다운로드 전체 시간 예산 3분**: `AppUpdater.DOWNLOAD_TOTAL_MS = 180_000` · `downloadDeadline(startNanos)`(`Long.MAX_VALUE` 포화) · 10인자 `downloadWithRetries(..., deadlineNanos)`가 시도 전·재시도 대기 전(`remainingMs <= pause`면 대기 생략)·대기 뒤 마감 확인. `downloadAttempt`는 홉마다 `UpdateCheck.hopTimeout`으로 제한 시간을 남은 예산 안으로 줄이고(0이면 연결 전 `download timeout`), 본문 루프는 청크마다 마감을 확인해 `download timeout`으로 중단합니다.
+  - **토큰 마스킹(`UpdateHistory.maskTokens`, 멱등)**: GitHub 토큰·`Authorization`/`Proxy-Authorization`/`X-Api-Key`/`X-Auth-Token` 헤더 값·맨몸 `Bearer`·URL `user:pass@`·비밀 쿼리 파라미터(`token`·`sig`·`X-Amz-Signature`·`key`·`api_key`·`password` 등)를 가립니다. `sanitizeError`가 정제 뒤 마스킹하고 120자로 자릅니다.
+  - **시간 초과 예산 라벨**: `update_reason_timeout_budget` = `시간 초과 (16초 예산)`(6개 언어), `reasonLabel`·카드 줄·요약·진단에 적용.
+  - **`[진단 공유]` 템플릿**: `EXTRA_SUBJECT` = `PadFont v1.3.10 진단`(`diagShareSubject`), 본문 머리말 = `PadFont v1.3.10 업데이트 진단 · 필터 선택: … · 확인 요약: …`(`diagShareBody`·`filterStateLine`·`update_diag_summary`), 공유 앱 없이 클립보드로 대체 시 `공유 앱이 없어 복사했습니다`(`share_no_app_copied`)·실패 시 `share_unavailable_failed`. 빈 보고서로는 공유하지 않음.
+- **③ 심층 감사 수정**:
+  - **빈 기록 렌더가 복원한 필터 pref를 삭제**: `buildUpdateCard`의 자동 `remove(P_UPDATE_HISTORY_FILTER)`를 제거해 백업에서 복원한 필터가 첫 확인 때까지 유지됩니다(명시적 `[기록 비우기]`만 필터를 지움).
+  - **짧은 헤더 자격 증명 누수**: `AUTH_HEADER`의 토큰 최소 길이 `{4,}` → `{1,}`(예: `X-Api-Key: ab`도 마스킹).
+  - **다운로드 재시도 전체 상한 없음**: 3분 마감을 코어·홉·본문 모두에 적용.
+  - **`sanitizeError`가 자격 증명을 그대로 저장·표시**: 마스킹 후 자르기.
+  - **공유 제목·머리말 부재**: 제목 `PadFont v1.3.10 진단` + 머리말(필터 선택·확인 요약)로 통일.
+  - **빈 보고서 공유**: `diagShareBody`가 빈 문자열을 돌려 공유를 열지 않음.
+- **④ 문서·다국어**: README 6개 언어 + `GUIDE-v1.0.md` v1.3.10, 신규 문자열 20개 × 6개 언어.
+- 버전: `v1.3.10` (`versionName="1.3.10"`, `versionCode="54"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.3.9`→`PadFont/1.3.10` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
+- APK: `PadFont-1.3.10.apk` · 606,260 bytes = 606.26 KB = 0.61 MB · SHA-256 `60f70b8e93335f6dced527c5db2cbbc28935262954963bed9cf53ff914b6b6d8`.
+- 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 566 · Lang 4,463 · Guide 733 · AppUpdater+manifest 737 · UI model 1,902 · SliderTouchTest 49 · CompareSample 405 · PrefsBackup 20 · font.sh 32 · CI 도우미 1,043 — 합계 9,950체크 (v1.3.9 9,668 → +282).
+- 릴리스 노트: [docs/releases/v1.3.10.md](docs/releases/v1.3.10.md)
+
 ## v1.3.9 (2026-12-29) — 확인 기록 5건 · 건수 배지 필터 칩 · 최근 성공률 · 소요 시간(ms) · 다운로드 재시도 안내와 취소 · 팝업 확인 기록 자세히 + [진단 공유]·[기록 비우기] (정식)
 
 - **① 다운로드 재시도 진행 안내 + `[다운로드 취소]`**: 새 `AppUpdater.RetryListener.onRetry(retry, totalRetries)`(및 `downloadToFile(url, dst, listener)` 공개 오버로드)가 재시도 대기 전에 `1/2` → `2/2`로 불려 카드 상태 줄이 6개 언어로 `다시 시도 1/2 — 연결이 끊겨 다시 내려받는 중…`(`update_download_retry`)을 표시합니다. 다운로드 중 나타나는 `[다운로드 취소]`(`update_download_cancel_btn`)는 `UPDATE_DOWNLOAD_THREAD`를 `Thread.interrupt()`해 재시도 대기(`Thread.sleep`)를 즉시 깨우고 `.part`를 지운 채 `"interrupted"`로 끝냅니다(다음 연결 시도 없음, 취소 문구 `update_download_canceled`, 워커 `finally`에서 `Thread.interrupted()`로 플래그 정리).

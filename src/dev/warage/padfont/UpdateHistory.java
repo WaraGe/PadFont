@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PadFont v1.3.6 → v1.3.9 — the last five update-check results (success/failure, time, elapsed ms,
+// PadFont v1.3.6 → v1.3.10 — the last five update-check results (success/failure, time, elapsed ms,
 // classified reason), per-failure next-step guidance, failure summary and success rate, 전체/성공/실패
-// filter chips with counts, plus diagnostics text, pure Java.
+// filter chips with counts, diagnostics text, token-masked reasons, the 16 s budget timeout label
+// and the share template (subject · header · filter/summary line), pure Java.
 package dev.warage.padfont;
 
 import java.util.ArrayList;
@@ -9,6 +10,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * v1.3.6 (PadCTS v1.3.7 · PadRemote v0.1.25 · PayCal v0.5.2 cross-patch): the last three
@@ -152,13 +155,102 @@ public final class UpdateHistory {
   /**
    * One safe line of a failure reason: the input is capped first, then {@link Diagnostics#clip}
    * drops ANSI escapes, control/FORMAT characters and lone surrogates, folds whitespace runs
-   * into single spaces and clips to {@link #MAX_ERROR_CHARS} (surrogate safe, with an ellipsis).
-   * Never null.
+   * into single spaces, masks tokens/signatures ({@link #maskTokens(String)}) and clips to
+   * {@link #MAX_ERROR_CHARS} (surrogate safe, with an ellipsis). Never null.
    */
   public static String sanitizeError(String raw) {
     if (raw == null) return "";
     String bounded = raw.length() > MAX_RAW_ERROR_CHARS ? raw.substring(0, MAX_RAW_ERROR_CHARS) : raw;
-    return Diagnostics.clip(bounded, MAX_ERROR_CHARS);
+    return Diagnostics.clip(maskTokens(Diagnostics.clean(bounded)), MAX_ERROR_CHARS);
+  }
+
+  // ---- v1.3.10: token masking for failure reasons (PadCTS v1.3.11 cross-patch)
+
+  /** GitHub tokens (ghp_/gho_/ghu_/ghs_/ghr_/github_pat_) — the whole token after the prefix is masked. */
+  private static final Pattern GITHUB_TOKEN =
+      Pattern.compile("(?i)\\b(gh[pousr]_|github_pat_)[A-Za-z0-9_]{8,}");
+  /** "Authorization: Bearer x" / "authorization=token x" / "X-Api-Key: x" header values. */
+  private static final Pattern AUTH_HEADER =
+      Pattern.compile(
+          "(?i)\\b((?:proxy-)?authorization\\s*[:=]\\s*|(?:x-api-key|x-auth-token)\\s*[:=]\\s*)"
+              + "(?:(bearer|token|basic)\\s+)?(?:[A-Za-z0-9._~+/=-]{1,}|\\*{3})");
+  /** A bare "Bearer <token>" anywhere in the text (an already-masked "Bearer ***" is left as is). */
+  private static final Pattern BEARER =
+      Pattern.compile("(?i)\\b(bearer)\\s+(?:[A-Za-z0-9._~+/=-]{8,}|\\*{3})");
+  /** Credentials inside a URL: https://user:pass@host → https://***@host. */
+  private static final Pattern URL_USERINFO =
+      Pattern.compile("(?i)\\b(https?://)[^/\\s:@]+:[^/\\s@]+@");
+  /** Query / form parameter name=value pairs (the value is masked only for a secret-looking name). */
+  private static final Pattern QUERY_PARAM =
+      Pattern.compile("(?i)([?&;,\\s]|^)([A-Za-z0-9_.-]+)=([^&#\\s\"'<>]+)");
+
+  /** v1.3.10: true for parameter names that carry a secret (token, signature, key, credential…). */
+  static boolean sensitiveParamName(String name) {
+    if (name == null) return false;
+    String n = name.toLowerCase(Locale.ROOT);
+    if (n.equals("key") || n.equals("sig") || n.equals("pwd") || n.equals("sas") || n.equals("sid")) {
+      return true;
+    }
+    return n.contains("token")
+        || n.contains("secret")
+        || n.contains("signature")
+        || n.contains("credential")
+        || n.contains("password")
+        || n.contains("passwd")
+        || n.contains("auth")
+        || n.contains("apikey")
+        || n.contains("api_key")
+        || n.endsWith("_key")
+        || n.endsWith("_sig");
+  }
+
+  /**
+   * v1.3.10 (PadCTS v1.3.11 cross-patch): masks tokens and signatures in an already cleaned
+   * failure reason so the card, the history and the diagnostics report never show a credential:
+   * GitHub tokens, Authorization / X-Api-Key header values (v1.3.10 audit: even a value shorter
+   * than 4 characters, e.g. {@code X-Api-Key: ab}, is masked now), a bare Bearer token, URL
+   * user:pass credentials and secret-looking query/form parameter values (token, access_token,
+   * sig, signature, X-Amz-Signature, X-Amz-Credential, key, api_key, password…). Non-secret
+   * parameters (sp, sv, se, sr…) stay readable. Idempotent — masking an already masked text
+   * returns the same text — and never null.
+   */
+  public static String maskTokens(String raw) {
+    if (raw == null || raw.isEmpty()) return "";
+    String s = raw;
+    s = GITHUB_TOKEN.matcher(s).replaceAll("$1***");
+    s = replaceAuthHeader(s);
+    s = BEARER.matcher(s).replaceAll("$1 ***");
+    s = URL_USERINFO.matcher(s).replaceAll("$1***@");
+    s = maskQueryParams(s);
+    return s;
+  }
+
+  private static String replaceAuthHeader(String s) {
+    Matcher m = AUTH_HEADER.matcher(s);
+    StringBuffer sb = new StringBuffer();
+    while (m.find()) {
+      String scheme = m.group(2);
+      String masked = m.group(1) + (scheme == null ? "" : scheme + " ") + "***";
+      m.appendReplacement(sb, Matcher.quoteReplacement(masked));
+    }
+    m.appendTail(sb);
+    return sb.toString();
+  }
+
+  private static String maskQueryParams(String s) {
+    Matcher m = QUERY_PARAM.matcher(s);
+    StringBuffer sb = new StringBuffer();
+    boolean changed = false;
+    while (m.find()) {
+      String name = m.group(2);
+      if (sensitiveParamName(name)) {
+        m.appendReplacement(sb, Matcher.quoteReplacement(m.group(1) + name + "=***"));
+        changed = true;
+      }
+    }
+    if (!changed) return s;
+    m.appendTail(sb);
+    return sb.toString();
   }
 
   /** One safe value line for the diagnostics report (capped first, cleaned, clipped to 200). */
@@ -235,6 +327,9 @@ public final class UpdateHistory {
   /**
    * Localized short reason for the card: the classified label when one matches, otherwise the
    * cleaned error text itself (already bounded and single-line). Never null.
+   *
+   * <p>v1.3.10: a timeout record names the whole-check time budget as its cause —
+   * {@link #timeoutBudgetLabel()} ({@code 시간 초과 (16초 예산)}).
    */
   public static String reasonLabel(String rawError) {
     String key = failureReasonKey(rawError);
@@ -243,7 +338,13 @@ public final class UpdateHistory {
       int code = httpStatus(rawError);
       return Lang.f(key, String.valueOf(code));
     }
+    if ("update_reason_timeout".equals(key)) return timeoutBudgetLabel();
     return Lang.t(key);
+  }
+
+  /** v1.3.10: localized timeout reason with the check's time budget — 시간 초과 (16초 예산). */
+  public static String timeoutBudgetLabel() {
+    return Lang.f("update_reason_timeout_budget", UpdateCheck.TOTAL_MS / 1000);
   }
 
   /**
@@ -545,7 +646,84 @@ public final class UpdateHistory {
 
   /** Toast sentence when the OS share sheet could not be opened and the clipboard was used instead. */
   public static String shareFallbackMessage(boolean copied) {
-    return Lang.t(copied ? "update_diag_share_fallback_copied" : "update_diag_share_fallback_failed");
+    return Lang.t(copied ? "share_no_app_copied" : "share_unavailable_failed");
+  }
+
+  // ---------------------------------------------------------------- v1.3.10 share template
+
+  /**
+   * v1.3.10 (PadCTS v1.3.12 · SmoothOS v0.5.1 cross-patch): one report line of the filter chip
+   * currently selected, with its count — {@code 필터 선택: 전체 5} — or "" when there is no valid
+   * record. Every record is still listed in the report whatever chip is chosen; the line only
+   * states which chip is selected.
+   */
+  public static String filterStateLine(String filter, List<Record> records) {
+    if (records == null) return "";
+    int valid = 0;
+    for (Record r : records) {
+      if (r != null) valid++;
+    }
+    if (valid == 0) return "";
+    String f = normalizeFilter(filter);
+    return Lang.f("update_filter_state", chipLabel(f, records));
+  }
+
+  /** v1.3.10: the share subject of the update-card diagnostic report (EXTRA_SUBJECT) — {@code PadFont v1.3.10 진단}. */
+  public static String diagShareSubject(String version) {
+    String v = safeShareVersion(version);
+    return Lang.f("update_diag_subject", v.isEmpty() ? "?" : v);
+  }
+
+  /**
+   * v1.3.10: the share body of the update-card diagnostic report — a header line (app version ·
+   * 필터 선택: … · 확인 요약) above the report. "" when the report itself is empty (no empty
+   * share). Never null.
+   */
+  public static String diagShareBody(
+      String version, String report, String filter, List<Record> records) {
+    String rep = report == null ? "" : report.trim();
+    if (rep.isEmpty()) return "";
+    String v = safeShareVersion(version);
+    StringBuilder header =
+        new StringBuilder(cleanLine(Lang.f("update_diag_header", v.isEmpty() ? "?" : v)));
+    if (records != null) {
+      boolean any = false;
+      for (Record r : records) {
+        if (r != null) {
+          any = true;
+          break;
+        }
+      }
+      if (any) {
+        String fs = filterStateLine(filter, records);
+        if (!fs.isEmpty()) header.append(" \u00b7 ").append(cleanLine(fs));
+        String sum = summaryLine(records);
+        if (!sum.isEmpty()) {
+          header
+              .append(" \u00b7 ")
+              .append(cleanLine(Lang.t("update_diag_summary")))
+              .append(": ")
+              .append(cleanLine(sum));
+        }
+      }
+    }
+    return header + "\n\n" + rep;
+  }
+
+  /**
+   * A clean, short version string for the share subject/header (never raw stored text). A
+   * leading {@code v}/{@code V} is dropped because the templates already write {@code PadFont v{1}}.
+   */
+  private static String safeShareVersion(String version) {
+    if (version == null) return "";
+    String v = cleanLine(version.trim());
+    if (v.startsWith("v") || v.startsWith("V")) v = v.substring(1).trim();
+    if (v.length() > 24) {
+      int end = 23;
+      if (end > 0 && Character.isHighSurrogate(v.charAt(end - 1))) end--;
+      v = v.substring(0, end).trim();
+    }
+    return v;
   }
 
   // ---------------------------------------------------------------- storage

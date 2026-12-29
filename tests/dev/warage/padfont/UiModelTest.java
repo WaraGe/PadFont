@@ -838,9 +838,9 @@ public final class UiModelTest {
 
     // ---- 9. v1.2.8 version + documentation coherence (v1.2.7 history kept) ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.3.9\"")
-            && manifest.contains("android:versionCode=\"53\""),
-        "manifest is v1.3.9 / versionCode 53");
+    check(manifest.contains("android:versionName=\"1.3.10\"")
+            && manifest.contains("android:versionCode=\"54\""),
+        "manifest is v1.3.10 / versionCode 54");
     String changelog = read("CHANGELOG.md");
     check(changelog.contains("## v1.3.8") && changelog.contains("## v1.3.7") && changelog.contains("## v1.3.6") && changelog.contains("## v1.3.5") && changelog.contains("## v1.3.4") && changelog.contains("## v1.3.3") && changelog.contains("## v1.3.2") && changelog.contains("## v1.3.1") && changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
             && changelog.contains("## v1.2.5") && changelog.contains("## v1.2.4")
@@ -917,16 +917,16 @@ public final class UiModelTest {
     boolean readmesOk = true;
     for (String path : readmePaths) {
       String r = read(path);
-      if (!r.contains("v1.3.9") || !r.contains("CHANGELOG.md")
-          || !r.contains("releases/v1.3.9.md") || !r.contains("OPD2515"))
+      if (!r.contains("v1.3.10") || !r.contains("CHANGELOG.md")
+          || !r.contains("releases/v1.3.10.md") || !r.contains("OPD2515"))
         readmesOk = false;
     }
-    check(readmesOk, "all six READMEs + GUIDE carry the v1.3.9 summary, the CHANGELOG link and the v1.3.9 release notes link");
+    check(readmesOk, "all six READMEs + GUIDE carry the v1.3.10 summary, the CHANGELOG link and the v1.3.10 release notes link");
     String readmeKo = read("README.md");
     check(readmeKo.contains("한국어") && readmeKo.contains("English") && readmeKo.contains("简体中文")
             && readmeKo.contains("繁體中文") && readmeKo.contains("日本語") && readmeKo.contains("ไทย")
-            && readmeKo.contains("v1.3.9"),
-        "README.md keeps the 6-language switch links and carries v1.3.9");
+            && readmeKo.contains("v1.3.10"),
+        "README.md keeps the 6-language switch links and carries v1.3.10");
 
     // ---- 10. v1.2: launch popup ON/OFF + snooze + re-create guard, transparency slider ----
     // The old v1.1 behaviour (daily-only check, silent check showing the dialog however it was
@@ -2677,7 +2677,7 @@ public final class UiModelTest {
     check(cardV139.contains("private static final String P_UPDATE_HISTORY_FILTER") == false
             && mainV139.contains("private static final String P_UPDATE_HISTORY_FILTER = \"update_check_history_filter\";")
             && mainV139.contains("private static final String P_UPDATE_HISTORY_OPEN = \"update_history_open\";")
-            && cardV139.contains("if (checkHistory.isEmpty() && uiPrefs.contains(P_UPDATE_HISTORY_FILTER))")
+            && cardV139.contains("if (checkHistory.isEmpty() && uiPrefs.contains(P_UPDATE_HISTORY_FILTER))") == false
             && cardV139.contains("String historyRate = UpdateHistory.rateLine(checkHistory);")
             && cardV139.contains("if (!historyRate.isEmpty()) Views.caption(body, historyRate);")
             && cardV139.contains("final String currentFilter =\n          UpdateHistory.normalizeFilter(safeStringPref(uiPrefs, P_UPDATE_HISTORY_FILTER, \"\"));")
@@ -2795,6 +2795,95 @@ public final class UiModelTest {
         "docs/releases/v1.3.9.md exists and records the 5-record history, counted filter chips, rate line, elapsed ms, retry progress/cancel, popup actions, audit fixes, the APK and v1.3.10 candidates");
     check(read("CHANGELOG.md").contains("## v1.3.9") && read("docs/releases/v1.3.8.md").contains("v1.3.9"),
         "CHANGELOG.md records v1.3.9 above v1.3.8 and the v1.3.8 notes keep their v1.3.9 candidates");
+
+    // ---- v1.3.10: screen-state backup card, share template, budget label ----
+    String mainV1310 = read("src/dev/warage/padfont/MainActivity.java");
+    String settingsV1310 = methodBody(mainV1310, "private void buildSettingsPage(LinearLayout page)");
+    String backupV1310 = methodBody(mainV1310, "private void buildPrefsBackupSection(LinearLayout page)");
+    String restoreV1310 = methodBody(mainV1310, "private void showRestorePrefsDialog()");
+    String applyV1310 = methodBody(mainV1310, "private int applyPrefsBackup(PrefsBackup.Restore r)");
+    String shareV1310 = methodBody(mainV1310, "private void shareUpdateDiagnostics()");
+    String cardV1310 = methodBody(mainV1310, "private void buildUpdateCard(LinearLayout body)");
+    check(!cardV1310.contains("uiPrefs.edit().remove(P_UPDATE_HISTORY_FILTER).apply();")
+            && cardV1310.contains("if (checkHistory.isEmpty() && uiPrefs.contains(P_UPDATE_HISTORY_FILTER))") == false
+            && mainV1310.contains(".remove(P_UPDATE_HISTORY_FILTER)")
+            && mainV1310.contains("private void clearCheckHistory()"),
+        "v1.3.10 audit: rendering an empty history no longer wipes a restored update_check_history_filter — only [기록 비우기] clears it");
+    check(settingsV1310.contains("buildPrefsBackupSection(page);")
+            && backupV1310.contains("Views.heading(card, Lang.t(\"settings_backup_title\"));")
+            && backupV1310.contains("Views.caption(card, Lang.t(\"settings_backup_caption\"));")
+            && backupV1310.contains("Views.buttonColumn(card)")
+            && backupV1310.contains("this::copyPrefsBackup")
+            && backupV1310.contains("this::showRestorePrefsDialog")
+            && backupV1310.contains("LiquidGlassDrawable.card(this)"),
+        "v1.3.10 Settings: a flat crystal-glass backup card (not an accordion) with full-width [백업 복사]·[백업 복원] buttons sits below the update accordion");
+    check(countOf(mainV1310, "Views.sectionAccordion(") == AccordionPrefs.KEYS.length,
+        "v1.3.10: the screen-state backup card adds no accordion key — AccordionPrefs.KEYS stays 17 sections");
+    check(shareV1310.contains("UpdateHistory.diagShareBody(version, report, currentFilter, checkHistory())")
+            && shareV1310.contains("send.putExtra(Intent.EXTRA_SUBJECT, UpdateHistory.diagShareSubject(version));")
+            && shareV1310.contains("send.putExtra(Intent.EXTRA_TEXT, report);")
+            && shareV1310.contains("startActivity(Intent.createChooser(send, Lang.t(\"update_diag_share_chooser\")));")
+            && shareV1310.contains("boolean copied = copyToClipboard(report);")
+            && shareV1310.contains("UpdateHistory.shareFallbackMessage(copied)"),
+        "v1.3.10 [진단 공유]: EXTRA_SUBJECT PadFont v1.3.10 진단 + header body (필터 선택 · 확인 요약) over the same report, clipboard fallback with share_no_app_copied");
+    check(restoreV1310.contains("PrefsBackup.parse(text)")
+            && restoreV1310.contains("if (!r.ok) {")
+            && restoreV1310.contains("Lang.t(\"settings_backup_invalid_toast\")")
+            && restoreV1310.contains("int applied = applyPrefsBackup(r);")
+            && restoreV1310.contains("Lang.f(\"settings_backup_restored_ignored_toast\", applied, r.ignored)")
+            && restoreV1310.contains("Lang.t(\"settings_backup_empty_toast\")")
+            && restoreV1310.contains("Lang.f(\"settings_backup_restored_toast\", applied)")
+            && applyV1310.contains("for (String key : PrefsBackup.allKeys()) {")
+            && applyV1310.contains("ed.putBoolean(key, (Boolean) v);")
+            && applyV1310.contains("ed.putString(key, (String) v);")
+            && applyV1310.contains("ed.remove(key);"),
+        "v1.3.10 restore dialog: validates with PrefsBackup.parse before writing, applies only whitelisted keys (removing omitted whitelisted ones), drops unknown keys and reports counts");
+    for (String key : new String[] {"settings_backup_copy_btn", "settings_backup_restore_btn", "settings_backup_title"}) {
+      double widest = 0;
+      String widestName = "";
+      for (String code : Lang.CODES) {
+        String text = Lang.t(code, key);
+        double w = estWidthDp(text, key.equals("settings_backup_title") ? 17f : 15f) * 1.15;
+        if (w > widest) {
+          widest = w;
+          widestName = code;
+        }
+      }
+      check(widest <= NarrowLayout.cardContentWidthDp(360),
+          "v1.3.10 budget: " + key + " fits the 360 dp card on one line at 1.15× (" + widestName + " "
+              + Math.round(widest) + "dp ≤ " + Math.round(NarrowLayout.cardContentWidthDp(360)) + "dp)");
+    }
+    for (String key : new String[] {"settings_backup_caption"}) {
+      double widest = 0;
+      String widestName = "";
+      for (String code : Lang.CODES) {
+        double w = estWidthDp(Lang.t(code, key), 13f) * 1.15;
+        if (w > widest) {
+          widest = w;
+          widestName = code;
+        }
+      }
+      int lines = (int) Math.ceil(widest / Math.max(1.0, NarrowLayout.cardContentWidthDp(360)));
+      check(lines <= 5, "v1.3.10 budget: " + key + " wraps to at most 5 caption lines at 360 dp 1.15× ("
+          + widestName + " " + Math.round(widest) + "dp → " + lines + " lines)");
+    }
+    check("화면 상태 백업".equals(Lang.t("ko", "settings_backup_title"))
+            && "백업 복사".equals(Lang.t("ko", "settings_backup_copy_btn"))
+            && "백업 복원".equals(Lang.t("ko", "settings_backup_restore_btn"))
+            && "공유 앱이 없어 복사했습니다".equals(Lang.t("ko", "share_no_app_copied"))
+            && "시간 초과 (16초 예산)".equals(Lang.format("ko", "update_reason_timeout_budget", 16))
+            && "필터 선택: 전체 5".equals(Lang.format("ko", "update_filter_state", "전체 5"))
+            && "PadFont v1.3.10 진단".equals(Lang.format("ko", "update_diag_subject", "1.3.10")),
+        "v1.3.10: the Korean strings match the brief (화면 상태 백업 · 백업 복사 · 백업 복원 · 공유 앱이 없어 복사했습니다 · 시간 초과 (16초 예산) · 필터 선택 · PadFont v1.3.10 진단)");
+    String notes1310 = read("docs/releases/v1.3.10.md");
+    check(notes1310.contains("PadFont v1.3.10") && notes1310.contains("PadFont-1.3.10.apk")
+            && notes1310.contains("versionCode 54") && notes1310.contains("PrefsBackup")
+            && notes1310.contains("maskTokens") && notes1310.contains("DOWNLOAD_TOTAL_MS")
+            && notes1310.contains("update_reason_timeout_budget") && notes1310.contains("update_diag_subject")
+            && notes1310.contains("v1.3.11"),
+        "docs/releases/v1.3.10.md exists and records the backup/restore, cross-patch, audit fixes, the APK and v1.3.11 candidates");
+    check(read("CHANGELOG.md").contains("## v1.3.10") && read("docs/releases/v1.3.9.md").contains("v1.3.10"),
+        "CHANGELOG.md records v1.3.10 above v1.3.9 and the v1.3.9 notes keep their v1.3.10 candidates");
 
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
   }

@@ -50,7 +50,7 @@ public final class AppUpdater {
   public static final String RELEASES_TAG_BASE = "https://github.com/" + REPO + "/releases/tag/";
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
-  public static final String USER_AGENT = "PadFont/1.3.9";
+  public static final String USER_AGENT = "PadFont/1.3.10";
   public static final int TIMEOUT_MS = 8000;
   public static final int DOWNLOAD_READ_TIMEOUT_MS = 30000;
   public static final long MAX_APK_BYTES = 64L * 1024L * 1024L;
@@ -61,6 +61,13 @@ public final class AppUpdater {
    * failure, 1,600 ms after the second (the same backoff as SmoothOS UpdateFeed.downloadWithRetries).
    */
   public static final long DOWNLOAD_RETRY_BASE_MS = 800L;
+  /**
+   * v1.3.10 (PadCTS v1.3.12 · SmoothOS v0.5.1 · PadRemote v0.1.29 · PayCal v0.5.6 cross-patch):
+   * whole-download wall-clock budget (3 minutes) shared by every try, retry pause and body read
+   * of one update-APK download, so a black-holed connection can no longer keep "다운로드 중…"
+   * up forever across retries.
+   */
+  public static final int DOWNLOAD_TOTAL_MS = 180_000;
   public static final int MAX_NOTES_LINES = 6;
 
   /**
@@ -1172,6 +1179,17 @@ public final class AppUpdater {
     return pause > 60_000L ? 60_000L : pause;
   }
 
+  /**
+   * v1.3.10: the monotonic deadline of a download that started at {@code startNanos} —
+   * {@link #DOWNLOAD_TOTAL_MS} (3 minutes) later, saturated at {@link Long#MAX_VALUE} so the
+   * addition can never wrap into the past and turn a huge start value into an instantly expired
+   * download.
+   */
+  public static long downloadDeadline(long startNanos) {
+    final long add = DOWNLOAD_TOTAL_MS * 1_000_000L;
+    return startNanos > Long.MAX_VALUE - add ? Long.MAX_VALUE : startNanos + add;
+  }
+
   /** v1.3.8: true for a full cache volume (ENOSPC / "No space left on device"). */
   public static boolean isSpaceFailure(String error) {
     if (error == null) return false;
@@ -1301,6 +1319,37 @@ public final class AppUpdater {
       Sleeper sleeper,
       PartOpener opener,
       RetryListener retryListener) {
+    return downloadWithRetries(
+        url,
+        dst,
+        maxTries,
+        allowed,
+        connectTimeoutMs,
+        readTimeoutMs,
+        sleeper,
+        opener,
+        retryListener,
+        downloadDeadline(System.nanoTime()));
+  }
+
+  /**
+   * v1.3.10: the retry core with an explicit monotonic deadline (test seam) — the 3-minute
+   * {@link #DOWNLOAD_TOTAL_MS} budget is shared by every try, the retry pause and the body read.
+   * No new try starts once the deadline is reached; a retry pause that would cross the deadline is
+   * skipped; the body loop stops at the next chunk with {@code download timeout}. A run that
+   * makes no progress keeps its last real error message when it fails on the budget.
+   */
+  static DownloadResult downloadWithRetries(
+      String url,
+      File dst,
+      int maxTries,
+      java.util.function.Predicate<String> allowed,
+      int connectTimeoutMs,
+      int readTimeoutMs,
+      Sleeper sleeper,
+      PartOpener opener,
+      RetryListener retryListener,
+      long deadlineNanos) {
     final int tries = Math.max(1, maxTries);
     final int totalRetries = Math.max(0, tries - 1);
     String lastError = "";
@@ -1312,8 +1361,15 @@ public final class AppUpdater {
       if (Thread.currentThread().isInterrupted()) {
         return new DownloadResult(false, 0L, attempt, "interrupted");
       }
+      // v1.3.10: no new try once the 3-minute download budget is spent.
+      if (UpdateCheck.expired(deadlineNanos, System.nanoTime())) {
+        return new DownloadResult(
+            false, 0L, attempt - 1, lastError.isEmpty() ? "download timeout" : lastError);
+      }
       try {
-        long bytes = downloadAttempt(url, dst, allowed, connectTimeoutMs, readTimeoutMs, opener);
+        long bytes =
+            downloadAttempt(
+                url, dst, allowed, connectTimeoutMs, readTimeoutMs, opener, deadlineNanos);
         return new DownloadResult(true, bytes, attempt, "");
       } catch (Throwable t) {
         if (t instanceof Error) {
@@ -1329,6 +1385,11 @@ public final class AppUpdater {
       if (isSpaceFailure(lastError) || !isRetryableDownloadError(lastError) || attempt >= tries) {
         return new DownloadResult(false, 0L, attempt, lastError);
       }
+      final long pause = downloadRetryPauseMs(attempt);
+      // v1.3.10: a retry pause that would cross the deadline is not started.
+      if (UpdateCheck.remainingMs(deadlineNanos, System.nanoTime()) <= pause) {
+        return new DownloadResult(false, 0L, attempt, lastError);
+      }
       // v1.3.9: tell the UI which retry is about to run ("다시 시도 1/2") before the pause.
       if (retryListener != null) {
         try {
@@ -1337,12 +1398,15 @@ public final class AppUpdater {
         }
       }
       try {
-        if (sleeper != null) sleeper.sleep(downloadRetryPauseMs(attempt));
+        if (sleeper != null) sleeper.sleep(pause);
       } catch (InterruptedException ie) {
         Thread.currentThread().interrupt();
         //noinspection ResultOfMethodCallIgnored
         part.delete();
         return new DownloadResult(false, 0L, attempt, "interrupted");
+      }
+      if (UpdateCheck.expired(deadlineNanos, System.nanoTime())) {
+        return new DownloadResult(false, 0L, attempt, lastError);
       }
     }
     return new DownloadResult(false, 0L, tries, lastError);
@@ -1351,6 +1415,10 @@ public final class AppUpdater {
   /**
    * v1.3.8: one download try — manual redirect hops (every hop validated; {@code allowed == null}
    * means the production {@link #isAllowedDownloadUrl(String)}), then the atomic .part writer.
+   *
+   * <p>v1.3.10: the shared download deadline bounds each hop's connect/read wait
+   * ({@link UpdateCheck#hopTimeout(int, long, long)}) and is checked between chunks; a spent
+   * budget throws {@code download timeout} before opening another connection.
    */
   static long downloadAttempt(
       String url,
@@ -1359,6 +1427,19 @@ public final class AppUpdater {
       int connectTimeoutMs,
       int readTimeoutMs,
       PartOpener opener)
+      throws IOException {
+    return downloadAttempt(
+        url, dst, allowed, connectTimeoutMs, readTimeoutMs, opener, UpdateCheck.NO_DEADLINE);
+  }
+
+  static long downloadAttempt(
+      String url,
+      File dst,
+      java.util.function.Predicate<String> allowed,
+      int connectTimeoutMs,
+      int readTimeoutMs,
+      PartOpener opener,
+      long deadlineNanos)
       throws IOException {
     String target = url;
     for (int hop = 0; hop < MAX_REDIRECT_HOPS; hop++) {
@@ -1369,7 +1450,11 @@ public final class AppUpdater {
       } else if (!allowed.test(target)) {
         throw new IOException("disallowed download url");
       }
-      HttpURLConnection c = openNoRedirect(target, connectTimeoutMs, readTimeoutMs);
+      // v1.3.10: every hop's connect/read wait is capped by the remaining download budget.
+      int hopConnect = UpdateCheck.hopTimeout(connectTimeoutMs, deadlineNanos, System.nanoTime());
+      int hopRead = UpdateCheck.hopTimeout(readTimeoutMs, deadlineNanos, System.nanoTime());
+      if (hopConnect <= 0 || hopRead <= 0) throw new IOException("download timeout");
+      HttpURLConnection c = openNoRedirect(target, hopConnect, hopRead);
       boolean handedOff = false;
       try {
         int code = c.getResponseCode();
@@ -1382,7 +1467,7 @@ public final class AppUpdater {
         // Not a redirect: the live connection goes to the atomic writer below (getResponseCode()
         // is cached on the connection, so it reads the same status again).
         handedOff = true;
-        return downloadToFile(c, dst, opener);
+        return downloadToFile(c, dst, opener, deadlineNanos);
       } finally {
         // v1.3.9 audit (NextStop v0.1.30 openFollowingRedirects parity): every non-return path
         // (redirect hop, error status, exception while reading status/headers) disconnects here;
@@ -1400,6 +1485,15 @@ public final class AppUpdater {
 
   /** v1.3.8: single-attempt atomic writer with an injectable .part stream (ENOSPC test seam). */
   static long downloadToFile(HttpURLConnection c, File dst, PartOpener opener) throws IOException {
+    return downloadToFile(c, dst, opener, UpdateCheck.NO_DEADLINE);
+  }
+
+  /**
+   * v1.3.10: the same writer with the download deadline — the body loop stops with
+   * {@code download timeout} at the next chunk once the budget is spent.
+   */
+  static long downloadToFile(HttpURLConnection c, File dst, PartOpener opener, long deadlineNanos)
+      throws IOException {
     File parent = dst.getParentFile();
     if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
       c.disconnect();
@@ -1420,6 +1514,10 @@ public final class AppUpdater {
         while ((n = in.read(buf)) != -1) {
           // v1.3.9: a cancelled download stops at the next chunk (Thread.interrupt() cancel).
           if (Thread.currentThread().isInterrupted()) throw new IOException("interrupted");
+          // v1.3.10: a download past the 3-minute budget stops at the next chunk.
+          if (UpdateCheck.expired(deadlineNanos, System.nanoTime())) {
+            throw new IOException("download timeout");
+          }
           total += n;
           if (total > MAX_APK_BYTES) throw new IOException("APK is larger than 64 MB");
           out.write(buf, 0, n);

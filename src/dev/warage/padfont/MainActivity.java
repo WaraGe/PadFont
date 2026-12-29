@@ -1263,7 +1263,38 @@ public final class MainActivity extends Activity {
     buildUpdateCard(
         Views.sectionAccordion(
             page, "settings.update", Lang.t("update_title"), Lang.t("update_summary"), false));
+    // v1.3.10: screen-state backup card (17 accordion open/help pairs + update_history_open +
+    // update_check_history_filter) as a strictly validated JSON — no new accordion section key.
+    buildPrefsBackupSection(page);
     footer(page);
+  }
+
+  /**
+   * v1.3.10: the screen-state backup card at the bottom of Settings — [백업 복사] copies the
+   * whitelisted prefs as JSON, [백업 복원] opens a paste dialog and applies only whitelisted keys
+   * (unknown keys are dropped). A plain card, not an accordion, so AccordionPrefs.KEYS stays 17.
+   */
+  private void buildPrefsBackupSection(LinearLayout page) {
+    Views.rowDivider(page);
+    LinearLayout card = new LinearLayout(this);
+    card.setOrientation(LinearLayout.VERTICAL);
+    card.setBackground(LiquidGlassDrawable.card(this));
+    card.setPadding(
+        Views.dp(this, UiTokens.PANEL_PAD_H_DP),
+        Views.dp(this, UiTokens.PANEL_PAD_V_DP),
+        Views.dp(this, UiTokens.PANEL_PAD_H_DP),
+        Views.dp(this, UiTokens.PANEL_PAD_V_DP));
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+    lp.setMargins(0, Views.dp(this, UiSpec.GROUP_GAP), 0, 0);
+    page.addView(card, lp);
+    Views.heading(card, Lang.t("settings_backup_title"));
+    Views.caption(card, Lang.t("settings_backup_caption"));
+    LinearLayout column = Views.buttonColumn(card);
+    Button copyBtn = Views.button(column, Lang.t("settings_backup_copy_btn"), this::copyPrefsBackup);
+    copyBtn.setContentDescription(Lang.t("settings_backup_copy_btn"));
+    Button restoreBtn =
+        Views.button(column, Lang.t("settings_backup_restore_btn"), this::showRestorePrefsDialog);
+    restoreBtn.setContentDescription(Lang.t("settings_backup_restore_btn"));
   }
 
   /** Theme group (Auto / Dark / Light) inside its accordion panel. */
@@ -2016,11 +2047,10 @@ public final class MainActivity extends Activity {
     // (전체 5 · 성공 3 · 실패 2) and each line's elapsed ms.
     final SharedPreferences uiPrefs = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
     java.util.List<UpdateHistory.Record> checkHistory = checkHistory();
-    // v1.3.9: no history means no chips — the filter pref is dropped so the next check starts
-    // from 전체 (the same reset [기록 비우기] does).
-    if (checkHistory.isEmpty() && uiPrefs.contains(P_UPDATE_HISTORY_FILTER)) {
-      uiPrefs.edit().remove(P_UPDATE_HISTORY_FILTER).apply();
-    }
+    // v1.3.10 audit: an empty history no longer deletes the remembered filter chip — a restored
+    // screen-state backup (update_check_history_filter) must survive on a fresh install until the
+    // first check fills the history, and [기록 비우기] still clears the filter explicitly.
+    // No chips are drawn while the history is empty (the block below is skipped).
     if (!checkHistory.isEmpty()) {
       Views.caption(body, Lang.f("update_history_title", checkHistory.size()));
       // v1.3.9: recent success rate (최근 5건 중 성공 3건 (60%)) — always over the whole history.
@@ -2537,9 +2567,18 @@ public final class MainActivity extends Activity {
   private void shareUpdateDiagnostics() {
     String report = buildUpdateDiagnostics();
     if (report == null || report.isEmpty()) return;
+    // v1.3.10 (PadCTS v1.3.12 · SmoothOS v0.5.1 cross-patch): the share carries a subject
+    // (EXTRA_SUBJECT: "PadFont v1.3.10 진단") and a body header (version · 필터 선택: … ·
+    // 확인 요약: …) above the same report; the [진단 복사] clipboard copy stays the plain report.
+    SharedPreferences uiPrefs = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
+    String currentFilter =
+        UpdateHistory.normalizeFilter(safeStringPref(uiPrefs, P_UPDATE_HISTORY_FILTER, ""));
+    String version = versionLabel();
+    report = UpdateHistory.diagShareBody(version, report, currentFilter, checkHistory());
+    if (report.isEmpty()) return;
     Intent send = new Intent(Intent.ACTION_SEND);
     send.setType("text/plain");
-    send.putExtra(Intent.EXTRA_SUBJECT, Lang.t("update_diag_title"));
+    send.putExtra(Intent.EXTRA_SUBJECT, UpdateHistory.diagShareSubject(version));
     send.putExtra(Intent.EXTRA_TEXT, report);
     try {
       startActivity(Intent.createChooser(send, Lang.t("update_diag_share_chooser")));
@@ -2547,6 +2586,107 @@ public final class MainActivity extends Activity {
       boolean copied = copyToClipboard(report);
       Toast.makeText(this, UpdateHistory.shareFallbackMessage(copied), Toast.LENGTH_LONG).show();
     }
+  }
+
+  /** v1.3.10: [백업 복사] — copies the screen-state backup JSON (whitelisted prefs only). */
+  private void copyPrefsBackup() {
+    SharedPreferences p = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
+    String json = PrefsBackup.export(snapshotPrefs(p));
+    boolean copied = copyToClipboard(json);
+    toastCopied(copied, Lang.t("settings_backup_copied_toast"));
+  }
+
+  /**
+   * v1.3.10: [백업 복원] — a paste dialog whose content is validated by {@link PrefsBackup#parse}
+   * before anything is written: only the whitelisted screen-state keys are applied, whitelisted
+   * keys missing from the snapshot are cleared, and every unknown key or wrong value is dropped
+   * (and counted in the toast). The clipboard is not modified.
+   */
+  private void showRestorePrefsDialog() {
+    final EditText input = new EditText(this);
+    input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+    input.setHint(Lang.t("settings_backup_restore_hint"));
+    input.setTextSize(Views.CAPTION + 1);
+    input.setTextColor(ink(R.color.op_text));
+    input.setHintTextColor(ink(R.color.op_text_muted));
+    input.setBackground(Views.rounded(this, ink(R.color.op_surface_high), UiSpec.INNER_RADIUS));
+    input.setPadding(
+        Views.dp(this, UiSpec.TWO),
+        Views.dp(this, UiSpec.GROUP_GAP),
+        Views.dp(this, UiSpec.TWO),
+        Views.dp(this, UiSpec.GROUP_GAP));
+    input.setMinLines(3);
+    input.setMaxLines(8);
+    input.setContentDescription(Lang.t("settings_backup_restore_hint"));
+    // Prefill from the clipboard only when it already holds a small backup JSON.
+    try {
+      ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+      if (cm != null && cm.hasPrimaryClip()) {
+        ClipData clip = cm.getPrimaryClip();
+        if (clip != null && clip.getItemCount() > 0) {
+          CharSequence cs = clip.getItemAt(0).coerceToText(this);
+          String s = cs == null ? "" : cs.toString().trim();
+          if (s.startsWith("{") && s.length() <= PrefsBackup.MAX_JSON_CHARS) input.setText(s);
+        }
+      }
+    } catch (RuntimeException ignored) {
+    }
+    new AlertDialog.Builder(this)
+        .setTitle(Lang.t("settings_backup_restore_title"))
+        .setView(input)
+        .setNegativeButton(Lang.t("settings_backup_restore_negative"), null)
+        .setPositiveButton(
+            Lang.t("settings_backup_restore_positive"),
+            (d, w) -> {
+              String text = input.getText() == null ? "" : input.getText().toString();
+              PrefsBackup.Restore r = PrefsBackup.parse(text);
+              if (!r.ok) {
+                Toast.makeText(this, Lang.t("settings_backup_invalid_toast"), Toast.LENGTH_LONG)
+                    .show();
+                return;
+              }
+              int applied = applyPrefsBackup(r);
+              String msg =
+                  r.ignored > 0
+                      ? Lang.f("settings_backup_restored_ignored_toast", applied, r.ignored)
+                      : applied == 0
+                          ? Lang.t("settings_backup_empty_toast")
+                          : Lang.f("settings_backup_restored_toast", applied);
+              Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+              if (Tabs.SETTINGS.equals(tab)) render();
+            })
+        .show();
+  }
+
+  /**
+   * v1.3.10: applies a validated screen-state backup in one prefs commit — every whitelisted key
+   * gets the backup's value or is removed when the snapshot omits it; nothing else is touched.
+   * Returns how many whitelisted keys were written (0 when the snapshot was valid but empty).
+   */
+  private int applyPrefsBackup(PrefsBackup.Restore r) {
+    if (r == null || !r.ok) return 0;
+    int applied = 0;
+    try {
+      SharedPreferences prefs = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
+      SharedPreferences.Editor ed = prefs.edit();
+      for (String key : PrefsBackup.allKeys()) {
+        if (r.values.containsKey(key)) {
+          Object v = r.values.get(key);
+          if (v instanceof Boolean) {
+            ed.putBoolean(key, (Boolean) v);
+            applied++;
+          } else if (v instanceof String) {
+            ed.putString(key, (String) v);
+            applied++;
+          }
+        } else {
+          ed.remove(key);
+        }
+      }
+      ed.apply();
+    } catch (RuntimeException ignored) {
+    }
+    return applied;
   }
 
   // ---- v1.3.5 type-safe prefs + toggle hygiene helpers ----

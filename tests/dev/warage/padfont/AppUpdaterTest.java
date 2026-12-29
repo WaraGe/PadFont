@@ -44,7 +44,7 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.3.9".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.9");
+    check("PadFont/1.3.10".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.10");
     // v1.1.9: only a manual check / check-then-install shows the busy state (busy line +
     // disabled update buttons); the silent daily auto check must not touch the UI state.
     check(!AppUpdater.checkShowsBusy(false, false),
@@ -281,7 +281,7 @@ public final class AppUpdaterTest {
     // ---- 6. Static source checks: timeouts, User-Agent, no cleartext ----
     String updaterSrc = read("src/dev/warage/padfont/AppUpdater.java");
     for (String needle : new String[] {
-      "https://api.github.com/repos/", "PadFont/1.3.9", "setConnectTimeout(connectTimeoutMs)",
+      "https://api.github.com/repos/", "PadFont/1.3.10", "setConnectTimeout(connectTimeoutMs)",
       "setReadTimeout(readTimeoutMs)", "MessageDigest.getInstance(\"SHA-256\")",
       "setRequestProperty(\"User-Agent\", USER_AGENT)", "MAX_NOTES_LINES = 6", "TIMEOUT_MS = 8000"
     }) {
@@ -826,8 +826,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.3.9\""), "manifest versionName 1.3.9");
-    check(manifest.contains("android:versionCode=\"53\""), "manifest versionCode 53");
+    check(manifest.contains("android:versionName=\"1.3.10\""), "manifest versionName 1.3.10");
+    check(manifest.contains("android:versionCode=\"54\""), "manifest versionCode 54");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");
@@ -1383,8 +1383,8 @@ public final class AppUpdaterTest {
             && updaterV134.contains("public static long cleanAssetSize(long size)")
             && updaterV134.contains("this.size = cleanAssetSize(size);")
             && updaterV134.contains("this.apkSize = cleanAssetSize(apkSize);")
-            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.9\";"),
-        "v1.3.4: AppUpdater source applies cleanAssetSize to Asset and Release.apkSize and carries the current 1.3.9 User-Agent");
+            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.10\";"),
+        "v1.3.4: AppUpdater source applies cleanAssetSize to Asset and Release.apkSize and carries the current 1.3.10 User-Agent");
 
     // ---- v1.3.5: release-path asset binding (SmoothOS v0.4.5 · PadRemote v0.1.24 · PadCTS v1.3.6) ----
     check(AppUpdater.isAllowedDownloadUrl("https://github.com/WaraGe/PadFont/releases/download/v1.3.5/PadFont-1.3.5.apk")
@@ -1721,9 +1721,9 @@ public final class AppUpdaterTest {
             && UpdateHistory.cleanLine(null).isEmpty()
             && UpdateHistory.cleanLine(repeat('x', 500)).length() == UpdateHistory.MAX_LINE_CHARS,
         "v1.3.6: clipReport/cleanLine guard null and the 2,000/200 character caps");
-    check(UpdateHistory.shareFallbackMessage(true).equals(Lang.t("ko", "update_diag_share_fallback_copied"))
-            && UpdateHistory.shareFallbackMessage(false).equals(Lang.t("ko", "update_diag_share_fallback_failed")),
-        "v1.3.6: the share fallback message distinguishes a successful clipboard fallback from a failed one");
+    check(UpdateHistory.shareFallbackMessage(true).equals(Lang.t("ko", "share_no_app_copied"))
+            && UpdateHistory.shareFallbackMessage(false).equals(Lang.t("ko", "share_unavailable_failed")),
+        "v1.3.10: the share fallback message distinguishes a successful clipboard fallback from a failed one");
 
     // Static source checks: MainActivity wiring of the new v1.3.6 features
     check(mainSrc.contains("private void confirmClearCheckHistory()")
@@ -2342,8 +2342,8 @@ public final class AppUpdaterTest {
         "v1.3.9: the card line shows the elapsed ms between time and reason: " + UpdateHistory.line(okRec139, "12-29 17:40"));
     check("실패 · 12-29 17:40 · 2,500 ms — HTTP 403 (한도 초과·접근 거부)".equals(UpdateHistory.line(failRec139, "12-29 17:40")),
         "v1.3.9: a failed line with elapsed ms and classified reason: " + UpdateHistory.line(failRec139, "12-29 17:40"));
-    check("실패 · 12-29 17:40 — 시간 초과".equals(UpdateHistory.line(noElapsed, "12-29 17:40")),
-        "v1.3.9: an old record without elapsed ms omits the elapsed fragment");
+    check("실패 · 12-29 17:40 — 시간 초과 (16초 예산)".equals(UpdateHistory.line(noElapsed, "12-29 17:40")),
+        "v1.3.10: an old record without elapsed ms omits the elapsed fragment and a timeout names the 16 s budget");
 
     // ---- v1.3.9 B. filter chips, counts, success rate + word-boundary HTTP classification ----
     check(UpdateHistory.FILTERS.length == 3 && "all".equals(UpdateHistory.FILTERS[0])
@@ -2632,11 +2632,11 @@ public final class AppUpdaterTest {
     String updaterV139 = read("src/dev/warage/padfont/AppUpdater.java");
     String updateCheckV139 = read("src/dev/warage/padfont/UpdateCheck.java");
     String historyV139 = read("src/dev/warage/padfont/UpdateHistory.java");
-    check(updaterV139.contains("USER_AGENT = \"PadFont/1.3.9\";")
+    check(updaterV139.contains("USER_AGENT = \"PadFont/1.3.10\";")
             && updaterV139.contains("interface RetryListener {")
             && updaterV139.contains("void onRetry(int retry, int totalRetries);")
             && updaterV139.contains("public static long downloadToFile(String url, File dst, RetryListener listener)")
-            && updaterV139.contains("RetryListener retryListener) {")
+            && updaterV139.contains("RetryListener retryListener,\n      long deadlineNanos) {")
             && updaterV139.contains("retryListener.onRetry(attempt, totalRetries);")
             && updaterV139.contains("public static boolean isInterruptError(String error)")
             && updaterV139.contains("if (t instanceof Error) {")
@@ -2672,6 +2672,295 @@ public final class AppUpdaterTest {
             && "확인 기록 자세히".equals(Lang.t("ko", "update_history_more"))
             && "전체".equals(Lang.t("ko", "update_filter_all")),
         "v1.3.9: the retry progress sentence formats as '다시 시도 1/2 — 연결이 끊겨 다시 내려받는 중…' in all six languages");
+
+    // ==================================================================== v1.3.10
+    // ---- v1.3.10 A. token masking (idempotent) + the 16 s budget timeout label ----
+    final long atV1310 = 1_800_000_000_000L;
+    check(UpdateHistory.maskTokens(null).isEmpty() && UpdateHistory.maskTokens("").isEmpty(),
+        "v1.3.10: maskTokens guards null/empty without throwing");
+    String ghTok = "ghp_" + repeat('a', 36);
+    check(("GET failed: " + ghTok + " done").replace(ghTok, "ghp_***")
+            .equals(UpdateHistory.maskTokens("GET failed: " + ghTok + " done")),
+        "v1.3.10: maskTokens masks a ghp_ GitHub token to ghp_***");
+    check("github_pat_*** / gho_***".equals(
+            UpdateHistory.maskTokens("github_pat_" + repeat('B', 20) + " / gho_12345678")),
+        "v1.3.10: maskTokens masks github_pat_ and gho_ tokens");
+    check("Authorization: Bearer ***".equals(UpdateHistory.maskTokens("Authorization: Bearer abc.def-123")),
+        "v1.3.10: maskTokens masks an Authorization: Bearer header value");
+    check("headers x-api-key: ***".equals(UpdateHistory.maskTokens("headers x-api-key: live1234567890")),
+        "v1.3.10: maskTokens masks an X-Api-Key header value");
+    check("x-api-key: ***".equals(UpdateHistory.maskTokens("x-api-key: ab"))
+            && "authorization: ***".equals(UpdateHistory.maskTokens("authorization: bearer"))
+            && "X-Auth-Token: ***".equals(UpdateHistory.maskTokens("X-Auth-Token: z")),
+        "v1.3.10 audit: a header credential shorter than 4 characters (X-Api-Key: ab) is masked too");
+    check("proxy-authorization=*** ***".equals(UpdateHistory.maskTokens("proxy-authorization=token abcd1234"))
+            && "Authorization: Basic ***".equals(UpdateHistory.maskTokens("Authorization: Basic dXNlcjpwYXNz")),
+        "v1.3.10: maskTokens masks authorization token/basic values (the query rule also clears the bare value)");
+    check("used bearer *** here".equals(
+            UpdateHistory.maskTokens("used bearer eyJhbGciOiJIUzI1NiJ9.payload.sig here")),
+        "v1.3.10: maskTokens masks a bare Bearer token");
+    check("https://***@example.com/x".equals(UpdateHistory.maskTokens("https://user:pass@example.com/x")),
+        "v1.3.10: maskTokens masks URL user:pass credentials");
+    check("https://x/y?access_token=***&sp=r&sv=2022&sig=***&X-Amz-Signature=***&key=***&lang=ko".equals(
+            UpdateHistory.maskTokens(
+                "https://x/y?access_token=abc123&sp=r&sv=2022&sig=ZZZ&X-Amz-Signature=QQQ&key=K&lang=ko")),
+        "v1.3.10: maskTokens masks secret query parameters and keeps non-secret ones (sp, sv, lang)");
+    String[] secretSamples = {
+      ghTok, "Authorization: Bearer abc.def-123", "x-api-key: live1234567890",
+      "proxy-authorization=token abcd1234", "used bearer eyJhbGciOiJIUzI1NiJ9.payload.sig here",
+      "https://user:pass@example.com/x",
+      "https://x/y?access_token=abc123&sp=r&sig=ZZZ&X-Amz-Signature=QQQ&key=K",
+      "Authorization: Basic dXNlcjpwYXNz"
+    };
+    boolean maskIdempotent = true;
+    for (String sample : secretSamples) {
+      String once = UpdateHistory.maskTokens(sample);
+      if (!once.equals(UpdateHistory.maskTokens(once))) maskIdempotent = false;
+      if (sample.equals(once) && !sample.contains("Bearer") && !sample.contains("bearer")) maskIdempotent = false;
+    }
+    check(maskIdempotent, "v1.3.10: maskTokens is idempotent — masking a masked text returns the same text");
+    String maskedErr = UpdateHistory.sanitizeError(
+        "HTTP 401 Authorization: Bearer topsecretvalue ghp_" + repeat('c', 20));
+    check(maskedErr.contains("Bearer ***") && maskedErr.contains("ghp_***")
+            && !maskedErr.contains("topsecret") && !maskedErr.contains(repeat('c', 20)),
+        "v1.3.10: sanitizeError masks tokens before the card, history and diagnostics ever see them: " + maskedErr);
+    check("시간 초과 (16초 예산)".equals(UpdateHistory.timeoutBudgetLabel())
+            && "시간 초과 (16초 예산)".equals(UpdateHistory.reasonLabel("request timed out"))
+            && "update_reason_timeout".equals(UpdateHistory.failureReasonKey("request timed out"))
+            && UpdateHistory.summaryLine(
+                    Arrays.asList(new UpdateHistory.Record(false, atV1310, "timed out")))
+                .contains("시간 초과 (16초 예산)"),
+        "v1.3.10: a timeout reason carries the 16 s check budget (시간 초과 (16초 예산)) on the line, summary and diagnostics");
+    for (String code : Lang.CODES) {
+      String budget = Lang.f(code, "update_reason_timeout_budget", 16);
+      if (budget.isEmpty() || budget.contains("%1") || budget.equals("update_reason_timeout_budget")) {
+        throw new AssertionError("v1.3.10: timeout budget label missing in " + code);
+      }
+    }
+    check(true, "v1.3.10: the timeout budget label formats in all six languages with the 16 s value");
+    check("PadFont v1.3.10 진단".equals(UpdateHistory.diagShareSubject("1.3.10"))
+            && "PadFont v1.3.10 진단".equals(UpdateHistory.diagShareSubject("v1.3.10"))
+            && "PadFont v1.3.10 진단".equals(UpdateHistory.diagShareSubject(" v1.3.10\u001b\n "))
+            && "PadFont v? 진단".equals(UpdateHistory.diagShareSubject(null))
+            && "PadFont v? 진단".equals(UpdateHistory.diagShareSubject("  ")),
+        "v1.3.10: diagShareSubject is 'PadFont v1.3.10 진단' (leading v stripped, cleaned, ? when missing)");
+
+    // ---- v1.3.10 B. share template: filter state line, summary header, body ----
+    List<UpdateHistory.Record> recsV1310 =
+        Arrays.asList(
+            new UpdateHistory.Record(true, atV1310, "", 300L),
+            new UpdateHistory.Record(false, atV1310 - 1_000L, "request timed out", 16000L),
+            new UpdateHistory.Record(true, atV1310 - 2_000L, "", 250L));
+    check("필터 선택: 전체 3".equals(UpdateHistory.filterStateLine("all", recsV1310))
+            && "필터 선택: 성공 2".equals(UpdateHistory.filterStateLine("success", recsV1310))
+            && "필터 선택: 실패 1".equals(UpdateHistory.filterStateLine("failure", recsV1310))
+            && "필터 선택: 전체 3".equals(UpdateHistory.filterStateLine("bogus", recsV1310))
+            && "".equals(UpdateHistory.filterStateLine("success", null))
+            && "".equals(UpdateHistory.filterStateLine("success", new ArrayList<UpdateHistory.Record>())),
+        "v1.3.10: filterStateLine reports the selected chip with its count and is empty without records");
+    String plainReport = UpdateHistory.diagnostics("v1.3.10", "성공", "", "", "", "", null);
+    String shareBody = UpdateHistory.diagShareBody("v1.3.10", plainReport, "success", recsV1310);
+    check(shareBody.startsWith(
+            "PadFont v1.3.10 업데이트 진단 · 필터 선택: 성공 2 · 확인 요약: 성공 2 · 실패 1 · 시간 초과 (16초 예산) ×1\n\n")
+            && shareBody.endsWith(plainReport)
+            && shareBody.contains("\n앱: v1.3.10"),
+        "v1.3.10: the share body header carries version · 필터 선택: … · 확인 요약: … above the same report");
+    String shareNoRecs = UpdateHistory.diagShareBody("1.3.10", plainReport, "success", new ArrayList<UpdateHistory.Record>());
+    check("PadFont v1.3.10 업데이트 진단\n\n".concat(plainReport).equals(shareNoRecs),
+        "v1.3.10: with no check records the share header keeps only the app version line");
+    check("".equals(UpdateHistory.diagShareBody("1.3.10", "", "all", recsV1310))
+            && "".equals(UpdateHistory.diagShareBody("1.3.10", null, "all", recsV1310))
+            && "".equals(UpdateHistory.diagShareBody("1.3.10", "   ", "all", recsV1310)),
+        "v1.3.10: an empty report never opens an empty share");
+    check(shareBody.length() <= UpdateHistory.MAX_REPORT_CHARS + 400,
+        "v1.3.10: the share body stays bounded (" + shareBody.length() + " chars)");
+    check("공유 앱이 없어 복사했습니다".equals(Lang.t("ko", "share_no_app_copied"))
+            && !Lang.t("en", "share_no_app_copied").equals("share_no_app_copied"),
+        "v1.3.10: the no-share-app fallback sentence is 공유 앱이 없어 복사했습니다 (6 languages)");
+
+    // ---- v1.3.10 C. 3-minute download budget + saturation ----
+    final long threeMinNanos = 180_000L * 1_000_000L;
+    check(AppUpdater.DOWNLOAD_TOTAL_MS == 180_000,
+        "v1.3.10: DOWNLOAD_TOTAL_MS is 3 minutes (180,000 ms)");
+    check(AppUpdater.downloadDeadline(0L) == threeMinNanos
+            && AppUpdater.downloadDeadline(1_000L) == 1_000L + threeMinNanos
+            && AppUpdater.downloadDeadline(-2_000_000_000L) == -2_000_000_000L + threeMinNanos
+            && AppUpdater.downloadDeadline(Long.MAX_VALUE - threeMinNanos) == Long.MAX_VALUE
+            && AppUpdater.downloadDeadline(Long.MAX_VALUE - threeMinNanos + 1L) == Long.MAX_VALUE
+            && AppUpdater.downloadDeadline(Long.MAX_VALUE - threeMinNanos - 1L) == Long.MAX_VALUE - 1L
+            && AppUpdater.downloadDeadline(Long.MAX_VALUE) == Long.MAX_VALUE
+            && AppUpdater.downloadDeadline(Long.MIN_VALUE) == Long.MIN_VALUE + threeMinNanos,
+        "v1.3.10: downloadDeadline saturates at Long.MAX_VALUE instead of wrapping into the past");
+
+    // ---- v1.3.10 D. real local server: budget stop before start / crossing retry pause / mid-body ----
+    final File dirV1310 = new File(System.getProperty("java.io.tmpdir"), "padfont-v1310-" + System.nanoTime());
+    check(dirV1310.mkdirs() || dirV1310.isDirectory(), "v1.3.10 temp dir");
+    final Map<String, AtomicInteger> hits1310 = new ConcurrentHashMap<>();
+    try (ServerSocket ss = new ServerSocket(0)) {
+      final int port = ss.getLocalPort();
+      final String base = "http://127.0.0.1:" + port;
+      final java.util.function.Predicate<String> allowLocal =
+          u -> AppUpdater.isAllowedCheckUrl(u) || u.startsWith("http://127.0.0.1:");
+      Thread server = new Thread(() -> {
+        while (true) {
+          try {
+            final Socket sock = ss.accept();
+            Thread handler = new Thread(() -> {
+              try {
+                InputStream in = sock.getInputStream();
+                byte[] buf = new byte[2048];
+                int n;
+                StringBuilder req = new StringBuilder();
+                while ((n = in.read(buf)) != -1) {
+                  req.append(new String(buf, 0, n, StandardCharsets.ISO_8859_1));
+                  if (req.indexOf("\r\n\r\n") >= 0) break;
+                }
+                String r = req.toString();
+                String path = "/";
+                int sp1 = r.indexOf(' ');
+                int sp2 = sp1 >= 0 ? r.indexOf(' ', sp1 + 1) : -1;
+                if (sp1 >= 0 && sp2 > sp1) path = r.substring(sp1 + 1, sp2);
+                hits1310.computeIfAbsent(path, k -> new AtomicInteger()).incrementAndGet();
+                OutputStream out = sock.getOutputStream();
+                if (path.equals("/always500")) {
+                  out.write("HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                      .getBytes(StandardCharsets.ISO_8859_1));
+                } else if (path.equals("/slow")) {
+                  out.write("HTTP/1.1 200 OK\r\nContent-Length: 100000\r\nConnection: close\r\n\r\n"
+                      .getBytes(StandardCharsets.ISO_8859_1));
+                  byte[] chunk = repeat('A', 64).getBytes(StandardCharsets.ISO_8859_1);
+                  for (int i = 0; i < 100; i++) {
+                    out.write(chunk);
+                    out.flush();
+                    Thread.sleep(60L);
+                  }
+                } else if (path.equals("/ok")) {
+                  String body1310 = "APK-1310-OK";
+                  out.write(("HTTP/1.1 200 OK\r\nContent-Length: " + body1310.length()
+                      + "\r\nConnection: close\r\n\r\n" + body1310).getBytes(StandardCharsets.ISO_8859_1));
+                } else {
+                  out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                      .getBytes(StandardCharsets.ISO_8859_1));
+                }
+                out.flush();
+              } catch (Exception ignored) {
+              } finally {
+                try {
+                  sock.close();
+                } catch (IOException ignored) {
+                }
+              }
+            });
+            handler.setDaemon(true);
+            handler.start();
+          } catch (IOException e) {
+            return;
+          }
+        }
+      });
+      server.setDaemon(true);
+      server.start();
+      java.util.function.Function<String, Integer> hitOf =
+          p -> {
+            AtomicInteger a = hits1310.get(p);
+            return a == null ? 0 : a.get();
+          };
+
+      // D1. spent budget before the first try: no connection is opened.
+      File dstExpired = new File(dirV1310, "PadFont-1.3.10-expired.apk");
+      AppUpdater.DownloadResult expiredRes =
+          AppUpdater.downloadWithRetries(
+              base + "/ok", dstExpired, 3, allowLocal, 2000, 2000, ms -> {
+              }, null, null, System.nanoTime() - 1L);
+      check(!expiredRes.ok && expiredRes.attempts == 0 && "download timeout".equals(expiredRes.error)
+              && hitOf.apply("/ok") == 0 && !dstExpired.exists()
+              && !new File(dstExpired.getAbsolutePath() + ".part").exists(),
+          "v1.3.10: a spent 3-minute download budget stops before the first try with no connection or .part");
+
+      // D2. a retry pause that would cross the deadline is skipped (no retry listener, no 2nd try).
+      File dstPause = new File(dirV1310, "PadFont-1.3.10-pause.apk");
+      List<String> pauseEvents = new ArrayList<>();
+      AppUpdater.DownloadResult pauseRes =
+          AppUpdater.downloadWithRetries(
+              base + "/always500", dstPause, 3, allowLocal, 2000, 2000, ms -> {
+              }, null, (r1, t1) -> pauseEvents.add(r1 + "/" + t1),
+              System.nanoTime() + 200_000_000L);
+      check(!pauseRes.ok && pauseRes.attempts == 1 && "HTTP 500".equals(pauseRes.error)
+              && pauseEvents.isEmpty() && hitOf.apply("/always500") == 1
+              && !new File(dstPause.getAbsolutePath() + ".part").exists(),
+          "v1.3.10: a retry pause (800 ms) that would cross the deadline is not taken — 1 try, HTTP 500 kept, no .part");
+
+      // D3. the body loop stops with download timeout once the budget is spent mid-download.
+      File dstSlow = new File(dirV1310, "PadFont-1.3.10-slow.apk");
+      long slowStart = System.nanoTime();
+      AppUpdater.DownloadResult slowRes =
+          AppUpdater.downloadWithRetries(
+              base + "/slow", dstSlow, 3, allowLocal, 2000, 2000, ms -> {
+              }, null, null, System.nanoTime() + 300_000_000L);
+      long slowMs = (System.nanoTime() - slowStart) / 1_000_000L;
+      check(!slowRes.ok && slowRes.attempts == 1 && "download timeout".equals(slowRes.error)
+              && slowMs < 3000L && !dstSlow.exists()
+              && !new File(dstSlow.getAbsolutePath() + ".part").exists(),
+          "v1.3.10: a slow body stops with download timeout at the next chunk after the budget (" + slowMs + " ms, no .part)");
+
+      // D4. the 10-arg core with a generous deadline is the same download as before.
+      File dstOk = new File(dirV1310, "PadFont-1.3.10-ok.apk");
+      AppUpdater.DownloadResult okRes =
+          AppUpdater.downloadWithRetries(
+              base + "/ok", dstOk, 3, allowLocal, 2000, 2000, ms -> {
+              }, null, null, AppUpdater.downloadDeadline(System.nanoTime()));
+      check(okRes.ok && "APK-1310-OK".equals(readText(dstOk))
+              && !new File(dstOk.getAbsolutePath() + ".part").exists(),
+          "v1.3.10: a successful download under the real 3-minute deadline writes the APK on the first try");
+    }
+    File[] kids1310 = dirV1310.listFiles();
+    if (kids1310 != null) for (File k : kids1310) k.delete();
+    dirV1310.delete();
+
+    // ---- v1.3.10 E. source contracts + 6-language strings ----
+    String updaterV1310 = read("src/dev/warage/padfont/AppUpdater.java");
+    String historyV1310 = read("src/dev/warage/padfont/UpdateHistory.java");
+    check(updaterV1310.contains("public static final int DOWNLOAD_TOTAL_MS = 180_000;")
+            && updaterV1310.contains("public static long downloadDeadline(long startNanos)")
+            && updaterV1310.contains("startNanos > Long.MAX_VALUE - add ? Long.MAX_VALUE : startNanos + add;")
+            && updaterV1310.contains("if (UpdateCheck.expired(deadlineNanos, System.nanoTime())) {")
+            && updaterV1310.contains("UpdateCheck.remainingMs(deadlineNanos, System.nanoTime()) <= pause")
+            && updaterV1310.contains("int hopConnect = UpdateCheck.hopTimeout(connectTimeoutMs, deadlineNanos, System.nanoTime());")
+            && updaterV1310.contains("if (hopConnect <= 0 || hopRead <= 0) throw new IOException(\"download timeout\");")
+            && updaterV1310.contains("if (UpdateCheck.expired(deadlineNanos, System.nanoTime())) {\n            throw new IOException(\"download timeout\");\n          }"),
+        "v1.3.10 AppUpdater: 3-minute download budget, saturated deadline, hop-timeout cap, retry-pause and body budget checks are wired");
+    check(historyV1310.contains("public static String maskTokens(String raw)")
+            && historyV1310.contains("static boolean sensitiveParamName(String name)")
+            && historyV1310.contains("return Diagnostics.clip(maskTokens(Diagnostics.clean(bounded)), MAX_ERROR_CHARS);")
+            && historyV1310.contains("public static String timeoutBudgetLabel()")
+            && historyV1310.contains("Lang.f(\"update_reason_timeout_budget\", UpdateCheck.TOTAL_MS / 1000)")
+            && historyV1310.contains("public static String filterStateLine(String filter, List<Record> records)")
+            && historyV1310.contains("public static String diagShareSubject(String version)")
+            && historyV1310.contains("public static String diagShareBody(")
+            && historyV1310.contains("Lang.t(\"update_diag_summary\")"),
+        "v1.3.10 UpdateHistory: maskTokens, the budget timeout label, filter state line and the share template exist");
+    String mainV1310 = read("src/dev/warage/padfont/MainActivity.java");
+    check(mainV1310.contains("UpdateHistory.diagShareBody(version, report, currentFilter, checkHistory())")
+            && mainV1310.contains("send.putExtra(Intent.EXTRA_SUBJECT, UpdateHistory.diagShareSubject(version));")
+            && mainV1310.contains("send.putExtra(Intent.EXTRA_TEXT, report);")
+            && mainV1310.contains("UpdateHistory.shareFallbackMessage(copied)")
+            && mainV1310.contains("private void buildPrefsBackupSection(LinearLayout page)")
+            && mainV1310.contains("buildPrefsBackupSection(page);"),
+        "v1.3.10 MainActivity: [진단 공유] uses the subject/body template and Settings renders the screen-state backup card");
+    for (String key : new String[] {"update_reason_timeout_budget", "update_diag_subject", "update_diag_header",
+        "update_diag_summary", "update_filter_state", "share_no_app_copied", "share_unavailable_failed",
+        "settings_backup_title", "settings_backup_caption", "settings_backup_copy_btn", "settings_backup_restore_btn",
+        "settings_backup_copied_toast", "settings_backup_restore_title", "settings_backup_restore_hint",
+        "settings_backup_restore_positive", "settings_backup_restore_negative", "settings_backup_restored_toast",
+        "settings_backup_restored_ignored_toast", "settings_backup_invalid_toast", "settings_backup_empty_toast"}) {
+      check(Lang.hasKey(key) && !Lang.t("ko", key).equals(key) && !Lang.t("en", key).equals(key)
+              && !Lang.t("zh", key).equals(key) && !Lang.t("ja", key).equals(key)
+              && !Lang.t("ru", key).equals(key) && !Lang.t("th", key).equals(key),
+          "v1.3.10: Lang has the 6-language string " + key);
+    }
+    check("PadFont v1.3.10 업데이트 진단 · 필터 선택: 성공 2 · 확인 요약: 성공 2 · 실패 1 · 시간 초과 (16초 예산) ×1"
+            .equals(shareBody.substring(0, shareBody.indexOf("\n\n"))),
+        "v1.3.10: the exact Korean share header matches the brief's 필터 선택 · 확인 요약 wording");
 
     System.out.println("PASS: AppUpdater + manifest JVM tests (" + checks + " checks)");
   }
