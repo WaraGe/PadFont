@@ -2,6 +2,20 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v1.3.17 (2026-12-30) — 다운로드 실패 분류별 필터 칩·건수 배지 · 최근 실패만 `[다시 다운로드]` · 기록 화면 상태 백업 · 성공 상세 서명 키 줄 · 서명 지문/상태 캐시 감사 수정 (정식)
+
+- **① 다운로드 실패 분류별 필터 칩·건수 배지 (`DownloadHistory`, `MainActivity`) — `PadCTS v1.3.19` · `PayCal v0.6.3` 패리티**: 전체/성공/실패 3칩을 일곱 키(`all`·`ok`·`http403`·`timeout`·`checksum`·`shaasset`·`space`)로 넓혔습니다. `failureClassOf`가 저장 공간 부족 · 체크섬 파일 손상(`sha-asset:*`) · 체크섬 불일치(파일 SHA-256 불일치·`digest-disagree`·토큰 없는 `sha`) · HTTP 403 · 시간 초과를 가르고, `visibleFilters`는 전체·성공과 0건 이상인 분류만 칩으로 그리며 선택된 칩은 0건이어도 유지합니다. `effectiveFilter`는 최근 3건에서 사라진 분류 필터를 전체로 되돌리고(기록이 없으면 복원된 필터 보호), `filteredTitle`/`emptyFilterText`가 제목(`다운로드 기록 · HTTP 403 1건 / 전체 3건`)과 빈 안내(`• HTTP 403 기록이 없습니다`)를 맡습니다. `statsLine`·`countsLine`은 선택한 필터의 기록만으로 다시 계산합니다.
+- **② 최근 실패에만 `[다시 다운로드]` (`DownloadHistory`, `MainActivity`) — `PadCTS v1.3.19` 패리티**: `newestFailure`/`isNewestFailure`를 두어 가장 최근 실패 기록에만 재시도 바로가기를 붙이고, 지난 실패는 `[복사]`·`[닫기]`·`[파일 지우기]`만 제공합니다.
+- **③ 기록 화면 상태 백업 (`PrefsBackup`) — `v1.3.16` 후보 2**: 화이트리스트에 `update_records_open`(boolean)과 `update_download_history_filter`(일곱 키만 정확히 허용하는 `isValidDownloadFilter`)를 더해 36개 boolean + 2개 필터 = 38키가 되었습니다. 새 기기에서도 기록 펼침 상태와 다운로드 필터가 복원됩니다.
+- **④ 성공 상세 서명 키 줄 (`DownloadHistory`) — `PadCTS v1.3.19` · `PayCal v0.6.3` 패리티**: `signerLine(지문, 상태)`이 `대기 APK 서명 키 · 408e290b…fd239d · 일치`(일치·불일치·확인 불가)를 만들고, 7인자 `detailMessage`가 대기 파일 요약 뒤에 붙입니다. 성공 상세와 카드 길게 눌러 복사가 같은 본문을 쓰며 지문이 없거나 다른 대기 파일이면 5인자와 같습니다. `AppUpdater.isShortFingerprint`가 8…6 hex 모양만 허용합니다.
+- **⑤ 대기 APK 서명 지문·상태 캐시 (`AppUpdater.SignerCache`, `MainActivity`)**: 경로·크기·수정 시각 키로 지문·일치 상태를 기억해 카드 재그리기·권한 화면 복귀·성공 상세에서 아카이브를 다시 읽지 않습니다(새 다운로드·`[파일 지우기]`·대기 파일 없음에서 비움, 링크·특수 파일 거부, 어긋나면 저장한 값을 지움). `installedSignerFingerprints`가 설치 앱 지문을 프로세스당 한 번만 읽습니다.
+- **⑥ 심층 감사 수정**: 은퇴한 v1.3.16 `fail` 필터 값을 카드에서 `전체`로 다시 쓰고 `PrefsBackup`이 거부, 기록 0건일 때 복원된 분류 필터 보호, `성공` 칩 선택 유지(0건이면 빈 안내), `SignerCache.matches` 거짓일 때 이전 지문·상태 삭제, 러시아어 칩 라벨을 카드 한 줄(280 dp)에 들어오게 줄임(`Несовпадение суммы`·`Файл суммы повреждён`). 원형 `ⓘ`/`×`, 아코디언 헤더 48 dp, 순수 `#FFFFFF`/`#000000` 배경, 십진 `KB`/`MB`, 숫자 직접 편집 유지.
+- **⑦ 문서·다국어**: README 6개 언어 + `GUIDE-v1.0.md` v1.3.17, `CHANGELOG.md`, `docs/releases/v1.3.17.md`, 신규 문자열 6개 × 6개 언어(`update_dl_class_http_403`·`update_dl_class_timeout`·`update_dl_class_checksum`·`update_dl_class_sha_asset`·`update_dl_class_space`·`update_dl_signer_line`).
+- 버전: `v1.3.17` (`versionName="1.3.17"`, `versionCode="61"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.3.16`→`PadFont/1.3.17` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
+- APK: `PadFont-1.3.17.apk` · 639,102 bytes = 639.10 KB = 0.64 MB · SHA-256 `2c835b40139bc9adf675e3218b67650041cd6b835f790e0b92e00d0f2386c511`.
+- 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 566 · Lang 5,170 · Guide 733 · AppUpdater+manifest 976 · UI model 2,083 · SliderTouchTest 49 · CompareSample 405 · PrefsBackup 25 · font.sh 32 · CI 도우미 1,449 = 11,488체크 (v1.3.16 11,348 → +140).
+- 릴리스 노트: [docs/releases/v1.3.17.md](docs/releases/v1.3.17.md) · GitHub `Latest` 릴리스·실제 302 `Location` 라이브 검증 결과는 후속 문서 커밋에서 기록합니다.
+
 ## v1.3.16 (2026-12-30) — 평균 속도 남은 시간 · `.sha256` 자산 손상 원인 · 다운로드 건수·필터 칩 · 기록 압축 · `[파일 지우기]` 확인 창 · 통합 `[기록 요약]` · NOFOLLOW/SHA 캐시 감사 수정 (정식)
 
 - **① 평균 속도 기반 남은 시간 (`UpdateProgress`, `MainActivity`) — `PayCal v0.6.2` · `PadCTS v1.3.18` 패리티**: `UpdateProgress.etaSeconds(done,total,elapsedMs)`가 평균 속도로 남은 초를 올림 계산해 1초 미만·0바이트·완료·total 미상·1시간 초과는 생략하고, `progressBody`가 `45% · 626 KB / 1.39 MB · 남은 시간 약 3초`(6개 언어 `update_download_eta`)를 붙입니다. `downloadStartedNanos`가 전송·재시도 시작마다 단조 시계를 다시 잡고 재시도 중에는 남은 시간을 숨깁니다.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PadFont v1.3.10 — desktop JVM tests for the screen-state backup JSON (PrefsBackup).
+// PadFont v1.3.10 → v1.3.17 — desktop JVM tests for the screen-state backup JSON (PrefsBackup).
 package dev.warage.padfont;
 
 import java.nio.charset.StandardCharsets;
@@ -13,38 +13,57 @@ public final class PrefsBackupTest {
   private static int checks = 0;
 
   public static void main(String[] args) throws Exception {
-    // ---- 1. whitelist: 35 boolean keys + filter = 36, accordion sections stay 17 ----
+    // ---- 1. whitelist: 36 boolean keys + 2 filters = 38, accordion sections stay 17 ----
     List<String> boolKeys = PrefsBackup.booleanKeys();
     List<String> allKeys = PrefsBackup.allKeys();
     check(AccordionPrefs.KEYS.length == 17, "PrefsBackup: the accordion whitelist still has 17 sections");
-    check(boolKeys.size() == 35 && allKeys.size() == 36,
-        "PrefsBackup: 17 sections x (open+help) + update_history_open = 35 boolean keys, + filter = 36");
+    check(boolKeys.size() == 36 && allKeys.size() == 38,
+        "PrefsBackup: 17 sections x (open+help) + update_history_open + update_records_open = 36 boolean keys, + 2 filter keys = 38");
     boolean everySection = true;
     for (String k : AccordionPrefs.KEYS) {
       if (!allKeys.contains("open." + k) || !allKeys.contains("help." + k)) everySection = false;
     }
-    check(everySection && allKeys.contains("update_history_open") && allKeys.contains("update_check_history_filter"),
-        "PrefsBackup: every open.*/help.* key plus update_history_open and update_check_history_filter is whitelisted");
+    check(everySection && allKeys.contains("update_history_open") && allKeys.contains("update_check_history_filter")
+            && allKeys.contains("update_records_open") && allKeys.contains("update_download_history_filter")
+            && PrefsBackup.RECORDS_OPEN_KEY.equals("update_records_open")
+            && PrefsBackup.DL_FILTER_KEY.equals("update_download_history_filter"),
+        "PrefsBackup: every open.*/help.* key plus update_history_open, update_records_open, update_check_history_filter and update_download_history_filter is whitelisted");
     check(PrefsBackup.isAllowedKey("open.home.status") && PrefsBackup.isAllowedKey("help.guide.faq")
             && PrefsBackup.isAllowedKey("update_history_open") && PrefsBackup.isAllowedKey("update_check_history_filter")
+            && PrefsBackup.isAllowedKey("update_records_open") && PrefsBackup.isAllowedKey("update_download_history_filter")
             && !PrefsBackup.isAllowedKey("lang") && !PrefsBackup.isAllowedKey("theme_mode")
             && !PrefsBackup.isAllowedKey("open.unknown.section") && !PrefsBackup.isAllowedKey("open.")
             && !PrefsBackup.isAllowedKey("Open.home.status") && !PrefsBackup.isAllowedKey("")
-            && !PrefsBackup.isAllowedKey(null),
+            && !PrefsBackup.isAllowedKey("update_download_history_filter ") && !PrefsBackup.isAllowedKey(null),
         "PrefsBackup.isAllowedKey accepts only exact whitelisted keys (no lang, theme or foreign open.* keys)");
     check(PrefsBackup.isBooleanKey("open.home.status") && PrefsBackup.isBooleanKey("update_history_open")
-            && !PrefsBackup.isBooleanKey("update_check_history_filter") && !PrefsBackup.isBooleanKey("lang")
+            && PrefsBackup.isBooleanKey("update_records_open")
+            && !PrefsBackup.isBooleanKey("update_check_history_filter")
+            && !PrefsBackup.isBooleanKey("update_download_history_filter")
+            && !PrefsBackup.isBooleanKey("lang")
             && !PrefsBackup.isBooleanKey(null) && PrefsBackup.isValidFilter("all")
             && PrefsBackup.isValidFilter("success") && PrefsBackup.isValidFilter("failure")
             && !PrefsBackup.isValidFilter("bogus") && !PrefsBackup.isValidFilter("") && !PrefsBackup.isValidFilter(null),
-        "PrefsBackup: boolean keys and the three filter values are typed precisely");
+        "PrefsBackup: boolean keys and the three check-filter values are typed precisely");
+    check(PrefsBackup.isValidDownloadFilter("all") && PrefsBackup.isValidDownloadFilter("ok")
+            && PrefsBackup.isValidDownloadFilter("http403") && PrefsBackup.isValidDownloadFilter("timeout")
+            && PrefsBackup.isValidDownloadFilter("checksum") && PrefsBackup.isValidDownloadFilter("shaasset")
+            && PrefsBackup.isValidDownloadFilter("space")
+            && !PrefsBackup.isValidDownloadFilter("fail")
+            && !PrefsBackup.isValidDownloadFilter("success")
+            && !PrefsBackup.isValidDownloadFilter(" ok ")
+            && !PrefsBackup.isValidDownloadFilter("")
+            && !PrefsBackup.isValidDownloadFilter(null),
+        "v1.3.17 PrefsBackup.isValidDownloadFilter: exactly the seven download filter keys (the retired v1.3.16 'fail' is refused)");
 
     // ---- 2. export: only valid whitelisted values, sorted and compact ----
     Map<String, Object> prefs = new HashMap<>();
     prefs.put("open.home.status", Boolean.TRUE);
     prefs.put("help.guide.faq", Boolean.FALSE);
     prefs.put("update_history_open", Boolean.TRUE);
+    prefs.put("update_records_open", Boolean.TRUE);
     prefs.put("update_check_history_filter", "success");
+    prefs.put("update_download_history_filter", "http403");
     prefs.put("open.settings.update", Boolean.TRUE);
     // Everything below must never appear in the backup.
     prefs.put("lang", "ko");
@@ -57,17 +76,23 @@ public final class PrefsBackupTest {
             && json.contains("\"open.home.status\":true")
             && json.contains("\"help.guide.faq\":false")
             && json.contains("\"update_history_open\":true")
+            && json.contains("\"update_records_open\":true")
             && json.contains("\"update_check_history_filter\":\"success\"")
+            && json.contains("\"update_download_history_filter\":\"http403\"")
             && json.contains("\"open.settings.update\":true"),
-        "PrefsBackup.export: whitelisted booleans and the filter are written: " + json);
+        "PrefsBackup.export: whitelisted booleans and both filters are written: " + json);
     check(!json.contains("lang") && !json.contains("theme_mode") && !json.contains("removed")
             && !json.contains("evil") && !json.contains("_bad") && !json.contains(" "),
         "PrefsBackup.export: foreign keys and outer whitespace are never written");
     int filterPos = json.indexOf("\"update_check_history_filter\"");
+    int dlFilterPos = json.indexOf("\"update_download_history_filter\"");
+    int histOpenPos = json.indexOf("\"update_history_open\"");
+    int recOpenPos = json.indexOf("\"update_records_open\"");
     int helpPos = json.indexOf("\"help.guide.faq\"");
     int openPos = json.indexOf("\"open.home.status\"");
-    check(helpPos > 0 && helpPos < openPos && openPos < filterPos,
-        "PrefsBackup.export: keys are sorted deterministically (help. < open. < update_)");
+    check(helpPos > 0 && helpPos < openPos && openPos < filterPos && filterPos < dlFilterPos
+            && dlFilterPos < histOpenPos && histOpenPos < recOpenPos,
+        "PrefsBackup.export: keys are sorted deterministically (help. < open. < update_check_ < update_download_ < update_history_ < update_records_)");
     String empty = PrefsBackup.export(null);
     check("{\"app\":\"PadFont\",\"schema\":1,\"prefs\":{}}".equals(empty),
         "PrefsBackup.export(null) is a valid empty snapshot");
@@ -75,14 +100,30 @@ public final class PrefsBackupTest {
     check(parsedEmpty.ok && parsedEmpty.values.isEmpty() && parsedEmpty.ignored == 0,
         "PrefsBackup: an empty snapshot parses as ok with no values and no ignored keys");
 
+    // ---- 2b. v1.3.17: an invalid download filter is never written and never restored ----
+    Map<String, Object> badDl = new HashMap<>();
+    badDl.put("update_download_history_filter", "fail");
+    badDl.put("update_records_open", "yes");
+    String badDlJson = PrefsBackup.export(badDl);
+    check("{\"app\":\"PadFont\",\"schema\":1,\"prefs\":{}}".equals(badDlJson),
+        "v1.3.17 export: a retired/invalid download filter ('fail') and a non-boolean update_records_open are dropped");
+    PrefsBackup.Restore badDlParsed =
+        PrefsBackup.parse(
+            "{\"app\":\"PadFont\",\"schema\":1,\"prefs\":{\"update_download_history_filter\":\"fail\","
+                + "\"update_records_open\":1,\"update_download_history_filter2\":\"ok\"}}");
+    check(badDlParsed.ok && badDlParsed.values.isEmpty() && badDlParsed.ignored == 3,
+        "v1.3.17 parse: a 'fail' download filter, a numeric update_records_open and an unknown filter key are ignored and counted");
+
     // ---- 3. round-trip + determinism ----
     PrefsBackup.Restore r = PrefsBackup.parse(json);
-    check(r.ok && r.ignored == 0 && r.values.size() == 5
+    check(r.ok && r.ignored == 0 && r.values.size() == 7
             && Boolean.TRUE.equals(r.values.get("open.home.status"))
             && Boolean.FALSE.equals(r.values.get("help.guide.faq"))
             && Boolean.TRUE.equals(r.values.get("update_history_open"))
-            && "success".equals(r.values.get("update_check_history_filter")),
-        "PrefsBackup: a valid backup round-trips with only the whitelisted values");
+            && Boolean.TRUE.equals(r.values.get("update_records_open"))
+            && "success".equals(r.values.get("update_check_history_filter"))
+            && "http403".equals(r.values.get("update_download_history_filter")),
+        "PrefsBackup: a valid backup round-trips with only the whitelisted values (7 entries incl. the v1.3.17 keys)");
     check(PrefsBackup.export(r.values).equals(json),
         "PrefsBackup: export -> parse -> export is idempotent");
 
@@ -125,7 +166,9 @@ public final class PrefsBackupTest {
             + "\"open.home.font\":\"true\","
             + "\"help.guide.faq\":false,"
             + "\"update_history_open\":1,"
+            + "\"update_records_open\":\"true\","
             + "\"update_check_history_filter\":\"bogus\","
+            + "\"update_download_history_filter\":\"bogus\","
             + "\"open.removed.section\":true,"
             + "\"lang\":\"ko\","
             + "\"theme_mode\":\"dark\","
@@ -137,8 +180,8 @@ public final class PrefsBackupTest {
     check(mr.ok && mr.values.size() == 2
             && Boolean.TRUE.equals(mr.values.get("open.home.status"))
             && Boolean.FALSE.equals(mr.values.get("help.guide.faq"))
-            && mr.ignored == 9,
-        "PrefsBackup.parse keeps only whitelisted, correctly typed entries and counts the 9 dropped ones (got " + mr.ignored + ")");
+            && mr.ignored == 11,
+        "PrefsBackup.parse keeps only whitelisted, correctly typed entries and counts the 11 dropped ones (got " + mr.ignored + ")");
     String wrongFilter =
         "{\"app\":\"PadFont\",\"schema\":1,\"prefs\":{\"update_check_history_filter\":42,\"update_history_open\":\"x\"}}";
     PrefsBackup.Restore wr = PrefsBackup.parse(wrongFilter);
@@ -157,9 +200,19 @@ public final class PrefsBackupTest {
     for (String f : new String[] {"all", "success", "failure"}) {
       full.put(PrefsBackup.FILTER_KEY, f);
       PrefsBackup.Restore fr = PrefsBackup.parse(PrefsBackup.export(full));
-      if (!fr.ok || fr.values.size() != 36 || !f.equals(fr.values.get(PrefsBackup.FILTER_KEY))) fullOk = false;
+      if (!fr.ok || fr.values.size() != 37 || !f.equals(fr.values.get(PrefsBackup.FILTER_KEY))) fullOk = false;
     }
-    check(fullOk, "PrefsBackup: all 35 boolean keys + each of the 3 filter values round-trip (36 values)");
+    check(fullOk, "PrefsBackup: all 36 boolean keys + each of the 3 check-filter values round-trip (37 values)");
+    boolean dlFullOk = true;
+    for (String f : new String[] {"all", "ok", "http403", "timeout", "checksum", "shaasset", "space"}) {
+      full.put(PrefsBackup.DL_FILTER_KEY, f);
+      PrefsBackup.Restore fr = PrefsBackup.parse(PrefsBackup.export(full));
+      if (!fr.ok || fr.values.size() != 38 || !f.equals(fr.values.get(PrefsBackup.DL_FILTER_KEY))) dlFullOk = false;
+    }
+    check(dlFullOk, "v1.3.17 PrefsBackup: all 36 boolean keys + a filter + each of the 7 download filter values round-trip (38 values)");
+    check(Boolean.TRUE.equals(PrefsBackup.parse(PrefsBackup.export(full)).values.get("update_records_open"))
+            == (Boolean) full.get("update_records_open"),
+        "v1.3.17 PrefsBackup: update_records_open keeps its boolean value through export/parse");
 
     // ---- 7. source contract ----
     String src = read("src/dev/warage/padfont/PrefsBackup.java");
@@ -170,17 +223,23 @@ public final class PrefsBackupTest {
             && src.contains("public static String maskTokens") == false
             && src.contains("public static String export(Map<String, ?> prefs)")
             && src.contains("public static Restore parse(String json)")
+            && src.contains("public static final String RECORDS_OPEN_KEY = \"update_records_open\";")
+            && src.contains("public static final String DL_FILTER_KEY = \"update_download_history_filter\";")
+            && src.contains("public static boolean isValidDownloadFilter(String filter) {")
+            && src.contains("return DownloadHistory.isFilterKey(filter);")
             && runner.contains("src/dev/warage/padfont/PrefsBackup.java")
             && runner.contains("tests/dev/warage/padfont/PrefsBackupTest.java"),
-        "PrefsBackup: model and test are wired into run-tests.sh");
+        "PrefsBackup: model and test are wired into run-tests.sh and carry the v1.3.17 record-state keys");
     check(main.contains("private void buildPrefsBackupSection(LinearLayout page)")
             && main.contains("PrefsBackup.export(snapshotPrefs(p))")
             && main.contains("PrefsBackup.parse(text)")
             && main.contains("for (String key : PrefsBackup.allKeys()) {")
             && main.contains("ed.remove(key);")
+            && main.contains("private static final String P_UPDATE_RECORDS_OPEN = \"update_records_open\";")
+            && main.contains("private static final String P_UPDATE_DL_FILTER = \"update_download_history_filter\";")
             && main.contains("this::copyPrefsBackup")
             && main.contains("this::showRestorePrefsDialog"),
-        "v1.3.10 MainActivity: Settings card copies/restores the whitelisted screen-state backup");
+        "v1.3.10/v1.3.17 MainActivity: Settings card copies/restores the whitelisted screen-state backup, whose key names match the two ui prefs");
 
     System.out.println("PASS: PrefsBackup JVM tests (" + checks + " checks)");
   }

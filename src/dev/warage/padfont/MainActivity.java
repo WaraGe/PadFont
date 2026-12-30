@@ -192,6 +192,13 @@ public final class MainActivity extends Activity {
    * file again while path · size · modified time stay the same.
    */
   private static final AppUpdater.DigestCache pendingDigestCache = new AppUpdater.DigestCache();
+  /**
+   * v1.3.17 (PadCTS v1.3.19 · PayCal v0.6.3 parity): signing-key fingerprint + signer match
+   * state cache of the waiting APK — a redraw, the install-permission return or the success
+   * detail reuses the remembered values while path · size · modified time stay the same instead
+   * of reading the archive through PackageManager again.
+   */
+  private static final AppUpdater.SignerCache pendingSignerCache = new AppUpdater.SignerCache();
   private static final long UPDATE_INTERVAL_MS = 24L * 60L * 60L * 1000L;
 
   private final RootRunner root = new RootRunner();
@@ -331,6 +338,12 @@ public final class MainActivity extends Activity {
    * Failures and empty reads are NOT cached, so a transient failure is retried next time.
    */
   private static volatile String installedSignerFpCache = "";
+  /**
+   * v1.3.17: normalized signing-certificate fingerprints of the installed app, cached for the
+   * process lifetime — signerStateFor() no longer asks PackageManager for the installed package
+   * on every pending-APK verification. Only a successful non-empty read is cached.
+   */
+  private static volatile String installedSignerFingerprintsCache = "";
   /** v1.2.9: signer comparison state of the pending APK (AppUpdater.SIGNER_*). */
   private int pendingApkSigner = AppUpdater.SIGNER_UNKNOWN;
   /** v1.3.2: last check result flag/reason + release notes body + expanded state for the card. */
@@ -2278,20 +2291,25 @@ public final class MainActivity extends Activity {
       final long dlPendingSize = dlPending.isEmpty() ? 0L : pendingApkSizeBytes(dlPending);
       final String dlPendingSha = dlPending.isEmpty() ? "" : pendingApkSha;
       final boolean dlHasPending = !dlPending.isEmpty();
-      Views.caption(body, Lang.f("update_dl_history_title", downloadHistory.size()));
-      // v1.3.14 (PadCTS v1.3.16 parity): one line of recent download statistics right under the
-      // history title — 최근 3건 중 성공 1건 (33%) · 평균 189 ms.
-      String dlStats = DownloadHistory.statsLine(downloadHistory);
-      if (!dlStats.isEmpty()) Views.caption(body, dlStats);
-      // v1.3.16 (PadCTS v1.3.18 parity): per-outcome counts — 성공 1 · 취소 1 · 실패 1 · 체크섬 파일 손상 ×1.
-      String dlCounts = DownloadHistory.countsLine(downloadHistory);
-      if (!dlCounts.isEmpty()) Views.caption(body, dlCounts);
-      // v1.3.16 (PayCal v0.6.3 parity): 전체/성공/실패 download-history filter chips with counts.
+      // v1.3.17 (PadCTS v1.3.19 · PayCal v0.6.3 parity): the success detail also names the waiting
+      // APK's signing-key fingerprint and whether it matches the installed app (7-argument
+      // detailMessage). Both come from refreshPendingSummary's cached archive read.
+      final String dlPendingFp = dlPending.isEmpty() ? "" : pendingApkSignerFp;
+      final int dlSignerState = dlPending.isEmpty() ? AppUpdater.SIGNER_UNKNOWN : pendingApkSigner;
+      // v1.3.17 (PadCTS v1.3.19 parity): failure-class filter chips with count badges (전체 ·
+      // 성공 · HTTP 403 · 시간 초과 · 체크섬 불일치 · 체크섬 파일 손상 · 저장 공간 부족). A remembered
+      // failure-class filter whose records have all rotated out falls back to 전체 so a new record
+      // is never hidden; a stale v1.3.16 "fail" value is rewritten to 전체 as well.
+      final String savedDlFilter = safeStringPref(uiPrefs, P_UPDATE_DL_FILTER, "");
       final String currentDlFilter =
-          DownloadHistory.normalizeFilter(safeStringPref(uiPrefs, P_UPDATE_DL_FILTER, ""));
+          DownloadHistory.effectiveFilter(savedDlFilter, downloadHistory);
+      if (!currentDlFilter.equals(DownloadHistory.normalizeFilter(savedDlFilter))
+          || (!savedDlFilter.isEmpty() && !savedDlFilter.equals(currentDlFilter))) {
+        uiPrefs.edit().putString(P_UPDATE_DL_FILTER, currentDlFilter).apply();
+      }
+      Views.caption(body, DownloadHistory.filteredTitle(currentDlFilter, downloadHistory));
       ViewGroup dlFilterRow = Views.chipFlow(this);
-      for (int i = 0; i < DownloadHistory.filterCount(); i++) {
-        final String f = DownloadHistory.filterKeyAt(i);
+      for (String f : DownloadHistory.visibleFilters(downloadHistory, currentDlFilter)) {
         dlFilterRow.addView(
             Views.filterChip(
                 this,
@@ -2299,8 +2317,10 @@ public final class MainActivity extends Activity {
                 f.equals(currentDlFilter),
                 () -> {
                   if (f.equals(
-                      DownloadHistory.normalizeFilter(
-                          safeStringPref(uiPrefs, P_UPDATE_DL_FILTER, "")))) return;
+                      DownloadHistory.effectiveFilter(
+                          safeStringPref(uiPrefs, P_UPDATE_DL_FILTER, ""), downloadHistory()))) {
+                    return;
+                  }
                   uiPrefs.edit().putString(P_UPDATE_DL_FILTER, f).apply();
                   if (Tabs.SETTINGS.equals(tab)) render();
                 }));
@@ -2310,19 +2330,17 @@ public final class MainActivity extends Activity {
       body.addView(dlFilterRow, dlFilterParams);
       java.util.List<DownloadHistory.Record> shownDownloads =
           DownloadHistory.filter(downloadHistory, currentDlFilter);
-      if (!DownloadHistory.FILTER_ALL.equals(currentDlFilter)) {
-        Views.caption(
-            body,
-            Lang.f(
-                "update_dl_filter_title",
-                DownloadHistory.filterLabel(currentDlFilter),
-                shownDownloads.size(),
-                downloadHistory.size()));
-      }
       if (shownDownloads.isEmpty()) {
-        Views.caption(
-            body, Lang.f("update_dl_filter_empty", DownloadHistory.filterLabel(currentDlFilter)));
+        String emptyFilter = DownloadHistory.emptyFilterText(currentDlFilter);
+        if (!emptyFilter.isEmpty()) Views.caption(body, emptyFilter);
       }
+      // v1.3.14 (PadCTS v1.3.16 parity): one line of recent download statistics right under the
+      // history title — recalculated for the selected filter (v1.3.17).
+      String dlStats = DownloadHistory.statsLine(shownDownloads);
+      if (!dlStats.isEmpty()) Views.caption(body, dlStats);
+      // v1.3.16 (PadCTS v1.3.18 parity): per-outcome counts — 성공 1 · 취소 1 · 실패 1 · 체크섬 파일 손상 ×1.
+      String dlCounts = DownloadHistory.countsLine(shownDownloads);
+      if (!dlCounts.isEmpty()) Views.caption(body, dlCounts);
       for (DownloadHistory.Record dlRec : shownDownloads) {
         final String dlTime = formatHistoryTime(dlRec.atMs);
         // v1.3.15 audit (PadGuard v0.3.8 parity): a record with no readable time produces no
@@ -2336,6 +2354,7 @@ public final class MainActivity extends Activity {
           // v1.3.14 (PadCTS v1.3.16 parity): long-pressing the same row copies the masked detail.
           // v1.3.15 (PayCal v0.6.1 parity): a success row with a waiting APK opens the pending
           // file info (name · decimal size · SHA-256 prefix) with [파일 지우기].
+          // v1.3.17: both carry the waiting APK's signing-key line (7-argument detailMessage).
           Views.detailRow(
               body,
               dlLine,
@@ -2344,7 +2363,13 @@ public final class MainActivity extends Activity {
               () ->
                   copyDownloadDetail(
                       DownloadHistory.detailMessage(
-                          dlRec, dlTime, dlPending, dlPendingSize, dlPendingSha)));
+                          dlRec,
+                          dlTime,
+                          dlPending,
+                          dlPendingSize,
+                          dlPendingSha,
+                          dlPendingFp,
+                          dlSignerState)));
         } else {
           Views.caption(body, dlLine);
         }
@@ -2626,6 +2651,8 @@ public final class MainActivity extends Activity {
       pendingApkMeta = null;
       // v1.3.16: no waiting APK — drop the cached digest too.
       pendingDigestCache.clear();
+      // v1.3.17: …and the cached signer fingerprint / state.
+      pendingSignerCache.clear();
       // v1.3.4 audit + v1.3.5: no pending APK means no full-SHA toggle — drop its remembered
       // open state and APK marker.
       clearShaToggle(getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE));
@@ -2637,8 +2664,19 @@ public final class MainActivity extends Activity {
           // SHA-256 while path · byte size · modified time are unchanged — no re-hash per render.
           // It never follows a symbolic link and accepts only a strict 64-hex digest.
           final String fSha = pendingDigestCache.digest(apk);
-          final int signer = signerStateFor(apk);
-          final String signerFp = archiveSignerFingerprint(apk);
+          // v1.3.17 (PadCTS v1.3.19 · PayCal v0.6.3 parity): the fingerprint and signer match
+          // state come from the cache while the pending file (path · size · mtime) is unchanged;
+          // only a fresh file reads the archive through PackageManager again.
+          final int signer;
+          final String signerFp;
+          if (pendingSignerCache.matches(apk)) {
+            signer = pendingSignerCache.state();
+            signerFp = pendingSignerCache.fingerprint();
+          } else {
+            signer = signerStateFor(apk);
+            signerFp = archiveSignerFingerprint(apk);
+            pendingSignerCache.store(apk, signerFp, signer);
+          }
           // v1.3.3: manifest metadata is parsed here on the worker thread (never on the UI
           // thread) and shown on both the update card and the update popup.
           final PendingMeta meta = pendingMeta(apk);
@@ -2854,13 +2892,18 @@ public final class MainActivity extends Activity {
     // (name · decimal size · SHA-256 first 12 hex) as its own block — for a failed record and
     // for a success record. The size is read from the file on disk (never followed when it is a
     // symbolic link); the digest only when it is the verified pending APK's digest.
+    // v1.3.17 (PadCTS v1.3.19 · PayCal v0.6.3 parity): the same block names the waiting APK's
+    // signing-key fingerprint and match state (7-argument detailMessage) — only for that file.
+    final boolean samePending = pendingInstall != null && pending.equals(pendingInstall.getName());
     String msg =
         DownloadHistory.detailMessage(
             rec,
             timeText,
             pending,
             pendingApkSizeBytes(pending),
-            pendingInstall != null && pending.equals(pendingInstall.getName()) ? pendingApkSha : "");
+            samePending ? pendingApkSha : "",
+            samePending ? pendingApkSignerFp : "",
+            samePending ? pendingApkSigner : AppUpdater.SIGNER_UNKNOWN);
     if (msg.isEmpty()) return;
     final Runnable copyDetail = () -> copyDownloadDetail(msg);
     LinearLayout box = new LinearLayout(this);
@@ -2907,6 +2950,11 @@ public final class MainActivity extends Activity {
     if (DownloadHistory.isFailure(rec)) {
       boolean canRetry =
           DownloadHistory.retryable(rec) && lastUpdateHadNewer && !lastUpdateTag.isEmpty();
+      // v1.3.17 (PadCTS v1.3.19 parity): [다시 다운로드] belongs to the newest failed record only —
+      // an older failure that still sits in the three-record window stays read-only.
+      if (canRetry && !DownloadHistory.isNewestFailure(rec, downloadHistory())) {
+        canRetry = false;
+      }
       if (canRetry) {
         Views.primaryButton(
             buttons,
@@ -3056,6 +3104,8 @@ public final class MainActivity extends Activity {
       p.edit().remove(P_UPDATE_PENDING).apply();
       pendingInstall = null;
       pendingDigestCache.clear();
+      // v1.3.17: the waiting file is gone — drop its cached signer fingerprint / state as well.
+      pendingSignerCache.clear();
       refreshPendingSummary();
       clearShaToggle(p);
       try {
@@ -3526,17 +3576,37 @@ public final class MainActivity extends Activity {
     }
   }
 
-  /** Signer comparison of one archive against the installed app (AppUpdater.SIGNER_*). */
-  private int signerStateFor(File apk) {
+  /**
+   * v1.3.17: normalized signing-certificate fingerprints of the installed app (the form
+   * {@link InstallCheck} compares) — read once per process and reused by
+   * {@link #signerStateFor(File)}, so verifying a waiting APK no longer asks PackageManager for
+   * the installed package on every refresh. Failures and empty reads are not cached.
+   */
+  private String installedSignerFingerprints() {
+    String cached = installedSignerFingerprintsCache;
+    if (!cached.isEmpty()) return cached;
     try {
       android.content.pm.PackageInfo mine =
           getPackageManager()
               .getPackageInfo(getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
+      if (mine == null) return "";
+      String fps = signerFingerprints(mine);
+      if (!fps.isEmpty()) installedSignerFingerprintsCache = fps;
+      return fps;
+    } catch (Exception e) {
+      return "";
+    }
+  }
+
+  /** Signer comparison of one archive against the installed app (AppUpdater.SIGNER_*). */
+  private int signerStateFor(File apk) {
+    try {
+      // v1.3.17: the installed side is process-cached — only the archive is read here.
+      String mineSigners = installedSignerFingerprints();
       android.content.pm.PackageInfo archive =
           getPackageManager()
               .getPackageArchiveInfo(apk.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
-      if (mine == null || archive == null) return AppUpdater.SIGNER_UNKNOWN;
-      String mineSigners = signerFingerprints(mine);
+      if (archive == null) return AppUpdater.SIGNER_UNKNOWN;
       String archiveSigners = signerFingerprints(archive);
       if (mineSigners.isEmpty() || archiveSigners.isEmpty()) return AppUpdater.SIGNER_UNKNOWN;
       boolean compatible =
@@ -5797,6 +5867,8 @@ public final class MainActivity extends Activity {
               ok = true;
               // v1.3.16: a newly saved waiting APK invalidates the cached digest.
               pendingDigestCache.clear();
+              // v1.3.17: a newly saved waiting APK also invalidates the cached signer values.
+              pendingSignerCache.clear();
             }
           } catch (Throwable t) {
             final String msg = t.getMessage() == null ? t.toString() : t.getMessage();

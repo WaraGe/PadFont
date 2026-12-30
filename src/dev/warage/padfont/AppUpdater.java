@@ -50,7 +50,7 @@ public final class AppUpdater {
   public static final String RELEASES_TAG_BASE = "https://github.com/" + REPO + "/releases/tag/";
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
-  public static final String USER_AGENT = "PadFont/1.3.16";
+  public static final String USER_AGENT = "PadFont/1.3.17";
   public static final int TIMEOUT_MS = 8000;
   public static final int DOWNLOAD_READ_TIMEOUT_MS = 30000;
   public static final long MAX_APK_BYTES = 64L * 1024L * 1024L;
@@ -147,6 +147,24 @@ public final class AppUpdater {
     if (!isSha256Hex(sha256)) return "";
     String s = sha256.toLowerCase(Locale.ROOT);
     return s.substring(0, 8) + "\u2026" + s.substring(s.length() - 6);
+  }
+
+  /**
+   * v1.3.17 (PadCTS v1.3.19 · PayCal v0.6.3 parity): true only for the short fingerprint shape
+   * {@link #shortFingerprint(String)} produces — exactly 15 characters: 8 hex digits, one
+   * ellipsis (U+2026) at index 8 and 6 hex digits. Leading/trailing spaces are ignored for the
+   * check; every other string (a full 64-hex digest, a different ellipsis, text) is refused, so
+   * the success detail's signing-key line can never print a foreign string.
+   */
+  public static boolean isShortFingerprint(String s) {
+    if (s == null) return false;
+    String fp = s.trim();
+    if (fp.length() != 15 || fp.charAt(8) != '\u2026') return false;
+    for (int i = 0; i < fp.length(); i++) {
+      if (i == 8) continue;
+      if (!isHex(fp.charAt(i))) return false;
+    }
+    return true;
   }
 
   /** Lang key of the signer part of the pending-APK install summary (v1.2.9). */
@@ -2226,6 +2244,103 @@ public final class AppUpdater {
     public synchronized void clear() {
       key = "";
       digest = "";
+    }
+  }
+
+  /**
+   * v1.3.17 (PadCTS v1.3.19 · PayCal v0.6.3 parity): caches the waiting APK's short signing-key
+   * fingerprint and signer match state ({@link #SIGNER_UNKNOWN} · {@link #SIGNER_MATCH} ·
+   * {@link #SIGNER_MISMATCH}) keyed by path · byte size · last-modified millis. Re-rendering the
+   * card, returning from the install-permission screen or reopening the success detail reuses
+   * the remembered result instead of reading the archive through PackageManager again. A symbolic
+   * link, directory or special file is never cached (and clears the remembered entry), and a
+   * fingerprint that is not the 8…6 hex shape is stored as "". {@link #hits} counts reused
+   * results, {@link #misses} counts fresh stores.
+   */
+  public static final class SignerCache {
+    private String key = "";
+    private String fingerprint = "";
+    private int state = SIGNER_UNKNOWN;
+    /** How many times the remembered fingerprint/state was reused without reading the archive. */
+    public int hits;
+    /** How many times a freshly read fingerprint/state was stored. */
+    public int misses;
+
+    /**
+     * True when the remembered fingerprint/state still describe this file. A different file
+     * (another path, size or modified time) and an invalid path (null, link, directory, missing,
+     * zero bytes) clear the remembered entry and return false — a false answer never leaves an
+     * old fingerprint readable through {@link #fingerprint()}.
+     */
+    public synchronized boolean matches(File file) {
+      String k = cacheKey(file);
+      if (k.isEmpty()) {
+        key = "";
+        fingerprint = "";
+        state = SIGNER_UNKNOWN;
+        return false;
+      }
+      if (k.equals(key)) {
+        hits++;
+        return true;
+      }
+      key = "";
+      fingerprint = "";
+      state = SIGNER_UNKNOWN;
+      return false;
+    }
+
+    /** The remembered short fingerprint (8…6 hex) — "" when none matches the current file. */
+    public synchronized String fingerprint() {
+      return fingerprint;
+    }
+
+    /** The remembered signer state ({@link #SIGNER_UNKNOWN} · {@link #SIGNER_MATCH} · {@link #SIGNER_MISMATCH}). */
+    public synchronized int state() {
+      return state;
+    }
+
+    /**
+     * Stores a freshly read fingerprint and signer state for {@code file}. A bad state becomes
+     * {@link #SIGNER_UNKNOWN}; a fingerprint that is not the 8…6 hex shape becomes "". An invalid
+     * file clears the cache instead of storing anything.
+     */
+    public synchronized void store(File file, String fp, int signerState) {
+      String k = cacheKey(file);
+      if (k.isEmpty()) {
+        key = "";
+        fingerprint = "";
+        state = SIGNER_UNKNOWN;
+        return;
+      }
+      misses++;
+      key = k;
+      fingerprint = isShortFingerprint(fp) ? fp.trim().toLowerCase(Locale.ROOT) : "";
+      state =
+          signerState == SIGNER_MATCH || signerState == SIGNER_MISMATCH
+              ? signerState
+              : SIGNER_UNKNOWN;
+    }
+
+    /** Drops the remembered result (no waiting APK, after [파일 지우기], a new download or install). */
+    public synchronized void clear() {
+      key = "";
+      fingerprint = "";
+      state = SIGNER_UNKNOWN;
+    }
+
+    /** Cache key — path · size · modified time; "" for links, directories, special or missing files. */
+    static String cacheKey(File file) {
+      if (file == null) return "";
+      try {
+        if (isSymlink(file) || !isRegularNoFollow(file)) return "";
+        long len = file.length();
+        long mtime = file.lastModified();
+        if (len <= 0L || len > MAX_APK_BYTES || mtime <= 0L) return "";
+        return file.getAbsolutePath() + "|" + len + "|" + mtime;
+      } catch (RuntimeException e) {
+        return "";
+      }
     }
   }
 

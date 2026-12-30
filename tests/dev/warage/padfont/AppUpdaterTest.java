@@ -44,7 +44,7 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.3.16".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.16");
+    check("PadFont/1.3.17".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.17");
     // v1.1.9: only a manual check / check-then-install shows the busy state (busy line +
     // disabled update buttons); the silent daily auto check must not touch the UI state.
     check(!AppUpdater.checkShowsBusy(false, false),
@@ -281,7 +281,7 @@ public final class AppUpdaterTest {
     // ---- 6. Static source checks: timeouts, User-Agent, no cleartext ----
     String updaterSrc = read("src/dev/warage/padfont/AppUpdater.java");
     for (String needle : new String[] {
-      "https://api.github.com/repos/", "PadFont/1.3.16", "setConnectTimeout(connectTimeoutMs)",
+      "https://api.github.com/repos/", "PadFont/1.3.17", "setConnectTimeout(connectTimeoutMs)",
       "setReadTimeout(readTimeoutMs)", "MessageDigest.getInstance(\"SHA-256\")",
       "setRequestProperty(\"User-Agent\", USER_AGENT)", "MAX_NOTES_LINES = 6", "TIMEOUT_MS = 8000"
     }) {
@@ -826,8 +826,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.3.16\""), "manifest versionName 1.3.16");
-    check(manifest.contains("android:versionCode=\"60\""), "manifest versionCode 60");
+    check(manifest.contains("android:versionName=\"1.3.17\""), "manifest versionName 1.3.17");
+    check(manifest.contains("android:versionCode=\"61\""), "manifest versionCode 61");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");
@@ -1383,7 +1383,7 @@ public final class AppUpdaterTest {
             && updaterV134.contains("public static long cleanAssetSize(long size)")
             && updaterV134.contains("this.size = cleanAssetSize(size);")
             && updaterV134.contains("this.apkSize = cleanAssetSize(apkSize);")
-            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.16\";"),
+            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.17\";"),
         "v1.3.4: AppUpdater source applies cleanAssetSize to Asset and Release.apkSize and carries the current 1.3.15 User-Agent");
 
     // ---- v1.3.5: release-path asset binding (SmoothOS v0.4.5 · PadRemote v0.1.24 · PadCTS v1.3.6) ----
@@ -2632,7 +2632,7 @@ public final class AppUpdaterTest {
     String updaterV139 = read("src/dev/warage/padfont/AppUpdater.java");
     String updateCheckV139 = read("src/dev/warage/padfont/UpdateCheck.java");
     String historyV139 = read("src/dev/warage/padfont/UpdateHistory.java");
-    check(updaterV139.contains("USER_AGENT = \"PadFont/1.3.16\";")
+    check(updaterV139.contains("USER_AGENT = \"PadFont/1.3.17\";")
             && updaterV139.contains("interface RetryListener {")
             && updaterV139.contains("void onRetry(int retry, int totalRetries);")
             && updaterV139.contains("public static long downloadToFile(String url, File dst, RetryListener listener)")
@@ -4341,7 +4341,7 @@ public final class AppUpdaterTest {
             && updSrcV1315.contains("public static boolean isSymlink(File f) {")
             && updSrcV1315.contains("static boolean isRegularNoFollow(File f) {")
             && updSrcV1315.contains("return Long.valueOf(Long.parseLong(token));")
-            && updSrcV1315.contains("USER_AGENT = \"PadFont/1.3.16\";"),
+            && updSrcV1315.contains("USER_AGENT = \"PadFont/1.3.17\";"),
         "v1.3.15 source: AppUpdater deletes only the link for a symbolic pending file, keeps directories, and the JSON parser preserves integer literals as Long");
 
 
@@ -4514,28 +4514,10 @@ public final class AppUpdaterTest {
                 .startsWith("확인 기록 · 최근 1건 중 성공 1건 (100%)\n최신 확인 실패 · 없음"),
         "v1.3.16 summary dialog body: a missing side or a side without failures says 없음 honestly");
 
-    // ---- v1.3.16 G. download-history filter chips (PayCal v0.6.3) ----
+    // ---- v1.3.16 G. download-history newest failure label (PayCal v0.6.3) ----
+    // v1.3.17: the 전체/성공/실패 3-chip filter was widened to failure-class filters — the
+    // v1.3.17 block below pins the seven keys, chips, visibleFilters and effectiveFilter.
     List<DownloadHistory.Record> filterRecsV1316 = Arrays.asList(okRecV1316, canceledRecV1316, assetRecV1316);
-    check(DownloadHistory.filterCount() == 3
-            && "all".equals(DownloadHistory.filterKeyAt(0))
-            && "ok".equals(DownloadHistory.filterKeyAt(1))
-            && "fail".equals(DownloadHistory.filterKeyAt(2))
-            && "".equals(DownloadHistory.filterKeyAt(9))
-            && "all".equals(DownloadHistory.normalizeFilter("bogus"))
-            && "all".equals(DownloadHistory.normalizeFilter(null))
-            && "ok".equals(DownloadHistory.normalizeFilter(" ok "))
-            && "전체".equals(DownloadHistory.filterLabel("all"))
-            && "성공".equals(DownloadHistory.filterLabel("ok"))
-            && "실패".equals(DownloadHistory.filterLabel("fail"))
-            && "전체 3".equals(DownloadHistory.chipLabel("all", filterRecsV1316))
-            && "성공 1".equals(DownloadHistory.chipLabel("ok", filterRecsV1316))
-            && "실패 2".equals(DownloadHistory.chipLabel("fail", filterRecsV1316))
-            && DownloadHistory.filter(filterRecsV1316, "ok").size() == 1
-            && DownloadHistory.filter(filterRecsV1316, "fail").size() == 2
-            && DownloadHistory.filter(filterRecsV1316, "bogus").size() == 3
-            && DownloadHistory.filter(null, "ok").isEmpty()
-            && DownloadHistory.filter(Arrays.asList(okRecV1316, canceledRecV1316, assetRecV1316, okRecV1316), "all").size() == 3,
-        "v1.3.16 download filter: 전체/성공/실패 chips carry counts — ok keeps successes, fail keeps failures and cancels, unknown means 전체");
     check("체크섬 파일 손상".equals(DownloadHistory.newestFailureLabel(Arrays.asList(okRecV1316, canceledRecV1316, assetRecV1316)))
             && "".equals(DownloadHistory.newestFailureLabel(Arrays.asList(okRecV1316, canceledRecV1316)))
             && "".equals(DownloadHistory.newestFailureLabel(null)),
@@ -4586,6 +4568,273 @@ public final class AppUpdaterTest {
           "v1.3.16 NOFOLLOW: sha256Hex(File) refuses a symbolic link and the digest cache neither hashes nor caches it");
     } else {
       check(true, "v1.3.16 NOFOLLOW: symbolic links unavailable on this filesystem (skipped)");
+    }
+
+    // ==================================================================== v1.3.17
+    // ---- v1.3.17 A. failure-class download filters (PadCTS v1.3.19 · PayCal v0.6.3 parity) ----
+    DownloadHistory.Record http403RecV1317 =
+        new DownloadHistory.Record("failed", t0V1316 + 10L, 88L, "", "HTTP 403 rate limit");
+    DownloadHistory.Record timeoutRecV1317 =
+        new DownloadHistory.Record("failed", t0V1316 + 20L, 210L, "", "connect timed out");
+    DownloadHistory.Record spaceRecV1317 =
+        new DownloadHistory.Record("space", t0V1316 + 30L, 40L, "", "No space left on device");
+    DownloadHistory.Record spaceTextRecV1317 =
+        new DownloadHistory.Record("failed", t0V1316 + 35L, 41L, "", "write failed: ENOSPC No space left on device");
+    DownloadHistory.Record checksumRecV1317 =
+        new DownloadHistory.Record("sha", t0V1316 + 40L, 101L, "", "SHA-256 mismatch");
+    DownloadHistory.Record digestRecV1317 =
+        new DownloadHistory.Record("sha", t0V1316 + 50L, 55L, "", "digest-disagree");
+    DownloadHistory.Record untokenedShaRecV1317 =
+        new DownloadHistory.Record("sha", t0V1316 + 60L, 66L, "", "weird failure text");
+    DownloadHistory.Record offlineRecV1317 =
+        new DownloadHistory.Record("failed", t0V1316 + 70L, 70L, "", "unable to resolve host api.github.com");
+    check("".equals(DownloadHistory.failureClassOf(okRecV1316))
+            && "".equals(DownloadHistory.failureClassOf(canceledRecV1316))
+            && "".equals(DownloadHistory.failureClassOf(null))
+            && "http403".equals(DownloadHistory.failureClassOf(http403RecV1317))
+            && "timeout".equals(DownloadHistory.failureClassOf(timeoutRecV1317))
+            && "space".equals(DownloadHistory.failureClassOf(spaceRecV1317))
+            && "space".equals(DownloadHistory.failureClassOf(spaceTextRecV1317))
+            && "checksum".equals(DownloadHistory.failureClassOf(checksumRecV1317))
+            && "checksum".equals(DownloadHistory.failureClassOf(digestRecV1317))
+            && "checksum".equals(DownloadHistory.failureClassOf(untokenedShaRecV1317))
+            && "shaasset".equals(DownloadHistory.failureClassOf(assetRecV1316))
+            && "".equals(DownloadHistory.failureClassOf(offlineRecV1317))
+            && "".equals(DownloadHistory.failureClassOf(http503RecV1316)),
+        "v1.3.17 failureClassOf: space · damaged checksum file (sha-asset) · checksum/API digest mismatch (and untokened sha) · HTTP 403 · timeout — ok/cancel/offline/HTTP 503 have no class");
+    check(DownloadHistory.filterCount() == 7
+            && "all".equals(DownloadHistory.filterKeyAt(0))
+            && "ok".equals(DownloadHistory.filterKeyAt(1))
+            && "http403".equals(DownloadHistory.filterKeyAt(2))
+            && "timeout".equals(DownloadHistory.filterKeyAt(3))
+            && "checksum".equals(DownloadHistory.filterKeyAt(4))
+            && "shaasset".equals(DownloadHistory.filterKeyAt(5))
+            && "space".equals(DownloadHistory.filterKeyAt(6))
+            && "".equals(DownloadHistory.filterKeyAt(-1))
+            && "".equals(DownloadHistory.filterKeyAt(7))
+            && DownloadHistory.isFilterKey("http403") && DownloadHistory.isFilterKey("all")
+            && !DownloadHistory.isFilterKey("fail") && !DownloadHistory.isFilterKey("HTTP403")
+            && !DownloadHistory.isFilterKey(null) && !DownloadHistory.isFilterKey("")
+            && "all".equals(DownloadHistory.normalizeFilter("bogus"))
+            && "all".equals(DownloadHistory.normalizeFilter(null))
+            && "all".equals(DownloadHistory.normalizeFilter("fail"))
+            && "ok".equals(DownloadHistory.normalizeFilter(" ok "))
+            && "http403".equals(DownloadHistory.normalizeFilter("http403"))
+            && "전체".equals(DownloadHistory.filterLabel("all"))
+            && "성공".equals(DownloadHistory.filterLabel("ok"))
+            && "HTTP 403".equals(DownloadHistory.filterLabel("http403"))
+            && "시간 초과".equals(DownloadHistory.filterLabel("timeout"))
+            && "체크섬 불일치".equals(DownloadHistory.filterLabel("checksum"))
+            && "체크섬 파일 손상".equals(DownloadHistory.filterLabel("shaasset"))
+            && "저장 공간 부족".equals(DownloadHistory.filterLabel("space")),
+        "v1.3.17 filter keys: seven exact keys (all · ok · http403 · timeout · checksum · shaasset · space), the retired v1.3.16 'fail' falls back to 전체, and every class has a Korean label");
+    List<DownloadHistory.Record> classRecsV1317 =
+        Arrays.asList(http403RecV1317, timeoutRecV1317, assetRecV1316);
+    check("전체 3".equals(DownloadHistory.chipLabel("all", classRecsV1317))
+            && "성공 0".equals(DownloadHistory.chipLabel("ok", classRecsV1317))
+            && "HTTP 403 1".equals(DownloadHistory.chipLabel("http403", classRecsV1317))
+            && "시간 초과 1".equals(DownloadHistory.chipLabel("timeout", classRecsV1317))
+            && "체크섬 파일 손상 1".equals(DownloadHistory.chipLabel("shaasset", classRecsV1317))
+            && "저장 공간 부족 0".equals(DownloadHistory.chipLabel("space", classRecsV1317))
+            && DownloadHistory.filter(classRecsV1317, "http403").size() == 1
+            && DownloadHistory.filter(classRecsV1317, "http403").get(0) == http403RecV1317
+            && DownloadHistory.filter(classRecsV1317, "shaasset").size() == 1
+            && DownloadHistory.filter(classRecsV1317, "space").isEmpty()
+            && DownloadHistory.filter(classRecsV1317, "bogus").size() == 3
+            && DownloadHistory.filter(classRecsV1317, "fail").size() == 3
+            && DownloadHistory.filter(Arrays.asList(okRecV1316, canceledRecV1316, http403RecV1317), "ok").size() == 1
+            && DownloadHistory.filter(Arrays.asList(okRecV1316, canceledRecV1316, http403RecV1317), "http403").size() == 1
+            && DownloadHistory.filter(null, "ok").isEmpty()
+            && DownloadHistory.filter(Arrays.asList(okRecV1316, canceledRecV1316, assetRecV1316, http403RecV1317, timeoutRecV1317), "all").size() == 3
+            && DownloadHistory.countFilter(Arrays.asList(okRecV1316, canceledRecV1316, http403RecV1317), "http403") == 1,
+        "v1.3.17 filter/count: only records of the selected failure class (or ok) are kept, at most the stored three; counts carry the class label");
+    check(Arrays.asList("all", "ok", "http403", "timeout", "shaasset")
+                .equals(DownloadHistory.visibleFilters(classRecsV1317, "all"))
+            && Arrays.asList("all", "ok", "http403", "timeout", "shaasset", "space")
+                .equals(DownloadHistory.visibleFilters(classRecsV1317, "space"))
+            && Arrays.asList("all", "ok").equals(DownloadHistory.visibleFilters(Arrays.asList(okRecV1316), "all"))
+            && Arrays.asList("all", "ok", "checksum")
+                .equals(DownloadHistory.visibleFilters(Arrays.asList(checksumRecV1317), "all"))
+            && DownloadHistory.visibleFilters(null, null).equals(Arrays.asList("all", "ok")),
+        "v1.3.17 visibleFilters: 전체 and 성공 always, only failure classes with a record are drawn, and a selected class stays visible even at 0");
+    check("http403".equals(DownloadHistory.effectiveFilter("http403", classRecsV1317))
+            && "all".equals(DownloadHistory.effectiveFilter("space", classRecsV1317))
+            && "all".equals(DownloadHistory.effectiveFilter("fail", classRecsV1317))
+            && "all".equals(DownloadHistory.effectiveFilter(null, classRecsV1317))
+            && "all".equals(DownloadHistory.effectiveFilter("all", null))
+            && "http403".equals(DownloadHistory.effectiveFilter("http403", null))
+            && "http403".equals(DownloadHistory.effectiveFilter("http403", Arrays.<DownloadHistory.Record>asList()))
+            && "ok".equals(DownloadHistory.effectiveFilter("ok", classRecsV1317))
+            && "ok".equals(DownloadHistory.effectiveFilter("ok", Arrays.asList(okRecV1316)))
+            && "timeout".equals(DownloadHistory.effectiveFilter("timeout", Arrays.asList(http403RecV1317, timeoutRecV1317))),
+        "v1.3.17 effectiveFilter: a failure-class filter whose records rotated out falls back to 전체, while 전체 and 성공 (always-visible chips) keep the user's choice");
+    check("다운로드 기록 (최근 3건)".equals(DownloadHistory.filteredTitle("all", classRecsV1317))
+            && "다운로드 기록 · HTTP 403 1건 / 전체 3건".equals(DownloadHistory.filteredTitle("http403", classRecsV1317))
+            && "다운로드 기록 · 성공 0건 / 전체 3건".equals(DownloadHistory.filteredTitle("ok", classRecsV1317))
+            && "".equals(DownloadHistory.emptyFilterText("all"))
+            && "".equals(DownloadHistory.emptyFilterText(null))
+            && "• HTTP 403 기록이 없습니다".equals(DownloadHistory.emptyFilterText("http403"))
+            && "• 성공 기록이 없습니다".equals(DownloadHistory.emptyFilterText("ok")),
+        "v1.3.17 filteredTitle/emptyFilterText: the title names the selected class with its count over the stored total and an empty filter says which class is empty");
+    check(DownloadHistory.newestFailure(Arrays.asList(okRecV1316, canceledRecV1316, assetRecV1316)) == assetRecV1316
+            && DownloadHistory.newestFailure(Arrays.asList(http403RecV1317, timeoutRecV1317)) == http403RecV1317
+            && DownloadHistory.newestFailure(Arrays.asList(okRecV1316, canceledRecV1316)) == null
+            && DownloadHistory.newestFailure(null) == null
+            && DownloadHistory.isNewestFailure(http403RecV1317, Arrays.asList(http403RecV1317, timeoutRecV1317))
+            && !DownloadHistory.isNewestFailure(timeoutRecV1317, Arrays.asList(http403RecV1317, timeoutRecV1317))
+            && DownloadHistory.isNewestFailure(assetRecV1316, Arrays.asList(okRecV1316, canceledRecV1316, assetRecV1316))
+            && !DownloadHistory.isNewestFailure(okRecV1316, Arrays.asList(okRecV1316, assetRecV1316))
+            && !DownloadHistory.isNewestFailure(null, Arrays.asList(assetRecV1316))
+            && !DownloadHistory.isNewestFailure(assetRecV1316, null),
+        "v1.3.17 newestFailure/isNewestFailure: only the newest failed record (first failure in newest-first order) is offered [다시 다운로드]");
+
+    // ---- v1.3.17 B. waiting-APK signing-key line in the success detail (PadCTS v1.3.19 · PayCal v0.6.3) ----
+    check(AppUpdater.isShortFingerprint("408e290b\u2026fd239d")
+            && AppUpdater.isShortFingerprint(" 408E290B\u2026FD239D ")
+            && !AppUpdater.isShortFingerprint("408e290b\u2026fd239")
+            && !AppUpdater.isShortFingerprint("408e290b\u2026fd239dd")
+            && !AppUpdater.isShortFingerprint("408e290b...fd239d")
+            && !AppUpdater.isShortFingerprint("\u2026fd239d408e290b")
+            && !AppUpdater.isShortFingerprint("408e290g\u2026fd239d")
+            && !AppUpdater.isShortFingerprint("408e290bda558fecf8bf5031134cba5d64ac4d55b7aa29ee6cae21c908fd239d")
+            && !AppUpdater.isShortFingerprint("")
+            && !AppUpdater.isShortFingerprint(null)
+            && AppUpdater.isShortFingerprint(AppUpdater.shortFingerprint(
+                "408e290bda558fecf8bf5031134cba5d64ac4d55b7aa29ee6cae21c908fd239d")),
+        "v1.3.17 isShortFingerprint: only the 8…6 hex shape shortFingerprint produces (15 chars, U+2026 at index 8) is accepted");
+    check("대기 APK 서명 키 · 408e290b\u2026fd239d · 일치".equals(
+                DownloadHistory.signerLine("408e290b\u2026fd239d", AppUpdater.SIGNER_MATCH))
+            && "대기 APK 서명 키 · 408e290b\u2026fd239d · 불일치".equals(
+                DownloadHistory.signerLine("408E290B\u2026FD239D", AppUpdater.SIGNER_MISMATCH))
+            && "대기 APK 서명 키 · 408e290b\u2026fd239d · 확인 불가".equals(
+                DownloadHistory.signerLine("408e290b\u2026fd239d", AppUpdater.SIGNER_UNKNOWN))
+            && "대기 APK 서명 키 · 408e290b\u2026fd239d · 확인 불가".equals(
+                DownloadHistory.signerLine("408e290b\u2026fd239d", 99))
+            && "".equals(DownloadHistory.signerLine("", AppUpdater.SIGNER_MATCH))
+            && "".equals(DownloadHistory.signerLine(null, AppUpdater.SIGNER_MATCH))
+            && "".equals(DownloadHistory.signerLine("408e290bda558fecf8bf5031134cba5d64ac4d55b7aa29ee6cae21c908fd239d", AppUpdater.SIGNER_MATCH))
+            && "".equals(DownloadHistory.signerLine("evil", AppUpdater.SIGNER_MATCH)),
+        "v1.3.17 signerLine: 대기 APK 서명 키 · 408e290b…fd239d · 일치/불일치/확인 불가 (upper-case lowered, bad shapes empty)");
+    String pendingShaV1317 = "3c99f80a4cfc4c89f38379b8d714ac625d4d7a32563c5735a27f7fc121251e64";
+    String okDetail5V1317 =
+        DownloadHistory.detailMessage(okRecV1316, "12-30 10:00", "PadFont-1.3.17.apk", 639102L, pendingShaV1317);
+    String okDetail7V1317 =
+        DownloadHistory.detailMessage(
+            okRecV1316, "12-30 10:00", "PadFont-1.3.17.apk", 639102L, pendingShaV1317,
+            "408e290b\u2026fd239d", AppUpdater.SIGNER_MATCH);
+    check(!okDetail5V1317.contains("서명 키")
+            && okDetail7V1317.startsWith(okDetail5V1317)
+            && okDetail7V1317.equals(okDetail5V1317 + "\n대기 APK 서명 키 · 408e290b\u2026fd239d · 일치")
+            && okDetail7V1317.contains("받아 둔 업데이트 파일 · PadFont-1.3.17.apk · 639.10 KB · SHA-256 3c99f80a4cfc…")
+            && DownloadHistory.detailMessage(
+                    okRecV1316, "12-30 10:00", "PadFont-1.3.17.apk", 639102L, pendingShaV1317, "", AppUpdater.SIGNER_MATCH)
+                .equals(okDetail5V1317)
+            && DownloadHistory.detailMessage(
+                    okRecV1316, "12-30 10:00", "", 0L, "", "408e290b\u2026fd239d", AppUpdater.SIGNER_MATCH)
+                .equals(DownloadHistory.detailMessage(okRecV1316, "12-30 10:00", "", 0L, "")),
+        "v1.3.17 detailMessage (7-arg): the waiting APK's signing-key line sits under the pending-file block of the success detail; a missing fingerprint or pending file keeps the 5-arg / 2-arg body");
+    String failDetail7V1317 =
+        DownloadHistory.detailMessage(
+            checksumRecV1317, "12-30 10:00", "PadFont-1.3.17.apk", 639102L, pendingShaV1317,
+            "408e290b\u2026fd239d", AppUpdater.SIGNER_MISMATCH);
+    check(failDetail7V1317.contains("체크섬 불일치")
+            && failDetail7V1317.endsWith("\n대기 APK 서명 키 · 408e290b\u2026fd239d · 불일치")
+            && "".equals(DownloadHistory.detailMessage(
+                canceledRecV1316, "12-30 10:00", "PadFont-1.3.17.apk", 639102L, pendingShaV1317,
+                "408e290b\u2026fd239d", AppUpdater.SIGNER_MATCH)),
+        "v1.3.17 detailMessage (7-arg): a failed record with a waiting file also names the signing key; a canceled record stays unopenable (empty body)");
+
+    // ---- v1.3.17 C. waiting-APK signer cache (SignerCache) + NOFOLLOW ----
+    File signerDirV1317 = Files.createTempDirectory("padfont-v1317-signer").toFile();
+    File signerApkV1317 = new File(signerDirV1317, "PadFont-1.3.17.apk");
+    writeText(signerApkV1317, "pk-signer-test");
+    AppUpdater.SignerCache signerCacheV1317 = new AppUpdater.SignerCache();
+    boolean freshMatchV1317 = signerCacheV1317.matches(signerApkV1317);
+    signerCacheV1317.store(signerApkV1317, "408E290B\u2026FD239D", AppUpdater.SIGNER_MATCH);
+    boolean secondMatchV1317 = signerCacheV1317.matches(signerApkV1317);
+    check(!freshMatchV1317 && secondMatchV1317
+            && signerCacheV1317.hits == 1 && signerCacheV1317.misses == 1
+            && "408e290b\u2026fd239d".equals(signerCacheV1317.fingerprint())
+            && signerCacheV1317.state() == AppUpdater.SIGNER_MATCH,
+        "v1.3.17 SignerCache: the first lookup misses, a store records the lower-cased fingerprint + state, and the next lookup with the same path · size · mtime is reused (hits=1 misses=1)");
+    signerCacheV1317.store(signerApkV1317, "not-a-fingerprint", 77);
+    check("".equals(signerCacheV1317.fingerprint()) && signerCacheV1317.state() == AppUpdater.SIGNER_UNKNOWN
+            && signerCacheV1317.matches(signerApkV1317) && signerCacheV1317.hits == 2 && signerCacheV1317.misses == 2,
+        "v1.3.17 SignerCache: a malformed fingerprint is stored as \"\" and an unknown state number as SIGNER_UNKNOWN (the same key still matches)");
+    signerCacheV1317.store(signerApkV1317, "408e290b\u2026fd239d", AppUpdater.SIGNER_MISMATCH);
+    writeText(signerApkV1317, "pk-signer-test-changed");
+    check(!signerCacheV1317.matches(signerApkV1317)
+            && "".equals(signerCacheV1317.fingerprint())
+            && signerCacheV1317.state() == AppUpdater.SIGNER_UNKNOWN
+            && signerCacheV1317.hits == 2 && signerCacheV1317.misses == 3,
+        "v1.3.17 SignerCache: a changed file (new size) no longer matches the remembered key and clears the stale fingerprint/state");
+    signerCacheV1317.store(signerApkV1317, "408e290b\u2026fd239d", AppUpdater.SIGNER_MATCH);
+    signerCacheV1317.clear();
+    check(!signerCacheV1317.matches(signerApkV1317)
+            && "".equals(signerCacheV1317.fingerprint())
+            && signerCacheV1317.state() == AppUpdater.SIGNER_UNKNOWN,
+        "v1.3.17 SignerCache: clear() drops the remembered fingerprint and state (new download · [파일 지우기] · no waiting APK)");
+    signerCacheV1317.store(signerApkV1317, "408e290b\u2026fd239d", AppUpdater.SIGNER_MATCH);
+    File missingApkV1317 = new File(signerDirV1317, "missing.apk");
+    boolean missingMatchV1317 = signerCacheV1317.matches(missingApkV1317);
+    check(!missingMatchV1317 && "".equals(signerCacheV1317.fingerprint())
+            && signerCacheV1317.state() == AppUpdater.SIGNER_UNKNOWN
+            && !signerCacheV1317.matches(null)
+            && "".equals(AppUpdater.SignerCache.cacheKey(null)),
+        "v1.3.17 SignerCache: a missing file (or null) never matches and clears the returned values");
+    signerCacheV1317.store(signerApkV1317, "408e290b\u2026fd239d", AppUpdater.SIGNER_MATCH);
+    File signerLinkV1317 = new File(signerDirV1317, "link.apk");
+    boolean signerLinkMadeV1317 = false;
+    try {
+      Files.createSymbolicLink(signerLinkV1317.toPath(), signerApkV1317.toPath());
+      signerLinkMadeV1317 = true;
+    } catch (Exception ignored) {
+    }
+    if (signerLinkMadeV1317) {
+      int missesBeforeV1317 = signerCacheV1317.misses;
+      check(!signerCacheV1317.matches(signerLinkV1317)
+              && "".equals(AppUpdater.SignerCache.cacheKey(signerLinkV1317))
+              && "".equals(signerCacheV1317.fingerprint()),
+          "v1.3.17 SignerCache NOFOLLOW: a symbolic link never matches (key empty) and clears the remembered entry");
+      signerCacheV1317.store(signerLinkV1317, "408e290b\u2026fd239d", AppUpdater.SIGNER_MATCH);
+      check(!signerCacheV1317.matches(signerLinkV1317)
+              && signerCacheV1317.misses == missesBeforeV1317
+              && "".equals(signerCacheV1317.fingerprint()),
+          "v1.3.17 SignerCache NOFOLLOW: storing a symbolic link is refused (nothing cached, misses unchanged)");
+    } else {
+      check(true, "v1.3.17 SignerCache NOFOLLOW: symbolic links unavailable on this filesystem (skipped)");
+      check(true, "v1.3.17 SignerCache NOFOLLOW: symbolic links unavailable on this filesystem (skipped)");
+    }
+    String updSrcV1317 = read("src/dev/warage/padfont/AppUpdater.java");
+    String mainV1317 = read("src/dev/warage/padfont/MainActivity.java");
+    String dlSrcV1317 = read("src/dev/warage/padfont/DownloadHistory.java");
+    String backupSrcV1317 = read("src/dev/warage/padfont/PrefsBackup.java");
+    check(updSrcV1317.contains("public static final class SignerCache {")
+            && updSrcV1317.contains("public static boolean isShortFingerprint(String s) {")
+            && dlSrcV1317.contains("public static String signerLine(String fingerprint, int signerState) {")
+            && dlSrcV1317.contains("String pendingFingerprint,\n      int signerState) {")
+            && dlSrcV1317.contains("public static String failureClassOf(Record rec) {")
+            && dlSrcV1317.contains("public static List<String> visibleFilters(List<Record> records, String selected) {")
+            && dlSrcV1317.contains("public static String effectiveFilter(String saved, List<Record> records) {")
+            && dlSrcV1317.contains("public static boolean isNewestFailure(Record rec, List<Record> records) {")
+            && dlSrcV1317.contains("public static String filteredTitle(String filter, List<Record> records) {")
+            && dlSrcV1317.contains("public static String emptyFilterText(String filter) {")
+            && !dlSrcV1317.contains("FILTER_FAIL") && !dlSrcV1317.contains("import android")
+            && mainV1317.contains("private static final AppUpdater.SignerCache pendingSignerCache = new AppUpdater.SignerCache();")
+            && mainV1317.contains("if (pendingSignerCache.matches(apk)) {")
+            && mainV1317.contains("pendingSignerCache.store(apk, signerFp, signer);")
+            && mainV1317.contains("private String installedSignerFingerprints() {")
+            && mainV1317.contains("private static volatile String installedSignerFingerprintsCache = \"\";")
+            && backupSrcV1317.contains("public static final String RECORDS_OPEN_KEY = \"update_records_open\";")
+            && backupSrcV1317.contains("public static final String DL_FILTER_KEY = \"update_download_history_filter\";")
+            && backupSrcV1317.contains("public static boolean isValidDownloadFilter(String filter) {"),
+        "v1.3.17 source: failure-class filters + signer line in pure-Java DownloadHistory, SignerCache/isShortFingerprint in AppUpdater, the signer cache + installed-fingerprint cache in MainActivity, and the two new PrefsBackup keys");
+    for (String key : new String[] {"update_dl_class_http_403", "update_dl_class_timeout", "update_dl_class_checksum",
+        "update_dl_class_sha_asset", "update_dl_class_space", "update_dl_signer_line"}) {
+      check(Lang.hasKey(key) && !Lang.t("ko", key).equals(key) && !Lang.t("en", key).equals(key)
+              && !Lang.t("zh", key).equals(key) && !Lang.t("ja", key).equals(key)
+              && !Lang.t("ru", key).equals(key) && !Lang.t("th", key).equals(key),
+          "v1.3.17: Lang has the 6-language string " + key);
     }
 
     System.out.println("PASS: AppUpdater + manifest JVM tests (" + checks + " checks)");

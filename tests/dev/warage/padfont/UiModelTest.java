@@ -838,9 +838,9 @@ public final class UiModelTest {
 
     // ---- 9. v1.2.8 version + documentation coherence (v1.2.7 history kept) ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.3.16\"")
-            && manifest.contains("android:versionCode=\"60\""),
-        "manifest is v1.3.16 / versionCode 60");
+    check(manifest.contains("android:versionName=\"1.3.17\"")
+            && manifest.contains("android:versionCode=\"61\""),
+        "manifest is v1.3.17 / versionCode 61");
     String changelog = read("CHANGELOG.md");
     check(changelog.contains("## v1.3.8") && changelog.contains("## v1.3.7") && changelog.contains("## v1.3.6") && changelog.contains("## v1.3.5") && changelog.contains("## v1.3.4") && changelog.contains("## v1.3.3") && changelog.contains("## v1.3.2") && changelog.contains("## v1.3.1") && changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
             && changelog.contains("## v1.2.5") && changelog.contains("## v1.2.4")
@@ -3156,7 +3156,7 @@ public final class UiModelTest {
 
     // 5. download history 3 + [기록 비우기] + report block
     check(cardV1312.contains("java.util.List<DownloadHistory.Record> downloadHistory = downloadHistory();")
-            && cardV1312.contains("Lang.f(\"update_dl_history_title\", downloadHistory.size())")
+            && cardV1312.contains("DownloadHistory.filteredTitle(currentDlFilter, downloadHistory)")
             && cardV1312.contains("final String dlText = DownloadHistory.line(dlRec, dlTime);")
             && cardV1312.contains("final String dlLine = \"\\u2022 \" + dlText;")
             && cardV1312.contains("Lang.t(\"update_history_clear_btn\"), this::confirmClearDownloadHistory)")
@@ -3263,7 +3263,7 @@ public final class UiModelTest {
             && cardV1313.contains("final String dlLine = \"\\u2022 \" + dlText;")
             && cardV1313.contains("if (DownloadHistory.detailOpenable(dlRec, dlHasPending)) {")
             && cardV1313.contains(
-                "Views.detailRow(\n              body,\n              dlLine,\n              DownloadHistory.rowA11y(dlRec, dlTime, dlHasPending),\n              () -> showDownloadHistoryDetail(dlRec, dlTime, dlPending),\n              () ->\n                  copyDownloadDetail(\n                      DownloadHistory.detailMessage(\n                          dlRec, dlTime, dlPending, dlPendingSize, dlPendingSha)));")
+                "Views.detailRow(\n              body,\n              dlLine,\n              DownloadHistory.rowA11y(dlRec, dlTime, dlHasPending),\n              () -> showDownloadHistoryDetail(dlRec, dlTime, dlPending),\n              () ->\n                  copyDownloadDetail(\n                      DownloadHistory.detailMessage(\n                          dlRec,\n                          dlTime,\n                          dlPending,\n                          dlPendingSize,\n                          dlPendingSha,\n                          dlPendingFp,\n                          dlSignerState)));")
             && cardV1313.contains("} else {\n          Views.caption(body, dlLine);\n        }"),
         "v1.3.13/1.3.14/1.3.15 card: failed rows and a success row with a waiting APK are 48 dp tappable detail rows with TalkBack descriptions (tap = detail, long-press = copy); other rows stay captions");
     check(viewsV1313.contains(
@@ -3411,14 +3411,14 @@ public final class UiModelTest {
     String deliveryV1314 = methodBody(mainV1314, "private UpdateDelivery updateDelivery()");
     String clearDlV1314 = methodBody(mainV1314, "private void clearDownloadHistory()");
     String diagV1314 = methodBody(mainV1314, "private String buildUpdateDiagnostics()");
-    check(cardV1314.contains("String dlStats = DownloadHistory.statsLine(downloadHistory);")
+    check(cardV1314.contains("String dlStats = DownloadHistory.statsLine(shownDownloads);")
             && cardV1314.contains("if (!dlStats.isEmpty()) Views.caption(body, dlStats);")
-            && cardV1314.indexOf("Lang.f(\"update_dl_history_title\", downloadHistory.size())")
-                < cardV1314.indexOf("DownloadHistory.statsLine(downloadHistory)")
-            && cardV1314.indexOf("DownloadHistory.statsLine(downloadHistory)")
+            && cardV1314.indexOf("DownloadHistory.filteredTitle(currentDlFilter, downloadHistory)")
+                < cardV1314.indexOf("DownloadHistory.statsLine(shownDownloads)")
+            && cardV1314.indexOf("DownloadHistory.statsLine(shownDownloads)")
                 < cardV1314.indexOf("DownloadHistory.rowA11y(dlRec, dlTime, dlHasPending)")
             && cardV1314.contains("DownloadHistory.rowA11y(dlRec, dlTime, dlHasPending),")
-            && cardV1314.contains("DownloadHistory.detailMessage(\n                          dlRec, dlTime, dlPending, dlPendingSize, dlPendingSha)));"),
+            && cardV1314.contains("dlPendingFp,\n                          dlSignerState)));"),
         "v1.3.14 card: the download statistics line sits under the history title and a failed row's tap opens the detail while a long press copies it");
     check(viewsV1314.contains(
                 "static LinearLayout detailRow(\n      LinearLayout parent,\n      String value,\n      String contentDesc,\n      Runnable action,\n      Runnable longPressAction) {")
@@ -3579,7 +3579,10 @@ public final class UiModelTest {
     check(detailV1315.contains("final String pending = pendingName == null ? \"\" : pendingName;")
             && detailV1315.contains("!DownloadHistory.detailOpenable(rec, !pending.isEmpty())) return;")
             && detailV1315.contains("pendingApkSizeBytes(pending),")
-            && detailV1315.contains("pendingInstall != null && pending.equals(pendingInstall.getName()) ? pendingApkSha : \"\");")
+            && detailV1315.contains("final boolean samePending = pendingInstall != null && pending.equals(pendingInstall.getName());")
+            && detailV1315.contains("samePending ? pendingApkSha : \"\",")
+            && detailV1315.contains("samePending ? pendingApkSignerFp : \"\",")
+            && detailV1315.contains("samePending ? pendingApkSigner : AppUpdater.SIGNER_UNKNOWN);")
             && detailV1315.contains("if (DownloadHistory.isFailure(rec)) {")
             && detailV1315.contains("} else if (!pending.isEmpty()) {")
             && detailV1315.contains("Views.primaryButton(\n          buttons,\n          Lang.t(\"update_dl_delete_btn\"),\n          () -> {\n            if (holder[0] != null) holder[0].dismiss();\n            confirmDeletePendingApk();\n          });")
@@ -3766,7 +3769,11 @@ public final class UiModelTest {
             && dlSrcV1316.contains("public static int validCount(List<Record> records) {")
             && dlSrcV1316.contains("public static final String FILTER_ALL = \"all\";")
             && dlSrcV1316.contains("public static final String FILTER_OK = \"ok\";")
-            && dlSrcV1316.contains("public static final String FILTER_FAIL = \"fail\";")
+            && dlSrcV1316.contains("public static final String FILTER_HTTP_403 = \"http403\";")
+            && dlSrcV1316.contains("public static final String FILTER_TIMEOUT = \"timeout\";")
+            && dlSrcV1316.contains("public static final String FILTER_CHECKSUM = \"checksum\";")
+            && dlSrcV1316.contains("public static final String FILTER_SHA_ASSET = \"shaasset\";")
+            && dlSrcV1316.contains("public static final String FILTER_SPACE = \"space\";")
             && dlSrcV1316.contains("public static String filterLabel(String filter) {")
             && dlSrcV1316.contains("public static List<Record> filter(List<Record> records, String filter) {")
             && dlSrcV1316.contains("public static String chipLabel(String filter, List<Record> records) {")
@@ -3797,15 +3804,15 @@ public final class UiModelTest {
             && cardV1316.indexOf("if (!recordsCompressed && !downloadHistory.isEmpty()) {")
                 < cardV1316.indexOf("LinearLayout diagColumn = Views.buttonColumn(body);"),
         "v1.3.16 card: both histories fold into the 확인 N건 · 다운로드 N건 summary + [기록 펼치기]/[기록 접기] only when both hold 3+ records, and the diagnostics buttons stay outside the compression");
-    check(cardV1316.contains("DownloadHistory.countsLine(downloadHistory)")
-            && cardV1316.contains("DownloadHistory.filterCount()")
+    check(cardV1316.contains("DownloadHistory.countsLine(shownDownloads)")
+            && cardV1316.contains("DownloadHistory.visibleFilters(downloadHistory, currentDlFilter)")
             && cardV1316.contains("DownloadHistory.chipLabel(f, downloadHistory)")
             && cardV1316.contains("DownloadHistory.filter(downloadHistory, currentDlFilter)")
-            && cardV1316.contains("\"update_dl_filter_title\",")
-            && cardV1316.contains("Lang.f(\"update_dl_filter_empty\",")
+            && cardV1316.contains("DownloadHistory.filteredTitle(currentDlFilter, downloadHistory)")
+            && cardV1316.contains("DownloadHistory.emptyFilterText(currentDlFilter)")
             && cardV1316.contains("for (DownloadHistory.Record dlRec : shownDownloads) {")
             && mainV1316.contains("private static final String P_UPDATE_DL_FILTER = \"update_download_history_filter\";"),
-        "v1.3.16 card: the download history shows its counts line, 전체/성공/실패 filter chips and lists only the filtered rows");
+        "v1.3.16/1.3.17 card: the download history shows its counts line, failure-class filter chips (전체 · 성공 · HTTP 403 · 시간 초과 · 체크섬 불일치 · 체크섬 파일 손상 · 저장 공간 부족) and lists only the filtered rows");
     check(confirmDelV1316.contains("DownloadHistory.pendingSummary(pending, pendingApkSizeBytes(pending), pendingApkSha)")
             && confirmDelV1316.contains("Lang.t(\"update_dl_delete_title\")")
             && confirmDelV1316.contains("Lang.f(\"update_dl_delete_body\", summary)")
@@ -3915,6 +3922,186 @@ public final class UiModelTest {
     check(readmes1316,
         "all six READMEs + GUIDE carry the v1.3.16 summary and the v1.3.16 release notes link");
 
+    // ---- v1.3.17: failure-class download filters + records-state backup + success-detail signer line + signer cache + audit ----
+    String mainV1317 = read("src/dev/warage/padfont/MainActivity.java");
+    String cardV1317 = methodBody(mainV1317, "private void buildUpdateCard(LinearLayout body)");
+    String detailV1317 = methodBody(mainV1317, "private void showDownloadHistoryDetail(");
+    String refreshV1317 = methodBody(mainV1317, "private void refreshPendingSummary()");
+    String clearDlV1317 = methodBody(mainV1317, "private void clearDownloadHistory()");
+    String delV1317 = methodBody(mainV1317, "private boolean deletePendingApk()");
+    String startV1317 = methodBody(mainV1317, "private void startUpdate(final AppUpdater.Release rel)");
+    String signerV1317 = methodBody(mainV1317, "private int signerStateFor(File apk)");
+    String dlSrcV1317 = read("src/dev/warage/padfont/DownloadHistory.java");
+    String backupSrcV1317 = read("src/dev/warage/padfont/PrefsBackup.java");
+    String updSrcV1317 = read("src/dev/warage/padfont/AppUpdater.java");
+    check(cardV1317.contains("final String savedDlFilter = safeStringPref(uiPrefs, P_UPDATE_DL_FILTER, \"\");")
+            && cardV1317.contains("DownloadHistory.effectiveFilter(savedDlFilter, downloadHistory)")
+            && cardV1317.contains("uiPrefs.edit().putString(P_UPDATE_DL_FILTER, currentDlFilter).apply();")
+            && cardV1317.contains("DownloadHistory.visibleFilters(downloadHistory, currentDlFilter)")
+            && cardV1317.contains("DownloadHistory.filteredTitle(currentDlFilter, downloadHistory)")
+            && cardV1317.contains("DownloadHistory.emptyFilterText(currentDlFilter)")
+            && cardV1317.contains("DownloadHistory.statsLine(shownDownloads)")
+            && cardV1317.contains("DownloadHistory.countsLine(shownDownloads)")
+            && cardV1317.contains("final String dlPendingFp = dlPending.isEmpty() ? \"\" : pendingApkSignerFp;")
+            && cardV1317.contains("final int dlSignerState = dlPending.isEmpty() ? AppUpdater.SIGNER_UNKNOWN : pendingApkSigner;")
+            && cardV1317.indexOf("DownloadHistory.filteredTitle(currentDlFilter, downloadHistory)")
+                < cardV1317.indexOf("DownloadHistory.visibleFilters(downloadHistory, currentDlFilter)")
+            && cardV1317.indexOf("DownloadHistory.visibleFilters(downloadHistory, currentDlFilter)")
+                < cardV1317.indexOf("DownloadHistory.statsLine(shownDownloads)")
+            && cardV1317.indexOf("DownloadHistory.statsLine(shownDownloads)")
+                < cardV1317.indexOf("for (DownloadHistory.Record dlRec : shownDownloads) {"),
+        "v1.3.17 card: the download-history title, the failure-class chips (visibleFilters), the filter fallback (effectiveFilter + pref rewrite), the empty caption and the filtered stats/counts lead the filtered rows");
+    check(detailV1317.contains("final boolean samePending = pendingInstall != null && pending.equals(pendingInstall.getName());")
+            && detailV1317.contains("samePending ? pendingApkSha : \"\",")
+            && detailV1317.contains("samePending ? pendingApkSignerFp : \"\",")
+            && detailV1317.contains("samePending ? pendingApkSigner : AppUpdater.SIGNER_UNKNOWN);")
+            && detailV1317.contains("if (canRetry && !DownloadHistory.isNewestFailure(rec, downloadHistory())) {")
+            && detailV1317.indexOf("DownloadHistory.isNewestFailure(rec, downloadHistory())")
+                < detailV1317.indexOf("Lang.t(\"update_dl_retry_btn\")")
+            && detailV1317.contains("body.setTextIsSelectable(true);")
+            && detailV1317.contains("confirmDeletePendingApk();"),
+        "v1.3.17 detail: the success detail body carries the waiting APK's signing-key line (7-arg detailMessage, only for that pending file) and [다시 다운로드] is offered only on the newest failed record");
+    check(refreshV1317.contains("if (pendingSignerCache.matches(apk)) {")
+            && refreshV1317.contains("signer = signerStateFor(apk);")
+            && refreshV1317.contains("signerFp = archiveSignerFingerprint(apk);")
+            && refreshV1317.contains("pendingSignerCache.store(apk, signerFp, signer);")
+            && refreshV1317.contains("pendingSignerCache.clear();")
+            && refreshV1317.contains("pendingDigestCache.clear();")
+            && delV1317.contains("pendingSignerCache.clear();")
+            && startV1317.contains("pendingSignerCache.clear();")
+            && countOf(mainV1317, "pendingSignerCache.clear();") == 3
+            && mainV1317.contains("private static final AppUpdater.SignerCache pendingSignerCache = new AppUpdater.SignerCache();")
+            && mainV1317.contains("private static volatile String installedSignerFingerprintsCache = \"\";")
+            && signerV1317.contains("String mineSigners = installedSignerFingerprints();")
+            && updSrcV1317.contains("public static final class SignerCache {")
+            && updSrcV1317.contains("public static boolean isShortFingerprint(String s) {"),
+        "v1.3.17 signer cache: refreshPendingSummary reuses the remembered fingerprint/state while path · size · mtime stay the same, and the cache is cleared with the digest cache (no pending APK · [파일 지우기] · new verified download); the installed signer fingerprints are read once per process");
+    check(dlSrcV1317.contains("public static String failureClassOf(Record rec) {")
+            && dlSrcV1317.contains("public static List<String> visibleFilters(List<Record> records, String selected) {")
+            && dlSrcV1317.contains("public static String effectiveFilter(String saved, List<Record> records) {")
+            && dlSrcV1317.contains("public static boolean isNewestFailure(Record rec, List<Record> records) {")
+            && dlSrcV1317.contains("public static String filteredTitle(String filter, List<Record> records) {")
+            && dlSrcV1317.contains("public static String emptyFilterText(String filter) {")
+            && dlSrcV1317.contains("public static String signerLine(String fingerprint, int signerState) {")
+            && dlSrcV1317.contains("public static final String FILTER_HTTP_403 = \"http403\";")
+            && dlSrcV1317.contains("public static final String FILTER_TIMEOUT = \"timeout\";")
+            && dlSrcV1317.contains("public static final String FILTER_CHECKSUM = \"checksum\";")
+            && dlSrcV1317.contains("public static final String FILTER_SHA_ASSET = \"shaasset\";")
+            && dlSrcV1317.contains("public static final String FILTER_SPACE = \"space\";")
+            && !dlSrcV1317.contains("FILTER_FAIL") && !dlSrcV1317.contains("import android")
+            && !dlSrcV1317.contains("MiB") && !dlSrcV1317.contains("KiB"),
+        "v1.3.17 DownloadHistory: seven failure-class filter keys with failureClassOf · visibleFilters · effectiveFilter · isNewestFailure · filteredTitle · emptyFilterText, plus signerLine and the 7-argument detailMessage (pure Java, decimal units only)");
+    check(backupSrcV1317.contains("public static final String RECORDS_OPEN_KEY = \"update_records_open\";")
+            && backupSrcV1317.contains("public static final String DL_FILTER_KEY = \"update_download_history_filter\";")
+            && backupSrcV1317.contains("public static boolean isValidDownloadFilter(String filter) {")
+            && backupSrcV1317.contains("keys.add(RECORDS_OPEN_KEY);")
+            && backupSrcV1317.contains("keys.add(DL_FILTER_KEY);")
+            && PrefsBackup.allKeys().size() == 38
+            && PrefsBackup.allKeys().contains("update_records_open")
+            && PrefsBackup.allKeys().contains("update_download_history_filter")
+            && PrefsBackup.isBooleanKey("update_records_open")
+            && !PrefsBackup.isBooleanKey("update_download_history_filter")
+            && PrefsBackup.isValidDownloadFilter("http403") && PrefsBackup.isValidDownloadFilter("space")
+            && !PrefsBackup.isValidDownloadFilter("fail")
+            && PrefsBackup.export(java.util.Collections.singletonMap("update_records_open", Boolean.TRUE))
+                .contains("\"update_records_open\":true")
+            && PrefsBackup.export(java.util.Collections.singletonMap("update_download_history_filter", "shaasset"))
+                .contains("\"update_download_history_filter\":\"shaasset\"")
+            && !PrefsBackup.export(java.util.Collections.singletonMap("update_download_history_filter", "fail"))
+                .contains("update_download_history_filter"),
+        "v1.3.17 PrefsBackup: update_records_open (boolean) and update_download_history_filter (7 exact keys) join the whitelist, export only valid values and reach 38 keys");
+    for (String key : new String[] {"update_dl_class_http_403", "update_dl_class_timeout",
+        "update_dl_class_checksum", "update_dl_class_sha_asset", "update_dl_class_space",
+        "update_dl_signer_line"}) {
+      check(Lang.hasKey(key) && !Lang.t("ko", key).equals(key) && !Lang.t("en", key).equals(key),
+          "v1.3.17 Lang: " + key + " exists");
+    }
+    for (String key : new String[] {"update_dl_signer_line", "update_dl_class_sha_asset",
+        "update_dl_class_checksum"}) {
+      double widest = 0;
+      String widestName = "";
+      for (String code : Lang.CODES) {
+        String text = sampleForBudget(code, key);
+        double w = estWidthDp(text, 14f) * 1.15;
+        if (w > widest) {
+          widest = w;
+          widestName = code;
+        }
+      }
+      int lines = (int) Math.ceil(widest / Math.max(1.0, NarrowLayout.cardContentWidthDp(360)));
+      check(lines <= 4,
+          "v1.3.17 budget: " + key + " wraps within 4 card lines at 360 dp 1.15× ("
+              + widestName + " " + Math.round(widest) + "dp → " + lines + " lines)");
+    }
+    double maxChip1317 = 0;
+    String maxChipName1317 = "";
+    for (String code : Lang.CODES) {
+      for (String k : new String[] {"update_filter_all", "update_hist_ok", "update_dl_class_http_403",
+          "update_dl_class_timeout", "update_dl_class_checksum", "update_dl_class_sha_asset",
+          "update_dl_class_space"}) {
+        double w = estWidthDp(Lang.t(code, k) + " 1", 13f) * 1.15 + 22 + 6;
+        if (w > maxChip1317) {
+          maxChip1317 = w;
+          maxChipName1317 = code + ":" + k;
+        }
+      }
+    }
+    check(maxChip1317 <= NarrowLayout.cardContentWidthDp(360),
+        "v1.3.17 budget: the widest failure-class chip with its count fits one 360 dp card line at 1.15× ("
+            + maxChipName1317 + " " + Math.round(maxChip1317) + "dp ≤ "
+            + Math.round(NarrowLayout.cardContentWidthDp(360)) + "dp)");
+    double maxSigner1317 = 0;
+    String maxSignerCode1317 = "";
+    for (String code : Lang.CODES) {
+      String text = sampleForBudget(code, "update_dl_signer_line");
+      double w = estWidthDp(text, 14f) * 1.15;
+      if (w > maxSigner1317) {
+        maxSigner1317 = w;
+        maxSignerCode1317 = code;
+      }
+    }
+    int signerLines1317 = (int) Math.ceil(maxSigner1317 / 292.0);
+    check(signerLines1317 <= 3,
+        "v1.3.17 budget: the signing-key line wraps within 3 dialog lines at 292 dp 1.15× ("
+            + maxSignerCode1317 + " " + Math.round(maxSigner1317) + "dp → " + signerLines1317 + " lines)");
+    check("대기 APK 서명 키 · 408e290b\u2026fd239d · 일치".equals(
+                Lang.format("ko", "update_dl_signer_line", "408e290b\u2026fd239d", Lang.t("update_signer_match")))
+            && "HTTP 403".equals(Lang.t("update_dl_class_http_403"))
+            && "시간 초과".equals(Lang.t("update_dl_class_timeout"))
+            && "체크섬 불일치".equals(Lang.t("update_dl_class_checksum"))
+            && "체크섬 파일 손상".equals(Lang.t("update_dl_class_sha_asset"))
+            && "저장 공간 부족".equals(Lang.t("update_dl_class_space")),
+        "v1.3.17 strings: the Korean signing-key line and the five failure-class chip labels match the brief");
+    check(mainV1317.contains("private static final String P_UPDATE_RECORDS_OPEN = \"update_records_open\";")
+            && mainV1317.contains("private static final String P_UPDATE_DL_FILTER = \"update_download_history_filter\";")
+            && backupSrcV1317.contains("\"update_records_open\"") && backupSrcV1317.contains("\"update_download_history_filter\"")
+            && read("res/drawable/op_ic_info.xml").contains("M12,3 A9,9")
+            && read("res/drawable/op_ic_close.xml").contains("M7,7 L17,17 M17,7 L7,17")
+            && read("src/dev/warage/padfont/Views.java").contains("header.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));")
+            && read("res/values/colors.xml").contains("<color name=\"op_background\">#FFFFFFFF</color>")
+            && read("res/values-night/colors.xml").contains("<color name=\"op_background\">#FF000000</color>"),
+        "v1.3.17 rules kept: the backup key names equal the ui pref names, round ⓘ/× icons, the 48 dp whole accordion header and the pure #FFFFFF / #000000 backdrop stay as they are");
+    String notes1317 = read("docs/releases/v1.3.17.md");
+    check(notes1317.contains("PadFont v1.3.17") && notes1317.contains("PadFont-1.3.17.apk")
+            && notes1317.contains("versionCode 61") && notes1317.contains("failureClassOf")
+            && notes1317.contains("visibleFilters") && notes1317.contains("effectiveFilter")
+            && notes1317.contains("signerLine") && notes1317.contains("SignerCache")
+            && notes1317.contains("update_records_open") && notes1317.contains("302")
+            && notes1317.contains("v1.3.18") && !notes1317.contains("PLACEHOLDER"),
+        "docs/releases/v1.3.17.md exists and records the failure-class filters, effectiveFilter, signer line, signer cache, backup keys, audit fixes, the live 302 check, the APK and v1.3.18 candidates");
+    check(read("CHANGELOG.md").contains("## v1.3.17")
+            && read("CHANGELOG.md").indexOf("## v1.3.17") < read("CHANGELOG.md").indexOf("## v1.3.16")
+            && read("docs/releases/v1.3.16.md").contains("v1.3.17"),
+        "CHANGELOG.md records v1.3.17 above v1.3.16 and the v1.3.16 notes keep their v1.3.17 candidates");
+    boolean readmes1317 = true;
+    for (String path : new String[] {"README.md", "GUIDE-v1.0.md", "docs/README.en.md",
+        "docs/README.zh.md", "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
+      String r = read(path);
+      if (!r.contains("v1.3.17") || !r.contains("releases/v1.3.17.md")) readmes1317 = false;
+    }
+    check(readmes1317,
+        "all six READMEs + GUIDE carry the v1.3.17 summary and the v1.3.17 release notes link");
+
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
   }
 
@@ -3978,6 +4165,8 @@ public final class UiModelTest {
         return Lang.format(code, key, Lang.t(code, "update_hist_fail"), 2, 3);
       case "update_dl_filter_empty":
         return Lang.format(code, key, Lang.t(code, "update_hist_fail"));
+      case "update_dl_signer_line":
+        return Lang.format(code, key, "408e290b\u2026fd239d", Lang.t(code, "update_signer_match"));
       case "update_summary_check_fail":
         return Lang.format(code, key, Lang.t(code, "update_reason_timeout_budget"));
       case "update_summary_dl_fail":

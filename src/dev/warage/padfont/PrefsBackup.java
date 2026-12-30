@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PadFont v1.3.10 — screen-state backup/restore JSON (accordion open/help state + update-history
-// collapse/filter), pure Java so the JVM tests pin every boundary.
+// PadFont v1.3.10 → v1.3.17 — screen-state backup/restore JSON (accordion open/help state +
+// update-history collapse/filter + record-area expand state + download-history filter),
+// pure Java so the JVM tests pin every boundary.
 package dev.warage.padfont;
 
 import java.util.ArrayList;
@@ -16,19 +17,26 @@ import java.util.TreeMap;
  * the update popup's history toggle ({@code update_history_open}) and the check-history filter
  * chip ({@code update_check_history_filter}).
  *
+ * <p>v1.3.17 (v1.3.16 candidate 2): the record-area expand state ({@code update_records_open},
+ * boolean) and the download-history filter chip ({@code update_download_history_filter}, one of
+ * all/ok/http403/timeout/checksum/shaasset/space) join the whitelist so a restored backup on a
+ * new device brings back the same records screen as well (36 booleans + 2 strings = 38 keys).
+ *
  * <p>Why: those preferences live only in the app's {@code ui} prefs file, so a reinstall, a new
  * device or a cleared data folder resets every accordion and the history filter. The backup is a
  * small, strictly validated JSON document:
  *
  * <pre>
  * {"app":"PadFont","schema":1,"prefs":{"help.guide.faq":false,"open.home.status":true,
- *  "update_check_history_filter":"success","update_history_open":true}}
+ *  "update_check_history_filter":"success","update_download_history_filter":"http403",
+ *  "update_history_open":true,"update_records_open":true}}
  * </pre>
  *
  * <ul>
  *   <li>{@link #export(Map)} writes only whitelisted keys that hold a valid value (Boolean for
- *       the accordion/help/history toggle keys, one of all/success/failure for the filter) in
- *       sorted order — never lang, theme, update or any other preference;</li>
+ *       the accordion/help/history toggle/record-area keys, one of all/success/failure for the
+ *       check filter, one of the seven download filter keys for the download filter) in sorted
+ *       order — never lang, theme, update or any other preference;</li>
  *   <li>{@link #parse(String)} accepts only this app's {@code schema 1} document (up to
  *       {@link #MAX_JSON_CHARS} characters, parsed by the depth-capped JSON reader), keeps only
  *       whitelisted keys with the right type and counts every unknown key or wrong-typed value
@@ -47,8 +55,12 @@ public final class PrefsBackup {
   public static final int SCHEMA = 1;
   /** The update popup's "확인 기록 자세히" toggle pref (boolean). */
   public static final String HISTORY_OPEN_KEY = "update_history_open";
+  /** v1.3.17: the update card's record-area expand toggle pref (boolean, 기록 펼치기/접기). */
+  public static final String RECORDS_OPEN_KEY = "update_records_open";
   /** The check-history filter chip pref (all/success/failure). */
   public static final String FILTER_KEY = "update_check_history_filter";
+  /** v1.3.17: the download-history filter chip pref (all/ok/http403/timeout/checksum/shaasset/space). */
+  public static final String DL_FILTER_KEY = "update_download_history_filter";
   /** Longest backup JSON accepted (a full snapshot is under 1.5 KB). */
   public static final int MAX_JSON_CHARS = 8192;
 
@@ -70,21 +82,23 @@ public final class PrefsBackup {
     }
   }
 
-  /** Every boolean key in the backup: open.* / help.* of the 17 sections + update_history_open. */
+  /** Every boolean key in the backup: open.* / help.* of the 17 sections + update_history_open + update_records_open. */
   public static List<String> booleanKeys() {
-    List<String> keys = new ArrayList<>(AccordionPrefs.KEYS.length * 2 + 1);
+    List<String> keys = new ArrayList<>(AccordionPrefs.KEYS.length * 2 + 2);
     for (String section : AccordionPrefs.KEYS) {
       keys.add(AccordionPrefs.OPEN_PREFIX + section);
       keys.add(AccordionPrefs.HELP_PREFIX + section);
     }
     keys.add(HISTORY_OPEN_KEY);
+    keys.add(RECORDS_OPEN_KEY);
     return Collections.unmodifiableList(keys);
   }
 
-  /** Every key in the backup whitelist (35 booleans + the filter key = 36). */
+  /** Every key in the backup whitelist (36 booleans + the two filter keys = 38). */
   public static List<String> allKeys() {
     List<String> keys = new ArrayList<>(booleanKeys());
     keys.add(FILTER_KEY);
+    keys.add(DL_FILTER_KEY);
     return Collections.unmodifiableList(keys);
   }
 
@@ -92,20 +106,34 @@ public final class PrefsBackup {
   public static boolean isAllowedKey(String key) {
     if (key == null) return false;
     return HISTORY_OPEN_KEY.equals(key)
+        || RECORDS_OPEN_KEY.equals(key)
         || FILTER_KEY.equals(key)
+        || DL_FILTER_KEY.equals(key)
         || AccordionPrefs.isKnownPref(key);
   }
 
   /** True for keys whose backup value must be a JSON boolean. */
   public static boolean isBooleanKey(String key) {
-    return key != null && (HISTORY_OPEN_KEY.equals(key) || AccordionPrefs.isKnownPref(key));
+    return key != null
+        && (HISTORY_OPEN_KEY.equals(key)
+            || RECORDS_OPEN_KEY.equals(key)
+            || AccordionPrefs.isKnownPref(key));
   }
 
-  /** True only for the three filter values (all / success / failure). */
+  /** True only for the three check-history filter values (all / success / failure). */
   public static boolean isValidFilter(String filter) {
     return UpdateHistory.FILTER_ALL.equals(filter)
         || UpdateHistory.FILTER_SUCCESS.equals(filter)
         || UpdateHistory.FILTER_FAILURE.equals(filter);
+  }
+
+  /**
+   * v1.3.17: true only for one of the seven download-history filter keys of this app
+   * (all / ok / http403 / timeout / checksum / shaasset / space) — the exact stored value, no
+   * trimming or legacy v1.3.16 "fail".
+   */
+  public static boolean isValidDownloadFilter(String filter) {
+    return DownloadHistory.isFilterKey(filter);
   }
 
   /**
@@ -123,6 +151,10 @@ public final class PrefsBackup {
       Object filter = prefs.get(FILTER_KEY);
       if (filter instanceof String && isValidFilter((String) filter)) {
         sorted.put(FILTER_KEY, filter);
+      }
+      Object dlFilter = prefs.get(DL_FILTER_KEY);
+      if (dlFilter instanceof String && isValidDownloadFilter((String) dlFilter)) {
+        sorted.put(DL_FILTER_KEY, dlFilter);
       }
     }
     StringBuilder sb = new StringBuilder();
@@ -174,6 +206,9 @@ public final class PrefsBackup {
         else ignored++;
       } else if (FILTER_KEY.equals(key)) {
         if (v instanceof String && isValidFilter((String) v)) out.put(key, v);
+        else ignored++;
+      } else if (DL_FILTER_KEY.equals(key)) {
+        if (v instanceof String && isValidDownloadFilter((String) v)) out.put(key, v);
         else ignored++;
       } else {
         ignored++;
