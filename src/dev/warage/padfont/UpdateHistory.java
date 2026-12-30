@@ -12,6 +12,12 @@
 // filter value is hygiene-checked once (migrateStoredFilter — padded values trimmed, damaged /
 // non-String / unknown removed), [기록 요약] filter shortcuts (visibleFailureClasses ·
 // filterShortcutLabel), and the last-download line classifies the full stored detail.
+// v1.3.22 (PayCal v0.6.9 · PadGuard v0.3.14 · PadRemote v0.1.41 · SmoothOS v0.6.3 parity): TLS
+// (secure connection) failures get their own failure-class chip and count (FILTER_TLS), every
+// remaining non-blank failure gets the other-class next step (update_next_other) and a selected
+// failure-class filter leads the card callout (categoryNextAction), tapping the selected class
+// chip again clears it back to 전체 (toggleSelection), and a cleared-history stash can be
+// re-offered after screen recreation (canUndo).
 package dev.warage.padfont;
 
 import java.util.ArrayList;
@@ -114,16 +120,19 @@ public final class UpdateHistory {
   public static final String[] FILTERS = {FILTER_ALL, FILTER_SUCCESS, FILTER_FAILURE};
   /**
    * v1.3.20 (PayCal v0.6.6 · PadCTS v1.3.22 · PadRemote v0.1.39 parity): check-history
-   * failure-class filter keys — HTTP 403 · HTTP 5xx · 시간 초과 · 오프라인 · 그 밖의 실패. Every
-   * failed check lands in exactly one class.
+   * failure-class filter keys — HTTP 403 · HTTP 5xx · 시간 초과 · 오프라인 · TLS · 그 밖의 실패
+   * (v1.3.22 — PayCal v0.6.9 parity — split TLS out of the old catch-all). Every failed check
+   * lands in exactly one class.
    */
   public static final String FILTER_HTTP_403 = "403";
   public static final String FILTER_HTTP_5XX = "5xx";
   public static final String FILTER_TIMEOUT = "timeout";
   public static final String FILTER_OFFLINE = "offline";
+  /** v1.3.22 (PayCal v0.6.9 parity): check-history failure-class filter key — TLS (secure connection) failures. */
+  public static final String FILTER_TLS = "tls";
   public static final String FILTER_OTHER = "other";
   private static final String[] CATEGORY_FILTER_KEYS = {
-    FILTER_HTTP_403, FILTER_HTTP_5XX, FILTER_TIMEOUT, FILTER_OFFLINE, FILTER_OTHER
+    FILTER_HTTP_403, FILTER_HTTP_5XX, FILTER_TIMEOUT, FILTER_OFFLINE, FILTER_TLS, FILTER_OTHER
   };
   /**
    * v1.3.19 (PadCTS v1.3.20 · PadGuard v0.3.12 · PayCal v0.6.5 parity): the shared "ui"
@@ -590,7 +599,7 @@ public final class UpdateHistory {
     return FILTER_ALL;
   }
 
-  /** v1.3.20: true for one of the five failure-class filter keys (the three basic chips are false). */
+  /** v1.3.20: true for one of the six failure-class filter keys (the three basic chips are false). */
   public static boolean isCategoryFilter(String filter) {
     if (filter == null) return false;
     String v = filter.trim();
@@ -598,7 +607,19 @@ public final class UpdateHistory {
     return false;
   }
 
-  /** v1.3.20: number of failure-class filter chips (5 — HTTP 403 · HTTP 5xx · 시간 초과 · 오프라인 · 그 밖의 실패). */
+  /**
+   * v1.3.22 (SmoothOS v0.6.3 · PadRemote v0.1.41 parity): the filter chip to select after a tap —
+   * tapping the already-selected failure-class chip clears it back to 전체, any other tap selects
+   * the tapped chip as it is (전체 · 성공 · 실패 keep their own plain selection).
+   */
+  public static String toggleSelection(String current, String tapped) {
+    String cur = normalizeFilter(current);
+    String t = normalizeFilter(tapped);
+    if (isCategoryFilter(t) && t.equals(cur)) return FILTER_ALL;
+    return t;
+  }
+
+  /** v1.3.20 · v1.3.22: number of failure-class filter chips (6 — HTTP 403 · HTTP 5xx · 시간 초과 · 오프라인 · TLS · 그 밖의 실패). */
   public static int categoryFilterCount() {
     return CATEGORY_FILTER_KEYS.length;
   }
@@ -608,7 +629,7 @@ public final class UpdateHistory {
     return index < 0 || index >= CATEGORY_FILTER_KEYS.length ? "" : CATEGORY_FILTER_KEYS[index];
   }
 
-  /** v1.3.20: localized chip name of one failure class (HTTP 403 · HTTP 5xx · 시간 초과 · 오프라인 · 그 밖의 실패), or "". */
+  /** v1.3.20 · v1.3.22: localized chip name of one failure class (HTTP 403 · HTTP 5xx · 시간 초과 · 오프라인 · TLS · 그 밖의 실패), or "". */
   public static String categoryLabel(String category) {
     if (category == null) return "";
     String v = category.trim();
@@ -616,6 +637,7 @@ public final class UpdateHistory {
     if (FILTER_HTTP_5XX.equals(v)) return Lang.t("update_dl_class_http_5xx");
     if (FILTER_TIMEOUT.equals(v)) return Lang.t("update_dl_class_timeout");
     if (FILTER_OFFLINE.equals(v)) return Lang.t("update_reason_offline");
+    if (FILTER_TLS.equals(v)) return Lang.t("update_dl_class_tls");
     if (FILTER_OTHER.equals(v)) return Lang.t("update_dl_class_other");
     return "";
   }
@@ -633,9 +655,11 @@ public final class UpdateHistory {
 
   /**
    * v1.3.20 (PayCal v0.6.6 · PadCTS v1.3.22 parity): the failure class of a failed check reason —
-   * HTTP 403 · HTTP 5xx · 시간 초과 · 오프라인 · 그 밖의 실패. Every failure lands in exactly one
-   * class (an empty or unrecognized reason, TLS, response format, a blocked request or another
-   * 4xx is 그 밖의 실패).
+   * HTTP 403 · HTTP 5xx · 시간 초과 · 오프라인 · TLS · 그 밖의 실패. Every failure lands in exactly
+   * one class (an empty or unrecognized reason, response format, a blocked request or another
+   * 4xx is 그 밖의 실패). v1.3.22 (PayCal v0.6.9 parity): a TLS (secure connection) failure is
+   * its own class now — timeout and HTTP still win when both cues are present, because
+   * {@link #failureReasonKey(String)} classifies HTTP and timeouts before TLS.
    */
   public static String failureCategory(String rawError) {
     String key = failureReasonKey(rawError);
@@ -643,6 +667,7 @@ public final class UpdateHistory {
     if (isHttp5xx(rawError)) return FILTER_HTTP_5XX;
     if ("update_reason_timeout".equals(key)) return FILTER_TIMEOUT;
     if ("update_reason_offline".equals(key)) return FILTER_OFFLINE;
+    if ("update_reason_tls".equals(key)) return FILTER_TLS;
     return FILTER_OTHER;
   }
 
@@ -790,8 +815,11 @@ public final class UpdateHistory {
   /**
    * v1.3.21 (SmoothOS v0.6.2 · PadRemote v0.1.40 parity): the [기록 요약] filter shortcut button
    * label — {@code 확인 · HTTP 5xx 1} — the same class name and count badge as the check chips.
+   * v1.3.22 audit (PadCTS v1.3.24 parity): only a failure-class filter gets a shortcut label —
+   * 전체 · 성공 · 실패 and unknown values return "" instead of a button that points at a non-class filter.
    */
   public static String filterShortcutLabel(String filter, List<Record> records) {
+    if (!isCategoryFilter(filter)) return "";
     String f = normalizeFilter(filter);
     return Lang.f("update_filter_shortcut_check", chipLabel(f, records));
   }
@@ -986,7 +1014,12 @@ public final class UpdateHistory {
     if ("update_reason_timeout".equals(key)) return "update_next_timeout";
     if (isHttp5xx(rawError)) return "update_next_5xx";
     if ("update_reason_tls".equals(key)) return "update_next_tls";
-    return "";
+    // v1.3.22 (PadGuard v0.3.14 · PayCal v0.6.9 · PadRemote v0.1.41 parity): every remaining
+    // non-blank failure (response format · blocked request · HTTP 4xx other than 403 · unknown)
+    // gets the other-class guidance; only a blank reason returns "" so the card never guesses
+    // without one.
+    if (classifyText(rawError).isEmpty()) return "";
+    return "update_next_other";
   }
 
   /** v1.3.7: localized one-line next step for a raw failure reason, or "" when none applies. */
@@ -995,10 +1028,38 @@ public final class UpdateHistory {
     return key.isEmpty() ? "" : Lang.t(key);
   }
 
-  /** v1.3.7: next step for a failed record only (null / successful records give ""). */
+  /**
+   * v1.3.7: next step for a failed record only (null / successful records give "").
+   * v1.3.22 (PadGuard v0.3.14 parity): a failed record with no reason at all still gets the
+   * other-class guidance instead of no sentence.
+   */
   public static String nextAction(Record rec) {
     if (rec == null || rec.ok) return "";
-    return nextAction(rec.error);
+    String action = nextAction(rec.error);
+    return action.isEmpty() ? Lang.t("update_next_other") : action;
+  }
+
+  /**
+   * v1.3.22 (PadGuard v0.3.14 · PayCal v0.6.9 · PadRemote v0.1.41 parity): Lang key of the next
+   * step for one check failure-class filter (HTTP 403 · HTTP 5xx · 시간 초과 · 오프라인 · TLS ·
+   * 그 밖의 실패), or "" for any other value (전체 · 성공 · 실패 · unknown).
+   */
+  public static String categoryNextActionKey(String category) {
+    if (category == null) return "";
+    String c = category.trim();
+    if (FILTER_HTTP_403.equals(c)) return "update_next_http_403";
+    if (FILTER_HTTP_5XX.equals(c)) return "update_next_5xx";
+    if (FILTER_TIMEOUT.equals(c)) return "update_next_timeout";
+    if (FILTER_OFFLINE.equals(c)) return "update_next_offline";
+    if (FILTER_TLS.equals(c)) return "update_next_tls";
+    if (FILTER_OTHER.equals(c)) return "update_next_other";
+    return "";
+  }
+
+  /** v1.3.22: localized next step of one check failure class, or "" for a non-class value. */
+  public static String categoryNextAction(String category) {
+    String key = categoryNextActionKey(category);
+    return key.isEmpty() ? "" : Lang.t(key);
   }
 
   /**
@@ -1656,6 +1717,18 @@ public final class UpdateHistory {
   /** v1.3.20: toast when there is nothing left to restore ({@code 되돌릴 기록이 없어요.}). */
   public static String undoNoneToast() {
     return Lang.t("update_undo_none");
+  }
+
+  /**
+   * v1.3.22 (PadGuard v0.3.14 · PadCTS v1.3.24 · PayCal v0.6.9 parity): true when a recreated
+   * screen may re-show the [되돌리기] confirmation for the remembered check stash — the stash
+   * still holds records, its count is positive, and no new check record filled the stored
+   * history in between. The same condition the undo itself enforces.
+   */
+  public static boolean canUndo(String stashRaw, int count, String storedRaw) {
+    if (stashRaw == null || stashRaw.isEmpty() || count <= 0) return false;
+    // Same condition the undo itself enforces: the stored history parses to no records.
+    return storedRaw == null || parse(storedRaw).isEmpty();
   }
 
   /**

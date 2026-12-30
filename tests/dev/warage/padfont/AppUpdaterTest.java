@@ -44,7 +44,7 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.3.21".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.21");
+    check("PadFont/1.3.22".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.22");
     // v1.1.9: only a manual check / check-then-install shows the busy state (busy line +
     // disabled update buttons); the silent daily auto check must not touch the UI state.
     check(!AppUpdater.checkShowsBusy(false, false),
@@ -281,7 +281,7 @@ public final class AppUpdaterTest {
     // ---- 6. Static source checks: timeouts, User-Agent, no cleartext ----
     String updaterSrc = read("src/dev/warage/padfont/AppUpdater.java");
     for (String needle : new String[] {
-      "https://api.github.com/repos/", "PadFont/1.3.21", "setConnectTimeout(connectTimeoutMs)",
+      "https://api.github.com/repos/", "PadFont/1.3.22", "setConnectTimeout(connectTimeoutMs)",
       "setReadTimeout(readTimeoutMs)", "MessageDigest.getInstance(\"SHA-256\")",
       "setRequestProperty(\"User-Agent\", USER_AGENT)", "MAX_NOTES_LINES = 6", "TIMEOUT_MS = 8000"
     }) {
@@ -826,8 +826,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.3.21\""), "manifest versionName 1.3.21");
-    check(manifest.contains("android:versionCode=\"65\""), "manifest versionCode 65");
+    check(manifest.contains("android:versionName=\"1.3.22\""), "manifest versionName 1.3.22");
+    check(manifest.contains("android:versionCode=\"66\""), "manifest versionCode 66");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");
@@ -1383,7 +1383,7 @@ public final class AppUpdaterTest {
             && updaterV134.contains("public static long cleanAssetSize(long size)")
             && updaterV134.contains("this.size = cleanAssetSize(size);")
             && updaterV134.contains("this.apkSize = cleanAssetSize(apkSize);")
-            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.21\";"),
+            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.22\";"),
         "v1.3.4: AppUpdater source applies cleanAssetSize to Asset and Release.apkSize and carries the current 1.3.15 User-Agent");
 
     // ---- v1.3.5: release-path asset binding (SmoothOS v0.4.5 · PadRemote v0.1.24 · PadCTS v1.3.6) ----
@@ -1792,27 +1792,33 @@ public final class AppUpdaterTest {
             && UpdateHistory.parse("[{\"ok\":false,\"at\":1e300,\"error\":\"x\"}]").isEmpty()
             && UpdateHistory.parse("[{\"ok\":true,\"at\":-1e309}]").isEmpty(),
         "v1.3.7 cross-patch: 1e309, huge integers and negative overflow times are refused by UpdateHistory");
-    // Next-action guidance for the three actionable failures.
+    // Next-action guidance for the actionable failures (v1.3.22: the remaining non-blank
+    // failures get the other-class sentence update_next_other; only a blank reason stays empty).
     check("update_next_offline".equals(UpdateHistory.nextActionKey("Unable to resolve host api.github.com"))
             && "update_next_http_403".equals(UpdateHistory.nextActionKey("HTTP 403 rate limit / timed out"))
             && "update_next_timeout".equals(UpdateHistory.nextActionKey("request timed out"))
             && "update_next_5xx".equals(UpdateHistory.nextActionKey("HTTP 503 Service Unavailable"))
             && "update_next_tls".equals(UpdateHistory.nextActionKey("SSL handshake failed"))
-            && "".equals(UpdateHistory.nextActionKey("HTTP 404 not found"))
-            && "".equals(UpdateHistory.nextActionKey("invalid release JSON"))
-            && "".equals(UpdateHistory.nextActionKey("something odd"))
+            && "update_next_other".equals(UpdateHistory.nextActionKey("HTTP 404 not found"))
+            && "update_next_other".equals(UpdateHistory.nextActionKey("invalid release JSON"))
+            && "update_next_other".equals(UpdateHistory.nextActionKey("something odd"))
+            && "".equals(UpdateHistory.nextActionKey(""))
+            && "".equals(UpdateHistory.nextActionKey("   "))
             && "".equals(UpdateHistory.nextActionKey(null)),
-        "v1.3.7 · v1.3.20: nextActionKey maps offline / HTTP 403 / timeout / HTTP 5xx / TLS and returns empty for other reasons");
+        "v1.3.7 · v1.3.20 · v1.3.22: nextActionKey maps offline / HTTP 403 / timeout / HTTP 5xx / TLS and gives other non-blank reasons update_next_other (blank/null stay empty)");
     check(UpdateHistory.nextAction("Unable to resolve host api.github.com").equals(Lang.t("update_next_offline"))
             && UpdateHistory.nextAction("HTTP 403 rate limit").equals(Lang.t("update_next_http_403"))
             && UpdateHistory.nextAction("request timed out").equals(Lang.t("update_next_timeout"))
             && UpdateHistory.nextAction("HTTP 503").equals(Lang.t("update_next_5xx"))
             && UpdateHistory.nextAction("SSL handshake failed").equals(Lang.t("update_next_tls"))
+            && UpdateHistory.nextAction("odd").equals(Lang.t("update_next_other"))
+            && UpdateHistory.nextAction("").isEmpty()
             && UpdateHistory.nextAction(okRec).isEmpty()
             && UpdateHistory.nextAction((UpdateHistory.Record) null).isEmpty()
             && UpdateHistory.nextAction(failRec).equals(Lang.t("update_next_http_403"))
-            && UpdateHistory.nextAction(new UpdateHistory.Record(false, histAt, "odd")).isEmpty(),
-        "v1.3.7: nextAction gives the localized step for a failed record only");
+            && UpdateHistory.nextAction(new UpdateHistory.Record(false, histAt, "odd"))
+                .equals(Lang.t("update_next_other")),
+        "v1.3.7 · v1.3.22: nextAction gives the localized step for a failed record only and the other-class sentence for a reasonless failure");
     // Summary line: counts + per-reason counts in first-seen order.
     List<UpdateHistory.Record> summaryRecs = new ArrayList<>();
     summaryRecs.add(new UpdateHistory.Record(false, histAt + 3000L, "HTTP 403 rate limit"));
@@ -2637,7 +2643,7 @@ public final class AppUpdaterTest {
     String updaterV139 = read("src/dev/warage/padfont/AppUpdater.java");
     String updateCheckV139 = read("src/dev/warage/padfont/UpdateCheck.java");
     String historyV139 = read("src/dev/warage/padfont/UpdateHistory.java");
-    check(updaterV139.contains("USER_AGENT = \"PadFont/1.3.21\";")
+    check(updaterV139.contains("USER_AGENT = \"PadFont/1.3.22\";")
             && updaterV139.contains("interface RetryListener {")
             && updaterV139.contains("void onRetry(int retry, int totalRetries);")
             && updaterV139.contains("public static long downloadToFile(String url, File dst, RetryListener listener)")
@@ -2767,7 +2773,7 @@ public final class AppUpdaterTest {
     String shareBody = UpdateHistory.diagShareBody("v1.3.10", plainReport, "success", recsV1310);
     check(shareBody.startsWith(
             "PadFont v1.3.10 업데이트 진단 · 필터 선택: 성공 2 · 확인 요약: 성공 2 · 실패 1 · 시간 초과 (16초 예산) ×1\n"
-                + "확인 실패 분류: HTTP 403 0 · HTTP 5xx 0 · 시간 초과 1 · 오프라인 0 · 그 밖의 실패 0\n\n")
+                + "확인 실패 분류: HTTP 403 0 · HTTP 5xx 0 · 시간 초과 1 · 오프라인 0 · TLS 0 · 그 밖의 실패 0\n\n")
             && shareBody.endsWith(plainReport)
             && shareBody.contains("\n앱: v1.3.10"),
         "v1.3.10 · v1.3.20: the share body header carries version · 필터 선택: … · 확인 요약: …, then the check failure-class line, above the same report");
@@ -2965,7 +2971,7 @@ public final class AppUpdaterTest {
           "v1.3.10: Lang has the 6-language string " + key);
     }
     check(("PadFont v1.3.10 업데이트 진단 · 필터 선택: 성공 2 · 확인 요약: 성공 2 · 실패 1 · 시간 초과 (16초 예산) ×1\n"
-                + "확인 실패 분류: HTTP 403 0 · HTTP 5xx 0 · 시간 초과 1 · 오프라인 0 · 그 밖의 실패 0")
+                + "확인 실패 분류: HTTP 403 0 · HTTP 5xx 0 · 시간 초과 1 · 오프라인 0 · TLS 0 · 그 밖의 실패 0")
             .equals(shareBody.substring(0, shareBody.indexOf("\n\n"))),
         "v1.3.10 · v1.3.20: the exact Korean share header matches the brief's 필터 선택 · 확인 요약 wording plus the check failure-class line");
 
@@ -4355,7 +4361,7 @@ public final class AppUpdaterTest {
             && updSrcV1315.contains("public static boolean isSymlink(File f) {")
             && updSrcV1315.contains("static boolean isRegularNoFollow(File f) {")
             && updSrcV1315.contains("return Long.valueOf(Long.parseLong(token));")
-            && updSrcV1315.contains("USER_AGENT = \"PadFont/1.3.21\";"),
+            && updSrcV1315.contains("USER_AGENT = \"PadFont/1.3.22\";"),
         "v1.3.15 source: AppUpdater deletes only the link for a symbolic pending file, keeps directories, and the JSON parser preserves integer literals as Long");
 
 
@@ -4618,7 +4624,7 @@ public final class AppUpdaterTest {
             && "http5xx".equals(DownloadHistory.failureClassOf(http503RecV1316))
             && "other".equals(DownloadHistory.failureClassOf(offlineRecV1317)),
         "v1.3.17 · v1.3.18 failureClassOf: space · damaged checksum file (sha-asset) · checksum/API digest mismatch (and untokened sha) · HTTP 403 · timeout — ok/cancel have no class; v1.3.18 sends HTTP 503 to http5xx and offline to other so every failure has exactly one class");
-    check(DownloadHistory.filterCount() == 9
+    check(DownloadHistory.filterCount() == 10
             && "all".equals(DownloadHistory.filterKeyAt(0))
             && "ok".equals(DownloadHistory.filterKeyAt(1))
             && "http403".equals(DownloadHistory.filterKeyAt(2))
@@ -4627,9 +4633,10 @@ public final class AppUpdaterTest {
             && "checksum".equals(DownloadHistory.filterKeyAt(5))
             && "shaasset".equals(DownloadHistory.filterKeyAt(6))
             && "space".equals(DownloadHistory.filterKeyAt(7))
-            && "other".equals(DownloadHistory.filterKeyAt(8))
+            && "tls".equals(DownloadHistory.filterKeyAt(8))
+            && "other".equals(DownloadHistory.filterKeyAt(9))
             && "".equals(DownloadHistory.filterKeyAt(-1))
-            && "".equals(DownloadHistory.filterKeyAt(9))
+            && "".equals(DownloadHistory.filterKeyAt(10))
             && DownloadHistory.isFilterKey("http403") && DownloadHistory.isFilterKey("all")
             && DownloadHistory.isFilterKey("http5xx") && DownloadHistory.isFilterKey("other")
             && !DownloadHistory.isFilterKey("fail") && !DownloadHistory.isFilterKey("HTTP403")
@@ -4888,7 +4895,7 @@ public final class AppUpdaterTest {
             && "http403".equals(DownloadHistory.failureClassOf(http403RecV1317))
             && "other".equals(DownloadHistory.failureClassOf(http404RecV1318))
             && "other".equals(DownloadHistory.failureClassOf(offlineRecV1318))
-            && "other".equals(DownloadHistory.failureClassOf(tlsRecV1318))
+            && "tls".equals(DownloadHistory.failureClassOf(tlsRecV1318))
             && "other".equals(DownloadHistory.failureClassOf(blockedRecV1318))
             && "other".equals(DownloadHistory.failureClassOf(unknownRecV1318))
             && "timeout".equals(DownloadHistory.failureClassOf(timeoutRecV1317))
@@ -5209,6 +5216,9 @@ public final class AppUpdaterTest {
     // v1.3.21 section runs in its own method (keeps main() under the 64 KB bytecode limit).
     v1321Tests();
 
+    // v1.3.22 section runs in its own method (keeps main() under the 64 KB bytecode limit).
+    v1322Tests();
+
     System.out.println("PASS: AppUpdater + manifest JVM tests (" + checks + " checks)");
   }
 
@@ -5348,13 +5358,13 @@ public final class AppUpdaterTest {
     DownloadHistory.Record d403V1319 = new DownloadHistory.Record("failed", 1790000201000L, 90L, "", "HTTP 403 rate limit");
     DownloadHistory.Record dTimeoutV1319 = new DownloadHistory.Record("failed", 1790000202000L, 80L, "", "connect timed out");
     DownloadHistory.Record dCancelV1319 = new DownloadHistory.Record("canceled", 1790000203000L, 50L, "", "interrupted");
-    check("HTTP 403 1 · HTTP 5xx 0 · 시간 초과 1 · 체크섬 불일치 0 · 체크섬 파일 손상 0 · 저장 공간 부족 0 · 그 밖의 실패 0"
+    check("HTTP 403 1 · HTTP 5xx 0 · 시간 초과 1 · 체크섬 불일치 0 · 체크섬 파일 손상 0 · 저장 공간 부족 0 · TLS 0 · 그 밖의 실패 0"
             .equals(DownloadHistory.categoryCountsLine(Arrays.asList(dOkV1319, d403V1319, dTimeoutV1319, dCancelV1319)))
             && "실패 없음".equals(DownloadHistory.categoryCountsLine(Arrays.asList(dOkV1319, dCancelV1319)))
             && "".equals(DownloadHistory.categoryCountsLine(null))
             && "".equals(DownloadHistory.categoryCountsLine(new ArrayList<>())),
         "v1.3.19 categoryCountsLine: failure-class counts in chip order, 실패 없음 when nothing failed, empty without records");
-    check("다운로드 실패 분류: HTTP 403 1 · HTTP 5xx 0 · 시간 초과 1 · 체크섬 불일치 0 · 체크섬 파일 손상 0 · 저장 공간 부족 0 · 그 밖의 실패 0 · 성공률 추세 · 이전 2건 0% → 최신 1건 100% (상승)"
+    check("다운로드 실패 분류: HTTP 403 1 · HTTP 5xx 0 · 시간 초과 1 · 체크섬 불일치 0 · 체크섬 파일 손상 0 · 저장 공간 부족 0 · TLS 0 · 그 밖의 실패 0 · 성공률 추세 · 이전 2건 0% → 최신 1건 100% (상승)"
             .equals(UpdateHistory.diagShareDownloadLine(Arrays.asList(dOkV1319, dTimeoutV1319, d403V1319)))
             && "다운로드 실패 분류: 실패 없음"
                 .equals(UpdateHistory.diagShareDownloadLine(Arrays.asList(dOkV1319)))
@@ -5372,7 +5382,7 @@ public final class AppUpdaterTest {
     check(share4V1319.equals(share5NullV1319)
             && share5Lines[0].equals("PadFont v1.3.19 업데이트 진단")
             && share5Lines[1].equals(
-                "다운로드 실패 분류: HTTP 403 1 · HTTP 5xx 0 · 시간 초과 1 · 체크섬 불일치 0 · 체크섬 파일 손상 0 · 저장 공간 부족 0 · 그 밖의 실패 0 · 성공률 추세 · 이전 2건 0% → 최신 1건 100% (상승)")
+                "다운로드 실패 분류: HTTP 403 1 · HTTP 5xx 0 · 시간 초과 1 · 체크섬 불일치 0 · 체크섬 파일 손상 0 · 저장 공간 부족 0 · TLS 0 · 그 밖의 실패 0 · 성공률 추세 · 이전 2건 0% → 최신 1건 100% (상승)")
             && share5Lines[2].startsWith("\n" + reportV1319)
             && share5V1319.length() <= UpdateHistory.MAX_REPORT_CHARS
             && UpdateHistory.diagShareBody("1.3.19", "", "all", null, Arrays.asList(dOkV1319)).isEmpty(),
@@ -5668,17 +5678,20 @@ public final class AppUpdaterTest {
     check("403".equals(UpdateHistory.FILTER_HTTP_403) && "5xx".equals(UpdateHistory.FILTER_HTTP_5XX)
             && "timeout".equals(UpdateHistory.FILTER_TIMEOUT)
             && "offline".equals(UpdateHistory.FILTER_OFFLINE)
+            && "tls".equals(UpdateHistory.FILTER_TLS)
             && "other".equals(UpdateHistory.FILTER_OTHER)
-            && UpdateHistory.categoryFilterCount() == 5
+            && UpdateHistory.categoryFilterCount() == 6
             && "403".equals(UpdateHistory.categoryFilterKeyAt(0))
-            && "other".equals(UpdateHistory.categoryFilterKeyAt(4))
+            && "tls".equals(UpdateHistory.categoryFilterKeyAt(4))
+            && "other".equals(UpdateHistory.categoryFilterKeyAt(5))
             && "".equals(UpdateHistory.categoryFilterKeyAt(-1))
-            && "".equals(UpdateHistory.categoryFilterKeyAt(5))
-            && UpdateHistory.isCategoryFilter("5xx") && !UpdateHistory.isCategoryFilter("all")
+            && "".equals(UpdateHistory.categoryFilterKeyAt(6))
+            && UpdateHistory.isCategoryFilter("5xx") && UpdateHistory.isCategoryFilter("tls")
+            && !UpdateHistory.isCategoryFilter("all")
             && !UpdateHistory.isCategoryFilter(null),
-        "v1.3.20 check filter keys: five failure classes 403 · 5xx · timeout · offline · other in chip order");
+        "v1.3.20 · v1.3.22 check filter keys: six failure classes 403 · 5xx · timeout · offline · tls · other in chip order");
     boolean validKeys = true;
-    for (String k : new String[] {"all", "success", "failure", "403", "5xx", "timeout", "offline", "other"}) {
+    for (String k : new String[] {"all", "success", "failure", "403", "5xx", "timeout", "offline", "tls", "other"}) {
       if (!UpdateHistory.isValidFilter(k)
           || !k.equals(UpdateHistory.sanitizeStoredFilter(k))
           || !k.equals(UpdateHistory.normalizeFilter(k))
@@ -5709,7 +5722,7 @@ public final class AppUpdaterTest {
             && "5xx".equals(UpdateHistory.failureCategory("HTTP 503 / connect timed out"))
             && "timeout".equals(UpdateHistory.failureCategory("request timed out"))
             && "offline".equals(UpdateHistory.failureCategory("Unable to resolve host api.github.com"))
-            && "other".equals(UpdateHistory.failureCategory("SSL handshake failed"))
+            && "tls".equals(UpdateHistory.failureCategory("SSL handshake failed"))
             && "other".equals(UpdateHistory.failureCategory("HTTP 404 Not Found"))
             && "other".equals(UpdateHistory.failureCategory("invalid release JSON"))
             && "other".equals(UpdateHistory.failureCategory(""))
@@ -5727,12 +5740,12 @@ public final class AppUpdaterTest {
             && "5xx".equals(UpdateHistory.failureCategory(r500))
             && "timeout".equals(UpdateHistory.failureCategory(rTo))
             && "offline".equals(UpdateHistory.failureCategory(rOff))
-            && "other".equals(UpdateHistory.failureCategory(rTls)),
+            && "tls".equals(UpdateHistory.failureCategory(rTls)),
         "v1.3.20 failureCategory(Record): ok/null give empty, failures give their single class");
     List<UpdateHistory.Record> mix20 =
         Arrays.asList(ok20, r403, r500, rTo, rOff, rTls, null);
     check(UpdateHistory.failureCount(mix20) == 5
-            && UpdateHistory.visibleCategoryFilters(mix20, "all").equals(Arrays.asList("403", "5xx", "timeout", "offline", "other"))
+            && UpdateHistory.visibleCategoryFilters(mix20, "all").equals(Arrays.asList("403", "5xx", "timeout", "offline", "tls"))
             && UpdateHistory.visibleCategoryFilters(Arrays.asList(ok20), "all").isEmpty()
             && UpdateHistory.visibleCategoryFilters(new ArrayList<UpdateHistory.Record>(), "5xx").isEmpty()
             && UpdateHistory.filter(mix20, "5xx").size() == 1
@@ -5743,18 +5756,19 @@ public final class AppUpdaterTest {
             && "HTTP 5xx".equals(UpdateHistory.filterLabel("5xx"))
             && "시간 초과".equals(UpdateHistory.filterLabel("timeout"))
             && "오프라인".equals(UpdateHistory.filterLabel("offline"))
+            && "TLS".equals(UpdateHistory.filterLabel("tls"))
             && "그 밖의 실패".equals(UpdateHistory.filterLabel("other"))
             && "HTTP 5xx 기록이 없어요.".equals(UpdateHistory.emptyFilterText("5xx"))
             && "".equals(UpdateHistory.emptyFilterText("all")),
         "v1.3.20 check chips: 5xx filter keeps only that class, count/label/empty text match, visibleCategoryFilters hides zero-count classes");
     String mixCounts = UpdateHistory.categoryCountsLine(mix20);
-    check("HTTP 403 1 · HTTP 5xx 1 · 시간 초과 1 · 오프라인 1 · 그 밖의 실패 1".equals(mixCounts)
+    check("HTTP 403 1 · HTTP 5xx 1 · 시간 초과 1 · 오프라인 1 · TLS 1 · 그 밖의 실패 0".equals(mixCounts)
             && "실패 없음".equals(UpdateHistory.categoryCountsLine(Arrays.asList(ok20)))
             && "".equals(UpdateHistory.categoryCountsLine(new ArrayList<UpdateHistory.Record>()))
             && "".equals(UpdateHistory.categoryCountsLine(null))
             && "HTTP 403 1 · HTTP 5xx 1".equals(UpdateHistory.summaryCategoryLine(Arrays.asList(ok20, r403, r500)))
             && "".equals(UpdateHistory.summaryCategoryLine(Arrays.asList(ok20)))
-            && "확인 실패 분류: HTTP 403 1 · HTTP 5xx 1 · 시간 초과 1 · 오프라인 1 · 그 밖의 실패 1".equals(UpdateHistory.diagShareCheckLine(mix20))
+            && "확인 실패 분류: HTTP 403 1 · HTTP 5xx 1 · 시간 초과 1 · 오프라인 1 · TLS 1 · 그 밖의 실패 0".equals(UpdateHistory.diagShareCheckLine(mix20))
             && "".equals(UpdateHistory.diagShareCheckLine(new ArrayList<UpdateHistory.Record>())),
         "v1.3.20 class counts: zero-padded line for [진단 공유], compact non-zero line for [기록 요약], 실패 없음 for an all-ok history");
     check("5xx".equals(UpdateHistory.effectiveFilter("5xx", mix20))
@@ -5789,7 +5803,7 @@ public final class AppUpdaterTest {
     String[] shareLines20 = share20.split("\n\n")[0].split("\n");
     check(shareLines20.length == 3
             && shareLines20[0].startsWith("PadFont v1.3.20 업데이트 진단 · 필터 선택: HTTP 5xx 1 · 확인 요약: ")
-            && "확인 실패 분류: HTTP 403 1 · HTTP 5xx 1 · 시간 초과 1 · 오프라인 1 · 그 밖의 실패 1".equals(shareLines20[1])
+            && "확인 실패 분류: HTTP 403 1 · HTTP 5xx 1 · 시간 초과 1 · 오프라인 1 · TLS 1 · 그 밖의 실패 0".equals(shareLines20[1])
             && shareLines20[2].startsWith("다운로드 실패 분류: HTTP 403 1 · HTTP 5xx 1 · 시간 초과 0")
             && UpdateHistory.diagShareBody("v1.3.20", plain20, "5xx", mix20)
                 .equals(UpdateHistory.diagShareBody("v1.3.20", plain20, "5xx", mix20, null)),
@@ -5797,7 +5811,7 @@ public final class AppUpdaterTest {
     String sum4 = UpdateHistory.summaryDialogBody(mix20, dl20, "5xx", "http5xx");
     String sum2 = UpdateHistory.summaryDialogBody(mix20, dl20);
     check(sum4.contains("\n필터 선택: HTTP 5xx 1")
-            && sum4.contains("\n확인 실패 분류 · HTTP 403 1 · HTTP 5xx 1 · 시간 초과 1 · 오프라인 1 · 그 밖의 실패 1")
+            && sum4.contains("\n확인 실패 분류 · HTTP 403 1 · HTTP 5xx 1 · 시간 초과 1 · 오프라인 1 · TLS 1")
             && sum4.contains("\n필터 선택: HTTP 5xx 1")
             && sum4.contains("\n다운로드 실패 분류 · HTTP 403 1 · HTTP 5xx 1")
             && !sum2.contains("필터 선택")
@@ -5838,7 +5852,7 @@ public final class AppUpdaterTest {
             && "update_next_offline".equals(UpdateHistory.nextActionKey("Unable to resolve host api.github.com"))
             && "update_next_http_403".equals(UpdateHistory.nextActionKey("HTTP 403 rate limit"))
             && "update_next_timeout".equals(UpdateHistory.nextActionKey("request timed out"))
-            && "".equals(UpdateHistory.nextActionKey("HTTP 404 Not Found"))
+            && "update_next_other".equals(UpdateHistory.nextActionKey("HTTP 404 Not Found"))
             && Lang.t("update_next_5xx").contains("HTTP 5xx")
             && Lang.t("update_next_5xx").contains("[업데이트 확인]")
             && Lang.t("update_next_tls").contains("TLS")
@@ -6180,6 +6194,300 @@ public final class AppUpdaterTest {
         "v1.3.21 Korean/English wording: 확인 · HTTP 5xx 1 · 다운로드 · HTTP 5xx 1 · 자세히 보기 / 접기");
 
     System.out.println("PASS: AppUpdater v1.3.21 checks (" + checks + ")");
+  }
+
+  private static void v1322Tests() throws Exception {
+    // ==================================================================== v1.3.22
+    // ---- v1.3.22 A. TLS failure-class chip + counts (PayCal v0.6.9 parity) ----
+    check("tls".equals(UpdateHistory.FILTER_TLS) && "tls".equals(DownloadHistory.FILTER_TLS)
+            && UpdateHistory.categoryFilterCount() == 6
+            && "tls".equals(UpdateHistory.categoryFilterKeyAt(4))
+            && "other".equals(UpdateHistory.categoryFilterKeyAt(5))
+            && UpdateHistory.isCategoryFilter("tls")
+            && "TLS".equals(UpdateHistory.categoryLabel("tls"))
+            && "TLS".equals(UpdateHistory.filterLabel("tls"))
+            && UpdateHistory.isValidFilter("tls")
+            && "tls".equals(UpdateHistory.sanitizeStoredFilter("tls"))
+            && "tls".equals(UpdateHistory.migrateStoredFilter(" tls "))
+            && "tls".equals(UpdateHistory.normalizeFilter(" tls "))
+            && DownloadHistory.filterCount() == 10
+            && "tls".equals(DownloadHistory.filterKeyAt(8))
+            && "other".equals(DownloadHistory.filterKeyAt(9))
+            && DownloadHistory.isFilterKey("tls") && DownloadHistory.isValidFilter("tls")
+            && "tls".equals(DownloadHistory.migrateStoredFilter(" tls "))
+            && "TLS".equals(DownloadHistory.filterLabel("tls")),
+        "v1.3.22 TLS class: FILTER_TLS=tls on both histories (6 check · 10 download keys), label TLS, valid/stored/migrated");
+    check("tls".equals(UpdateHistory.failureCategory("SSL handshake failed"))
+            && "tls".equals(UpdateHistory.failureCategory("javax.net.ssl.SSLHandshakeException: certificate verify failed"))
+            && "tls".equals(UpdateHistory.failureCategory("trust anchor for certification path not found"))
+            && "timeout".equals(UpdateHistory.failureCategory("SSL handshake timed out"))
+            && "5xx".equals(UpdateHistory.failureCategory("HTTP 503 / SSL handshake"))
+            && "offline".equals(UpdateHistory.failureCategory("Unable to resolve host api.github.com ssl"))
+            && "other".equals(UpdateHistory.failureCategory("HTTP 404 Not Found"))
+            && "other".equals(UpdateHistory.failureCategory("invalid release JSON")),
+        "v1.3.22 failureCategory: TLS gets its own class while timeout · HTTP 5xx · offline still win when their cue comes first");
+    long at22 = 1_799_000_000_000L;
+    UpdateHistory.Record ok22 = new UpdateHistory.Record(true, at22, "", 100L);
+    UpdateHistory.Record r403 = new UpdateHistory.Record(false, at22 - 1, "HTTP 403 rate limit", 80L);
+    UpdateHistory.Record r500 = new UpdateHistory.Record(false, at22 - 2, "HTTP 503 Service Unavailable", 90L);
+    UpdateHistory.Record rTo = new UpdateHistory.Record(false, at22 - 3, "request timed out", 16000L);
+    UpdateHistory.Record rOff = new UpdateHistory.Record(false, at22 - 4, "Unable to resolve host api.github.com", 50L);
+    UpdateHistory.Record rTls = new UpdateHistory.Record(false, at22 - 5, "SSL handshake failed", 50L);
+    UpdateHistory.Record rOther = new UpdateHistory.Record(false, at22 - 6, "invalid release JSON", 60L);
+    List<UpdateHistory.Record> mix22 = Arrays.asList(ok22, r403, r500, rTo, rOff, rTls, rOther, null);
+    check(UpdateHistory.failureCount(mix22) == 6
+            && UpdateHistory.visibleCategoryFilters(mix22, "all").equals(Arrays.asList("403", "5xx", "timeout", "offline", "tls", "other"))
+            && UpdateHistory.filter(mix22, "tls").size() == 1
+            && UpdateHistory.filter(mix22, "tls").get(0) == rTls
+            && "TLS 1".equals(UpdateHistory.chipLabel("tls", mix22))
+            && "TLS 기록이 없어요.".equals(UpdateHistory.emptyFilterText("tls"))
+            && "tls".equals(UpdateHistory.effectiveFilter("tls", mix22))
+            && "tls".equals(UpdateHistory.effectiveFilter("tls", new ArrayList<UpdateHistory.Record>()))
+            && "all".equals(UpdateHistory.effectiveFilter("tls", Arrays.asList(ok22, r500)))
+            && "HTTP 403 1 · HTTP 5xx 1 · 시간 초과 1 · 오프라인 1 · TLS 1 · 그 밖의 실패 1".equals(UpdateHistory.categoryCountsLine(mix22))
+            && "HTTP 403 1 · HTTP 5xx 1 · 시간 초과 1 · 오프라인 1 · TLS 1 · 그 밖의 실패 1".equals(UpdateHistory.summaryCategoryLine(mix22))
+            && "확인 실패 분류: HTTP 403 1 · HTTP 5xx 1 · 시간 초과 1 · 오프라인 1 · TLS 1 · 그 밖의 실패 1".equals(UpdateHistory.diagShareCheckLine(mix22))
+            && "확인 · TLS 1".equals(UpdateHistory.filterShortcutLabel("tls", mix22))
+            && UpdateHistory.visibleFailureClasses(mix22).contains("tls"),
+        "v1.3.22 check TLS chip: filter/count/label/empty text, visibleCategoryFilters order, and TLS counted apart from 그 밖의 실패 in every counts line and shortcut");
+    DownloadHistory.Record dlOk22 = new DownloadHistory.Record("ok", at22, 120L, "PadFont-1.3.22.apk", "");
+    DownloadHistory.Record dlTls22 = new DownloadHistory.Record("failed", at22 - 1, 90L, "", "SSL handshake failed");
+    DownloadHistory.Record dlTls408 = new DownloadHistory.Record("failed", at22 - 2, 90L, "", "trust anchor for certification path not found");
+    DownloadHistory.Record dlOther22 = new DownloadHistory.Record("failed", at22 - 3, 90L, "", "HTTP 404 Not Found");
+    DownloadHistory.Record dlTlsTimeout = new DownloadHistory.Record("failed", at22 - 4, 90L, "", "SSL connect timed out");
+    DownloadHistory.Record dlShaTls = new DownloadHistory.Record("sha", at22 - 5, 90L, "", "SSL handshake failed");
+    check("tls".equals(DownloadHistory.failureClassOf(dlTls22))
+            && "tls".equals(DownloadHistory.failureClassOf(dlTls408))
+            && "other".equals(DownloadHistory.failureClassOf(dlOther22))
+            && "timeout".equals(DownloadHistory.failureClassOf(dlTlsTimeout))
+            && "checksum".equals(DownloadHistory.failureClassOf(dlShaTls))
+            && "http5xx".equals(DownloadHistory.failureClassOf(new DownloadHistory.Record("failed", at22, 10L, "", "HTTP 503 / SSL handshake"))),
+        "v1.3.22 download failureClassOf: TLS gets its own class while timeout · sha result · HTTP 5xx still classify first");
+    List<DownloadHistory.Record> dlMix22 = Arrays.asList(dlOk22, dlTls22, dlTls408, dlOther22);
+    check(DownloadHistory.filter(dlMix22, "tls").size() == 2
+            && DownloadHistory.countFilter(dlMix22, "tls") == 2
+            && "TLS 2".equals(DownloadHistory.chipLabel("tls", dlMix22))
+            && Arrays.asList("all", "ok", "tls", "other").equals(DownloadHistory.visibleFilters(dlMix22, "all"))
+            && Arrays.asList("tls", "other").equals(DownloadHistory.visibleFailureClasses(dlMix22))
+            && "다운로드 · TLS 2".equals(DownloadHistory.filterShortcutLabel("tls", dlMix22))
+            && "tls".equals(DownloadHistory.effectiveFilter("tls", dlMix22))
+            && "all".equals(DownloadHistory.effectiveFilter("tls", Arrays.asList(dlOk22)))
+            && "tls".equals(DownloadHistory.effectiveFilter("tls", new ArrayList<DownloadHistory.Record>()))
+            && "HTTP 403 0 · HTTP 5xx 0 · 시간 초과 0 · 체크섬 불일치 0 · 체크섬 파일 손상 0 · 저장 공간 부족 0 · TLS 2 · 그 밖의 실패 1".equals(DownloadHistory.categoryCountsLine(dlMix22))
+            && "TLS 2 · 그 밖의 실패 1".equals(DownloadHistory.summaryCategoryLine(dlMix22))
+            && DownloadHistory.filteredTitle("tls", dlMix22).equals("다운로드 기록 · TLS 2건 / 전체 4건")
+            && "• TLS 기록이 없습니다".equals(DownloadHistory.emptyFilterText("tls")),
+        "v1.3.22 download TLS chip: filter/count/labels/title/empty text, visibleFilters and counts lines count TLS apart from 그 밖의 실패");
+
+    // ---- v1.3.22 B. category-next-action + update_next_other (PadGuard v0.3.14 · PayCal v0.6.9) ----
+    check("update_next_http_403".equals(UpdateHistory.categoryNextActionKey("403"))
+            && "update_next_5xx".equals(UpdateHistory.categoryNextActionKey("5xx"))
+            && "update_next_timeout".equals(UpdateHistory.categoryNextActionKey("timeout"))
+            && "update_next_offline".equals(UpdateHistory.categoryNextActionKey("offline"))
+            && "update_next_tls".equals(UpdateHistory.categoryNextActionKey("tls"))
+            && "update_next_other".equals(UpdateHistory.categoryNextActionKey("other"))
+            && "update_next_tls".equals(UpdateHistory.categoryNextActionKey(" tls "))
+            && "".equals(UpdateHistory.categoryNextActionKey("all"))
+            && "".equals(UpdateHistory.categoryNextActionKey("success"))
+            && "".equals(UpdateHistory.categoryNextActionKey("failure"))
+            && "".equals(UpdateHistory.categoryNextActionKey("bogus"))
+            && "".equals(UpdateHistory.categoryNextActionKey(null))
+            && Lang.t("update_next_http_403").equals(UpdateHistory.categoryNextAction("403"))
+            && Lang.t("update_next_5xx").equals(UpdateHistory.categoryNextAction("5xx"))
+            && Lang.t("update_next_timeout").equals(UpdateHistory.categoryNextAction("timeout"))
+            && Lang.t("update_next_offline").equals(UpdateHistory.categoryNextAction("offline"))
+            && Lang.t("update_next_tls").equals(UpdateHistory.categoryNextAction("tls"))
+            && Lang.t("update_next_other").equals(UpdateHistory.categoryNextAction("other"))
+            && "".equals(UpdateHistory.categoryNextAction("all"))
+            && "".equals(UpdateHistory.categoryNextAction(null)),
+        "v1.3.22 categoryNextActionKey/categoryNextAction: one sentence for every failure class (six), empty for base/unknown filters");
+    check("update_next_other".equals(UpdateHistory.nextActionKey("HTTP 404 Not Found"))
+            && "update_next_other".equals(UpdateHistory.nextActionKey("blocked redirect"))
+            && "update_next_other".equals(UpdateHistory.nextActionKey("something odd"))
+            && "update_next_other".equals(UpdateHistory.nextActionKey("myhttp 500"))
+            && "".equals(UpdateHistory.nextActionKey(""))
+            && "".equals(UpdateHistory.nextActionKey("   "))
+            && "".equals(UpdateHistory.nextActionKey(null))
+            && Lang.t("update_next_other").equals(UpdateHistory.nextAction("invalid release JSON"))
+            && Lang.t("update_next_other").equals(UpdateHistory.nextAction(new UpdateHistory.Record(false, at22, "odd")))
+            && Lang.t("update_next_other").equals(UpdateHistory.nextAction(new UpdateHistory.Record(false, at22, "")))
+            && "".equals(UpdateHistory.nextAction(ok22))
+            && "".equals(UpdateHistory.nextAction((UpdateHistory.Record) null)),
+        "v1.3.22 update_next_other: every remaining non-blank failure and reasonless failed record get the other-class sentence; blank/null stay empty");
+    check(Lang.t("update_next_other").contains("403") && Lang.t("update_next_other").contains("[업데이트 확인]")
+            && Lang.t("update_next_other").contains("[릴리스 페이지 열기]")
+            && !Lang.t("update_next_other").contains("HTTP 5xx")
+            && !Lang.t("update_next_other").contains("TLS)"),
+        "v1.3.22 update_next_other wording: names response format · blocked · non-403 4xx and points at [업데이트 확인] / [릴리스 페이지 열기]");
+    for (String code : Lang.CODES) {
+      check(Lang.hasKey("update_next_other") && Lang.hasKey("update_dl_class_tls")
+              && !Lang.t(code, "update_next_other").equals("update_next_other")
+              && !Lang.t(code, "update_next_other").trim().isEmpty()
+              && "TLS".equals(Lang.t(code, "update_dl_class_tls"))
+              && !Lang.t(code, "update_next_other").contains("%"),
+          "v1.3.22 Lang (" + code + "): update_next_other and update_dl_class_tls exist (TLS label in all six languages)");
+    }
+    check(!Lang.t("ko", "update_next_other").equals(Lang.t("en", "update_next_other"))
+            && !Lang.t("en", "update_next_other").equals(Lang.t("ja", "update_next_other")),
+        "v1.3.22 update_next_other is translated per language, not English copied over");
+
+    // ---- v1.3.22 C. tap the selected class chip again to clear to 전체 (SmoothOS v0.6.3 · PadRemote v0.1.41) ----
+    check("all".equals(UpdateHistory.toggleSelection("5xx", "5xx"))
+            && "all".equals(UpdateHistory.toggleSelection("tls", "tls"))
+            && "all".equals(UpdateHistory.toggleSelection(" tls ", "tls"))
+            && "all".equals(UpdateHistory.toggleSelection(" 403 ", "403"))
+            && "5xx".equals(UpdateHistory.toggleSelection("all", "5xx"))
+            && "403".equals(UpdateHistory.toggleSelection("5xx", "403"))
+            && "tls".equals(UpdateHistory.toggleSelection("all", "tls"))
+            && "other".equals(UpdateHistory.toggleSelection("tls", "other"))
+            && "success".equals(UpdateHistory.toggleSelection("success", "success"))
+            && "failure".equals(UpdateHistory.toggleSelection("failure", "failure"))
+            && "success".equals(UpdateHistory.toggleSelection("5xx", "success"))
+            && "all".equals(UpdateHistory.toggleSelection("5xx", "all"))
+            && "all".equals(UpdateHistory.toggleSelection("tls", "bogus"))
+            && "all".equals(UpdateHistory.toggleSelection(null, null)),
+        "v1.3.22 UpdateHistory.toggleSelection: a second tap on the selected failure-class chip clears to 전체, other taps select as-is, base chips keep plain selection");
+    check("all".equals(DownloadHistory.toggleSelection("tls", "tls"))
+            && "all".equals(DownloadHistory.toggleSelection("space", "space"))
+            && "all".equals(DownloadHistory.toggleSelection(" tls ", "tls"))
+            && "tls".equals(DownloadHistory.toggleSelection("all", "tls"))
+            && "space".equals(DownloadHistory.toggleSelection("tls", "space"))
+            && "ok".equals(DownloadHistory.toggleSelection("ok", "ok"))
+            && "all".equals(DownloadHistory.toggleSelection("ok", "all"))
+            && "ok".equals(DownloadHistory.toggleSelection("tls", "ok"))
+            && "tls".equals(DownloadHistory.toggleSelection("ok", "tls"))
+            && "all".equals(DownloadHistory.toggleSelection("tls", "bogus")),
+        "v1.3.22 DownloadHistory.toggleSelection: tapping the selected class chip again clears to 전체 (전체 · 성공 keep plain selection)");
+    String main32 = read("src/dev/warage/padfont/MainActivity.java");
+    String card32 = methodBody(main32, "private void buildUpdateCard(LinearLayout body)");
+    String popup32 = methodBody(main32, "private void showUpdateDialog(final AppUpdater.Release rel, String currentVersion)");
+    String summary32 = methodBody(main32, "private void showUpdateSummaryDialog()");
+    check(countOf(card32, "UpdateHistory.toggleSelection(currentFilter, f)") == 2
+            && card32.contains("String next = UpdateHistory.toggleSelection(currentFilter, f);")
+            && card32.contains("uiPrefs.edit().putString(P_UPDATE_HISTORY_FILTER, next).apply();")
+            && card32.contains("String next = DownloadHistory.toggleSelection(currentDlFilter, f);")
+            && card32.contains("uiPrefs.edit().putString(P_UPDATE_DL_FILTER, next).apply();")
+            && !card32.contains("if (f.equals(currentFilter)) return;")
+            && !card32.contains("if (f.equals(currentDlFilter)) return;"),
+        "v1.3.22 card chip wiring: both check chip rows and the download chip row select through toggleSelection and store the returned filter");
+    check(card32.contains("String categoryNext = UpdateHistory.categoryNextAction(currentFilter);")
+            && card32.contains("if (!categoryNext.isEmpty()) nextAction = categoryNext;")
+            && card32.indexOf("String nextAction = UpdateHistory.nextAction(checkHistory.get(0));")
+                < card32.indexOf("String categoryNext = UpdateHistory.categoryNextAction(currentFilter);")
+            && card32.indexOf("if (!categoryNext.isEmpty()) nextAction = categoryNext;")
+                < card32.indexOf("if (nextAction.isEmpty() && lastUpdateCheckMs > 0L && !lastUpdateOk) {")
+            && popup32.contains("String dialogCategoryNext = UpdateHistory.categoryNextAction(dialogFilter);")
+            && popup32.contains("if (!dialogCategoryNext.isEmpty()) dialogNext = dialogCategoryNext;"),
+        "v1.3.22 next-action wiring: a selected failure-class filter leads the callout on the card and the update popup before the last-error fallback");
+
+    // ---- v1.3.22 D. [되돌리기] confirmation survives recreation (undoDialogKind · canUndo · dialogDismissHook) ----
+    String emptyCheckStashJson = "[]";
+    check(UpdateHistory.canUndo("raw", 3, "") && UpdateHistory.canUndo("raw", 3, null)
+            && UpdateHistory.canUndo("raw", 3, emptyCheckStashJson)
+            && !UpdateHistory.canUndo("", 3, "") && !UpdateHistory.canUndo(null, 3, "")
+            && !UpdateHistory.canUndo("raw", 0, "") && !UpdateHistory.canUndo("raw", -1, "")
+            && !UpdateHistory.canUndo("raw", 3, "[{\"ok\":true,\"at\":1790070000000,\"error\":\"\"}]")
+            && DownloadHistory.canUndo("raw", 2, " ") && DownloadHistory.canUndo("raw", 2, "[]")
+            && DownloadHistory.canUndo("raw", 2, null)
+            && !DownloadHistory.canUndo("", 2, "") && !DownloadHistory.canUndo(null, 2, "")
+            && !DownloadHistory.canUndo("raw", 0, "") && !DownloadHistory.canUndo("raw", -2, "")
+            && !DownloadHistory.canUndo("raw", 2, "[{\"result\":\"ok\",\"at\":1790070000000}]"),
+        "v1.3.22 canUndo: a stash with records + positive count restores only while the stored history parses to no records (matches the undo guard)");
+    String showCheckUndo32 = methodBody(main32, "private void showCheckHistoryUndoDialog(final int cleared)");
+    String showDlUndo32 = methodBody(main32, "private void showDownloadHistoryUndoDialog(final int cleared)");
+    String attach32 = methodBody(main32, "private void attachDialogDismissHook(AlertDialog dialog)");
+    String restore32 = methodBody(main32, "private void restoreUndoDialogAfterRecreate()");
+    String undoableCheck32 = methodBody(main32, "private int undoableCheckHistoryCount()");
+    String undoableDl32 = methodBody(main32, "private int undoableDownloadHistoryCount()");
+    String onCreate32 = methodBody(main32, "protected void onCreate(Bundle state)");
+    String restoreState32 = methodBody(main32, "private void restoreState(Bundle state)");
+    String save32 = methodBody(main32, "protected void onSaveInstanceState(Bundle out)");
+    check(main32.contains("private String undoDialogKind = \"\";")
+            && main32.contains("private Runnable dialogDismissHook;")
+            && save32.contains("out.putString(\"undoDialog\", undoDialogKind);")
+            && restoreState32.contains("String undoKind = state.getString(\"undoDialog\", \"\");")
+            && restoreState32.contains("undoDialogKind = \"check\".equals(undoKind) || \"download\".equals(undoKind) ? undoKind : \"\";")
+            && onCreate32.contains("restoreUndoDialogAfterRecreate();")
+            && onCreate32.indexOf("restoreUndoDialogAfterRecreate();") > onCreate32.indexOf("refreshStatus();")
+            && onCreate32.indexOf("restoreUndoDialogAfterRecreate();") < onCreate32.indexOf("maybeAutoCheckUpdate();"),
+        "v1.3.22 undo dialog state: undoDialogKind + dialogDismissHook fields, saved as undoDialog, only check/download accepted on restore, re-shown after render/refreshStatus in onCreate");
+    check(showCheckUndo32.contains("dialogDismissHook = () -> undoDialogKind = \"\";")
+            && showCheckUndo32.contains("attachDialogDismissHook(dialog);")
+            && showCheckUndo32.contains("dialog.show();\n    undoDialogKind = \"check\";")
+            && showDlUndo32.contains("dialogDismissHook = () -> undoDialogKind = \"\";")
+            && showDlUndo32.contains("attachDialogDismissHook(dialog);")
+            && showDlUndo32.contains("dialog.show();\n    undoDialogKind = \"download\";")
+            && attach32.contains("final Runnable onDismissed = dialogDismissHook;")
+            && attach32.contains("dialogDismissHook = null;")
+            && attach32.contains("dialog.setOnDismissListener(")
+            && restore32.contains("\"check\".equals(kind)")
+            && restore32.contains("undoableCheckHistoryCount()")
+            && restore32.contains("undoableDownloadHistoryCount()")
+            && undoableCheck32.contains("synchronized (CHECK_HISTORY_LOCK) {")
+            && undoableCheck32.contains("UpdateHistory.canUndo(")
+            && undoableDl32.contains("synchronized (UPDATE_DOWNLOAD_HISTORY_LOCK) {")
+            && undoableDl32.contains("DownloadHistory.canUndo("),
+        "v1.3.22 undo dialog recreation: the hook clears undoDialogKind on any dismissal, restoreUndoDialogAfterRecreate re-shows it only when canUndo holds under each history lock");
+
+    // ---- v1.3.22 E. audit fixes ----
+    // E1: categoryCountsLine skipped unknown result codes only after its 10-record window count.
+    List<DownloadHistory.Record> unknownHead22 = new ArrayList<>();
+    unknownHead22.add(new DownloadHistory.Record("bogus", at22, 10L, "", ""));
+    for (int i = 0; i < 9; i++) {
+      unknownHead22.add(new DownloadHistory.Record("ok", at22 - i - 1, 10L, "PadFont-1.3.22.apk", ""));
+    }
+    unknownHead22.add(new DownloadHistory.Record("failed", at22 - 20, 10L, "", "HTTP 503 Service Unavailable"));
+    check(DownloadHistory.validCount(unknownHead22) == 10
+            && DownloadHistory.failureCount(unknownHead22) == 1
+            && !"실패 없음".equals(DownloadHistory.categoryCountsLine(unknownHead22))
+            && "HTTP 403 0 · HTTP 5xx 1 · 시간 초과 0 · 체크섬 불일치 0 · 체크섬 파일 손상 0 · 저장 공간 부족 0 · TLS 0 · 그 밖의 실패 0"
+                .equals(DownloadHistory.categoryCountsLine(unknownHead22)),
+        "v1.3.22 audit: categoryCountsLine skips an unknown result code before its newest-10 window — before, it counted the unknown record as a slot and printed 실패 없음 while failureCount and the 5xx chip saw one failure");
+    List<DownloadHistory.Record> unknownMix22 = new ArrayList<>();
+    unknownMix22.add(new DownloadHistory.Record("bogus", at22, 10L, "", ""));
+    unknownMix22.add(new DownloadHistory.Record("ok", at22 - 1, 10L, "PadFont-1.3.22.apk", ""));
+    unknownMix22.add(new DownloadHistory.Record("failed", at22 - 2, 10L, "", "HTTP 503 Service Unavailable"));
+    unknownMix22.add(new DownloadHistory.Record("failed", at22 - 3, 10L, "", "SSL handshake failed"));
+    check(DownloadHistory.validCount(unknownMix22) == 3
+            && DownloadHistory.failureCount(unknownMix22) == 2
+            && DownloadHistory.countFilter(unknownMix22, "http5xx") == 1
+            && DownloadHistory.countFilter(unknownMix22, "tls") == 1
+            && DownloadHistory.categoryCountsLine(unknownMix22)
+                .equals(DownloadHistory.categoryCountsLine(unknownMix22.subList(1, 4))),
+        "v1.3.22 audit: categoryCountsLine on a list with an unknown result equals the same list without it (same window as validCount · failureCount · filter)");
+    // E2: filterShortcutLabel returned a button label for non-class filters.
+    check("".equals(UpdateHistory.filterShortcutLabel("all", mix22))
+            && "".equals(UpdateHistory.filterShortcutLabel("success", mix22))
+            && "".equals(UpdateHistory.filterShortcutLabel("failure", mix22))
+            && "".equals(UpdateHistory.filterShortcutLabel("bogus", mix22))
+            && "".equals(UpdateHistory.filterShortcutLabel(null, mix22))
+            && "확인 · TLS 1".equals(UpdateHistory.filterShortcutLabel("tls", mix22))
+            && "".equals(DownloadHistory.filterShortcutLabel("all", dlMix22))
+            && "".equals(DownloadHistory.filterShortcutLabel("ok", dlMix22))
+            && "".equals(DownloadHistory.filterShortcutLabel("bogus", dlMix22))
+            && "".equals(DownloadHistory.filterShortcutLabel(null, dlMix22))
+            && "다운로드 · TLS 2".equals(DownloadHistory.filterShortcutLabel("tls", dlMix22)),
+        "v1.3.22 audit: filterShortcutLabel gives a label only to a failure-class filter — 전체 · 성공 · 실패/unknown return \"\" like the sibling apps");
+    // E3: the [기록 요약] shortcut did not open the side's own 5-row fold.
+    check(summary32.contains("for (String key : UpdateHistory.visibleFailureClasses(checks))")
+            && summary32.indexOf(".putString(P_UPDATE_HISTORY_FILTER, key)")
+                < summary32.indexOf(".putBoolean(P_UPDATE_HISTORY_OPEN, true)")
+            && summary32.indexOf(".putBoolean(P_UPDATE_RECORDS_OPEN, true)")
+                < summary32.indexOf(".putBoolean(P_UPDATE_HISTORY_OPEN, true)")
+            && summary32.indexOf(".putString(P_UPDATE_DL_FILTER, key)")
+                < summary32.indexOf(".putBoolean(P_UPDATE_DL_HISTORY_OPEN, true)")
+            && summary32.indexOf(".putBoolean(P_UPDATE_RECORDS_OPEN, true)")
+                < summary32.indexOf(".putBoolean(P_UPDATE_DL_HISTORY_OPEN, true)"),
+        "v1.3.22 audit: [기록 요약] filter shortcuts also set update_history_open / update_dl_history_open so a 6+ row class is not left folded at 5 after the jump");
+    // E4: undoClearDownloadHistory used a raw trim test instead of the parse test canUndo uses.
+    String undoDl32 = methodBody(main32, "private int undoClearDownloadHistory()");
+    check(undoDl32.contains("if (!DownloadHistory.parse(safeStringPref(p, P_UPDATE_DOWNLOAD_HISTORY, \"\")).isEmpty()) {")
+            && !undoDl32.contains("trim().isEmpty()")
+            && methodBody(main32, "private int undoClearCheckHistory()")
+                .contains("if (!UpdateHistory.parse(safeStringPref(p, P_UPDATE_HISTORY, \"\")).isEmpty()) return 0;"),
+        "v1.3.22 audit: undoClearDownloadHistory now allows restoring when the stored download value parses to no records (\"\" · \"[]\" · damaged) — the same guard as UpdateHistory undo and canUndo");
+
+    System.out.println("PASS: AppUpdater v1.3.22 checks (" + checks + ")");
   }
 
   private static void check(boolean ok, String label) {

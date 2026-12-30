@@ -204,6 +204,15 @@ public final class MainActivity extends Activity {
   private static String clearedDownloadSnapshot = "";
   private static int clearedDownloadCount = 0;
   /**
+   * v1.3.22 (PadGuard v0.3.14 · PadCTS v1.3.24 · PayCal v0.6.9 parity): which one-shot [되돌리기]
+   * confirmation is on screen — "check", "download" or "" — saved with the instance state so a
+   * recreated screen (theme / language recreate(), system recreation) shows the same confirmation
+   * again while the stash still applies. Any dismissal clears it through {@link #dialogDismissHook}.
+   */
+  private String undoDialogKind = "";
+  /** v1.3.22: one-shot hook run when the dialog being shown now closes for any reason. */
+  private Runnable dialogDismissHook;
+  /**
    * v1.3.11: immutable download-progress snapshot (the worker replaces it, the UI reads it). One
    * volatile reference means the screen never sees a mixed state like retry=1 with the previous
    * try's byte count — retry, bytes and total always change together (PadCTS v1.3.13 parity).
@@ -516,6 +525,10 @@ public final class MainActivity extends Activity {
     restorePickedCache();
     render();
     refreshStatus();
+    // v1.3.22 (PadGuard v0.3.14 · PadCTS v1.3.24 parity): a recreated screen shows the one-shot
+    // [되돌리기] confirmation again while its stash still applies (no new record filled the
+    // history in between).
+    restoreUndoDialogAfterRecreate();
     maybeAutoCheckUpdate();
   }
 
@@ -540,6 +553,8 @@ public final class MainActivity extends Activity {
     out.putString("checkedItem", checkedItem);
     out.putString("iconError", iconError);
     out.putString("tab", tab);
+    // v1.3.22 (PadGuard v0.3.14 parity): remember which [되돌리기] confirmation is showing.
+    out.putString("undoDialog", undoDialogKind);
     // v1.3.1: in-progress numeric field text (blank / rejected entries) survives recreation.
     out.putString("draft.glass_dock", glassDraftDock == null ? null : glassDraftDock.text);
     out.putString("draft.glass_card", glassDraftCard == null ? null : glassDraftCard.text);
@@ -562,6 +577,10 @@ public final class MainActivity extends Activity {
     pickedError = state.getString("pickedError");
     iconError = state.getString("iconError");
     tab = Tabs.normalize(state.getString("tab"));
+    // v1.3.22 (PadGuard v0.3.14 parity): remember which [되돌리기] confirmation was showing so
+    // the recreated screen can show it again (only "check" / "download" are accepted).
+    String undoKind = state.getString("undoDialog", "");
+    undoDialogKind = "check".equals(undoKind) || "download".equals(undoKind) ? undoKind : "";
     pendingScrollY = state.getInt("scrollY", 0);
     if (state.containsKey("anchorIndex")) {
       pendingAnchor =
@@ -2320,8 +2339,11 @@ public final class MainActivity extends Activity {
                 UpdateHistory.chipLabel(f, checkHistory),
                 f.equals(currentFilter),
                 () -> {
-                  if (f.equals(currentFilter)) return;
-                  uiPrefs.edit().putString(P_UPDATE_HISTORY_FILTER, f).apply();
+                  // v1.3.22 (SmoothOS v0.6.3 · PadRemote v0.1.41 parity): tapping the selected
+                  // failure-class chip again clears it back to 전체 (base chips keep plain selection).
+                  String next = UpdateHistory.toggleSelection(currentFilter, f);
+                  if (next.equals(currentFilter)) return;
+                  uiPrefs.edit().putString(P_UPDATE_HISTORY_FILTER, next).apply();
                   if (Tabs.SETTINGS.equals(tab)) render();
                 }));
       }
@@ -2335,8 +2357,10 @@ public final class MainActivity extends Activity {
                 UpdateHistory.chipLabel(f, checkHistory),
                 f.equals(currentFilter),
                 () -> {
-                  if (f.equals(currentFilter)) return;
-                  uiPrefs.edit().putString(P_UPDATE_HISTORY_FILTER, f).apply();
+                  // v1.3.22: tapping the selected class chip again clears it back to 전체.
+                  String next = UpdateHistory.toggleSelection(currentFilter, f);
+                  if (next.equals(currentFilter)) return;
+                  uiPrefs.edit().putString(P_UPDATE_HISTORY_FILTER, next).apply();
                   if (Tabs.SETTINGS.equals(tab)) render();
                 }));
       }
@@ -2368,6 +2392,10 @@ public final class MainActivity extends Activity {
         Views.caption(body, "\u2022 " + UpdateHistory.line(rec, formatHistoryTime(rec.atMs)));
       }
       String nextAction = UpdateHistory.nextAction(checkHistory.get(0));
+      // v1.3.22 (PadRemote v0.1.41 · PadGuard v0.3.14 · PayCal v0.6.9 parity): when a failure-class
+      // filter is chosen the callout shows that class's next step instead of the newest record's.
+      String categoryNext = UpdateHistory.categoryNextAction(currentFilter);
+      if (!categoryNext.isEmpty()) nextAction = categoryNext;
       // v1.3.9 audit: when the last check failed but its history write did not land, the newest
       // stored record can still be an older success — fall back to the last error so the
       // [다음 행동] callout is not lost.
@@ -2435,8 +2463,12 @@ public final class MainActivity extends Activity {
                 DownloadHistory.chipLabel(f, downloadHistory),
                 f.equals(currentDlFilter),
                 () -> {
-                  if (f.equals(currentDlFilter)) return;
-                  uiPrefs.edit().putString(P_UPDATE_DL_FILTER, f).apply();
+                  // v1.3.22 (SmoothOS v0.6.3 · PadRemote v0.1.41 parity): tapping the selected
+                  // download failure-class chip again clears it back to 전체 (전체 · 성공 keep
+                  // their plain selection).
+                  String next = DownloadHistory.toggleSelection(currentDlFilter, f);
+                  if (next.equals(currentDlFilter)) return;
+                  uiPrefs.edit().putString(P_UPDATE_DL_FILTER, next).apply();
                   if (Tabs.SETTINGS.equals(tab)) render();
                 }));
       }
@@ -3034,24 +3066,103 @@ public final class MainActivity extends Activity {
   /** v1.3.20 (PayCal v0.6.6 · PadCTS v1.3.22 parity): the one-shot [되돌리기] dialog right after clearing the check history. */
   private void showCheckHistoryUndoDialog(final int cleared) {
     if (isDestroyed() || isFinishing() || cleared <= 0) return;
-    new AlertDialog.Builder(this)
-        .setTitle(UpdateHistory.clearUndoTitle())
-        .setMessage(UpdateHistory.clearUndoBody(cleared))
-        .setNegativeButton(Lang.t("update_detail_close"), null)
-        .setPositiveButton(
-            Lang.t("update_undo_btn"),
-            (d, w) -> {
-              int restored = undoClearCheckHistory();
-              Toast.makeText(
-                      this,
-                      restored > 0
-                          ? UpdateHistory.undoDoneToast(restored)
-                          : UpdateHistory.undoNoneToast(),
-                      Toast.LENGTH_SHORT)
-                  .show();
-              if (Tabs.SETTINGS.equals(tab)) render();
-            })
-        .show();
+    // v1.3.22 (PadGuard v0.3.14 parity): a recreated screen shows this confirmation again; any
+    // dismissal (button, back key, outside tap) clears the remembered kind through the hook.
+    dialogDismissHook = () -> undoDialogKind = "";
+    AlertDialog dialog =
+        new AlertDialog.Builder(this)
+            .setTitle(UpdateHistory.clearUndoTitle())
+            .setMessage(UpdateHistory.clearUndoBody(cleared))
+            .setNegativeButton(Lang.t("update_detail_close"), null)
+            .setPositiveButton(
+                Lang.t("update_undo_btn"),
+                (d, w) -> {
+                  int restored = undoClearCheckHistory();
+                  Toast.makeText(
+                          this,
+                          restored > 0
+                              ? UpdateHistory.undoDoneToast(restored)
+                              : UpdateHistory.undoNoneToast(),
+                          Toast.LENGTH_SHORT)
+                      .show();
+                  if (Tabs.SETTINGS.equals(tab)) render();
+                })
+            .create();
+    attachDialogDismissHook(dialog);
+    dialog.show();
+    undoDialogKind = "check";
+  }
+
+  /**
+   * v1.3.22 (PadGuard v0.3.14 parity): hangs the pending one-shot {@link #dialogDismissHook} on a
+   * dialog about to be shown — the hook runs once however the dialog closes (button, back key,
+   * outside tap, replacement), so the [되돌리기] confirmation clears its remembered kind there.
+   */
+  private void attachDialogDismissHook(AlertDialog dialog) {
+    final Runnable onDismissed = dialogDismissHook;
+    dialogDismissHook = null;
+    dialog.setOnDismissListener(
+        d -> {
+          if (onDismissed != null) onDismissed.run();
+        });
+  }
+
+  /**
+   * v1.3.22 (PadGuard v0.3.14 parity): re-shows the [되돌리기] confirmation after the activity
+   * was recreated (theme / language recreate(), system recreation). Shown only when the one-shot
+   * stash still applies — the remembered kind plus {@code canUndo} under each history lock.
+   */
+  private void restoreUndoDialogAfterRecreate() {
+    String kind = undoDialogKind;
+    undoDialogKind = "";
+    if ("check".equals(kind)) {
+      int count = undoableCheckHistoryCount();
+      if (count > 0) showCheckHistoryUndoDialog(count);
+    } else if ("download".equals(kind)) {
+      int count = undoableDownloadHistoryCount();
+      if (count > 0) showDownloadHistoryUndoDialog(count);
+    }
+  }
+
+  /**
+   * v1.3.22 (PadGuard v0.3.14 parity): the cleared check count a recreated screen may still
+   * offer [되돌리기] for — read under {@link #CHECK_HISTORY_LOCK} with {@link UpdateHistory#canUndo}.
+   */
+  private int undoableCheckHistoryCount() {
+    synchronized (CHECK_HISTORY_LOCK) {
+      try {
+        SharedPreferences p = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
+        if (!UpdateHistory.canUndo(
+            clearedCheckSnapshot, clearedCheckCount, safeStringPref(p, P_UPDATE_HISTORY, ""))) {
+          return 0;
+        }
+        return clearedCheckCount;
+      } catch (RuntimeException ignored) {
+        return 0;
+      }
+    }
+  }
+
+  /**
+   * v1.3.22 (PadGuard v0.3.14 parity): the cleared download count a recreated screen may still
+   * offer [되돌리기] for — read under {@link #UPDATE_DOWNLOAD_HISTORY_LOCK} with
+   * {@link DownloadHistory#canUndo}.
+   */
+  private int undoableDownloadHistoryCount() {
+    synchronized (UPDATE_DOWNLOAD_HISTORY_LOCK) {
+      try {
+        SharedPreferences p = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
+        if (!DownloadHistory.canUndo(
+            clearedDownloadSnapshot,
+            clearedDownloadCount,
+            safeStringPref(p, P_UPDATE_DOWNLOAD_HISTORY, ""))) {
+          return 0;
+        }
+        return clearedDownloadCount;
+      } catch (RuntimeException ignored) {
+        return 0;
+      }
+    }
   }
 
   /**
@@ -3241,7 +3352,12 @@ public final class MainActivity extends Activity {
       if (snapshot.isEmpty() || count <= 0) return 0;
       try {
         SharedPreferences p = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
-        if (!safeStringPref(p, P_UPDATE_DOWNLOAD_HISTORY, "").trim().isEmpty()) return 0;
+        // v1.3.22 audit (PadGuard v0.3.14 · PayCal v0.6.9 parity): the same empty-history test the
+        // check undo and canUndo use — a stored value that parses to no records ("", "[]",
+        // damaged text) no longer blocks the restore.
+        if (!DownloadHistory.parse(safeStringPref(p, P_UPDATE_DOWNLOAD_HISTORY, "")).isEmpty()) {
+          return 0;
+        }
         p.edit().putString(P_UPDATE_DOWNLOAD_HISTORY, snapshot).apply();
         return DownloadHistory.parse(snapshot).size();
       } catch (RuntimeException ignored) {
@@ -3253,24 +3369,31 @@ public final class MainActivity extends Activity {
   /** v1.3.20 (PayCal v0.6.6 · PadCTS v1.3.22 parity): the one-shot [되돌리기] dialog right after clearing the download history. */
   private void showDownloadHistoryUndoDialog(final int cleared) {
     if (isDestroyed() || isFinishing() || cleared <= 0) return;
-    new AlertDialog.Builder(this)
-        .setTitle(DownloadHistory.clearUndoTitle())
-        .setMessage(DownloadHistory.clearUndoBody(cleared))
-        .setNegativeButton(Lang.t("update_detail_close"), null)
-        .setPositiveButton(
-            Lang.t("update_undo_btn"),
-            (d, w) -> {
-              int restored = undoClearDownloadHistory();
-              Toast.makeText(
-                      this,
-                      restored > 0
-                          ? UpdateHistory.undoDoneToast(restored)
-                          : UpdateHistory.undoNoneToast(),
-                      Toast.LENGTH_SHORT)
-                  .show();
-              if (Tabs.SETTINGS.equals(tab)) render();
-            })
-        .show();
+    // v1.3.22 (PadGuard v0.3.14 parity): a recreated screen shows this confirmation again; any
+    // dismissal clears the remembered kind through the hook.
+    dialogDismissHook = () -> undoDialogKind = "";
+    AlertDialog dialog =
+        new AlertDialog.Builder(this)
+            .setTitle(DownloadHistory.clearUndoTitle())
+            .setMessage(DownloadHistory.clearUndoBody(cleared))
+            .setNegativeButton(Lang.t("update_detail_close"), null)
+            .setPositiveButton(
+                Lang.t("update_undo_btn"),
+                (d, w) -> {
+                  int restored = undoClearDownloadHistory();
+                  Toast.makeText(
+                          this,
+                          restored > 0
+                              ? UpdateHistory.undoDoneToast(restored)
+                              : UpdateHistory.undoNoneToast(),
+                          Toast.LENGTH_SHORT)
+                      .show();
+                  if (Tabs.SETTINGS.equals(tab)) render();
+                })
+            .create();
+    attachDialogDismissHook(dialog);
+    dialog.show();
+    undoDialogKind = "download";
   }
 
   /**
@@ -3819,6 +3942,9 @@ public final class MainActivity extends Activity {
                 .edit()
                 .putString(P_UPDATE_HISTORY_FILTER, key)
                 .putBoolean(P_UPDATE_RECORDS_OPEN, true)
+                // v1.3.22 audit (PadCTS v1.3.24 parity): the shortcut also opens the check
+                // block's own 5-row fold so the chosen class shows its rows right away.
+                .putBoolean(P_UPDATE_HISTORY_OPEN, true)
                 .apply();
             if (Tabs.SETTINGS.equals(tab)) render();
           });
@@ -3835,6 +3961,9 @@ public final class MainActivity extends Activity {
                 .edit()
                 .putString(P_UPDATE_DL_FILTER, key)
                 .putBoolean(P_UPDATE_RECORDS_OPEN, true)
+                // v1.3.22 audit (PadCTS v1.3.24 parity): the shortcut also opens the download
+                // block's own 5-row fold so the chosen class shows its rows right away.
+                .putBoolean(P_UPDATE_DL_HISTORY_OPEN, true)
                 .apply();
             if (Tabs.SETTINGS.equals(tab)) render();
           });
@@ -6263,6 +6392,10 @@ public final class MainActivity extends Activity {
         Views.caption(content, "\u2022 " + UpdateHistory.line(rec, formatHistoryTime(rec.atMs)));
       }
       String dialogNext = UpdateHistory.nextAction(dialogHistory.get(0));
+      // v1.3.22 (PadRemote v0.1.41 · PadGuard v0.3.14 · PayCal v0.6.9 parity): same category-first
+      // callout as the card.
+      String dialogCategoryNext = UpdateHistory.categoryNextAction(dialogFilter);
+      if (!dialogCategoryNext.isEmpty()) dialogNext = dialogCategoryNext;
       if (dialogNext.isEmpty() && lastUpdateCheckMs > 0L && !lastUpdateOk) {
         dialogNext = UpdateHistory.nextAction(lastUpdateError);
       }

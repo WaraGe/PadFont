@@ -49,14 +49,15 @@ public final class PrefsBackupTest {
             && PrefsBackup.isValidDownloadFilter("http403") && PrefsBackup.isValidDownloadFilter("timeout")
             && PrefsBackup.isValidDownloadFilter("checksum") && PrefsBackup.isValidDownloadFilter("shaasset")
             && PrefsBackup.isValidDownloadFilter("space")
-            && PrefsBackup.isValidDownloadFilter("http5xx") && PrefsBackup.isValidDownloadFilter("other")
+            && PrefsBackup.isValidDownloadFilter("http5xx") && PrefsBackup.isValidDownloadFilter("tls")
+            && PrefsBackup.isValidDownloadFilter("other")
             && !PrefsBackup.isValidDownloadFilter("fail")
             && !PrefsBackup.isValidDownloadFilter("success")
             && !PrefsBackup.isValidDownloadFilter(" ok ")
             && !PrefsBackup.isValidDownloadFilter("")
             && !PrefsBackup.isValidDownloadFilter(null)
-            && DownloadHistory.filterCount() == 9,
-        "v1.3.17 · v1.3.18 PrefsBackup.isValidDownloadFilter: exactly the nine download filter keys (HTTP 5xx and 그 밖의 실패 included; the retired v1.3.16 'fail' is refused)");
+            && DownloadHistory.filterCount() == 10,
+        "v1.3.17 · v1.3.18 · v1.3.22 PrefsBackup.isValidDownloadFilter: exactly the ten download filter keys (HTTP 5xx · TLS and 그 밖의 실패 included; the retired v1.3.16 'fail' is refused)");
 
     // ---- 2. export: only valid whitelisted values, sorted and compact ----
     Map<String, Object> prefs = new HashMap<>();

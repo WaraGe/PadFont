@@ -838,9 +838,9 @@ public final class UiModelTest {
 
     // ---- 9. v1.2.8 version + documentation coherence (v1.2.7 history kept) ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.3.21\"")
-            && manifest.contains("android:versionCode=\"65\""),
-        "manifest is v1.3.21 / versionCode 65");
+    check(manifest.contains("android:versionName=\"1.3.22\"")
+            && manifest.contains("android:versionCode=\"66\""),
+        "manifest is v1.3.22 / versionCode 66");
     String changelog = read("CHANGELOG.md");
     check(changelog.contains("## v1.3.8") && changelog.contains("## v1.3.7") && changelog.contains("## v1.3.6") && changelog.contains("## v1.3.5") && changelog.contains("## v1.3.4") && changelog.contains("## v1.3.3") && changelog.contains("## v1.3.2") && changelog.contains("## v1.3.1") && changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
             && changelog.contains("## v1.2.5") && changelog.contains("## v1.2.4")
@@ -4132,7 +4132,7 @@ public final class UiModelTest {
             && cardV1318.contains("DownloadHistory.effectiveFilter(\n              DownloadHistory.sanitizeStoredFilter(savedDlFilter), downloadHistory)")
             && cardV1318.contains("DownloadHistory.statsLine(shownDownloads)")
             && cardV1318.contains("DownloadHistory.countsLine(shownDownloads)")
-            && dlSrcV1318.contains("FILTER_ALL, FILTER_OK, FILTER_HTTP_403, FILTER_HTTP_5XX, FILTER_TIMEOUT, FILTER_CHECKSUM,\n    FILTER_SHA_ASSET, FILTER_SPACE, FILTER_OTHER")
+            && dlSrcV1318.contains("FILTER_ALL, FILTER_OK, FILTER_HTTP_403, FILTER_HTTP_5XX, FILTER_TIMEOUT, FILTER_CHECKSUM,\n    FILTER_SHA_ASSET, FILTER_SPACE, FILTER_TLS, FILTER_OTHER")
             && dlSrcV1318.contains("if (\"update_reason_http\".equals(key) && status >= 500 && status <= 599) {")
             && dlSrcV1318.contains("return FILTER_OTHER;")
             && !dlSrcV1318.contains("import android"),
@@ -4482,7 +4482,7 @@ public final class UiModelTest {
             && clearDlV1320.contains("synchronized (UPDATE_DOWNLOAD_HISTORY_LOCK)")
             && undoCheckV1320.contains("if (!UpdateHistory.parse(safeStringPref(p, P_UPDATE_HISTORY, \"\")).isEmpty()) return 0;")
             && undoCheckV1320.contains("p.edit().putString(P_UPDATE_HISTORY, snapshot).apply();")
-            && undoDlV1320.contains("if (!safeStringPref(p, P_UPDATE_DOWNLOAD_HISTORY, \"\").trim().isEmpty()) return 0;")
+            && undoDlV1320.contains("if (!DownloadHistory.parse(safeStringPref(p, P_UPDATE_DOWNLOAD_HISTORY, \"\")).isEmpty()) {")
             && undoDlV1320.contains("p.edit().putString(P_UPDATE_DOWNLOAD_HISTORY, snapshot).apply();")
             && mainV1320.contains("showCheckHistoryUndoDialog(cleared);")
             && mainV1320.contains("showDownloadHistoryUndoDialog(cleared);")
@@ -4656,7 +4656,122 @@ public final class UiModelTest {
     }
     check(switchLinks1321, "v1.3.21: all six READMEs keep the six-language switch links (한국어 | English | 中文 | 日本語 | Русский | ไทย)");
 
+    // v1.3.22 section runs in its own method (keeps main() under the 64 KB bytecode limit).
+    v1322UiTests();
+
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
+  }
+
+  private static void v1322UiTests() throws Exception {
+    // ---- v1.3.22: TLS class chip + other next step + tap-to-clear chips + undo dialog recreation ----
+    String histV1322 = read("src/dev/warage/padfont/UpdateHistory.java");
+    String dlV1322 = read("src/dev/warage/padfont/DownloadHistory.java");
+    String mainV1322 = read("src/dev/warage/padfont/MainActivity.java");
+    String cardV1322 = methodBody(mainV1322, "private void buildUpdateCard(LinearLayout body)");
+    String summaryV1322 = methodBody(mainV1322, "private void showUpdateSummaryDialog()");
+    String popupV1322 = methodBody(mainV1322, "private void showUpdateDialog(final AppUpdater.Release rel, String currentVersion)");
+    String onCreateV1322 = methodBody(mainV1322, "protected void onCreate(Bundle state)");
+    String saveV1322 = methodBody(mainV1322, "protected void onSaveInstanceState(Bundle out)");
+    String restoreV1322 = methodBody(mainV1322, "private void restoreState(Bundle state)");
+    String checkUndoV1322 = methodBody(mainV1322, "private void showCheckHistoryUndoDialog(final int cleared)");
+    String dlUndoV1322 = methodBody(mainV1322, "private void showDownloadHistoryUndoDialog(final int cleared)");
+    String attachV1322 = methodBody(mainV1322, "private void attachDialogDismissHook(AlertDialog dialog)");
+    String restoreUndoV1322 = methodBody(mainV1322, "private void restoreUndoDialogAfterRecreate()");
+    String undoDlBodyV1322 = methodBody(mainV1322, "private int undoClearDownloadHistory()");
+    check(histV1322.contains("public static final String FILTER_TLS = \"tls\";")
+            && histV1322.contains("FILTER_HTTP_403, FILTER_HTTP_5XX, FILTER_TIMEOUT, FILTER_OFFLINE, FILTER_TLS, FILTER_OTHER")
+            && histV1322.contains("if (FILTER_TLS.equals(v)) return Lang.t(\"update_dl_class_tls\");")
+            && histV1322.contains("if (\"update_reason_tls\".equals(key)) return FILTER_TLS;")
+            && histV1322.contains("public static String toggleSelection(String current, String tapped) {")
+            && histV1322.contains("public static String categoryNextActionKey(String category) {")
+            && histV1322.contains("public static String categoryNextAction(String category) {")
+            && histV1322.contains("public static boolean canUndo(String stashRaw, int count, String storedRaw) {")
+            && histV1322.contains("if (!isCategoryFilter(filter)) return \"\";")
+            && histV1322.contains("return \"update_next_other\";")
+            && histV1322.contains("return action.isEmpty() ? Lang.t(\"update_next_other\") : action;"),
+        "v1.3.22 UpdateHistory source: FILTER_TLS in the six-key class list, TLS category + label, toggleSelection, categoryNextAction, canUndo, other-class next step and the non-class shortcut guard");
+    check(dlV1322.contains("public static final String FILTER_TLS = \"tls\";")
+            && dlV1322.contains("FILTER_SHA_ASSET, FILTER_SPACE, FILTER_TLS, FILTER_OTHER")
+            && dlV1322.contains("if (\"update_reason_tls\".equals(key)) return FILTER_TLS;")
+            && dlV1322.contains("if (FILTER_TLS.equals(f)) return Lang.t(\"update_dl_class_tls\");")
+            && dlV1322.contains("public static String toggleSelection(String current, String tapped) {")
+            && dlV1322.contains("public static boolean canUndo(String stashRaw, int count, String storedRaw) {")
+            && dlV1322.contains("if (FILTER_ALL.equals(f) || FILTER_OK.equals(f)) return \"\";")
+            && dlV1322.contains("String res = normalizeResult(r.result);\n        if (res.isEmpty()) continue;\n        if (seen >= MAX_RECORDS) break;"),
+        "v1.3.22 DownloadHistory source: FILTER_TLS in the ten-key list, TLS class + label, toggleSelection, canUndo, non-class shortcut guard and unknown-result skip before the categoryCountsLine window");
+    check(cardV1322.contains("UpdateHistory.toggleSelection(currentFilter, f)")
+            && cardV1322.contains("DownloadHistory.toggleSelection(currentDlFilter, f)")
+            && cardV1322.contains("String categoryNext = UpdateHistory.categoryNextAction(currentFilter);")
+            && cardV1322.contains("if (!categoryNext.isEmpty()) nextAction = categoryNext;")
+            && popupV1322.contains("String dialogCategoryNext = UpdateHistory.categoryNextAction(dialogFilter);")
+            && popupV1322.contains("if (!dialogCategoryNext.isEmpty()) dialogNext = dialogCategoryNext;")
+            && summaryV1322.contains(".putBoolean(P_UPDATE_HISTORY_OPEN, true)")
+            && summaryV1322.contains(".putBoolean(P_UPDATE_DL_HISTORY_OPEN, true)")
+            && mainV1322.contains("private String undoDialogKind = \"\";")
+            && mainV1322.contains("private Runnable dialogDismissHook;")
+            && saveV1322.contains("out.putString(\"undoDialog\", undoDialogKind);")
+            && restoreV1322.contains("undoDialogKind = \"check\".equals(undoKind) || \"download\".equals(undoKind) ? undoKind : \"\";")
+            && onCreateV1322.contains("restoreUndoDialogAfterRecreate();")
+            && checkUndoV1322.contains("dialogDismissHook = () -> undoDialogKind = \"\";")
+            && checkUndoV1322.contains("attachDialogDismissHook(dialog);")
+            && dlUndoV1322.contains("dialogDismissHook = () -> undoDialogKind = \"\";")
+            && dlUndoV1322.contains("attachDialogDismissHook(dialog);")
+            && attachV1322.contains("dialog.setOnDismissListener(")
+            && restoreUndoV1322.contains("undoableCheckHistoryCount()")
+            && restoreUndoV1322.contains("undoableDownloadHistoryCount()")
+            && undoDlBodyV1322.contains("if (!DownloadHistory.parse(safeStringPref(p, P_UPDATE_DOWNLOAD_HISTORY, \"\")).isEmpty()) {"),
+        "v1.3.22 card/main wiring: toggleSelection chips, category-first next action on card and popup, shortcut folds opened, undoDialogKind + dialogDismissHook saved/restored/re-shown and the download undo parse guard");
+    for (String code : Lang.CODES) {
+      check("TLS".equals(Lang.t(code, "update_dl_class_tls"))
+              && !Lang.t(code, "update_next_other").equals("update_next_other")
+              && !Lang.t(code, "update_next_other").trim().isEmpty(),
+          "v1.3.22 Lang (" + code + "): update_dl_class_tls = TLS and update_next_other exists");
+    }
+    check(Lang.t("ko", "update_next_other").contains("[업데이트 확인]")
+            && Lang.t("ko", "update_next_other").contains("[릴리스 페이지 열기]")
+            && "TLS".equals(Lang.t("ko", "update_dl_class_tls"))
+            && "TLS".equals(Lang.t("en", "update_dl_class_tls")),
+        "v1.3.22 Korean/English wording: TLS class label and the other-class next step");
+    check(read("res/drawable/op_ic_info.xml").contains("M12,3 A9,9")
+            && read("res/drawable/op_ic_close.xml").contains("M7,7 L17,17 M17,7 L7,17")
+            && read("src/dev/warage/padfont/Views.java").contains("header.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));")
+            && read("res/values/colors.xml").contains("<color name=\"op_background\">#FFFFFFFF</color>")
+            && read("res/values-night/colors.xml").contains("<color name=\"op_background\">#FF000000</color>")
+            && !dlV1322.contains("MiB") && !dlV1322.contains("KiB")
+            && !histV1322.contains("MiB") && !histV1322.contains("KiB")
+            && !histV1322.contains("import android") && !dlV1322.contains("import android"),
+        "v1.3.22 rules kept: round ⓘ/× icons, 48 dp whole accordion header, pure #FFFFFF / #000000 backdrop, pure-Java history code and decimal-only units");
+    String notes1322 = read("docs/releases/v1.3.22.md");
+    check(notes1322.contains("PadFont v1.3.22") && notes1322.contains("PadFont-1.3.22.apk")
+            && notes1322.contains("versionCode 66") && notes1322.contains("FILTER_TLS")
+            && notes1322.contains("update_next_other") && notes1322.contains("categoryNextAction")
+            && notes1322.contains("toggleSelection") && notes1322.contains("undoDialogKind")
+            && notes1322.contains("dialogDismissHook") && notes1322.contains("canUndo")
+            && notes1322.contains("update_dl_class_tls") && notes1322.contains("302")
+            && notes1322.contains("v1.3.23") && !notes1322.contains("PLACEHOLDER"),
+        "docs/releases/v1.3.22.md exists and records the TLS class chip, other next step, tap-to-clear chips, undo dialog recreation, audit fixes, live 302 check, the APK and v1.3.23 candidates");
+    check(read("CHANGELOG.md").contains("## v1.3.22")
+            && read("CHANGELOG.md").indexOf("## v1.3.22") < read("CHANGELOG.md").indexOf("## v1.3.21")
+            && read("docs/releases/v1.3.21.md").contains("v1.3.22"),
+        "CHANGELOG.md records v1.3.22 above v1.3.21 and the v1.3.21 notes keep their v1.3.22 candidates");
+    boolean readmes1322 = true;
+    for (String path : new String[] {"README.md", "GUIDE-v1.0.md", "docs/README.en.md",
+        "docs/README.zh.md", "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
+      String r = read(path);
+      if (!r.contains("v1.3.22") || !r.contains("releases/v1.3.22.md")) readmes1322 = false;
+    }
+    check(readmes1322,
+        "all six READMEs + GUIDE carry the v1.3.22 summary and the v1.3.22 release notes link");
+    boolean switchLinks1322 = true;
+    for (String path : new String[] {"README.md", "docs/README.en.md", "docs/README.zh.md",
+        "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
+      String r = read(path);
+      String head = r.substring(0, Math.min(700, r.length()));
+      if (countOf(head, "README.") < 5 || !head.contains("日本語") || !head.contains("ไทย")
+          || !head.contains("한국어")) switchLinks1322 = false;
+    }
+    check(switchLinks1322, "v1.3.22: all six READMEs keep the six-language switch links (한국어 | English | 中文 | 日本語 | Русский | ไทย)");
+
   }
 
   /** v1.3.11: a realistic worst-case sample for the new caption budget checks. */

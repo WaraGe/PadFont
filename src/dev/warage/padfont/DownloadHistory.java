@@ -10,6 +10,12 @@
 // v1.3.21: migrateStoredFilter hygiene for the remembered download filter, [기록 요약] filter
 // shortcuts (visibleFailureClasses · filterShortcutLabel) and isNewestFailure also comparing the
 // SHA-256 prefixes.
+// v1.3.22 (PayCal v0.6.9 · PadRemote v0.1.41 · PadGuard v0.3.14 parity): a TLS (secure
+// connection) failure gets its own failure-class chip and count (FILTER_TLS), the selected
+// failure-class chip clears back to 전체 on a second tap (toggleSelection), a non-class filter
+// never gets a shortcut label, the cleared-history stash can be re-offered after recreation
+// (canUndo), and categoryCountsLine skips unknown result codes before its 10-record window like
+// every other aggregate.
 package dev.warage.padfont;
 
 import java.util.ArrayList;
@@ -349,11 +355,13 @@ public final class DownloadHistory {
   public static final String FILTER_SHA_ASSET = "shaasset";
   /** v1.3.17: download-history filter key — storage-space failures. */
   public static final String FILTER_SPACE = "space";
-  /** v1.3.18: every remaining failure outside the named classes (offline · TLS · 4xx other than 403 · blocked · unknown). */
+  /** v1.3.22 (PayCal v0.6.9 parity): download-history filter key — TLS (secure connection) failures. */
+  public static final String FILTER_TLS = "tls";
+  /** v1.3.18: every remaining failure outside the named classes (offline · 4xx other than 403 · blocked · unknown). */
   public static final String FILTER_OTHER = "other";
   private static final String[] FILTER_KEYS = {
     FILTER_ALL, FILTER_OK, FILTER_HTTP_403, FILTER_HTTP_5XX, FILTER_TIMEOUT, FILTER_CHECKSUM,
-    FILTER_SHA_ASSET, FILTER_SPACE, FILTER_OTHER
+    FILTER_SHA_ASSET, FILTER_SPACE, FILTER_TLS, FILTER_OTHER
   };
   /**
    * v1.3.21 (PadCTS v1.3.23 · PayCal v0.6.8 parity): the "ui" pref that remembers the selected
@@ -371,14 +379,14 @@ public final class DownloadHistory {
    * v1.3.17 · v1.3.18 (PadCTS v1.3.19 · v1.3.20 parity): the failure class of one failed record —
    * {@link #FILTER_HTTP_403} · {@link #FILTER_HTTP_5XX} · {@link #FILTER_TIMEOUT} ·
    * {@link #FILTER_CHECKSUM} · {@link #FILTER_SHA_ASSET} · {@link #FILTER_SPACE} ·
-   * {@link #FILTER_OTHER} — or "" for a success or a cancel. Every failure lands in exactly one
-   * class: a failure whose reason is not one of the named classes (offline · TLS · HTTP 4xx other
-   * than 403 · blocked · unknown) is {@link #FILTER_OTHER} so no failure is left out of the filter
-   * chips. The checks run in a fixed order: a space result or OS text is storage, a
-   * {@code sha-asset:<cause>} token is a damaged checksum file (before its result {@code sha}
-   * could read as a checksum mismatch), a checksum / digest mismatch label or any other {@code
-   * sha} result is a checksum mismatch, then HTTP 403, timeout, and a server-side HTTP 5xx gets
-   * its own filter before the catch-all 그 밖의 실패. Never throws.
+   * {@link #FILTER_TLS} · {@link #FILTER_OTHER} — or "" for a success or a cancel. Every failure
+   * lands in exactly one class: the checks run in a fixed order — a space result or OS text is
+   * storage, a {@code sha-asset:<cause>} token is a damaged checksum file (before its result
+   * {@code sha} could read as a checksum mismatch), a checksum / digest mismatch label or any
+   * other {@code sha} result is a checksum mismatch, then HTTP 403, timeout, TLS (v1.3.22 —
+   * {@link UpdateHistory#failureReasonKey(String)} classifies HTTP and timeouts before TLS),
+   * a server-side HTTP 5xx, and the catch-all 그 밖의 실패 (offline · HTTP 4xx other than 403 ·
+   * blocked · unknown). Never throws.
    */
   public static String failureClassOf(Record rec) {
     if (rec == null) return "";
@@ -398,6 +406,9 @@ public final class DownloadHistory {
       return FILTER_HTTP_403;
     }
     if ("update_reason_timeout".equals(key)) return FILTER_TIMEOUT;
+    // v1.3.22 (PayCal v0.6.9 parity): a TLS (secure connection) failure has its own filter now
+    // instead of falling into the catch-all 그 밖의 실패.
+    if ("update_reason_tls".equals(key)) return FILTER_TLS;
     // v1.3.18 (PadCTS v1.3.20 parity): a server-side HTTP 5xx gets its own filter before the
     // catch-all 그 밖의 실패.
     if ("update_reason_http".equals(key) && status >= 500 && status <= 599) {
@@ -406,7 +417,7 @@ public final class DownloadHistory {
     return FILTER_OTHER;
   }
 
-  /** v1.3.18: number of download filter chip keys (9 — 전체 · 성공 · HTTP 403 · HTTP 5xx · 시간 초과 · 체크섬 불일치 · 체크섬 파일 손상 · 저장 공간 부족 · 그 밖의 실패). */
+  /** v1.3.18 · v1.3.22: number of download filter chip keys (10 — 전체 · 성공 · HTTP 403 · HTTP 5xx · 시간 초과 · 체크섬 불일치 · 체크섬 파일 손상 · 저장 공간 부족 · TLS · 그 밖의 실패). */
   public static int filterCount() {
     return FILTER_KEYS.length;
   }
@@ -416,7 +427,7 @@ public final class DownloadHistory {
     return index < 0 || index >= FILTER_KEYS.length ? "" : FILTER_KEYS[index];
   }
 
-  /** v1.3.18: true only for one of the nine exact filter keys (a legacy v1.3.16 "fail" is not one). */
+  /** v1.3.18 · v1.3.22: true only for one of the ten exact filter keys (a legacy v1.3.16 "fail" is not one). */
   public static boolean isFilterKey(String key) {
     if (key == null) return false;
     for (String k : FILTER_KEYS) if (k.equals(key)) return true;
@@ -434,7 +445,7 @@ public final class DownloadHistory {
   }
 
   /**
-   * v1.3.21 (PadCTS v1.3.23 parity): true when {@code raw} is exactly one of the nine
+   * v1.3.21 (PadCTS v1.3.23 parity): true when {@code raw} is exactly one of the ten
    * download-filter keys within {@link #MAX_FILTER_CHARS} — no trimming, no legacy "fail".
    */
   public static boolean isValidFilter(String raw) {
@@ -468,7 +479,7 @@ public final class DownloadHistory {
 
   /**
    * v1.3.17 · v1.3.18: localized filter chip label — 전체 · 성공 · HTTP 403 · HTTP 5xx · 시간 초과 ·
-   * 체크섬 불일치 · 체크섬 파일 손상 · 저장 공간 부족 · 그 밖의 실패. The two short chips reuse the
+   * 체크섬 불일치 · 체크섬 파일 손상 · 저장 공간 부족 · TLS · 그 밖의 실패. The two short chips reuse the
    * check-history labels.
    */
   public static String filterLabel(String filter) {
@@ -480,8 +491,28 @@ public final class DownloadHistory {
     if (FILTER_CHECKSUM.equals(f)) return Lang.t("update_dl_class_checksum");
     if (FILTER_SHA_ASSET.equals(f)) return Lang.t("update_dl_class_sha_asset");
     if (FILTER_SPACE.equals(f)) return Lang.t("update_dl_class_space");
+    if (FILTER_TLS.equals(f)) return Lang.t("update_dl_class_tls");
     if (FILTER_OTHER.equals(f)) return Lang.t("update_dl_class_other");
     return Lang.t("update_filter_all");
+  }
+
+  /**
+   * v1.3.22 (SmoothOS v0.6.3 · PadRemote v0.1.41 parity): the download filter chip to select after
+   * a tap — tapping the already-selected failure-class chip clears it back to 전체, any other
+   * tap selects the tapped chip as it is (전체 · 성공 keep their own plain selection).
+   */
+  public static String toggleSelection(String current, String tapped) {
+    String cur = normalizeFilter(current);
+    String t = normalizeFilter(tapped);
+    boolean classKey = false;
+    for (int i = 2; i < FILTER_KEYS.length; i++) {
+      if (FILTER_KEYS[i].equals(t)) {
+        classKey = true;
+        break;
+      }
+    }
+    if (classKey && t.equals(cur)) return FILTER_ALL;
+    return t;
   }
 
   /**
@@ -558,10 +589,12 @@ public final class DownloadHistory {
   /**
    * v1.3.21 (SmoothOS v0.6.2 · PadRemote v0.1.40 parity): the [기록 요약] filter shortcut button
    * label — {@code 다운로드 · HTTP 5xx 1} — the same class name and count badge as the download
-   * chips.
+   * chips. v1.3.22 audit (PadCTS v1.3.24 parity): only a failure-class filter gets a shortcut
+   * label — 전체 · 성공 · unknown values return "".
    */
   public static String filterShortcutLabel(String filter, List<Record> records) {
     String f = normalizeFilter(filter);
+    if (FILTER_ALL.equals(f) || FILTER_OK.equals(f)) return "";
     return Lang.f("update_filter_shortcut_dl", chipLabel(f, records));
   }
 
@@ -978,10 +1011,16 @@ public final class DownloadHistory {
     if (records != null) {
       for (Record r : records) {
         if (r == null) continue;
+        // v1.3.22 audit (PayCal v0.6.9 · PadGuard v0.3.14 parity): an unknown result code is not a
+        // valid outcome — it is skipped before the newest-10 window is counted, the same way
+        // validCount · failureCount · filter · statsLine · trendLine · countsLine and
+        // recordsSummary already skip it (before, an unknown record took a window slot here and
+        // the failure count disagreed with failureCount and the per-class chips).
+        String res = normalizeResult(r.result);
+        if (res.isEmpty()) continue;
         if (seen >= MAX_RECORDS) break;
         seen++;
-        String res = normalizeResult(r.result);
-        if (res.isEmpty() || RESULT_OK.equals(res) || "canceled".equals(res)) continue;
+        if (RESULT_OK.equals(res) || "canceled".equals(res)) continue;
         failures++;
       }
     }
@@ -1164,6 +1203,18 @@ public final class DownloadHistory {
   public static String clearUndoBody(int count) {
     if (count <= 0) return "";
     return Lang.f("update_dl_undo_body", count);
+  }
+
+  /**
+   * v1.3.22 (PadGuard v0.3.14 · PadCTS v1.3.24 · PayCal v0.6.9 parity): true when a recreated
+   * screen may re-show the [되돌리기] confirmation for the remembered download stash — the stash
+   * still holds records, its count is positive, and no new download record filled the stored
+   * history in between. The same condition the undo itself enforces.
+   */
+  public static boolean canUndo(String stashRaw, int count, String storedRaw) {
+    if (stashRaw == null || stashRaw.isEmpty() || count <= 0) return false;
+    // Same condition the undo itself enforces: the stored history parses to no records.
+    return storedRaw == null || parse(storedRaw).isEmpty();
   }
 
   /** Reads the stored download records (newest first, at most 10). A damaged value is an empty list. */
