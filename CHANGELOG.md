@@ -15,7 +15,7 @@ PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다�
 - 버전: `v1.3.18` (`versionName="1.3.18"`, `versionCode="62"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.3.17`→`PadFont/1.3.18` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
 - APK: `PadFont-1.3.18.apk` · 643,198 bytes = 643.20 KB = 0.64 MB · SHA-256 `92302222cc1f74c5d46f8c237a9f60c6515047922d1a659a3bd2540c5abea7c0`.
 - 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 566 · Lang 5,233 · Guide 733 · AppUpdater+manifest 1,009 · UI model 2,106 · SliderTouchTest 49 · CompareSample 405 · PrefsBackup 26 · font.sh 32 · CI 도우미 1,502 = 11,661체크 (v1.3.17 11,488 → +173).
-- 릴리스 노트: [docs/releases/v1.3.18.md](docs/releases/v1.3.18.md) · 라이브 검증은 릴리스 직후 기록.
+- 릴리스 노트: [docs/releases/v1.3.18.md](docs/releases/v1.3.18.md) · GitHub `Latest` 릴리스 id `503397424`, 라이브 검증: 실제 302 `Location` 951자·다운로드 643,198 B·153 ms·재시도 0회·SHA 일치(`92302222…5abea7c0`)·TalkBack 버킷 11단계(0~10)·진행 줄 `50% · 328 KB / 643 KB`·중간 표본 2초 경과 `남은 시간 약 4초`·`failureClassOf` HTTP 5xx/그 밖의 실패 포함 9분류·칩 `전체 3 | 성공 1 | HTTP 403 0 | HTTP 5xx 1 | 시간 초과 0 | 체크섬 불일치 0 | 체크섬 파일 손상 0 | 저장 공간 부족 0 | 그 밖의 실패 1`·`trendLine` 상승·하락·유지·`checkTrendLine` 이전 4건 50% → 최신 100%·`SignerCache` hits=2 misses=1·`PendingMetaCache` hits=2 misses=1·백업 38키(`http5xx`·`other` 허용, `fail` 거부)·12인자 진단 668자.
 
 ## v1.3.17 (2026-12-30) — 다운로드 실패 분류별 필터 칩·건수 배지 · 최근 실패만 `[다시 다운로드]` · 기록 화면 상태 백업 · 성공 상세 서명 키 줄 · 서명 지문/상태 캐시 감사 수정 (정식)
 
