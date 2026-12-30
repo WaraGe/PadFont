@@ -1193,6 +1193,33 @@ public final class UpdateHistory {
     return sb.toString();
   }
 
+  /**
+   * v1.3.24 (PadGuard v0.3.16 · PadRemote v0.1.43 parity — [기록 요약] counts line compression):
+   * the compact check counts line for the [기록 요약] dialog — {@code 성공 3 · 실패 2} without the
+   * per-reason breakdown. The failure-class line right under it already names every class, so
+   * repeating long reason labels only padded the summary. The card and the share text keep
+   * {@link #summaryLine(List)}. Counts only the newest {@link #MAX_RECORDS} (10) records and
+   * skips null entries; "" when there is no valid record.
+   */
+  public static String summaryCountsLine(List<Record> records) {
+    if (records == null || records.isEmpty()) return "";
+    int ok = 0;
+    int fail = 0;
+    int seen = 0;
+    for (Record r : records) {
+      if (r == null) continue;
+      if (seen >= MAX_RECORDS) break;
+      seen++;
+      if (r.ok) {
+        ok++;
+      } else {
+        fail++;
+      }
+    }
+    if (ok + fail == 0) return "";
+    return Lang.f("update_hist_summary", ok, fail);
+  }
+
   // ---------------------------------------------------------------- v1.3.16 record compression + summary
 
   /**
@@ -1396,6 +1423,12 @@ public final class UpdateHistory {
         String fs = cleanLine(filterStateLine(checkFilter, checks));
         if (!fs.isEmpty()) sb.append('\n').append(fs);
       }
+      // v1.3.24 (PadGuard v0.3.16 · PadRemote v0.1.43 parity): the compact counts line — no
+      // per-reason listing in the summary dialog (the failure-class line names every class).
+      String checkCounts = cleanLine(summaryCountsLine(checks));
+      if (!checkCounts.isEmpty()) {
+        sb.append('\n').append(Lang.f("update_summary_counts", checkCounts));
+      }
       Record fail = newestFailure(checks);
       sb.append('\n')
           .append(
@@ -1418,6 +1451,12 @@ public final class UpdateHistory {
       if (downloadFilter != null) {
         String dfs = cleanLine(DownloadHistory.filterStateLine(downloadFilter, downloads));
         if (!dfs.isEmpty()) sb.append('\n').append(dfs);
+      }
+      // v1.3.24 (PadGuard v0.3.16 · PadRemote v0.1.43 parity): the compact download counts line —
+      // 성공 · 취소 · 실패 only, without the per-reason breakdown.
+      String dlCounts = cleanLine(DownloadHistory.summaryCountsLine(downloads));
+      if (!dlCounts.isEmpty()) {
+        sb.append('\n').append(Lang.f("update_summary_counts", dlCounts));
       }
       String dlFail = DownloadHistory.newestFailureLabel(downloads);
       sb.append('\n')
@@ -1583,6 +1622,49 @@ public final class UpdateHistory {
       List<String> downloadLines,
       String downloadStatsLine,
       String downloadCountsLine) {
+    return diagnostics(
+        appVersion,
+        lastLine,
+        latestLine,
+        apkSizeLine,
+        pendingLine,
+        installedFp,
+        historyLines,
+        filterStatsLine,
+        collapseLine,
+        downloadLines,
+        downloadStatsLine,
+        downloadCountsLine,
+        "",
+        "",
+        "");
+  }
+
+  /**
+   * v1.3.24 (PadGuard v0.3.15 · NextStop v0.1.42 candidate parity): the same report with the
+   * waiting APK's manifest info line ({@code 대기 APK 정보 · versionCode 67 · minSdk 28},
+   * {@link DownloadHistory#pendingMetaInfoLine(long, int)}), its pre-install notice
+   * ({@link #pendingCompatNotice(int, long, int, long)}) and the storage-cleanup line
+   * ({@code 저장 공간 정리 · 받아 둔 업데이트 파일 …}, {@code UpdateStorage#spaceLine}) added as
+   * their own lines right after "받아 둔 업데이트" (before the download block). Each is cleaned
+   * to one line and skipped when empty, so the 13-argument report is unchanged.
+   */
+  public static String diagnostics(
+      String appVersion,
+      String lastLine,
+      String latestLine,
+      String apkSizeLine,
+      String pendingLine,
+      String installedFp,
+      List<String> historyLines,
+      String filterStatsLine,
+      String collapseLine,
+      List<String> downloadLines,
+      String downloadStatsLine,
+      String downloadCountsLine,
+      String pendingMetaInfoLine,
+      String pendingCompatNotice,
+      String storageLine) {
     return buildDiagnostics(
         appVersion,
         lastLine,
@@ -1596,7 +1678,10 @@ public final class UpdateHistory {
         "",
         downloadLines,
         downloadStatsLine,
-        downloadCountsLine);
+        downloadCountsLine,
+        pendingMetaInfoLine,
+        pendingCompatNotice,
+        storageLine);
   }
 
   private static String buildDiagnostics(
@@ -1613,6 +1698,42 @@ public final class UpdateHistory {
       List<String> downloadLines,
       String downloadStatsLine,
       String downloadCountsLine) {
+    return buildDiagnostics(
+        appVersion,
+        lastLine,
+        latestLine,
+        apkSizeLine,
+        pendingLine,
+        installedFp,
+        historyLines,
+        filterStatsLine,
+        collapseLine,
+        lastDownloadLine,
+        downloadLines,
+        downloadStatsLine,
+        downloadCountsLine,
+        "",
+        "",
+        "");
+  }
+
+  private static String buildDiagnostics(
+      String appVersion,
+      String lastLine,
+      String latestLine,
+      String apkSizeLine,
+      String pendingLine,
+      String installedFp,
+      List<String> historyLines,
+      String filterStatsLine,
+      String collapseLine,
+      String lastDownloadLine,
+      List<String> downloadLines,
+      String downloadStatsLine,
+      String downloadCountsLine,
+      String pendingMetaInfoLine,
+      String pendingCompatNotice,
+      String storageLine) {
     StringBuilder sb = new StringBuilder();
     sb.append(Lang.t("update_diag_title"));
     appendReportLine(sb, "update_diag_app", appVersion);
@@ -1620,6 +1741,10 @@ public final class UpdateHistory {
     appendReportLine(sb, "update_diag_latest", latestLine);
     appendReportLine(sb, "update_diag_apk_size", apkSizeLine);
     appendReportLine(sb, "update_diag_pending", pendingLine);
+    // v1.3.24: the waiting APK's own metadata · compatibility notice · storage cleanup line.
+    appendRawLine(sb, pendingMetaInfoLine);
+    appendRawLine(sb, pendingCompatNotice);
+    appendRawLine(sb, storageLine);
     appendReportLine(sb, "update_diag_last_download", lastDownloadLine);
     appendDownloadLines(sb, downloadLines);
     appendReportLine(sb, "update_diag_dl_stats", downloadStatsLine);
@@ -1667,6 +1792,13 @@ public final class UpdateHistory {
     String clean = cleanLine(value);
     if (clean.isEmpty()) return;
     sb.append('\n').append(Lang.t(labelKey)).append(": ").append(clean);
+  }
+
+  /** v1.3.24: appends one already-labelled line (pending APK info · notice · storage line) cleaned to one line. */
+  private static void appendRawLine(StringBuilder sb, String value) {
+    String clean = cleanLine(value);
+    if (clean.isEmpty()) return;
+    sb.append('\n').append(clean);
   }
 
   /** Surrogate-safe length cap of the whole diagnostics report ({@link #MAX_REPORT_CHARS}). */

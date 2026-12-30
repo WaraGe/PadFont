@@ -44,7 +44,7 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.3.23".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.23");
+    check("PadFont/1.3.24".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.24");
     // v1.1.9: only a manual check / check-then-install shows the busy state (busy line +
     // disabled update buttons); the silent daily auto check must not touch the UI state.
     check(!AppUpdater.checkShowsBusy(false, false),
@@ -281,7 +281,7 @@ public final class AppUpdaterTest {
     // ---- 6. Static source checks: timeouts, User-Agent, no cleartext ----
     String updaterSrc = read("src/dev/warage/padfont/AppUpdater.java");
     for (String needle : new String[] {
-      "https://api.github.com/repos/", "PadFont/1.3.23", "setConnectTimeout(connectTimeoutMs)",
+      "https://api.github.com/repos/", "PadFont/1.3.24", "setConnectTimeout(connectTimeoutMs)",
       "setReadTimeout(readTimeoutMs)", "MessageDigest.getInstance(\"SHA-256\")",
       "setRequestProperty(\"User-Agent\", USER_AGENT)", "MAX_NOTES_LINES = 6", "TIMEOUT_MS = 8000"
     }) {
@@ -826,8 +826,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.3.23\""), "manifest versionName 1.3.23");
-    check(manifest.contains("android:versionCode=\"67\""), "manifest versionCode 67");
+    check(manifest.contains("android:versionName=\"1.3.24\""), "manifest versionName 1.3.24");
+    check(manifest.contains("android:versionCode=\"68\""), "manifest versionCode 68");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");
@@ -1383,7 +1383,7 @@ public final class AppUpdaterTest {
             && updaterV134.contains("public static long cleanAssetSize(long size)")
             && updaterV134.contains("this.size = cleanAssetSize(size);")
             && updaterV134.contains("this.apkSize = cleanAssetSize(apkSize);")
-            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.23\";"),
+            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.24\";"),
         "v1.3.4: AppUpdater source applies cleanAssetSize to Asset and Release.apkSize and carries the current 1.3.15 User-Agent");
 
     // ---- v1.3.5: release-path asset binding (SmoothOS v0.4.5 · PadRemote v0.1.24 · PadCTS v1.3.6) ----
@@ -2643,7 +2643,7 @@ public final class AppUpdaterTest {
     String updaterV139 = read("src/dev/warage/padfont/AppUpdater.java");
     String updateCheckV139 = read("src/dev/warage/padfont/UpdateCheck.java");
     String historyV139 = read("src/dev/warage/padfont/UpdateHistory.java");
-    check(updaterV139.contains("USER_AGENT = \"PadFont/1.3.23\";")
+    check(updaterV139.contains("USER_AGENT = \"PadFont/1.3.24\";")
             && updaterV139.contains("interface RetryListener {")
             && updaterV139.contains("void onRetry(int retry, int totalRetries);")
             && updaterV139.contains("public static long downloadToFile(String url, File dst, RetryListener listener)")
@@ -4361,7 +4361,7 @@ public final class AppUpdaterTest {
             && updSrcV1315.contains("public static boolean isSymlink(File f) {")
             && updSrcV1315.contains("static boolean isRegularNoFollow(File f) {")
             && updSrcV1315.contains("return Long.valueOf(Long.parseLong(token));")
-            && updSrcV1315.contains("USER_AGENT = \"PadFont/1.3.23\";"),
+            && updSrcV1315.contains("USER_AGENT = \"PadFont/1.3.24\";"),
         "v1.3.15 source: AppUpdater deletes only the link for a symbolic pending file, keeps directories, and the JSON parser preserves integer literals as Long");
 
 
@@ -4523,18 +4523,21 @@ public final class AppUpdaterTest {
             && "PadFont 1.3.16 업데이트 기록 요약".equals(UpdateHistory.summaryShareSubject("v1.3.16")),
         "v1.3.16 summary dialog: title and share subject (a leading v is dropped)");
     String summaryBodyV1316 = UpdateHistory.summaryDialogBody(checksV1316, dlsV1316);
-    check("확인 기록 · 최근 5건 중 성공 3건 (60%)".equals(summaryBodyV1316.split("\n")[0])
-            && "최신 확인 실패 · 시간 초과 (16초 예산)".equals(summaryBodyV1316.split("\n")[2])
-            && "확인 실패 분류 · HTTP 403 1 · 시간 초과 1".equals(summaryBodyV1316.split("\n")[3])
+    String[] summaryLinesV1316 = summaryBodyV1316.split("\n");
+    check("확인 기록 · 최근 5건 중 성공 3건 (60%)".equals(summaryLinesV1316[0])
+            && "건수 · 성공 3 · 실패 2".equals(summaryLinesV1316[2])
+            && "최신 확인 실패 · 시간 초과 (16초 예산)".equals(summaryLinesV1316[3])
+            && "확인 실패 분류 · HTTP 403 1 · 시간 초과 1".equals(summaryLinesV1316[4])
             && summaryBodyV1316.contains("\n\n다운로드 기록 · 최근 3건 중 성공 1건 (33%) · 평균 159 ms")
+            && summaryBodyV1316.contains("\n건수 · 성공 1 · 취소 1 · 실패 1")
             && summaryBodyV1316.endsWith(
                 "\n최신 다운로드 실패 · 체크섬 파일 손상\n다운로드 실패 분류 · 체크섬 파일 손상 1"),
-        "v1.3.16 · v1.3.20 summary dialog body: check rate · newest check failure · class counts, then download stats · newest download failure · class counts (v1.3.18 trend line under each stats line)");
+        "v1.3.16 · v1.3.20 · v1.3.24 summary dialog body: check rate · compact counts · newest check failure · class counts, then download stats · compact counts · newest download failure · class counts (v1.3.18 trend line under each stats line)");
     check("확인 기록 · 없음\n\n다운로드 기록 · 없음".equals(UpdateHistory.summaryDialogBody(null, null))
             && UpdateHistory.summaryDialogBody(
                     Arrays.asList(new UpdateHistory.Record(true, t0V1316, "")), null)
-                .startsWith("확인 기록 · 최근 1건 중 성공 1건 (100%)\n최신 확인 실패 · 없음"),
-        "v1.3.16 summary dialog body: a missing side or a side without failures says 없음 honestly");
+                .startsWith("확인 기록 · 최근 1건 중 성공 1건 (100%)\n건수 · 성공 1 · 실패 0\n최신 확인 실패 · 없음"),
+        "v1.3.16 · v1.3.24 summary dialog body: a missing side or a side without failures says 없음 honestly; the compact counts line sits under the stats line");
 
     // ---- v1.3.16 G. download-history newest failure label (PayCal v0.6.3) ----
     // v1.3.17: the 전체/성공/실패 3-chip filter was widened to failure-class filters — the
@@ -4979,9 +4982,10 @@ public final class AppUpdaterTest {
     String[] trendLinesV1318 = trendBodyV1318.split("\n");
     check(trendBodyV1318.startsWith("확인 기록 · 최근 3건 중 성공 2건 (67%)\n")
             && trendLinesV1318[1].equals("확인 성공률 추세 · 이전 2건 50% → 최신 1건 100% (상승)")
-            && trendLinesV1318[2].equals("최신 확인 실패 · 시간 초과 (16초 예산)")
+            && trendLinesV1318[2].equals("건수 · 성공 2 · 실패 1")
+            && trendLinesV1318[3].equals("최신 확인 실패 · 시간 초과 (16초 예산)")
             && trendBodyV1318.contains("\n\n다운로드 기록 · 최근 3건 중 성공 1건 (33%) · 평균 200 ms\n")
-            && trendBodyV1318.contains("\n성공률 추세 · 이전 2건 0% → 최신 1건 100% (상승)\n최신 다운로드 실패 · 시간 초과 (16초 예산)")
+            && trendBodyV1318.contains("\n성공률 추세 · 이전 2건 0% → 최신 1건 100% (상승)\n건수 · 성공 1 · 취소 0 · 실패 2\n최신 다운로드 실패 · 시간 초과 (16초 예산)")
             && "".equals(UpdateHistory.checkTrendLine(Arrays.asList(
                     new UpdateHistory.Record(true, t0V1318, "", 100L), null))),
         "v1.3.18 summaryDialogBody: the trend line sits right under each side's stats line and above its newest failure; a side with one record gets no trend line");
@@ -5175,7 +5179,7 @@ public final class AppUpdaterTest {
             && !methodBody(mainV1318, "private AppUpdater.PendingMeta pendingMeta(\n      android.content.pm.PackageInfo archive, long sizeBytes)")
                 .contains("getPackageArchiveInfo")
             && mainV1318.contains("private static final AppUpdater.PendingMetaCache pendingMetaCache =\n      new AppUpdater.PendingMetaCache();")
-            && countOf(mainV1318, "pendingMetaCache.clear();") == 3,
+            && countOf(mainV1318, "pendingMetaCache.clear();") == 4,
         "v1.3.18 archive read: refreshPendingSummary reuses signer and meta caches and, on a miss, reads the archive ONCE (readPendingArchive) — fingerprint, signer state and metadata derive from that single PackageInfo; the cache is cleared with the digest/signer caches");
     check(progressV1318.contains("UpdateProgress.progressBody(p.done, p.total, UPDATE_ETA_WINDOW, elapsedNow)")
             && progressV1318.contains("long elapsedNow = start == 0L ? 0L : UpdateProgress.elapsedMs(start, System.nanoTime());")
@@ -5221,6 +5225,9 @@ public final class AppUpdaterTest {
 
     // v1.3.23 section runs in its own method (keeps main() under the 64 KB bytecode limit).
     v1323Tests();
+
+    // v1.3.24 section runs in its own method (keeps main() under the 64 KB bytecode limit).
+    v1324Tests();
 
     System.out.println("PASS: AppUpdater + manifest JVM tests (" + checks + " checks)");
   }
@@ -5527,7 +5534,7 @@ public final class AppUpdaterTest {
             && refreshV1319.contains("final boolean installHit = pendingInstallCache.matches(apk);")
             && refreshV1319.contains("if (!installHit && archive != null) {")
             && refreshV1319.contains("pendingInstallCache.store(apk, archive.install);")
-            && countOf(mainV1319b, "pendingInstallCache.clear();") == 3
+            && countOf(mainV1319b, "pendingInstallCache.clear();") == 4
             && mainV1319b.contains("private static final AppUpdater.InstallArchiveCache pendingInstallCache =\n      new AppUpdater.InstallArchiveCache();"),
         "v1.3.19 installCompatibility archive sharing: the only two getPackageArchiveInfo calls live in readPendingArchive; installCompatibility reuses the InstallArchive cache or that single read (no third read), and refreshPendingSummary fills/clears the same cache");
 
@@ -6831,6 +6838,138 @@ public final class AppUpdaterTest {
         "v1.3.23 Korean/English wording of the blocked CTA and the storage caption; translations differ per language");
 
     System.out.println("PASS: AppUpdater v1.3.23 checks (" + checks + ")");
+  }
+
+  private static void v1324Tests() throws Exception {
+    // ==================================================================== v1.3.24
+    long at24 = 1_790_030_000_000L;
+    // ---- v1.3.24 A. [기록 요약] compact counts lines (PadGuard v0.3.16 · PadRemote v0.1.43 parity) ----
+    UpdateHistory.Record cOk24 = new UpdateHistory.Record(true, at24, "", 90L);
+    UpdateHistory.Record cTimeout24 = new UpdateHistory.Record(false, at24 - 1L, "timed out", 16000L);
+    UpdateHistory.Record c40324 = new UpdateHistory.Record(false, at24 - 2L, "HTTP 403 rate limit", 80L);
+    List<UpdateHistory.Record> c3_24 = Arrays.asList(cOk24, cTimeout24, c40324);
+    check("성공 1 · 실패 2".equals(UpdateHistory.summaryCountsLine(c3_24))
+            && "성공 3 · 실패 0".equals(UpdateHistory.summaryCountsLine(Arrays.asList(cOk24, cOk24, cOk24)))
+            && "".equals(UpdateHistory.summaryCountsLine(null))
+            && "".equals(UpdateHistory.summaryCountsLine(new ArrayList<UpdateHistory.Record>()))
+            && "".equals(UpdateHistory.summaryCountsLine(Arrays.asList((UpdateHistory.Record) null)))
+            && !UpdateHistory.summaryCountsLine(c3_24).contains("\u00d7")
+            && !UpdateHistory.summaryCountsLine(c3_24).contains("HTTP")
+            && UpdateHistory.summaryLine(c3_24).contains("\u00d7"),
+        "v1.3.24 UpdateHistory.summaryCountsLine: compact 성공 N · 실패 M without per-reason labels; null / empty → \"\"; the card summaryLine keeps the detailed reasons");
+    List<UpdateHistory.Record> c12_24 = new ArrayList<>();
+    for (int i = 0; i < 12; i++) {
+      c12_24.add(new UpdateHistory.Record(i % 3 == 0, at24 - i, i % 3 == 0 ? "" : "HTTP 503", 10L));
+    }
+    check("성공 4 · 실패 6".equals(UpdateHistory.summaryCountsLine(c12_24)),
+        "v1.3.24 UpdateHistory.summaryCountsLine: counts only the newest 10 records (12 records → 4 OK · 6 failed)");
+    DownloadHistory.Record dOk24 = new DownloadHistory.Record("ok", at24, 100L, "PadFont-1.3.24.apk", "");
+    DownloadHistory.Record dCancel24 = new DownloadHistory.Record("canceled", at24 - 1L, 50L, "", "interrupted");
+    DownloadHistory.Record dSha24 = new DownloadHistory.Record("sha", at24 - 2L, 110L, "", "SHA-256 mismatch");
+    DownloadHistory.Record dSpace24 = new DownloadHistory.Record("space", at24 - 3L, 30L, "", "space");
+    List<DownloadHistory.Record> d4_24 = Arrays.asList(dOk24, dCancel24, dSha24, dSpace24);
+    check("성공 1 · 취소 1 · 실패 2".equals(DownloadHistory.summaryCountsLine(d4_24))
+            && "".equals(DownloadHistory.summaryCountsLine(null))
+            && "".equals(DownloadHistory.summaryCountsLine(new ArrayList<DownloadHistory.Record>()))
+            && "".equals(DownloadHistory.summaryCountsLine(Arrays.asList((DownloadHistory.Record) null)))
+            && !DownloadHistory.summaryCountsLine(d4_24).contains("\u00d7")
+            && DownloadHistory.countsLine(d4_24).startsWith("성공 1 · 취소 1 · 실패 2")
+            && DownloadHistory.countsLine(d4_24).contains("\u00d7"),
+        "v1.3.24 DownloadHistory.summaryCountsLine: compact 성공 · 취소 · 실패 without the per-reason breakdown; the card/share countsLine keeps the detailed reasons");
+    DownloadHistory.Record dBogus24 = new DownloadHistory.Record("bogus", at24 - 5L, 10L, "", "");
+    check("성공 1 · 취소 0 · 실패 0".equals(DownloadHistory.summaryCountsLine(Arrays.asList(dBogus24, dOk24))),
+        "v1.3.24 DownloadHistory.summaryCountsLine: an unknown result code is skipped (never counted as a failure)");
+    List<DownloadHistory.Record> d12_24 = new ArrayList<>();
+    for (int i = 0; i < 12; i++) {
+      d12_24.add(new DownloadHistory.Record(i % 4 == 0 ? "ok" : "failed", at24 - i, 10L, "", i % 4 == 0 ? "" : "HTTP 503"));
+    }
+    check("성공 3 · 취소 0 · 실패 7".equals(DownloadHistory.summaryCountsLine(d12_24)),
+        "v1.3.24 DownloadHistory.summaryCountsLine: counts only the newest 10 valid records (12 records → 3 OK · 7 failed)");
+    String body24 = UpdateHistory.summaryDialogBody(c3_24, d4_24);
+    check(body24.contains("\n건수 · 성공 1 · 실패 2\n")
+            && body24.contains("\n건수 · 성공 1 · 취소 1 · 실패 2\n")
+            && !body24.contains("\u00d7")
+            && body24.indexOf("건수 · 성공 1 · 실패 2") < body24.indexOf("최신 확인 실패 · 시간 초과 (16초 예산)")
+            && body24.indexOf("건수 · 성공 1 · 취소 1 · 실패 2") < body24.indexOf("최신 다운로드 실패 · "),
+        "v1.3.24 [기록 요약]: both sides carry the compact 건수 line under the stats line and above the newest failure — no per-reason ×N listing anywhere");
+    String body4x24 = UpdateHistory.summaryDialogBody(c3_24, d4_24, "5xx", "http5xx");
+    check(body4x24.indexOf("\n필터 선택: HTTP 5xx 0\n건수 · 성공 1 · 실패 2\n") >= 0
+            && body4x24.indexOf("\n필터 선택: HTTP 5xx 0\n건수 · 성공 1 · 취소 1 · 실패 2\n") >= 0,
+        "v1.3.24 [기록 요약] 4-arg: the compact counts line sits right under the selected-filter line");
+    for (String code : Lang.CODES) {
+      String v = Lang.t(code, "update_summary_counts");
+      check(Lang.hasKey("update_summary_counts") && !v.trim().isEmpty() && !v.equals("update_summary_counts")
+              && Lang.format(code, "update_summary_counts", "성공 1 · 실패 2").contains("성공 1 · 실패 2"),
+          "v1.3.24 Lang (" + code + "): update_summary_counts exists and substitutes the compact counts line");
+    }
+    check("건수 · 성공 3 · 실패 2".equals(Lang.format("ko", "update_summary_counts", "성공 3 · 실패 2"))
+            && "Counts · 3 OK · 2 failed".equals(Lang.format("en", "update_summary_counts", "3 OK · 2 failed")),
+        "v1.3.24 Korean/English wording of update_summary_counts");
+
+    // ---- v1.3.24 B. installed-state cache lifecycle (SmoothOS v0.6.5 parity) ----
+    check("68|1799000000000".equals(InstallCheck.installedStamp(68, 1_799_000_000_000L))
+            && "0|5".equals(InstallCheck.installedStamp(0, 5))
+            && "68|0".equals(InstallCheck.installedStamp(68, 0))
+            && "68|0".equals(InstallCheck.installedStamp(68, -7))
+            && "0|5".equals(InstallCheck.installedStamp(-3, 5))
+            && "".equals(InstallCheck.installedStamp(0, 0))
+            && "".equals(InstallCheck.installedStamp(-1, -5)),
+        "v1.3.24 InstallCheck.installedStamp: \"versionCode|lastUpdateTime\" with unknown/negative parts clamped to 0; both unknown → \"\"");
+    check(!InstallCheck.installedStateStale("", "68|100")
+            && !InstallCheck.installedStateStale(null, "68|100")
+            && !InstallCheck.installedStateStale("68|100", "")
+            && !InstallCheck.installedStateStale("68|100", null)
+            && !InstallCheck.installedStateStale("68|100", "68|100")
+            && !InstallCheck.installedStateStale("", "")
+            && InstallCheck.installedStateStale("68|100", "68|101")
+            && InstallCheck.installedStateStale("67|100", "68|100")
+            && InstallCheck.installedStateStale("68|100", "67|100"),
+        "v1.3.24 InstallCheck.installedStateStale: a cold cache or unreadable stamp never drops anything; only two known, different stamps are stale");
+
+    // ---- v1.3.24 C. diagnostics report adds pending APK info · compatibility notice · storage line ----
+    String metaLine24 = DownloadHistory.pendingMetaInfoLine(68, 28);
+    String compatLine24 = UpdateHistory.pendingCompatNotice(28, 68, 33, 68);
+    String storageLine24 =
+        UpdateStorage.spaceLine(true, 692050L, 3, 1500L);
+    String diag15_24 = UpdateHistory.diagnostics(
+        "1.3.24", "마지막 확인", "v1.3.24 · 최신", "690 KB", "PadFont-1.3.24.apk", "408e290b\u2026fd239d",
+        Arrays.asList("성공 · 12-30 18:00"), "성공률 100%", "접힘 · 1건 표시",
+        Arrays.asList("성공 · 12-30 18:00 · PadFont-1.3.24.apk"), "최근 1건 중 성공 1건 (100%)", "성공 1 · 취소 0 · 실패 0",
+        metaLine24, compatLine24, storageLine24);
+    int p24 = diag15_24.indexOf("\n받아 둔 업데이트: PadFont-1.3.24.apk\n");
+    int m24 = diag15_24.indexOf("\n" + metaLine24 + "\n");
+    int k24 = diag15_24.indexOf("\n" + compatLine24 + "\n");
+    int s24 = diag15_24.indexOf("\n" + storageLine24 + "\n");
+    int d24 = diag15_24.indexOf("\n다운로드 기록 (최근 1건):");
+    check(p24 >= 0 && m24 > p24 && k24 > m24 && s24 > k24 && d24 > s24
+            && metaLine24.startsWith("대기 APK 정보 · versionCode 68")
+            && compatLine24.contains("versionCode") && storageLine24.startsWith("저장 공간 정리 · "),
+        "v1.3.24 diagnostics 15-arg: waiting APK info · compatibility notice · storage cleanup line sit in that order right after 받아 둔 업데이트 and before the download block");
+    String diag13_24 = UpdateHistory.diagnostics(
+        "1.3.24", "마지막 확인", "v1.3.24 · 최신", "690 KB", "PadFont-1.3.24.apk", "fp", null,
+        "성공률 100%", "접힘 · 1건 표시", null, "최근 1건 중 성공 1건 (100%)", "성공 1 · 취소 0 · 실패 0");
+    String diag15Empty24 = UpdateHistory.diagnostics(
+        "1.3.24", "마지막 확인", "v1.3.24 · 최신", "690 KB", "PadFont-1.3.24.apk", "fp", null,
+        "성공률 100%", "접힘 · 1건 표시", null, "최근 1건 중 성공 1건 (100%)", "성공 1 · 취소 0 · 실패 0",
+        "", "   ", null);
+    check(diag13_24.equals(diag15Empty24)
+            && !diag13_24.contains("대기 APK 정보")
+            && !diag13_24.contains("저장 공간 정리"),
+        "v1.3.24 diagnostics: empty / blank / null additions keep the 13-argument report unchanged");
+    String diagRaw24 = UpdateHistory.diagnostics(
+        "1.3.24", "", "", "", "", "", null, "", "", null, "", "",
+        "대기 APK 정보 · x\n둘째 줄", "안내\n둘째 줄", "저장 공간 정리 · y\n둘째 줄");
+    check(diagRaw24.contains("\n대기 APK 정보 · x 둘째 줄\n")
+            && diagRaw24.contains("\n안내 둘째 줄\n")
+            && diagRaw24.contains("\n저장 공간 정리 · y 둘째 줄"),
+        "v1.3.24 diagnostics: every added line is cleaned to one line (embedded newlines collapse)");
+    check(UpdateHistory.diagnostics(
+                "1.3.24", "", "", "", "", "", null, "", "", null, "", "",
+                "대기 APK 정보 · " + new String(new char[400]).replace((char) 0, 'x'), "", "")
+            .length() <= UpdateHistory.MAX_REPORT_CHARS,
+        "v1.3.24 diagnostics: the report stays capped at MAX_REPORT_CHARS even with long added lines");
+
+    System.out.println("PASS: AppUpdater v1.3.24 checks (" + checks + ")");
   }
 
   private static void check(boolean ok, String label) {

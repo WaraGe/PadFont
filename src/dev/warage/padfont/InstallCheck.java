@@ -172,4 +172,28 @@ public final class InstallCheck {
   public static boolean isBlocked(String block) {
     return block != null && !block.trim().isEmpty() && !OK.equals(block.trim());
   }
+
+  /**
+   * v1.3.24 (SmoothOS v0.6.5 parity — installed-state cache lifecycle): stamp of the installed
+   * package state the in-memory caches were filled from — "versionCode|lastUpdateTime" (negative
+   * or unknown parts clamp to 0). "" when both are unknown (0), so a failed read never looks like
+   * a new package.
+   */
+  public static String installedStamp(long versionCode, long lastUpdateTime) {
+    if (versionCode <= 0L && lastUpdateTime <= 0L) return "";
+    return Math.max(0L, versionCode) + "|" + Math.max(0L, lastUpdateTime);
+  }
+
+  /**
+   * v1.3.24 (SmoothOS v0.6.5 parity): true when the installed-state caches filled under
+   * {@code cachedStamp} must be dropped because the installed package changed. A cold cache (no
+   * stamp yet) or an unreadable current stamp ("") never drops anything — only a known,
+   * different stamp does.
+   */
+  public static boolean installedStateStale(String cachedStamp, String currentStamp) {
+    String c = cachedStamp == null ? "" : cachedStamp;
+    String n = currentStamp == null ? "" : currentStamp;
+    if (c.isEmpty() || n.isEmpty()) return false;
+    return !c.equals(n);
+  }
 }

@@ -633,6 +633,7 @@ public final class Lang {
       {"update_summary_dl_empty", "다운로드 기록 · 없음", "Download history · none", "下载记录 · 无", "ダウンロード履歴 · なし", "История загрузок · нет", "ประวัติการดาวน์โหลด · ไม่มี"},
       {"update_summary_dl_fail", "최신 다운로드 실패 · %1$s", "Latest download failure · %1$s", "最近下载失败 · %1$s", "最新のダウンロード失敗 · %1$s", "Последняя ошибка загрузки · %1$s", "การดาวน์โหลดล้มเหลวล่าสุด · %1$s"},
       {"update_summary_none", "없음", "None", "无", "なし", "Нет", "ไม่มี"},
+      {"update_summary_counts", "건수 · %1$s", "Counts · %1$s", "数量 · %1$s", "件数 · %1$s", "Счёт · %1$s", "จำนวน · %1$s"},
       {"update_summary_copied_toast", "기록 요약을 복사했어요.", "Records summary copied.", "已复制记录摘要。", "記録要約をコピーしました。", "Сводка записей скопирована.", "คัดลอกสรุปประวัติแล้ว"},
       {"update_summary_share_chooser", "업데이트 기록 요약 공유", "Share update records summary", "分享更新记录摘要", "アップデート記録の要約を共有", "Поделиться сводкой записей обновлений", "แชร์สรุปประวัติการอัปเดต"},
       {"update_dl_class_http_5xx", "HTTP 5xx", "HTTP 5xx", "HTTP 5xx", "HTTP 5xx", "HTTP 5xx", "HTTP 5xx"},

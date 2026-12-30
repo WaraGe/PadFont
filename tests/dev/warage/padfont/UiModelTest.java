@@ -838,9 +838,9 @@ public final class UiModelTest {
 
     // ---- 9. v1.2.8 version + documentation coherence (v1.2.7 history kept) ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.3.23\"")
-            && manifest.contains("android:versionCode=\"67\""),
-        "manifest is v1.3.23 / versionCode 67");
+    check(manifest.contains("android:versionName=\"1.3.24\"")
+            && manifest.contains("android:versionCode=\"68\""),
+        "manifest is v1.3.24 / versionCode 68");
     String changelog = read("CHANGELOG.md");
     check(changelog.contains("## v1.3.8") && changelog.contains("## v1.3.7") && changelog.contains("## v1.3.6") && changelog.contains("## v1.3.5") && changelog.contains("## v1.3.4") && changelog.contains("## v1.3.3") && changelog.contains("## v1.3.2") && changelog.contains("## v1.3.1") && changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
             && changelog.contains("## v1.2.5") && changelog.contains("## v1.2.4")
@@ -2928,7 +2928,7 @@ public final class UiModelTest {
             && diagV1311.contains("UpdateHistory.collapseStateLine(")
             && diagV1311.contains("safeBoolPref(uiPrefs, P_UPDATE_HISTORY_OPEN, false)")
             && diagV1311.contains("DownloadHistory.line(dlRec, formatHistoryTime(dlRec.atMs))")
-            && diagV1311.contains("histLines,\n        filterStats,\n        collapseLine,\n        downloadLines,\n        dlStats,\n        dlCounts);"),
+            && diagV1311.contains("histLines,\n        filterStats,\n        collapseLine,\n        downloadLines,\n        dlStats,\n        dlCounts,\n        diagPendingMeta,\n        diagPendingCompat,\n        storageLine);"),
         "v1.3.11/1.3.14 diagnostics: [진단 복사]/[진단 공유] add the filter stats, collapse state, the stored last download records and their statistics line");
     check(mainV1311.contains("private static final String P_UPDATE_LAST_DL_AT = \"update_last_download_at\";")
             && mainV1311.contains("private static final String P_UPDATE_LAST_DL_RESULT = \"update_last_download_result\";")
@@ -3190,7 +3190,7 @@ public final class UiModelTest {
         "v1.3.12 storage: the worker's guarded prefs edit appends the outcome to the structured download history next to the legacy single keys");
     check(diagV1312.contains("java.util.List<String> downloadLines = new java.util.ArrayList<>();")
             && diagV1312.contains("downloadLines.add(DownloadHistory.line(dlRec, formatHistoryTime(dlRec.atMs)));")
-            && diagV1312.contains("collapseLine,\n        downloadLines,\n        dlStats,\n        dlCounts);")
+            && diagV1312.contains("collapseLine,\n        downloadLines,\n        dlStats,\n        dlCounts,\n        diagPendingMeta,\n        diagPendingCompat,\n        storageLine);")
             && !diagV1312.contains("lastDlLine"),
         "v1.3.12/1.3.14 diagnostics: [진단 복사]/[진단 공유] pass the recent download records and their statistics line as the 12-argument report block");
 
@@ -3492,10 +3492,10 @@ public final class UiModelTest {
             && startV1314.contains("String shaWant = \"\";\n          String shaGot = \"\";"),
         "v1.3.14 sha wiring: only a checksum mismatch reads the received file's SHA-256 and stores the masked expected / actual prefixes with the failure record");
     check(diagV1314.contains("String dlStats = DownloadHistory.statsLine(dlHistory);")
-            && diagV1314.contains("downloadLines,\n        dlStats,\n        dlCounts);")
+            && diagV1314.contains("downloadLines,\n        dlStats,\n        dlCounts,\n        diagPendingMeta,\n        diagPendingCompat,\n        storageLine);")
             && diagV1314.indexOf("DownloadHistory.statsLine(dlHistory)")
-                < diagV1314.indexOf("downloadLines,\n        dlStats,\n        dlCounts);"),
-        "v1.3.14 diagnostics: buildUpdateDiagnostics passes the download statistics line to the 12-argument report");
+                < diagV1314.indexOf("downloadLines,\n        dlStats,\n        dlCounts,\n        diagPendingMeta,\n        diagPendingCompat,\n        storageLine);"),
+        "v1.3.14 · v1.3.24 diagnostics: buildUpdateDiagnostics passes the download statistics and counts lines, then the waiting-APK info · notice · storage lines (15-argument report)");
     String infoXml1314 = read("res/drawable/op_ic_info.xml");
     String closeXml1314 = read("res/drawable/op_ic_close.xml");
     check(infoXml1314.contains("M12,3 A9,9") && infoXml1314.contains("M12,11 V16.5 M12,7.5 V7.6") && infoXml1314.contains("android:strokeWidth=\"2\"")
@@ -3836,7 +3836,7 @@ public final class UiModelTest {
             && detailV1316.contains("if (!pending.isEmpty()) {"),
         "v1.3.16 delete: [파일 지우기] asks first with the file name · decimal size · SHA-256 prefix, refuses a running download and shares UPDATE_DOWNLOAD_LOCK; detail dialogs confirm too and the body is selectable");
     check(diagV1316.contains("String dlCounts = DownloadHistory.countsLine(dlHistory);")
-            && diagV1316.contains("dlStats,\n        dlCounts);")
+            && diagV1316.contains("dlStats,\n        dlCounts,\n        diagPendingMeta,\n        diagPendingCompat,\n        storageLine);")
             && summaryV1316.contains("UpdateHistory.summaryDialogBody(checks, downloads, checkFilter, dlFilter)")
             && summaryV1316.contains("UpdateHistory.summaryDialogTitle()")
             && summaryV1316.contains("body.setTextIsSelectable(true);")
@@ -3978,7 +3978,7 @@ public final class UiModelTest {
             && refreshV1317.contains("pendingDigestCache.clear();")
             && delV1317.contains("pendingSignerCache.clear();")
             && startV1317.contains("pendingSignerCache.clear();")
-            && countOf(mainV1317, "pendingSignerCache.clear();") == 3
+            && countOf(mainV1317, "pendingSignerCache.clear();") == 4
             && mainV1317.contains("private static final AppUpdater.SignerCache pendingSignerCache = new AppUpdater.SignerCache();")
             && mainV1317.contains("private static volatile String installedSignerFingerprintsCache = \"\";")
             && signerV1317.contains("String mineSigners = installedSignerFingerprints();")
@@ -4183,7 +4183,7 @@ public final class UiModelTest {
             && refreshV1318.contains("pendingMetaCache.store(apk, meta);")
             && refreshV1318.contains("pendingMetaCache.clear();")
             && mainV1318.contains("private static final AppUpdater.PendingMetaCache pendingMetaCache =\n      new AppUpdater.PendingMetaCache();")
-            && countOf(mainV1318, "pendingMetaCache.clear();") == 3
+            && countOf(mainV1318, "pendingMetaCache.clear();") == 4
             && updSrcV1318.contains("public static final class PendingMeta {")
             && updSrcV1318.contains("public static final class PendingMetaCache {")
             && updSrcV1318.contains("String k = SignerCache.cacheKey(file);"),
@@ -4661,6 +4661,7 @@ public final class UiModelTest {
 
     // v1.3.23 section runs in its own method (keeps main() under the 64 KB bytecode limit).
     v1323UiTests();
+    v1324UiTests();
 
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
   }
@@ -4866,26 +4867,27 @@ public final class UiModelTest {
             && popupV1323.contains("blockWhy + \"\\n\" + Lang.t(\"update_pending_delete_hint\"));")
             && popupV1323.contains("} else {\n      Views.primaryButton(\n          buttons,\n          Lang.t(\"update_now\"),"),
         "v1.3.23 update popup: same block decision — compat caption, blocked callout with [파일 지우기] hint, disabled [설치할 수 없어요] CTA instead of [업데이트]");
-    check(compatV1323.contains("return InstallCheck.pendingBlock(\n        base, minSdk, code, Build.VERSION.SDK_INT, installedVersionCode());")
+    check(compatV1323.contains("return InstallCheck.pendingBlock(\n        base, minSdk, code, Build.VERSION.SDK_INT, mineCode);")
+            && compatV1323.contains("String mineSigners = installedSignerFingerprints();")
+            && compatV1323.contains("long mineCode = installedVersionCode();")
             && compatV1323.contains("pendingMetaCache.matches(apk) ? pendingMetaCache.meta() : null")
             && versionV1323.contains("long cached = installedVersionCodeCache;")
             && versionV1323.contains("if (code > 0L) installedVersionCodeCache = code;")
             && mainV1323.contains("private static volatile long installedVersionCodeCache = 0L;")
             && blockStateV1323.contains("pendingInstallCache.matches(apk) ? pendingInstallCache.value() : null")
-            && blockStateV1323.contains("pendingMetaCache.matches(apk) ? pendingMetaCache.meta() : pendingApkMeta")
+            && blockStateV1323.contains("AppUpdater.PendingMeta meta = pendingMetaFor(apk);")
             && !blockStateV1323.contains("readPendingArchive")
             && blockStateV1323.contains("return InstallCheck.pendingBlock(\n        base, minSdk, code, Build.VERSION.SDK_INT, installedVersionCode());"),
-        "v1.3.23 block wiring: installCompatibility returns pendingBlock; installedVersionCode cache (positive only); pendingInstallBlockState uses caches only (never reads the archive on the UI thread)");
-    check(blockedV1323.contains("if (apk != null && apk == pendingInstall && pendingApkMeta != null) {")
-            && blockedV1323.contains("} else if (apk != null && pendingMetaCache.matches(apk)) {")
-            && blockedV1323.contains("queued = pendingMetaCache.meta();")
+        "v1.3.23 · v1.3.24 block wiring: installCompatibility returns pendingBlock from the installed-state caches (installedSignerFingerprints · installedVersionCode); pendingInstallBlockState uses caches only (never reads the archive on the UI thread) and only this APK's own metadata (pendingMetaFor)");
+    check(blockedV1323.contains("String blockedBody = pendingBlockReasonText(reason, apk);")
             && blockedV1323.contains("blockedBody = blockedBody + \"\\n\\n\" + deleteHint;")
-            && blockedV1323.contains("UpdateHistory.pendingCompatNotice(")
-            && blockedV1323.contains("InstallCheck.MIN_SDK.equals(reason)")
-            && blockedV1323.contains("InstallCheck.SAME_VERSION.equals(reason)")
             && beginV1323.contains("showInstallBlockedDialog(reason, apk);")
-            && beginV1323.contains("pendingMetaCache.matches(apk) ? pendingMetaCache.meta() : pendingApkMeta"),
-        "v1.3.23 audit: the blocked dialog explains from the installed APK's own cached metadata (not a stale pendingInstall) and appends the [파일 지우기] hint");
+            && beginV1323.contains("blockedStatus = pendingBlockReasonText(reason, apk);")
+            && mainV1323.contains("private String pendingBlockReasonText(String reason, File apk) {")
+            && mainV1323.contains("UpdateHistory.pendingCompatNotice(")
+            && mainV1323.contains("InstallCheck.MIN_SDK.equals(reason)")
+            && mainV1323.contains("InstallCheck.SAME_VERSION.equals(reason)"),
+        "v1.3.23 · v1.3.24 audit: one shared pendingBlockReasonText (card · popup · blocked dialog · status) explains from the installed APK's own metadata (pendingMetaFor), never another file's; the blocked dialog still appends the [파일 지우기] hint");
     check(cleanV1323.contains("if (updateChecking || updateDownloading || UPDATE_DOWNLOAD.isBusy()) return;")
             && cleanV1323.contains("UpdateStorage.clean(dir, pendingName, System.currentTimeMillis())")
             && cleanV1323.contains("UpdateStorage.cleanToast(res.removedCount, res.freedBytes, res.failedCount)")
@@ -4988,6 +4990,179 @@ public final class UiModelTest {
           || !head.contains("한국어")) switchLinks1323 = false;
     }
     check(switchLinks1323, "v1.3.23: all six READMEs keep the six-language switch links (한국어 | English | 中文 | 日本語 | Русский | ไทย)");
+  }
+
+  private static void v1324UiTests() throws Exception {
+    // ---- v1.3.24: diagnostics pending/storage lines · blocked popup [파일 지우기] · summary counts · installed-state cache lifecycle · audit ----
+    String mainV1324 = read("src/dev/warage/padfont/MainActivity.java");
+    String histV1324 = read("src/dev/warage/padfont/UpdateHistory.java");
+    String dlV1324 = read("src/dev/warage/padfont/DownloadHistory.java");
+    String icV1324 = read("src/dev/warage/padfont/InstallCheck.java");
+    String storeV1324 = read("src/dev/warage/padfont/UpdateStorage.java");
+    String langV1324 = read("src/dev/warage/padfont/Lang.java");
+    String cardV1324 = methodBody(mainV1324, "private void buildUpdateCard(LinearLayout body)");
+    String popupV1324 = methodBody(mainV1324, "private void showUpdateDialog(final AppUpdater.Release rel, String currentVersion)");
+    String blockedV1324 = methodBody(mainV1324, "private void showInstallBlockedDialog(final String reason, final File apk)");
+    String compatV1324 = methodBody(mainV1324, "private String installCompatibility(File apk)");
+    String blockStateV1324 = methodBody(mainV1324, "private String pendingInstallBlockState(File apk)");
+    String reasonV1324 = methodBody(mainV1324, "private String pendingBlockReasonText(String reason, File apk)");
+    String metaForV1324 = methodBody(mainV1324, "private AppUpdater.PendingMeta pendingMetaFor(File apk)");
+    String noteV1324 = methodBody(mainV1324, "private static boolean noteInstalledState(long versionCode, long lastUpdateTime)");
+    String refreshStateV1324 = methodBody(mainV1324, "private boolean refreshInstalledState()");
+    String onResumeV1324 = methodBody(mainV1324, "protected void onResume()");
+    String diagV1324 = methodBody(mainV1324, "private String buildUpdateDiagnostics()");
+    String installClickV1324 = methodBody(mainV1324, "private void onInstallUpdateClick()");
+    String pendingMatchV1324 = methodBody(mainV1324, "private boolean pendingMatchesKnownRelease()");
+    String beginV1324 = methodBody(mainV1324, "private void beginInstall(File apk)");
+
+    check(histV1324.contains("public static String summaryCountsLine(List<Record> records) {")
+            && histV1324.contains("return Lang.f(\"update_hist_summary\", ok, fail);")
+            && !methodBody(histV1324, "public static String summaryCountsLine(List<Record> records)").contains("\u00d7")
+            && !histV1324.contains("import android"),
+        "v1.3.24 UpdateHistory.summaryCountsLine: compact 성공 N · 실패 M (no per-reason listing), pure Java");
+    check(dlV1324.contains("public static String summaryCountsLine(List<Record> records) {")
+            && dlV1324.contains("return Lang.f(\"update_dl_counts\", ok, canceled, failed);")
+            && !methodBody(dlV1324, "public static String summaryCountsLine(List<Record> records)").contains("\u00d7")
+            && !dlV1324.contains("import android"),
+        "v1.3.24 DownloadHistory.summaryCountsLine: compact 성공 · 취소 · 실패 (no per-reason listing), pure Java");
+    check(histV1324.contains("String checkCounts = cleanLine(summaryCountsLine(checks));")
+            && histV1324.contains("sb.append('\\n').append(Lang.f(\"update_summary_counts\", checkCounts));")
+            && histV1324.contains("String dlCounts = cleanLine(DownloadHistory.summaryCountsLine(downloads));")
+            && histV1324.contains("sb.append('\\n').append(Lang.f(\"update_summary_counts\", dlCounts));"),
+        "v1.3.24 summaryDialogBody: both sides append the compact counts line via update_summary_counts");
+    check(icV1324.contains("public static String installedStamp(long versionCode, long lastUpdateTime) {")
+            && icV1324.contains("return Math.max(0L, versionCode) + \"|\" + Math.max(0L, lastUpdateTime);")
+            && icV1324.contains("public static boolean installedStateStale(String cachedStamp, String currentStamp) {")
+            && icV1324.contains("if (c.isEmpty() || n.isEmpty()) return false;")
+            && icV1324.contains("return !c.equals(n);"),
+        "v1.3.24 InstallCheck: installedStamp (versionCode|lastUpdateTime, unknown → \"\") and installedStateStale (cold / unreadable never stale)");
+    check(langV1324.contains("{\"update_summary_counts\", \"건수 · %1$s\", \"Counts · %1$s\", \"数量 · %1$s\", \"件数 · %1$s\", \"Счёт · %1$s\", \"จำนวน · %1$s\"},"),
+        "v1.3.24 Lang: update_summary_counts exists in all six languages");
+
+    // Diagnostics report lines.
+    check(diagV1324.contains("AppUpdater.PendingMeta diagMeta = pendingMetaFor(pendingInstall);")
+            && diagV1324.contains("DownloadHistory.pendingMetaInfoLine(diagMeta.versionCode, diagMeta.minSdk);")
+            && diagV1324.contains("UpdateHistory.pendingCompatNotice(\n                diagMeta.minSdk, diagMeta.versionCode, Build.VERSION.SDK_INT, installedVersionCode());")
+            && diagV1324.contains("UpdateStorage.scan(diagStorageDir, diagStoragePending, System.currentTimeMillis());")
+            && diagV1324.contains("UpdateStorage.spaceLine(")
+            && diagV1324.contains("diagPendingMeta,\n        diagPendingCompat,\n        storageLine);"),
+        "v1.3.24 buildUpdateDiagnostics: waiting APK info · compatibility notice (own metadata only) · storage cleanup line passed as the 15-argument report");
+    check(histV1324.contains("appendRawLine(sb, pendingMetaInfoLine);")
+            && histV1324.contains("appendRawLine(sb, pendingCompatNotice);")
+            && histV1324.contains("appendRawLine(sb, storageLine);")
+            && histV1324.contains("private static void appendRawLine(StringBuilder sb, String value) {")
+            && histV1324.indexOf("appendReportLine(sb, \"update_diag_pending\", pendingLine);")
+                < histV1324.indexOf("appendRawLine(sb, pendingMetaInfoLine);")
+            && histV1324.indexOf("appendRawLine(sb, storageLine);")
+                < histV1324.indexOf("appendReportLine(sb, \"update_diag_last_download\", lastDownloadLine);"),
+        "v1.3.24 UpdateHistory diagnostics: the three extra lines are appended after 받아 둔 업데이트 and before the download block, cleaned and skipped when empty");
+
+    // Blocked pending APK popup [파일 지우기] shortcut (SmoothOS v0.6.5 parity).
+    check(popupV1324.contains("String blockWhy = pendingBlockReasonText(dialogPendingBlock, pendingInstall);")
+            && popupV1324.contains("Button popupDeleteBtn =")
+            && popupV1324.contains("Lang.t(\"update_dl_delete_btn\")")
+            && popupV1324.contains("if (holder[0] != null) holder[0].dismiss();\n                  confirmDeletePendingApk();")
+            && popupV1324.contains("popupDeleteBtn.setContentDescription(Lang.t(\"update_dl_delete_a11y\"));")
+            && popupV1324.indexOf("Button popupDeleteBtn =") < popupV1324.indexOf("final java.util.List<UpdateHistory.Record> dialogHistory = checkHistory();"),
+        "v1.3.24 blocked update popup: [파일 지우기] shortcut closes the popup and opens the same confirmation dialog the card uses (confirmDeletePendingApk)");
+    check(cardV1324.contains("String blockWhy = pendingBlockReasonText(pendingBlock, pendingInstall);")
+            && blockedV1324.contains("String blockedBody = pendingBlockReasonText(reason, apk);")
+            && beginV1324.contains("blockedStatus = pendingBlockReasonText(reason, apk);")
+            && reasonV1324.contains("if (InstallCheck.MIN_SDK.equals(reason) || InstallCheck.SAME_VERSION.equals(reason)) {")
+            && reasonV1324.contains("String key = InstallCheck.messageKey(reason);")
+            && reasonV1324.contains("return Lang.t(\"update_blocked_title\");")
+            && metaForV1324.contains("if (apk == pendingInstall && pendingApkMeta != null) return pendingApkMeta;")
+            && metaForV1324.contains("if (pendingMetaCache.matches(apk)) return pendingMetaCache.meta();")
+            && metaForV1324.contains("return null;"),
+        "v1.3.24 audit: card · popup · blocked dialog · status share pendingBlockReasonText and pendingMetaFor never explains one file with another file's metadata");
+
+    // Installed-state cache lifecycle (SmoothOS v0.6.5 parity).
+    check(mainV1324.contains("private static volatile String installedStateStamp = \"\";")
+            && mainV1324.contains("private static final Object INSTALLED_STATE_LOCK = new Object();")
+            && noteV1324.contains("String stamp = InstallCheck.installedStamp(versionCode, lastUpdateTime);")
+            && noteV1324.contains("if (installedStateStamp.isEmpty()) {")
+            && noteV1324.contains("if (!InstallCheck.installedStateStale(installedStateStamp, stamp)) return false;")
+            && noteV1324.contains("installedSignerFpCache = \"\";")
+            && noteV1324.contains("installedSignerFingerprintsCache = \"\";")
+            && noteV1324.contains("installedVersionCodeCache = 0L;")
+            && noteV1324.contains("pendingDigestCache.clear();")
+            && noteV1324.contains("pendingSignerCache.clear();")
+            && noteV1324.contains("pendingMetaCache.clear();")
+            && noteV1324.contains("pendingInstallCache.clear();")
+            && noteV1324.contains("installedStateStamp = stamp;"),
+        "v1.3.24 noteInstalledState: a cold stamp only records the stamp; a changed stamp drops every installed-state and waiting-APK cache under one lock");
+    check(refreshStateV1324.contains("boolean stale = noteInstalledState(info.getLongVersionCode(), info.lastUpdateTime);")
+            && refreshStateV1324.contains("pendingApkSha = \"\";")
+            && refreshStateV1324.contains("pendingApkMeta = null;")
+            && refreshStateV1324.contains("installedSignerFp = installedSignerFingerprint();")
+            && refreshStateV1324.contains("PackageManager.PackageInfoFlags.of(0)")
+            && onResumeV1324.contains("if (refreshInstalledState()) refreshPendingSummary();")
+            && onResumeV1324.indexOf("if (refreshInstalledState()) refreshPendingSummary();")
+                < onResumeV1324.indexOf("if (pendingInstall != null"),
+        "v1.3.24 refreshInstalledState: one PackageManager read per resume before any install judgement; a changed package resets the waiting-APK fields and rebuilds the pending summary");
+    check(compatV1324.contains("String mineSigners = installedSignerFingerprints();")
+            && compatV1324.contains("long mineCode = installedVersionCode();")
+            && compatV1324.contains("Build.VERSION.SDK_INT, mineCode);")
+            && !compatV1324.contains("getPackageManager()")
+            && blockStateV1324.contains("AppUpdater.PendingMeta meta = pendingMetaFor(apk);")
+            && !blockStateV1324.contains(": pendingApkMeta")
+            && beginV1324.contains("if (pendingInstall != apk) {\n        pendingApkSha = \"\";\n        pendingApkSignerFp = \"\";\n        pendingApkSigner = AppUpdater.SIGNER_UNKNOWN;\n        pendingApkMeta = null;\n      }"),
+        "v1.3.24 audit: installCompatibility uses the process caches (no direct PackageManager read), pendingInstallBlockState never borrows another file's meta, and a new waiting file starts with a clean summary");
+    check(installClickV1324.contains("if (pendingMatchesKnownRelease()")
+            && installClickV1324.contains("&& !InstallCheck.isBlocked(pendingInstallBlockState(pendingInstall))) {")
+            && installClickV1324.contains("beginInstall(pendingInstall);")
+            && pendingMatchV1324.contains("if (pendingRelease != null && pendingRelease.apkName != null) {")
+            && pendingMatchV1324.contains("return name.equals(pendingRelease.apkName);")
+            && pendingMatchV1324.contains("name.equals(AppUpdater.APK_PREFIX + tag + AppUpdater.APK_SUFFIX);"),
+        "v1.3.24 audit (PadGuard v0.3.16 parity): [업데이트 설치] installs the already verified waiting APK of the known release instead of downloading it again (also after a restart without pendingRelease)");
+
+    // 360 dp / 1.15x budget of the compact counts lines.
+    double col360 = NarrowLayout.buttonTextBudgetDp(360, 1);
+    double countsWidest = 0;
+    for (String code : Lang.CODES) {
+      String ck = Lang.format(code, "update_summary_counts", Lang.format(code, "update_hist_summary", 10, 10));
+      String dlc = Lang.format(code, "update_summary_counts", Lang.format(code, "update_dl_counts", 10, 10, 10));
+      countsWidest = Math.max(countsWidest, estWidthDp(ck, 12f) * 1.15);
+      countsWidest = Math.max(countsWidest, estWidthDp(dlc, 12f) * 1.15);
+    }
+    check(countsWidest <= 312 * 2 && countsWidest <= col360 * 2,
+        "v1.3.24 budget: the compact 건수 line stays within 2 caption lines on a 360 dp dialog at 1.15x (" + Math.round(countsWidest) + "dp)");
+    check(read("res/drawable/op_ic_info.xml").contains("M12,3 A9,9")
+            && read("res/drawable/op_ic_close.xml").contains("M7,7 L17,17 M17,7 L7,17")
+            && read("src/dev/warage/padfont/Views.java").contains("header.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));")
+            && read("res/values/colors.xml").contains("<color name=\"op_background\">#FFFFFFFF</color>")
+            && read("res/values-night/colors.xml").contains("<color name=\"op_background\">#FF000000</color>")
+            && !storeV1324.contains("MiB") && !storeV1324.contains("KiB"),
+        "v1.3.24 rules kept: round ⓘ/× icons, 48 dp whole accordion header, pure #FFFFFF / #000000 backdrop, decimal-only units");
+
+    String notes1324 = read("docs/releases/v1.3.24.md");
+    check(notes1324.contains("PadFont v1.3.24") && notes1324.contains("PadFont-1.3.24.apk")
+            && notes1324.contains("versionCode 68") && notes1324.contains("summaryCountsLine")
+            && notes1324.contains("installedStamp") && notes1324.contains("installedStateStale")
+            && notes1324.contains("pendingBlockReasonText") && notes1324.contains("update_summary_counts")
+            && notes1324.contains("302") && notes1324.contains("v1.3.25") && !notes1324.contains("PLACEHOLDER"),
+        "docs/releases/v1.3.24.md exists and records the compact counts line, installed-state stamp, blocked popup delete shortcut, diagnostics lines, audit fixes, live 302 check, the APK and v1.3.25 candidates");
+    check(read("CHANGELOG.md").contains("## v1.3.24")
+            && read("CHANGELOG.md").indexOf("## v1.3.24") < read("CHANGELOG.md").indexOf("## v1.3.23")
+            && read("docs/releases/v1.3.23.md").contains("v1.3.24"),
+        "CHANGELOG.md records v1.3.24 above v1.3.23 and the v1.3.23 notes keep their v1.3.24 candidates");
+    boolean readmes1324 = true;
+    for (String path : new String[] {"README.md", "GUIDE-v1.0.md", "docs/README.en.md",
+        "docs/README.zh.md", "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
+      String r = read(path);
+      if (!r.contains("v1.3.24") || !r.contains("releases/v1.3.24.md")) readmes1324 = false;
+    }
+    check(readmes1324,
+        "all six READMEs + GUIDE carry the v1.3.24 summary and the v1.3.24 release notes link");
+    boolean switchLinks1324 = true;
+    for (String path : new String[] {"README.md", "docs/README.en.md", "docs/README.zh.md",
+        "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
+      String r = read(path);
+      String head = r.substring(0, Math.min(700, r.length()));
+      if (countOf(head, "README.") < 5 || !head.contains("日本語") || !head.contains("ไทย")
+          || !head.contains("한국어")) switchLinks1324 = false;
+    }
+    check(switchLinks1324, "v1.3.24: all six READMEs keep the six-language switch links (한국어 | English | 中文 | 日本語 | Русский | ไทย)");
   }
 
   /** v1.3.11: a realistic worst-case sample for the new caption budget checks. */

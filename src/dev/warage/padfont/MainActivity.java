@@ -429,6 +429,16 @@ public final class MainActivity extends Activity {
    * A failed read (0) is never cached.
    */
   private static volatile long installedVersionCodeCache = 0L;
+  /**
+   * v1.3.24 (SmoothOS v0.6.5 parity — installed-state cache lifecycle): stamp of the installed
+   * package state the in-memory caches were filled from (versionCode · lastUpdateTime, see
+   * {@link InstallCheck#installedStamp}) — empty until the first resume read. When the stamp
+   * changes, {@link #noteInstalledState(long, long)} drops every installed-state and waiting-APK
+   * cache so a post-update process never judges a new install with old signer/versionCode values.
+   */
+  private static volatile String installedStateStamp = "";
+  /** Serialises the installed-state stamp check and the cache drops. */
+  private static final Object INSTALLED_STATE_LOCK = new Object();
   /** v1.2.9: signer comparison state of the pending APK (AppUpdater.SIGNER_*). */
   private int pendingApkSigner = AppUpdater.SIGNER_UNKNOWN;
   /** v1.3.2: last check result flag/reason + release notes body + expanded state for the card. */
@@ -670,6 +680,11 @@ public final class MainActivity extends Activity {
     super.onResume();
     boolean first = firstResume;
     firstResume = false;
+    // v1.3.24 (SmoothOS v0.6.5 parity — installed-state cache lifecycle): one PackageManager read
+    // per resume — when the installed package changed (lastUpdateTime · versionCode), the
+    // installed-state caches and waiting-APK caches are dropped and the waiting summary is rebuilt
+    // before anything below judges install compatibility.
+    if (refreshInstalledState()) refreshPendingSummary();
     // Returning from the "Install unknown apps" settings screen: continue the pending install.
     // Checked before the first-resume guard too, because the pending APK is restored from
     // SharedPreferences in onCreate (it survives the activity being recreated in settings).
@@ -2738,11 +2753,8 @@ public final class MainActivity extends Activity {
       // front — the same single decision as the disabled CTA — and points at [파일 지우기] below.
       final String pendingBlock = pendingInstallBlockState(pendingInstall);
       if (InstallCheck.isBlocked(pendingBlock)) {
-        String blockWhy =
-            InstallCheck.MIN_SDK.equals(pendingBlock) || InstallCheck.SAME_VERSION.equals(pendingBlock)
-                ? pendingCompat
-                : Lang.t(InstallCheck.messageKey(pendingBlock));
-        if (blockWhy.isEmpty()) blockWhy = Lang.t("update_blocked_title");
+        // v1.3.24: one shared reason sentence for the card · popup · blocked dialog.
+        String blockWhy = pendingBlockReasonText(pendingBlock, pendingInstall);
         Views.callout(
             body,
             Views.Tone.WARNING,
@@ -3842,6 +3854,35 @@ public final class MainActivity extends Activity {
       apkSize = pendingRelease.apkSize;
     }
     String apkSizeLine = apkSize > 0L ? AppUpdater.formatBytes(apkSize) : "";
+    // v1.3.24 (PadGuard v0.3.15 · NextStop v0.1.42 candidate parity): the waiting APK's own
+    // manifest info line and its pre-install notice go into the report right after the waiting
+    // file line. Only the waiting APK's own metadata is read (pendingMetaFor).
+    String diagPendingMeta = "";
+    String diagPendingCompat = "";
+    if (!pendingLine.isEmpty()) {
+      AppUpdater.PendingMeta diagMeta = pendingMetaFor(pendingInstall);
+      if (diagMeta != null) {
+        diagPendingMeta =
+            DownloadHistory.pendingMetaInfoLine(diagMeta.versionCode, diagMeta.minSdk);
+        diagPendingCompat =
+            UpdateHistory.pendingCompatNotice(
+                diagMeta.minSdk, diagMeta.versionCode, Build.VERSION.SDK_INT, installedVersionCode());
+      }
+    }
+    // v1.3.24: the storage cleanup line (waiting file + stale .idsig/.part leftovers in decimal
+    // KB/MB) — the same scan the update card shows.
+    final File diagStorageDir = new File(getCacheDir(), "updates");
+    final String diagStoragePending = pendingLine;
+    final long diagStoragePendingBytes =
+        diagStoragePending.isEmpty() ? 0L : Math.max(0L, pendingInstall.length());
+    final java.util.List<UpdateStorage.Leftover> diagLeftovers =
+        UpdateStorage.scan(diagStorageDir, diagStoragePending, System.currentTimeMillis());
+    String storageLine =
+        UpdateStorage.spaceLine(
+            !diagStoragePending.isEmpty(),
+            diagStoragePendingBytes,
+            diagLeftovers.size(),
+            UpdateStorage.totalBytes(diagLeftovers));
     List<String> histLines = new ArrayList<>();
     for (UpdateHistory.Record rec : checkHistory()) {
       histLines.add(UpdateHistory.line(rec, formatHistoryTime(rec.atMs)));
@@ -3885,7 +3926,10 @@ public final class MainActivity extends Activity {
         collapseLine,
         downloadLines,
         dlStats,
-        dlCounts);
+        dlCounts,
+        diagPendingMeta,
+        diagPendingCompat,
+        storageLine);
   }
 
   /** v1.3.6: honest toast — the success sentence only when the clipboard really took the text. */
@@ -4493,6 +4537,64 @@ public final class MainActivity extends Activity {
       return code;
     } catch (Exception e) {
       return 0L;
+    }
+  }
+
+  /**
+   * v1.3.24 (SmoothOS v0.6.5 parity — installed-state cache lifecycle): drops the installed-state
+   * caches (installed signer fingerprint · signing fingerprints · versionCode · waiting-APK
+   * SHA/signer/meta/install caches) when the package's lastUpdateTime or versionCode changed
+   * since they were filled. The pure comparison rule is {@link InstallCheck#installedStateStale};
+   * a cold stamp only records the stamp, an unreadable stamp (empty) never drops anything.
+   * Returns true when the caches were dropped.
+   */
+  private static boolean noteInstalledState(long versionCode, long lastUpdateTime) {
+    String stamp = InstallCheck.installedStamp(versionCode, lastUpdateTime);
+    if (stamp.isEmpty()) return false;
+    synchronized (INSTALLED_STATE_LOCK) {
+      if (installedStateStamp.isEmpty()) {
+        installedStateStamp = stamp;
+        return false;
+      }
+      if (!InstallCheck.installedStateStale(installedStateStamp, stamp)) return false;
+      installedSignerFpCache = "";
+      installedSignerFingerprintsCache = "";
+      installedVersionCodeCache = 0L;
+      pendingDigestCache.clear();
+      pendingSignerCache.clear();
+      pendingMetaCache.clear();
+      pendingInstallCache.clear();
+      installedStateStamp = stamp;
+      return true;
+    }
+  }
+
+  /**
+   * v1.3.24 (SmoothOS v0.6.5 parity): reads the installed package's versionCode · lastUpdateTime
+   * once and drops the installed-state caches when the package changed (called from
+   * {@link #onResume}, so the card refresh never calls PackageManager for this). When the caches
+   * are dropped the waiting-APK fields of this screen are reset too and the pending summary is
+   * rebuilt from the fresh read by the caller. An unreadable package info leaves everything as is.
+   */
+  private boolean refreshInstalledState() {
+    try {
+      android.content.pm.PackageInfo info =
+          Build.VERSION.SDK_INT >= 33
+              ? getPackageManager()
+                  .getPackageInfo(getPackageName(), PackageManager.PackageInfoFlags.of(0))
+              : getPackageManager().getPackageInfo(getPackageName(), 0);
+      if (info == null) return false;
+      boolean stale = noteInstalledState(info.getLongVersionCode(), info.lastUpdateTime);
+      if (stale) {
+        pendingApkSha = "";
+        pendingApkSignerFp = "";
+        pendingApkSigner = AppUpdater.SIGNER_UNKNOWN;
+        pendingApkMeta = null;
+        installedSignerFp = installedSignerFingerprint();
+      }
+      return stale;
+    } catch (PackageManager.NameNotFoundException | RuntimeException e) {
+      return false;
     }
   }
 
@@ -6134,12 +6236,36 @@ public final class MainActivity extends Activity {
    */
   private void onInstallUpdateClick() {
     if (updateChecking || updateDownloading) return;
+    // v1.3.24 audit (PadGuard v0.3.16 parity): a verified waiting APK of the known release is
+    // installed right away instead of downloading the same release again (app restart after the
+    // installer was dismissed leaves no pendingRelease, only the file + last tag). A blocked
+    // waiting file is left to the card's disabled CTA and [파일 지우기] explanation.
+    if (pendingMatchesKnownRelease()
+        && !InstallCheck.isBlocked(pendingInstallBlockState(pendingInstall))) {
+      beginInstall(pendingInstall);
+      return;
+    }
     AppUpdater.Release rel = pendingRelease;
     if (rel != null && AppUpdater.isNewer(versionLabel(), rel.tagName)) {
       startUpdate(rel);
       return;
     }
     checkThenInstall();
+  }
+
+  /**
+   * v1.3.24 audit (PadGuard v0.3.16 parity): true when the waiting APK is the verified file of
+   * the release this screen already knows about — {@code pendingRelease.apkName}, or
+   * {@code PadFont-<version>.apk} of {@code lastUpdateTag} after a recreate.
+   */
+  private boolean pendingMatchesKnownRelease() {
+    if (pendingInstall == null || !isPendingRegularFile(pendingInstall)) return false;
+    String name = pendingInstall.getName();
+    if (pendingRelease != null && pendingRelease.apkName != null) {
+      return name.equals(pendingRelease.apkName);
+    }
+    String tag = AppUpdater.normalizeVersion(lastUpdateTag);
+    return !tag.isEmpty() && name.equals(AppUpdater.APK_PREFIX + tag + AppUpdater.APK_SUFFIX);
   }
 
   /**
@@ -6476,17 +6602,25 @@ public final class MainActivity extends Activity {
         Views.caption(content, Lang.f("update_apk_size", AppUpdater.formatBytes(pendingInstall.length())));
       }
       if (dialogPendingBlocked) {
-        String blockWhy =
-            InstallCheck.MIN_SDK.equals(dialogPendingBlock)
-                    || InstallCheck.SAME_VERSION.equals(dialogPendingBlock)
-                ? dialogCompat
-                : Lang.t(InstallCheck.messageKey(dialogPendingBlock));
-        if (blockWhy.isEmpty()) blockWhy = Lang.t("update_blocked_title");
+        // v1.3.24: same shared reason sentence the card and the blocked dialog use.
+        String blockWhy = pendingBlockReasonText(dialogPendingBlock, pendingInstall);
         Views.callout(
             content,
             Views.Tone.WARNING,
             Lang.t("update_blocked_title"),
             blockWhy + "\n" + Lang.t("update_pending_delete_hint"));
+        // v1.3.24 (SmoothOS v0.6.5 parity): a blocked waiting APK can be deleted right from the
+        // popup — [파일 지우기] closes this popup and opens the same confirmation dialog the card
+        // uses (name · decimal size · SHA-256 prefix) before anything is deleted.
+        Button popupDeleteBtn =
+            Views.button(
+                Views.buttonColumn(content),
+                Lang.t("update_dl_delete_btn"),
+                () -> {
+                  if (holder[0] != null) holder[0].dismiss();
+                  confirmDeletePendingApk();
+                });
+        popupDeleteBtn.setContentDescription(Lang.t("update_dl_delete_a11y"));
       }
       if (AppUpdater.isSha256Hex(pendingApkSha)) {
         final boolean shaOpen = safeBoolPref(uiPrefs, P_UPDATE_SHA_OPEN, false);
@@ -7263,33 +7397,32 @@ public final class MainActivity extends Activity {
    * signed with the original key 408e290b…fd239d), so that is detected and explained up front.
    */
   private String installCompatibility(File apk) {
-    String mineSigners = "";
-    long mineCode = 0;
-    try {
-      android.content.pm.PackageInfo mine =
-          getPackageManager()
-              .getPackageInfo(getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
-      mineSigners = signerFingerprints(mine);
-      mineCode = mine.getLongVersionCode();
-    } catch (PackageManager.NameNotFoundException | RuntimeException e) {
-      // Unknown installed values simply skip that check; the system installer is still final.
-    }
+    // v1.3.24 audit (SmoothOS v0.6.5 parity): the installed side comes from the process caches
+    // (installedSignerFingerprints · installedVersionCode), which the installed-state stamp
+    // invalidates on resume after an update — no direct PackageManager query per call.
+    String mineSigners = installedSignerFingerprints();
+    long mineCode = installedVersionCode();
     // v1.3.19: the archive fields come from the cache/one read shared with the card summary
     // (readPendingArchive · SignerCache · PendingMetaCache · InstallArchiveCache) instead of a
     // second getPackageArchiveInfo call right before the installer opens.
-    AppUpdater.InstallArchive install = null;
-    if (pendingInstallCache.matches(apk)) {
-      install = pendingInstallCache.value();
-    }
-    if (install == null) {
+    AppUpdater.InstallArchive install =
+        pendingInstallCache.matches(apk) ? pendingInstallCache.value() : null;
+    AppUpdater.PendingMeta meta =
+        pendingMetaCache.matches(apk) ? pendingMetaCache.meta() : null;
+    if (install == null || meta == null) {
       PendingArchive archive = readPendingArchive(apk);
       if (archive != null) {
-        pendingInstallCache.store(apk, archive.install);
+        if (install == null) {
+          pendingInstallCache.store(apk, archive.install);
+          install = archive.install;
+        }
+        if (meta == null && archive.meta != null) {
+          pendingMetaCache.store(apk, archive.meta);
+          meta = archive.meta;
+        }
         if (!pendingSignerCache.matches(apk)) {
           pendingSignerCache.store(apk, archive.fingerprint, archive.signerState);
         }
-        if (!pendingMetaCache.matches(apk)) pendingMetaCache.store(apk, archive.meta);
-        install = archive.install;
       }
     }
     String archivePkg = install == null ? "" : install.packageName;
@@ -7302,18 +7435,50 @@ public final class MainActivity extends Activity {
     // whose minSdk is newer than this device or whose versionCode equals the installed app's
     // (installing changes nothing). Unknown archive values never block; the metadata comes from
     // the cached archive read that already produced the install fields.
-    AppUpdater.PendingMeta meta = pendingMetaCache.matches(apk) ? pendingMetaCache.meta() : null;
-    if (meta == null) {
-      PendingArchive archive = readPendingArchive(apk);
-      if (archive != null) {
-        pendingMetaCache.store(apk, archive.meta);
-        meta = archive.meta;
-      }
-    }
     int minSdk = meta == null ? 0 : meta.minSdk;
     long code = archiveCode > 0L ? archiveCode : (meta == null ? 0L : meta.versionCode);
     return InstallCheck.pendingBlock(
-        base, minSdk, code, Build.VERSION.SDK_INT, installedVersionCode());
+        base, minSdk, code, Build.VERSION.SDK_INT, mineCode);
+  }
+
+  /**
+   * v1.3.24 audit: the waiting APK's own manifest metadata — the already-parsed field when this
+   * file is the screen's waiting APK, else the cache entry for exactly this file. Never another
+   * file's remembered metadata (pendingApkMeta of an older download could block the new one).
+   */
+  private AppUpdater.PendingMeta pendingMetaFor(File apk) {
+    if (apk == null) return null;
+    if (apk == pendingInstall && pendingApkMeta != null) return pendingApkMeta;
+    if (pendingMetaCache.matches(apk)) return pendingMetaCache.meta();
+    return null;
+  }
+
+  /**
+   * v1.3.24 (SmoothOS v0.6.5 parity — blocked pending APK popup [파일 지우기] shortcut): one
+   * human-readable sentence for a blocked waiting APK, shared by the card callout, the update
+   * popup and the install-blocked dialog. minSdk · same versionCode blocks use the waiting APK's
+   * own pre-install notice ({@link UpdateHistory#pendingCompatNotice}); signer · downgrade ·
+   * package blocks use the install-check explanation; an unknown reason falls back to the blocked
+   * title so the sentence is never blank.
+   */
+  private String pendingBlockReasonText(String reason, File apk) {
+    if (reason == null) return Lang.t("update_blocked_title");
+    if (InstallCheck.MIN_SDK.equals(reason) || InstallCheck.SAME_VERSION.equals(reason)) {
+      AppUpdater.PendingMeta meta = pendingMetaFor(apk);
+      String compat =
+          meta == null
+              ? ""
+              : UpdateHistory.pendingCompatNotice(
+                  meta.minSdk, meta.versionCode, Build.VERSION.SDK_INT, installedVersionCode());
+      if (!compat.isEmpty()) return compat;
+    } else {
+      String key = InstallCheck.messageKey(reason);
+      if (!key.isEmpty()) {
+        String text = Lang.t(key);
+        if (!text.isEmpty() && !key.equals(text)) return text;
+      }
+    }
+    return Lang.t("update_blocked_title");
   }
 
   /**
@@ -7326,8 +7491,8 @@ public final class MainActivity extends Activity {
     if (apk == null || !isPendingRegularFile(apk)) return InstallCheck.OK;
     AppUpdater.InstallArchive install =
         pendingInstallCache.matches(apk) ? pendingInstallCache.value() : null;
-    AppUpdater.PendingMeta meta =
-        pendingMetaCache.matches(apk) ? pendingMetaCache.meta() : pendingApkMeta;
+    // v1.3.24 audit: never borrow another file's remembered metadata — only this APK's own.
+    AppUpdater.PendingMeta meta = pendingMetaFor(apk);
     String base = InstallCheck.OK;
     if (install != null) {
       base =
@@ -7398,16 +7563,10 @@ public final class MainActivity extends Activity {
     if (!InstallCheck.OK.equals(reason)) {
       // v1.3.23: minSdk / same-versionCode blocks have no short status string — use their advance
       // notice (or the blocked title) so the card status line is never blank.
+      // v1.3.24: the shared reason sentence (pendingBlockReasonText) for the installed APK.
       String blockedStatus = Lang.t(InstallCheck.statusKey(reason));
       if (blockedStatus.isEmpty()) {
-        AppUpdater.PendingMeta queued =
-            pendingMetaCache.matches(apk) ? pendingMetaCache.meta() : pendingApkMeta;
-        String compat =
-            queued == null
-                ? ""
-                : UpdateHistory.pendingCompatNotice(
-                    queued.minSdk, queued.versionCode, Build.VERSION.SDK_INT, installedVersionCode());
-        blockedStatus = compat.isEmpty() ? Lang.t("update_blocked_title") : compat;
+        blockedStatus = pendingBlockReasonText(reason, apk);
       }
       updateMessage = blockedStatus;
       saveUpdateState();
@@ -7416,6 +7575,14 @@ public final class MainActivity extends Activity {
       return;
     }
     if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+      // v1.3.24 audit: a different waiting file starts with its own fresh summary — never the
+      // previous file's SHA / signer / metadata.
+      if (pendingInstall != apk) {
+        pendingApkSha = "";
+        pendingApkSignerFp = "";
+        pendingApkSigner = AppUpdater.SIGNER_UNKNOWN;
+        pendingApkMeta = null;
+      }
       pendingInstall = apk;
       savePendingInstall(apk);
       refreshPendingSummary();
@@ -7456,27 +7623,10 @@ public final class MainActivity extends Activity {
     Views.title(box, Lang.t("update_blocked_title"));
     // v1.3.23 (SmoothOS v0.6.4 · PadCTS v1.3.25 parity): a minSdk / same-versionCode block is
     // explained with the waiting APK's own metadata notice, and every blocked dialog points at
-    // [파일 지우기].
-    String blockedBody = Lang.t(InstallCheck.messageKey(reason));
-    if (blockedBody.isEmpty()
-        || InstallCheck.MIN_SDK.equals(reason)
-        || InstallCheck.SAME_VERSION.equals(reason)) {
-      AppUpdater.PendingMeta queued = null;
-      // v1.3.23 audit: explain from the archive metadata of the APK being installed (a freshly
-      // downloaded file may not be the remembered pendingInstall until the permission detour) —
-      // the cached archive read only, never a new PackageManager read on the UI thread.
-      if (apk != null && apk == pendingInstall && pendingApkMeta != null) {
-        queued = pendingApkMeta;
-      } else if (apk != null && pendingMetaCache.matches(apk)) {
-        queued = pendingMetaCache.meta();
-      }
-      String compat =
-          queued == null
-              ? ""
-              : UpdateHistory.pendingCompatNotice(
-                  queued.minSdk, queued.versionCode, Build.VERSION.SDK_INT, installedVersionCode());
-      blockedBody = compat.isEmpty() ? Lang.t("update_blocked_title") : compat;
-    }
+    // [파일 지우기]. v1.3.24 audit: the sentence comes from the one shared helper
+    // (pendingBlockReasonText) so the card · popup · dialog can never disagree, and the archived
+    // metadata is read only from the APK being installed.
+    String blockedBody = pendingBlockReasonText(reason, apk);
     String deleteHint = Lang.t("update_pending_delete_hint");
     if (!deleteHint.isEmpty() && !blockedBody.contains(deleteHint)) {
       blockedBody = blockedBody + "\n\n" + deleteHint;

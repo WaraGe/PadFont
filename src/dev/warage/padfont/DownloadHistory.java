@@ -317,6 +317,38 @@ public final class DownloadHistory {
     return sb.toString();
   }
 
+  /**
+   * v1.3.24 (PadGuard v0.3.16 · PadRemote v0.1.43 parity — [기록 요약] counts line compression):
+   * the compact download counts line for the [기록 요약] dialog — {@code 성공 1 · 취소 1 · 실패 8}
+   * without the per-reason breakdown. The failure-class line right under it already names every
+   * class, so repeating long reason labels only padded the summary. The card and the share text
+   * keep {@link #countsLine(List)}. Counts only the newest {@link #MAX_RECORDS} (10) valid
+   * records (an unknown result code is skipped); "" when there is no valid record.
+   */
+  public static String summaryCountsLine(List<Record> records) {
+    if (records == null) return "";
+    int total = 0;
+    int ok = 0;
+    int canceled = 0;
+    int failed = 0;
+    for (Record r : records) {
+      if (r == null) continue;
+      String res = normalizeResult(r.result);
+      if (res.isEmpty()) continue;
+      if (total >= MAX_RECORDS) break;
+      total++;
+      if (RESULT_OK.equals(res)) {
+        ok++;
+      } else if ("canceled".equals(res)) {
+        canceled++;
+      } else {
+        failed++;
+      }
+    }
+    if (total == 0) return "";
+    return Lang.f("update_dl_counts", ok, canceled, failed);
+  }
+
   /** Localized short label of one failed record's reason (space · checksum · digest · damaged asset · classified text). */
   private static String failureReasonLabel(Record rec) {
     if (rec == null) return "";
