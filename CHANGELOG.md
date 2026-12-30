@@ -15,7 +15,7 @@ PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다�
 - 버전: `v1.3.19` (`versionName="1.3.19"`, `versionCode="63"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.3.18`→`PadFont/1.3.19` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
 - APK: `PadFont-1.3.19.apk` · 647,294 bytes = 647.29 KB = 0.65 MB · SHA-256 `0118412a1298138996b9d97206ce9235d80921384a1ff833485a92af50f540f6`.
 - 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 566 · Lang 5,247 · Guide 733 · AppUpdater+manifest 1,047 · UI model 2,116 · SliderTouchTest 49 · CompareSample 405 · PrefsBackup 28 · font.sh 32 · CI 도우미 1,578 = **11,801체크** (v1.3.18 11,661 → +140).
-- 릴리스 노트: [docs/releases/v1.3.19.md](docs/releases/v1.3.19.md)
+- 릴리스 노트: [docs/releases/v1.3.19.md](docs/releases/v1.3.19.md) · GitHub `Latest` 릴리스 id `503447416`, 라이브 검증: 실제 302 `Location` 949자·다운로드 647,294 B·469 ms·재시도 0회·SHA 일치(`0118412a…50f540f6`)·TalkBack 버킷 11단계(0~10)·진행 줄 `50% · 328 KB / 647 KB`·중간 표본 2초 경과 `남은 시간 약 4초`·12회 append → 10건(869/565자)·구 5/3건 호환·`categoryCountsLine`/`diagShareDownloadLine`/5인자 `diagShareBody` 머리말 2줄(둘째 줄 133자)·빈 기록 `visibleFilters` `[all, ok]`·백업 `update_history_filter`·구 키 매핑·`InstallArchiveCache` hits=2 misses=1·`dialogMaxHeightPx(2400)=2040`·12인자 진단 626자.
 
 ## v1.3.18 (2026-12-30) — HTTP 5xx/그 밖의 실패 필터 · `[기록 요약]` 성공률 추세 줄·기록 지우기 바로가기 · 최근 4초 창 남은 시간(EtaWindow) · 대기 APK 아카이브 1회 읽기 + 메타 캐시 감사 수정 (정식)
 
