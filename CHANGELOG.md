@@ -14,7 +14,7 @@ PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다�
 - 버전: `v1.3.16` (`versionName="1.3.16"`, `versionCode="60"`) · 서명: 원래 키 `408e290b…fd239d` v3-only · UA `PadFont/1.3.15`→`PadFont/1.3.16` · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지.
 - APK: `PadFont-1.3.16.apk` · 639,102 bytes = 639.10 KB = 0.64 MB · SHA-256 `3c99f80a4cfc4c89f38379b8d714ac625d4d7a32563c5735a27f7fc121251e64`.
 - 테스트: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 566 · Lang 5,128 · Guide 733 · AppUpdater+manifest 952 · UI model 2,062 · SliderTouchTest 49 · CompareSample 405 · PrefsBackup 20 · font.sh 32 · CI 도우미 1,401 = 11,348체크 (v1.3.15 10,976 → +372).
-- 릴리스 노트: [docs/releases/v1.3.16.md](docs/releases/v1.3.16.md) · GitHub `Latest` 릴리스 id `REL_ID`, 라이브 검증 결과는 후속 기록.
+- 릴리스 노트: [docs/releases/v1.3.16.md](docs/releases/v1.3.16.md) · GitHub `Latest` 릴리스 id `503308475`, 라이브 검증: 실제 302 `Location` 947자·다운로드 639,102 B·147 ms·재시도 0회·SHA 일치(`3c99f80a…`)·TalkBack 버킷 11단계(0~10)·진행 줄 `51% · 328 KB / 639 KB`·2초 표본 `45% · 626 KB / 1.39 MB · 남은 시간 약 3초`·체크섬 파일 손상 원인 `len65`/`name`/`two`/`empty`/`format`·상세 146자·건수 `성공 1 · 취소 1 · 실패 1 · 체크섬 파일 손상 ×1`·칩 `전체 3 · 성공 1 · 실패 2`·압축 `확인 5건(성공률 60%) · 다운로드 3건(성공률 33%)`·요약 본문 119자·삭제 확인 104자·12인자 진단 606자.
 
 ## v1.3.15 (2026-12-30) — 대기 APK 상세·`[파일 지우기]` · API 다이제스트/체크섬 불일치 구분 · chunked 십진 크기 · 정수 리터럴 감사 수정 (정식)
 
