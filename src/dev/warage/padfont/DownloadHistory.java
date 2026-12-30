@@ -916,6 +916,77 @@ public final class DownloadHistory {
   }
 
   /**
+   * v1.3.23 (PadGuard v0.3.15 · NextStop v0.1.42 parity): the language-neutral waiting-APK
+   * manifest fields — {@code versionCode 52 · minSdk 28}. Unknown values (0) are omitted and both
+   * unknown give ""; huge values are clamped (10 digits · 999).
+   */
+  public static String pendingMetaLine(long versionCode, int minSdk) {
+    StringBuilder b = new StringBuilder();
+    if (versionCode > 0L) b.append("versionCode ").append(Math.min(versionCode, 9_999_999_999L));
+    if (minSdk > 0) {
+      if (b.length() > 0) b.append(" \u00b7 ");
+      b.append("minSdk ").append(Math.min(minSdk, 999));
+    }
+    return b.toString();
+  }
+
+  /**
+   * v1.3.23 (PadGuard v0.3.15 · NextStop v0.1.42 parity): the waiting-APK info line of the success
+   * detail and popup — {@code 대기 APK 정보 · versionCode 52 · minSdk 28}. "" when the metadata
+   * is unknown.
+   */
+  public static String pendingMetaInfoLine(long versionCode, int minSdk) {
+    String meta = pendingMetaLine(versionCode, minSdk);
+    return meta.isEmpty() ? "" : Lang.f("update_pending_meta_line", meta);
+  }
+
+  /**
+   * v1.3.23 (SmoothOS v0.6.4 · PadCTS v1.3.25 · NextStop v0.1.42 parity): pre-install notice of a
+   * waiting APK — the APK's minSdk is newer than this device or its versionCode equals the
+   * installed app's. Same rule as {@link UpdateHistory#pendingCompatNotice(int, long, int, long)};
+   * "" when fine or unknown (0).
+   */
+  public static String pendingCompatNotice(
+      int minSdk, long versionCode, int deviceSdk, long installedVersionCode) {
+    return UpdateHistory.pendingCompatNotice(minSdk, versionCode, deviceSdk, installedVersionCode);
+  }
+
+  /**
+   * v1.3.23 (PadGuard v0.3.15 · NextStop v0.1.42 parity): the 7-argument detail body plus the
+   * waiting APK info line ({@link #pendingMetaInfoLine}) and the pre-install notice
+   * ({@link #pendingCompatNotice}) under the signing-key line — the success detail, the detail
+   * dialog and the long-press copy all show the waiting APK's versionCode · minSdk · install
+   * eligibility up front. Empty additions keep the 7-argument body.
+   */
+  public static String detailMessage(
+      Record rec,
+      String timeText,
+      String pendingName,
+      long pendingSizeBytes,
+      String pendingSha256,
+      String pendingFingerprint,
+      int signerState,
+      String pendingMetaInfo,
+      String compatNotice) {
+    String base =
+        detailMessage(
+            rec,
+            timeText,
+            pendingName,
+            pendingSizeBytes,
+            pendingSha256,
+            pendingFingerprint,
+            signerState);
+    if (base.isEmpty()) return "";
+    StringBuilder sb = new StringBuilder(base);
+    String meta = UpdateHistory.sanitizeError(pendingMetaInfo == null ? "" : pendingMetaInfo);
+    if (!meta.isEmpty()) sb.append('\n').append(meta);
+    String notice = UpdateHistory.sanitizeError(compatNotice == null ? "" : compatNotice);
+    if (!notice.isEmpty()) sb.append('\n').append(notice);
+    return sb.toString();
+  }
+
+  /**
    * v1.3.13: TalkBack description of a failed download row — the visible line plus "tap to see
    * the full error reason (and next step)". Non-failure rows keep their plain line.
    */

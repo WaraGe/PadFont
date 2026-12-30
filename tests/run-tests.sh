@@ -35,6 +35,7 @@ mkdir -p build/test-classes
   src/dev/warage/padfont/UpdateProgress.java \
   src/dev/warage/padfont/DownloadHistory.java \
   src/dev/warage/padfont/UpdateHistory.java \
+  src/dev/warage/padfont/UpdateStorage.java \
   src/dev/warage/padfont/AccordionPrefs.java \
   src/dev/warage/padfont/PrefsBackup.java \
   src/dev/warage/padfont/NarrowLayout.java \

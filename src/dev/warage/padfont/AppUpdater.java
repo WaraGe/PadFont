@@ -50,7 +50,7 @@ public final class AppUpdater {
   public static final String RELEASES_TAG_BASE = "https://github.com/" + REPO + "/releases/tag/";
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
-  public static final String USER_AGENT = "PadFont/1.3.22";
+  public static final String USER_AGENT = "PadFont/1.3.23";
   public static final int TIMEOUT_MS = 8000;
   public static final int DOWNLOAD_READ_TIMEOUT_MS = 30000;
   public static final long MAX_APK_BYTES = 64L * 1024L * 1024L;
@@ -2534,6 +2534,13 @@ public final class AppUpdater {
   public static final String APK_PREFIX = "PadFont-";
   public static final String APK_SUFFIX = ".apk";
 
+  /**
+   * v1.3.23 (NextStop v0.1.42 · PadGuard v0.3.15 parity): a {@code .part} file younger than six
+   * hours may belong to a download that is still running, so {@link UpdateStorage} leaves it alone
+   * — the same rule the stale-file cleanup uses.
+   */
+  public static final long STALE_PART_AGE_MS = 6L * 60L * 60L * 1000L;
+
   /** Column names of {@link android.provider.OpenableColumns} used by UpdateFileProvider.query(). */
   public static final String COLUMN_DISPLAY_NAME = "_display_name";
 
@@ -2581,6 +2588,22 @@ public final class AppUpdater {
       if ((oldApk || part) && f.delete()) deleted++;
     }
     return deleted;
+  }
+
+  /**
+   * v1.3.23 (NextStop v0.1.42 · PadGuard v0.3.15 parity): byte size of a regular file without
+   * following symbolic links — 0 for a link, directory, special file, missing file or error.
+   */
+  public static long regularFileSizeNoFollow(File f) {
+    try {
+      if (f == null || isSymlink(f) || !isRegularNoFollow(f)) return 0L;
+      Object size =
+          java.nio.file.Files.getAttribute(
+              f.toPath(), "size", java.nio.file.LinkOption.NOFOLLOW_LINKS);
+      return size instanceof Number ? Math.max(0L, ((Number) size).longValue()) : 0L;
+    } catch (java.io.IOException | RuntimeException e) {
+      return 0L;
+    }
   }
 
   /**

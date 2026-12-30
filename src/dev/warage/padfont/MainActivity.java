@@ -423,6 +423,12 @@ public final class MainActivity extends Activity {
    * on every pending-APK verification. Only a successful non-empty read is cached.
    */
   private static volatile String installedSignerFingerprintsCache = "";
+  /**
+   * v1.3.23 (PadCTS v1.3.25 · NextStop v0.1.42 audit parity): the installed app's versionCode,
+   * read once per process — the waiting-APK pre-install notice asks for it on every card render.
+   * A failed read (0) is never cached.
+   */
+  private static volatile long installedVersionCodeCache = 0L;
   /** v1.2.9: signer comparison state of the pending APK (AppUpdater.SIGNER_*). */
   private int pendingApkSigner = AppUpdater.SIGNER_UNKNOWN;
   /** v1.3.2: last check result flag/reason + release notes body + expanded state for the card. */
@@ -2230,15 +2236,31 @@ public final class MainActivity extends Activity {
     }
     // A newer release is already known (last check or before): give the install action its own
     // prominent button so dismissing the popup with "Later" never locks the user out of updating.
+    // v1.3.23 (SmoothOS v0.6.4 · PadCTS v1.3.25 parity): when a waiting APK cannot be installed
+    // (signer mismatch · downgrade · package · minSdk newer than device · same versionCode) the
+    // main CTA is replaced by a disabled [설치할 수 없어요] button and the card explains why + the
+    // [파일 지우기] hint below.
+    final boolean queuedBlocked =
+        pendingInstall != null
+            && isPendingRegularFile(pendingInstall)
+            && InstallCheck.isBlocked(pendingInstallBlockState(pendingInstall));
     if (lastUpdateHadNewer && !lastUpdateTag.isEmpty()) {
       LinearLayout upInstallRow = Views.actions(body);
-      Button installBtn =
-          Views.primaryButton(
-              upInstallRow,
-              Lang.f("update_install_button", lastUpdateTag),
-              this::onInstallUpdateClick);
-      installBtn.setEnabled(!running);
-      installBtn.setAlpha(running ? 0.5f : 1f);
+      if (queuedBlocked) {
+        Button blockedBtn =
+            Views.primaryButton(
+                upInstallRow, Lang.t("update_install_blocked_btn"), () -> {});
+        blockedBtn.setEnabled(false);
+        blockedBtn.setAlpha(0.45f);
+      } else {
+        Button installBtn =
+            Views.primaryButton(
+                upInstallRow,
+                Lang.f("update_install_button", lastUpdateTag),
+                this::onInstallUpdateClick);
+        installBtn.setEnabled(!running);
+        installBtn.setAlpha(running ? 0.5f : 1f);
+      }
     }
 
     TextView stateView = new TextView(this);
@@ -2443,6 +2465,21 @@ public final class MainActivity extends Activity {
       // detailMessage). Both come from refreshPendingSummary's cached archive read.
       final String dlPendingFp = dlPending.isEmpty() ? "" : pendingApkSignerFp;
       final int dlSignerState = dlPending.isEmpty() ? AppUpdater.SIGNER_UNKNOWN : pendingApkSigner;
+      // v1.3.23 (PadGuard v0.3.15 · NextStop v0.1.42 parity): the detail/copy body also names the
+      // waiting APK's versionCode · minSdk and any pre-install notice (9-argument detailMessage).
+      final String dlPendingMetaInfo =
+          dlPending.isEmpty() || pendingApkMeta == null
+              ? ""
+              : DownloadHistory.pendingMetaInfoLine(
+                  pendingApkMeta.versionCode, pendingApkMeta.minSdk);
+      final String dlPendingCompat =
+          dlPending.isEmpty() || pendingApkMeta == null
+              ? ""
+              : UpdateHistory.pendingCompatNotice(
+                  pendingApkMeta.minSdk,
+                  pendingApkMeta.versionCode,
+                  Build.VERSION.SDK_INT,
+                  installedVersionCode());
       // v1.3.17 (PadCTS v1.3.19 parity): failure-class filter chips with count badges (전체 ·
       // 성공 · HTTP 403 · 시간 초과 · 체크섬 불일치 · 체크섬 파일 손상 · 저장 공간 부족). A remembered
       // failure-class filter whose records have all rotated out falls back to 전체 so a new record
@@ -2529,7 +2566,9 @@ public final class MainActivity extends Activity {
                           dlPendingSize,
                           dlPendingSha,
                           dlPendingFp,
-                          dlSignerState)));
+                          dlSignerState,
+                          dlPendingMetaInfo,
+                          dlPendingCompat)));
         } else {
           Views.caption(body, dlLine);
         }
@@ -2652,8 +2691,19 @@ public final class MainActivity extends Activity {
       // v1.3.3: manifest metadata of the verified pending APK (version, version code, minSdk,
       // decimal size) read off the UI thread; the plain size caption is the fallback when the
       // archive metadata could not be parsed. v1.3.1: decimal APK size (KB/MB only).
+      // v1.3.23 (SmoothOS v0.6.4 · PadCTS v1.3.25 parity): the manifest metadata warns beforehand
+      // when its minSdk is newer than this device or its versionCode equals the installed app.
+      final String pendingCompat =
+          pendingApkMeta == null
+              ? ""
+              : UpdateHistory.pendingCompatNotice(
+                  pendingApkMeta.minSdk,
+                  pendingApkMeta.versionCode,
+                  Build.VERSION.SDK_INT,
+                  installedVersionCode());
       if (pendingApkMeta != null) {
         Views.caption(body, pendingMetaCaption(pendingApkMeta));
+        if (!pendingCompat.isEmpty()) Views.caption(body, pendingCompat);
       } else {
         Views.caption(body, Lang.f("update_apk_size", AppUpdater.formatBytes(pendingInstall.length())));
       }
@@ -2684,6 +2734,21 @@ public final class MainActivity extends Activity {
       if (!pendingApkSignerFp.isEmpty()) {
         Views.caption(body, Lang.f("update_pending_signer_fingerprint", pendingApkSignerFp));
       }
+      // v1.3.23 (SmoothOS v0.6.4 · PadCTS v1.3.25 parity): a blocked waiting APK is explained up
+      // front — the same single decision as the disabled CTA — and points at [파일 지우기] below.
+      final String pendingBlock = pendingInstallBlockState(pendingInstall);
+      if (InstallCheck.isBlocked(pendingBlock)) {
+        String blockWhy =
+            InstallCheck.MIN_SDK.equals(pendingBlock) || InstallCheck.SAME_VERSION.equals(pendingBlock)
+                ? pendingCompat
+                : Lang.t(InstallCheck.messageKey(pendingBlock));
+        if (blockWhy.isEmpty()) blockWhy = Lang.t("update_blocked_title");
+        Views.callout(
+            body,
+            Views.Tone.WARNING,
+            Lang.t("update_blocked_title"),
+            blockWhy + "\n" + Lang.t("update_pending_delete_hint"));
+      }
       // v1.3.15 (PayCal v0.6.1 · PadCTS v1.3.17 parity): remove the waiting update file right
       // from the card — refuses while a download runs, deletes only the link for a symbolic link
       // and clears the pending prefs.
@@ -2694,6 +2759,34 @@ public final class MainActivity extends Activity {
     } else if (pendingRelease != null && pendingRelease.apkSize > 0L) {
       // v1.3.1: the release API reports the APK size — shown in decimal KB/MB before download.
       Views.caption(body, Lang.f("update_apk_size", AppUpdater.formatBytes(pendingRelease.apkSize)));
+    }
+
+    // v1.3.23 (NextStop v0.1.42 · PadGuard v0.3.15 · SmoothOS v0.6.4 parity): storage cleanup —
+    // the waiting update file and stale .idsig/.part leftovers in cache/updates in decimal KB/MB,
+    // with a one-tap cleanup (NOFOLLOW · directory safe) that refuses while a download runs.
+    final File storageDir = new File(getCacheDir(), "updates");
+    final String storagePending =
+        pendingInstall != null && isPendingRegularFile(pendingInstall) ? pendingInstall.getName() : "";
+    final long storagePendingBytes = storagePending.isEmpty() ? 0L : Math.max(0L, pendingInstall.length());
+    final java.util.List<UpdateStorage.Leftover> storageLeftovers =
+        UpdateStorage.scan(storageDir, storagePending, System.currentTimeMillis());
+    final int storageLeftoverCount = storageLeftovers.size();
+    final long storageLeftoverBytes = UpdateStorage.totalBytes(storageLeftovers);
+    String storageLine =
+        UpdateStorage.spaceLine(
+            !storagePending.isEmpty(), storagePendingBytes, storageLeftoverCount, storageLeftoverBytes);
+    if (!storageLine.isEmpty()) Views.caption(body, storageLine);
+    if (storageLeftoverCount > 0) {
+      Button cleanStorageBtn =
+          Views.button(
+              Views.actions(body),
+              Lang.t("update_storage_clean_btn"),
+              this::cleanStaleUpdateFiles);
+      cleanStorageBtn.setContentDescription(
+          UpdateStorage.cleanButtonA11y(storageLeftoverCount, storageLeftoverBytes));
+      boolean storageBusy = running || UPDATE_DOWNLOAD.isBusy();
+      cleanStorageBtn.setEnabled(!storageBusy);
+      cleanStorageBtn.setAlpha(storageBusy ? 0.45f : 1f);
     }
 
     // v1.2.9: the verified release page — the checked release's html_url when it passes the
@@ -3442,6 +3535,21 @@ public final class MainActivity extends Activity {
     // v1.3.17 (PadCTS v1.3.19 · PayCal v0.6.3 parity): the same block names the waiting APK's
     // signing-key fingerprint and match state (7-argument detailMessage) — only for that file.
     final boolean samePending = pendingInstall != null && pending.equals(pendingInstall.getName());
+    // v1.3.23 (PadGuard v0.3.15 · NextStop v0.1.42 parity): the dialog body also names the
+    // waiting APK's versionCode · minSdk and any pre-install notice (9-argument detailMessage).
+    final String detailMetaInfo =
+        samePending && pendingApkMeta != null
+            ? DownloadHistory.pendingMetaInfoLine(
+                pendingApkMeta.versionCode, pendingApkMeta.minSdk)
+            : "";
+    final String detailCompat =
+        samePending && pendingApkMeta != null
+            ? UpdateHistory.pendingCompatNotice(
+                pendingApkMeta.minSdk,
+                pendingApkMeta.versionCode,
+                Build.VERSION.SDK_INT,
+                installedVersionCode())
+            : "";
     String msg =
         DownloadHistory.detailMessage(
             rec,
@@ -3450,7 +3558,9 @@ public final class MainActivity extends Activity {
             pendingApkSizeBytes(pending),
             samePending ? pendingApkSha : "",
             samePending ? pendingApkSignerFp : "",
-            samePending ? pendingApkSigner : AppUpdater.SIGNER_UNKNOWN);
+            samePending ? pendingApkSigner : AppUpdater.SIGNER_UNKNOWN,
+            detailMetaInfo,
+            detailCompat);
     if (msg.isEmpty()) return;
     final Runnable copyDetail = () -> copyDownloadDetail(msg);
     // v1.3.20 (PadCTS v1.3.21 · PadRemote v0.1.39 parity): every detail dialog uses the same
@@ -3924,50 +4034,57 @@ public final class MainActivity extends Activity {
           });
     }
     // v1.3.21 (SmoothOS v0.6.2 · PayCal v0.6.8 · PadRemote v0.1.40 parity): failure-class counts
-    // lead straight to the card filter — one button per class that holds records (check first,
-    // then download), at most two and never pushing the whole column past six buttons so the
-    // 85 % dialog budget holds. Tapping one selects that chip and expands the record area.
+    // lead straight to the card filter — one button per class that holds records, at most two and
+    // never pushing the whole column past six buttons so the 85 % dialog budget holds. Tapping one
+    // selects that chip and expands the record area.
+    // v1.3.23 (PadGuard v0.3.15 · NextStop v0.1.42 parity): the shared allocator picks the two
+    // shortcuts — with one slot left the side whose newest failure is more recent goes first; with
+    // two or more slots they alternate check → download so a download shortcut never starves.
     int baseButtons = 1 + (checks.isEmpty() ? 0 : 1) + (downloads.isEmpty() ? 0 : 1) + 2;
     final int maxShortcuts =
         Math.min(SUMMARY_MAX_FILTER_SHORTCUTS, Math.max(0, SUMMARY_MAX_BUTTONS - baseButtons));
-    int shortcuts = 0;
-    for (String key : UpdateHistory.visibleFailureClasses(checks)) {
-      if (shortcuts >= maxShortcuts) break;
-      Views.button(
-          buttons,
-          UpdateHistory.filterShortcutLabel(key, checks),
-          () -> {
-            if (holder[0] != null) holder[0].dismiss();
-            uiPrefs
-                .edit()
-                .putString(P_UPDATE_HISTORY_FILTER, key)
-                .putBoolean(P_UPDATE_RECORDS_OPEN, true)
-                // v1.3.22 audit (PadCTS v1.3.24 parity): the shortcut also opens the check
-                // block's own 5-row fold so the chosen class shows its rows right away.
-                .putBoolean(P_UPDATE_HISTORY_OPEN, true)
-                .apply();
-            if (Tabs.SETTINGS.equals(tab)) render();
-          });
-      shortcuts++;
-    }
-    for (String key : DownloadHistory.visibleFailureClasses(downloads)) {
-      if (shortcuts >= maxShortcuts) break;
-      Views.button(
-          buttons,
-          DownloadHistory.filterShortcutLabel(key, downloads),
-          () -> {
-            if (holder[0] != null) holder[0].dismiss();
-            uiPrefs
-                .edit()
-                .putString(P_UPDATE_DL_FILTER, key)
-                .putBoolean(P_UPDATE_RECORDS_OPEN, true)
-                // v1.3.22 audit (PadCTS v1.3.24 parity): the shortcut also opens the download
-                // block's own 5-row fold so the chosen class shows its rows right away.
-                .putBoolean(P_UPDATE_DL_HISTORY_OPEN, true)
-                .apply();
-            if (Tabs.SETTINGS.equals(tab)) render();
-          });
-      shortcuts++;
+    for (UpdateHistory.SummaryShortcut sc :
+        UpdateHistory.summaryFilterShortcuts(checks, downloads, checkFilter, dlFilter, maxShortcuts)) {
+      final String key = sc.filter;
+      if (sc.downloads) {
+        String dlLabel = DownloadHistory.filterShortcutLabel(key, downloads);
+        Button dlShortcut =
+            Views.button(
+                buttons,
+                dlLabel,
+                () -> {
+                  if (holder[0] != null) holder[0].dismiss();
+                  uiPrefs
+                      .edit()
+                      .putString(P_UPDATE_DL_FILTER, key)
+                      .putBoolean(P_UPDATE_RECORDS_OPEN, true)
+                      // v1.3.22 audit (PadCTS v1.3.24 parity): the shortcut also opens the download
+                      // block's own 5-row fold so the chosen class shows its rows right away.
+                      .putBoolean(P_UPDATE_DL_HISTORY_OPEN, true)
+                      .apply();
+                  if (Tabs.SETTINGS.equals(tab)) render();
+                });
+        dlShortcut.setContentDescription(Lang.f("update_summary_shortcut_a11y", dlLabel));
+      } else {
+        String checkLabel = UpdateHistory.filterShortcutLabel(key, checks);
+        Button checkShortcut =
+            Views.button(
+                buttons,
+                checkLabel,
+                () -> {
+                  if (holder[0] != null) holder[0].dismiss();
+                  uiPrefs
+                      .edit()
+                      .putString(P_UPDATE_HISTORY_FILTER, key)
+                      .putBoolean(P_UPDATE_RECORDS_OPEN, true)
+                      // v1.3.22 audit (PadCTS v1.3.24 parity): the shortcut also opens the check
+                      // block's own 5-row fold so the chosen class shows its rows right away.
+                      .putBoolean(P_UPDATE_HISTORY_OPEN, true)
+                      .apply();
+                  if (Tabs.SETTINGS.equals(tab)) render();
+                });
+        checkShortcut.setContentDescription(Lang.f("update_summary_shortcut_a11y", checkLabel));
+      }
     }
     Views.button(
         buttons,
@@ -4356,6 +4473,26 @@ public final class MainActivity extends Activity {
       return fps;
     } catch (Exception e) {
       return "";
+    }
+  }
+
+  /**
+   * v1.3.23 (PadCTS v1.3.25 · NextStop v0.1.42 parity): the installed app's versionCode, cached
+   * for the process lifetime (a reinstall starts a new process). A failed read returns 0 without
+   * caching so the next card render retries.
+   */
+  private long installedVersionCode() {
+    long cached = installedVersionCodeCache;
+    if (cached > 0L) return cached;
+    try {
+      android.content.pm.PackageInfo mine =
+          getPackageManager().getPackageInfo(getPackageName(), 0);
+      if (mine == null) return 0L;
+      long code = mine.getLongVersionCode();
+      if (code > 0L) installedVersionCodeCache = code;
+      return code;
+    } catch (Exception e) {
+      return 0L;
     }
   }
 
@@ -6316,11 +6453,40 @@ public final class MainActivity extends Activity {
       syncShaApk(uiPrefs, pendingInstall.getName());
     }
     // v1.3.3: pending verified APK — metadata summary, short/full SHA-256 toggle and signer key.
+    // v1.3.23 (SmoothOS v0.6.4 · PadCTS v1.3.25 parity): the popup also carries the waiting APK's
+    // pre-install notice (minSdk newer than the device · same versionCode).
+    final String dialogPendingBlock =
+        pendingInstall != null && isPendingRegularFile(pendingInstall)
+            ? pendingInstallBlockState(pendingInstall)
+            : InstallCheck.OK;
+    final boolean dialogPendingBlocked = InstallCheck.isBlocked(dialogPendingBlock);
     if (pendingInstall != null && isPendingRegularFile(pendingInstall)) {
+      String dialogCompat =
+          pendingApkMeta == null
+              ? ""
+              : UpdateHistory.pendingCompatNotice(
+                  pendingApkMeta.minSdk,
+                  pendingApkMeta.versionCode,
+                  Build.VERSION.SDK_INT,
+                  installedVersionCode());
       if (pendingApkMeta != null) {
         Views.caption(content, pendingMetaCaption(pendingApkMeta));
+        if (!dialogCompat.isEmpty()) Views.caption(content, dialogCompat);
       } else {
         Views.caption(content, Lang.f("update_apk_size", AppUpdater.formatBytes(pendingInstall.length())));
+      }
+      if (dialogPendingBlocked) {
+        String blockWhy =
+            InstallCheck.MIN_SDK.equals(dialogPendingBlock)
+                    || InstallCheck.SAME_VERSION.equals(dialogPendingBlock)
+                ? dialogCompat
+                : Lang.t(InstallCheck.messageKey(dialogPendingBlock));
+        if (blockWhy.isEmpty()) blockWhy = Lang.t("update_blocked_title");
+        Views.callout(
+            content,
+            Views.Tone.WARNING,
+            Lang.t("update_blocked_title"),
+            blockWhy + "\n" + Lang.t("update_pending_delete_hint"));
       }
       if (AppUpdater.isSha256Hex(pendingApkSha)) {
         final boolean shaOpen = safeBoolPref(uiPrefs, P_UPDATE_SHA_OPEN, false);
@@ -6454,13 +6620,22 @@ public final class MainActivity extends Activity {
         () -> {
           if (holder[0] != null) holder[0].dismiss();
         });
-    Views.primaryButton(
-        buttons,
-        Lang.t("update_now"),
-        () -> {
-          if (holder[0] != null) holder[0].dismiss();
-          startUpdate(rel);
-        });
+    // v1.3.23 (SmoothOS v0.6.4 · PadCTS v1.3.25 parity): a blocked waiting APK turns the primary
+    // CTA into a disabled [설치할 수 없어요] button instead of [업데이트].
+    if (dialogPendingBlocked) {
+      Button blockedDialogBtn =
+          Views.primaryButton(buttons, Lang.t("update_install_blocked_btn"), () -> {});
+      blockedDialogBtn.setEnabled(false);
+      blockedDialogBtn.setAlpha(0.45f);
+    } else {
+      Views.primaryButton(
+          buttons,
+          Lang.t("update_now"),
+          () -> {
+            if (holder[0] != null) holder[0].dismiss();
+            startUpdate(rel);
+          });
+    }
     AlertDialog dialog = new AlertDialog.Builder(this).setView(box).create();
     holder[0] = dialog;
     dialog.show();
@@ -7120,8 +7295,76 @@ public final class MainActivity extends Activity {
     String archivePkg = install == null ? "" : install.packageName;
     String archiveSigners = install == null ? "" : install.signers;
     long archiveCode = install == null ? 0L : install.versionCode;
-    return InstallCheck.check(
-        getPackageName(), archivePkg, mineSigners, archiveSigners, mineCode, archiveCode);
+    String base =
+        InstallCheck.check(
+            getPackageName(), archivePkg, mineSigners, archiveSigners, mineCode, archiveCode);
+    // v1.3.23 (SmoothOS v0.6.4 · PadCTS v1.3.25 parity): the same decision also blocks an APK
+    // whose minSdk is newer than this device or whose versionCode equals the installed app's
+    // (installing changes nothing). Unknown archive values never block; the metadata comes from
+    // the cached archive read that already produced the install fields.
+    AppUpdater.PendingMeta meta = pendingMetaCache.matches(apk) ? pendingMetaCache.meta() : null;
+    if (meta == null) {
+      PendingArchive archive = readPendingArchive(apk);
+      if (archive != null) {
+        pendingMetaCache.store(apk, archive.meta);
+        meta = archive.meta;
+      }
+    }
+    int minSdk = meta == null ? 0 : meta.minSdk;
+    long code = archiveCode > 0L ? archiveCode : (meta == null ? 0L : meta.versionCode);
+    return InstallCheck.pendingBlock(
+        base, minSdk, code, Build.VERSION.SDK_INT, installedVersionCode());
+  }
+
+  /**
+   * v1.3.23 (SmoothOS v0.6.4 · PadCTS v1.3.25 parity): the waiting APK's block state for a card
+   * render — computed only from the caches the pending-summary worker filled (InstallArchiveCache
+   * · PendingMetaCache · installedVersionCode cache) so drawing the card never parses the archive
+   * on the UI thread. A cold cache answers OK and the worker's re-render shows the result.
+   */
+  private String pendingInstallBlockState(File apk) {
+    if (apk == null || !isPendingRegularFile(apk)) return InstallCheck.OK;
+    AppUpdater.InstallArchive install =
+        pendingInstallCache.matches(apk) ? pendingInstallCache.value() : null;
+    AppUpdater.PendingMeta meta =
+        pendingMetaCache.matches(apk) ? pendingMetaCache.meta() : pendingApkMeta;
+    String base = InstallCheck.OK;
+    if (install != null) {
+      base =
+          InstallCheck.check(
+              getPackageName(),
+              install.packageName,
+              installedSignerFingerprints(),
+              install.signers,
+              installedVersionCode(),
+              install.versionCode);
+    }
+    int minSdk = meta == null ? 0 : meta.minSdk;
+    long code =
+        install != null && install.versionCode > 0L
+            ? install.versionCode
+            : (meta == null ? 0L : meta.versionCode);
+    return InstallCheck.pendingBlock(
+        base, minSdk, code, Build.VERSION.SDK_INT, installedVersionCode());
+  }
+
+  /**
+   * v1.3.23 (NextStop v0.1.42 · PadGuard v0.3.15 · SmoothOS v0.6.4 parity): [오래된 파일 정리] — deletes
+   * the stale .idsig/.part leftovers under cache/updates (NOFOLLOW · directory safe) and reports
+   * the honest removed count / size in a toast. Refuses while a download runs.
+   */
+  private void cleanStaleUpdateFiles() {
+    if (updateChecking || updateDownloading || UPDATE_DOWNLOAD.isBusy()) return;
+    final File dir = new File(getCacheDir(), "updates");
+    final String pendingName =
+        pendingInstall != null && isPendingRegularFile(pendingInstall) ? pendingInstall.getName() : "";
+    UpdateStorage.CleanResult res = UpdateStorage.clean(dir, pendingName, System.currentTimeMillis());
+    Toast.makeText(
+            this,
+            UpdateStorage.cleanToast(res.removedCount, res.freedBytes, res.failedCount),
+            Toast.LENGTH_LONG)
+        .show();
+    if (Tabs.SETTINGS.equals(tab)) render();
   }
 
   /**
@@ -7153,10 +7396,23 @@ public final class MainActivity extends Activity {
     }
     final String reason = installCompatibility(apk);
     if (!InstallCheck.OK.equals(reason)) {
-      updateMessage = Lang.t(InstallCheck.statusKey(reason));
+      // v1.3.23: minSdk / same-versionCode blocks have no short status string — use their advance
+      // notice (or the blocked title) so the card status line is never blank.
+      String blockedStatus = Lang.t(InstallCheck.statusKey(reason));
+      if (blockedStatus.isEmpty()) {
+        AppUpdater.PendingMeta queued =
+            pendingMetaCache.matches(apk) ? pendingMetaCache.meta() : pendingApkMeta;
+        String compat =
+            queued == null
+                ? ""
+                : UpdateHistory.pendingCompatNotice(
+                    queued.minSdk, queued.versionCode, Build.VERSION.SDK_INT, installedVersionCode());
+        blockedStatus = compat.isEmpty() ? Lang.t("update_blocked_title") : compat;
+      }
+      updateMessage = blockedStatus;
       saveUpdateState();
       if (Tabs.SETTINGS.equals(tab)) render();
-      showInstallBlockedDialog(reason);
+      showInstallBlockedDialog(reason, apk);
       return;
     }
     if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
@@ -7187,7 +7443,7 @@ public final class MainActivity extends Activity {
    * (signing-key mismatch, downgrade, other package) with the recovery steps and a shortcut to
    * the release page where the APK can be installed after a clean uninstall.
    */
-  private void showInstallBlockedDialog(final String reason) {
+  private void showInstallBlockedDialog(final String reason, final File apk) {
     // v1.3.20 (PadCTS v1.3.21 · PadRemote v0.1.39 parity): same GlassDialogBox · CappedScrollView
     // height budget as the other detail dialogs.
     int maxHeightPx =
@@ -7198,8 +7454,35 @@ public final class MainActivity extends Activity {
     int pad = Views.dp(this, UiSpec.DIALOG_PADDING);
     box.setPadding(pad, pad, pad, Views.dp(this, UiSpec.TWO));
     Views.title(box, Lang.t("update_blocked_title"));
+    // v1.3.23 (SmoothOS v0.6.4 · PadCTS v1.3.25 parity): a minSdk / same-versionCode block is
+    // explained with the waiting APK's own metadata notice, and every blocked dialog points at
+    // [파일 지우기].
+    String blockedBody = Lang.t(InstallCheck.messageKey(reason));
+    if (blockedBody.isEmpty()
+        || InstallCheck.MIN_SDK.equals(reason)
+        || InstallCheck.SAME_VERSION.equals(reason)) {
+      AppUpdater.PendingMeta queued = null;
+      // v1.3.23 audit: explain from the archive metadata of the APK being installed (a freshly
+      // downloaded file may not be the remembered pendingInstall until the permission detour) —
+      // the cached archive read only, never a new PackageManager read on the UI thread.
+      if (apk != null && apk == pendingInstall && pendingApkMeta != null) {
+        queued = pendingApkMeta;
+      } else if (apk != null && pendingMetaCache.matches(apk)) {
+        queued = pendingMetaCache.meta();
+      }
+      String compat =
+          queued == null
+              ? ""
+              : UpdateHistory.pendingCompatNotice(
+                  queued.minSdk, queued.versionCode, Build.VERSION.SDK_INT, installedVersionCode());
+      blockedBody = compat.isEmpty() ? Lang.t("update_blocked_title") : compat;
+    }
+    String deleteHint = Lang.t("update_pending_delete_hint");
+    if (!deleteHint.isEmpty() && !blockedBody.contains(deleteHint)) {
+      blockedBody = blockedBody + "\n\n" + deleteHint;
+    }
     TextView body = new TextView(this);
-    body.setText(Lang.t(InstallCheck.messageKey(reason)));
+    body.setText(blockedBody);
     body.setTextSize(Views.CAPTION + 1);
     body.setTextColor(ink(R.color.op_text_secondary));
     body.setLineSpacing(0, 1.18f);

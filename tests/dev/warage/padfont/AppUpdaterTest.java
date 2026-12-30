@@ -44,7 +44,7 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.3.22".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.22");
+    check("PadFont/1.3.23".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.23");
     // v1.1.9: only a manual check / check-then-install shows the busy state (busy line +
     // disabled update buttons); the silent daily auto check must not touch the UI state.
     check(!AppUpdater.checkShowsBusy(false, false),
@@ -281,7 +281,7 @@ public final class AppUpdaterTest {
     // ---- 6. Static source checks: timeouts, User-Agent, no cleartext ----
     String updaterSrc = read("src/dev/warage/padfont/AppUpdater.java");
     for (String needle : new String[] {
-      "https://api.github.com/repos/", "PadFont/1.3.22", "setConnectTimeout(connectTimeoutMs)",
+      "https://api.github.com/repos/", "PadFont/1.3.23", "setConnectTimeout(connectTimeoutMs)",
       "setReadTimeout(readTimeoutMs)", "MessageDigest.getInstance(\"SHA-256\")",
       "setRequestProperty(\"User-Agent\", USER_AGENT)", "MAX_NOTES_LINES = 6", "TIMEOUT_MS = 8000"
     }) {
@@ -826,8 +826,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.3.22\""), "manifest versionName 1.3.22");
-    check(manifest.contains("android:versionCode=\"66\""), "manifest versionCode 66");
+    check(manifest.contains("android:versionName=\"1.3.23\""), "manifest versionName 1.3.23");
+    check(manifest.contains("android:versionCode=\"67\""), "manifest versionCode 67");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");
@@ -1383,7 +1383,7 @@ public final class AppUpdaterTest {
             && updaterV134.contains("public static long cleanAssetSize(long size)")
             && updaterV134.contains("this.size = cleanAssetSize(size);")
             && updaterV134.contains("this.apkSize = cleanAssetSize(apkSize);")
-            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.22\";"),
+            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.23\";"),
         "v1.3.4: AppUpdater source applies cleanAssetSize to Asset and Release.apkSize and carries the current 1.3.15 User-Agent");
 
     // ---- v1.3.5: release-path asset binding (SmoothOS v0.4.5 · PadRemote v0.1.24 · PadCTS v1.3.6) ----
@@ -1861,7 +1861,7 @@ public final class AppUpdaterTest {
             && mainSrc.indexOf("Lang.f(\"update_failed\", cleanUpdateError(safeError))", mainSrc.indexOf("Lang.f(\"update_failed\", cleanUpdateError(safeError))") + 1) > 0,
         "v1.3.7 cross-patch: a failed last check never shows the latest-version line from a stale success; failure text is classified and never blank");
     int dialogStart = mainSrc.indexOf("private void showUpdateDialog(final AppUpdater.Release rel, String currentVersion)");
-    String dialogBody = dialogStart < 0 ? "" : mainSrc.substring(dialogStart, Math.min(mainSrc.length(), dialogStart + 13000));
+    String dialogBody = dialogStart < 0 ? "" : mainSrc.substring(dialogStart, Math.min(mainSrc.length(), dialogStart + 18000));
     check(dialogBody.contains("java.util.List<UpdateHistory.Record> dialogHistory = checkHistory();")
             && dialogBody.contains("Views.caption(content, Lang.f(\"update_history_title\", dialogHistory.size()));")
             && dialogBody.contains("String dialogSummary = UpdateHistory.summaryLine(dialogHistory);")
@@ -2643,7 +2643,7 @@ public final class AppUpdaterTest {
     String updaterV139 = read("src/dev/warage/padfont/AppUpdater.java");
     String updateCheckV139 = read("src/dev/warage/padfont/UpdateCheck.java");
     String historyV139 = read("src/dev/warage/padfont/UpdateHistory.java");
-    check(updaterV139.contains("USER_AGENT = \"PadFont/1.3.22\";")
+    check(updaterV139.contains("USER_AGENT = \"PadFont/1.3.23\";")
             && updaterV139.contains("interface RetryListener {")
             && updaterV139.contains("void onRetry(int retry, int totalRetries);")
             && updaterV139.contains("public static long downloadToFile(String url, File dst, RetryListener listener)")
@@ -4361,7 +4361,7 @@ public final class AppUpdaterTest {
             && updSrcV1315.contains("public static boolean isSymlink(File f) {")
             && updSrcV1315.contains("static boolean isRegularNoFollow(File f) {")
             && updSrcV1315.contains("return Long.valueOf(Long.parseLong(token));")
-            && updSrcV1315.contains("USER_AGENT = \"PadFont/1.3.22\";"),
+            && updSrcV1315.contains("USER_AGENT = \"PadFont/1.3.23\";"),
         "v1.3.15 source: AppUpdater deletes only the link for a symbolic pending file, keeps directories, and the JSON parser preserves integer literals as Long");
 
 
@@ -5218,6 +5218,9 @@ public final class AppUpdaterTest {
 
     // v1.3.22 section runs in its own method (keeps main() under the 64 KB bytecode limit).
     v1322Tests();
+
+    // v1.3.23 section runs in its own method (keeps main() under the 64 KB bytecode limit).
+    v1323Tests();
 
     System.out.println("PASS: AppUpdater + manifest JVM tests (" + checks + " checks)");
   }
@@ -6129,16 +6132,15 @@ public final class AppUpdaterTest {
             && mainSrc21.contains("private static final int SUMMARY_MAX_BUTTONS = 6;")
             && summarySrc21.contains(
                 "Math.min(SUMMARY_MAX_FILTER_SHORTCUTS, Math.max(0, SUMMARY_MAX_BUTTONS - baseButtons))")
-            && summarySrc21.contains("for (String key : UpdateHistory.visibleFailureClasses(checks))")
-            && summarySrc21.contains("for (String key : DownloadHistory.visibleFailureClasses(downloads))")
+            && summarySrc21.contains(
+                "UpdateHistory.summaryFilterShortcuts(checks, downloads, checkFilter, dlFilter, maxShortcuts)")
+            && summarySrc21.contains("if (sc.downloads) {")
             && summarySrc21.contains("UpdateHistory.filterShortcutLabel(key, checks)")
             && summarySrc21.contains("DownloadHistory.filterShortcutLabel(key, downloads)")
             && summarySrc21.contains(".putString(P_UPDATE_HISTORY_FILTER, key)")
             && summarySrc21.contains(".putString(P_UPDATE_DL_FILTER, key)")
             && summarySrc21.contains(".putBoolean(P_UPDATE_RECORDS_OPEN, true)")
-            && summarySrc21.indexOf("UpdateHistory.visibleFailureClasses(checks)")
-                < summarySrc21.indexOf("DownloadHistory.visibleFailureClasses(downloads)")
-            && summarySrc21.indexOf("DownloadHistory.visibleFailureClasses(downloads)")
+            && summarySrc21.indexOf("UpdateHistory.filterShortcutLabel(key, checks)")
                 < summarySrc21.indexOf("Lang.t(\"update_share_btn\")"),
         "v1.3.21 [기록 요약] shortcuts: check then download failure classes, capped at 2 and whole column ≤ 6 buttons, tapping sets the filter + expands records");
     int bothBase21 = 1 + 1 + 1 + 2;
@@ -6469,7 +6471,7 @@ public final class AppUpdaterTest {
             && "다운로드 · TLS 2".equals(DownloadHistory.filterShortcutLabel("tls", dlMix22)),
         "v1.3.22 audit: filterShortcutLabel gives a label only to a failure-class filter — 전체 · 성공 · 실패/unknown return \"\" like the sibling apps");
     // E3: the [기록 요약] shortcut did not open the side's own 5-row fold.
-    check(summary32.contains("for (String key : UpdateHistory.visibleFailureClasses(checks))")
+    check(summary32.contains("if (sc.downloads) {")
             && summary32.indexOf(".putString(P_UPDATE_HISTORY_FILTER, key)")
                 < summary32.indexOf(".putBoolean(P_UPDATE_HISTORY_OPEN, true)")
             && summary32.indexOf(".putBoolean(P_UPDATE_RECORDS_OPEN, true)")
@@ -6488,6 +6490,347 @@ public final class AppUpdaterTest {
         "v1.3.22 audit: undoClearDownloadHistory now allows restoring when the stored download value parses to no records (\"\" · \"[]\" · damaged) — the same guard as UpdateHistory undo and canUndo");
 
     System.out.println("PASS: AppUpdater v1.3.22 checks (" + checks + ")");
+  }
+
+
+  private static void v1323Tests() throws Exception {
+    // ==================================================================== v1.3.23
+    // ---- v1.3.23 A. UpdateStorage (NextStop v0.1.42 · PadGuard v0.3.15 · SmoothOS v0.6.4 parity) ----
+    File sdir = Files.createTempDirectory("padfont-storage-test").toFile();
+    long now = System.currentTimeMillis();
+    java.io.FileOutputStream fo;
+    File pendingApk = new File(sdir, "PadFont-1.3.23.apk");
+    fo = new java.io.FileOutputStream(pendingApk); fo.write(new byte[1000]); fo.close();
+    File pendingIdsig = new File(sdir, "PadFont-1.3.23.apk.idsig");
+    fo = new java.io.FileOutputStream(pendingIdsig); fo.write(new byte[40]); fo.close();
+    File pendingPart = new File(sdir, "PadFont-1.3.23.apk.part");
+    fo = new java.io.FileOutputStream(pendingPart); fo.write(new byte[50]); fo.close();
+    File oldIdsig = new File(sdir, "PadFont-1.3.21.apk.idsig");
+    fo = new java.io.FileOutputStream(oldIdsig); fo.write(new byte[200]); fo.close();
+    File oldPart = new File(sdir, "PadFont-1.3.20.apk.part");
+    fo = new java.io.FileOutputStream(oldPart); fo.write(new byte[300]); fo.close();
+    check(oldPart.setLastModified(now - AppUpdater.STALE_PART_AGE_MS - 60_000L), "v1.3.23 storage fixture: old .part age");
+    File recentPart = new File(sdir, "PadFont-1.3.19.apk.part");
+    fo = new java.io.FileOutputStream(recentPart); fo.write(new byte[250]); fo.close();
+    check(recentPart.setLastModified(now - 3_600_000L), "v1.3.23 storage fixture: recent .part age");
+    File foreign = new File(sdir, "PadCTS-1.3.25.apk.idsig");
+    fo = new java.io.FileOutputStream(foreign); fo.write(new byte[70]); fo.close();
+    File dirNamed = new File(sdir, "PadFont-1.3.18.apk.idsig");
+    check(dirNamed.mkdirs(), "v1.3.23 storage fixture: directory with .idsig name");
+    File target = new File(sdir, "target.bin");
+    fo = new java.io.FileOutputStream(target); fo.write(new byte[500]); fo.close();
+    File linkIdsig = new File(sdir, "PadFont-1.3.17.apk.idsig");
+    boolean links = true;
+    try { Files.createSymbolicLink(linkIdsig.toPath(), target.toPath()); } catch (Exception e) { links = false; }
+
+    List<UpdateStorage.Leftover> found = UpdateStorage.scan(sdir, "PadFont-1.3.23.apk", now);
+    check(AppUpdater.STALE_PART_AGE_MS == 6L * 60L * 60L * 1000L
+            && UpdateStorage.MAX_SCAN_FILES == 512
+            && found.size() == (links ? 3 : 2),
+        "v1.3.23 UpdateStorage.scan: pending companions, a recent .part, a foreign prefix and a directory named .idsig are skipped (found=" + found.size() + ")");
+    boolean hasOldIdsig = false, hasOldPart = false, hasLink = false;
+    for (UpdateStorage.Leftover l : found) {
+      if (l.name.equals("PadFont-1.3.21.apk.idsig") && l.sizeBytes == 200 && !l.symlink && !l.part) hasOldIdsig = true;
+      if (l.name.equals("PadFont-1.3.20.apk.part") && l.sizeBytes == 300 && !l.symlink && l.part) hasOldPart = true;
+      if (l.name.equals("PadFont-1.3.17.apk.idsig") && l.sizeBytes == 0 && l.symlink && !l.part) hasLink = true;
+    }
+    check(hasOldIdsig && hasOldPart && (!links || hasLink)
+            && (found.size() < 2 || found.get(0).name.compareTo(found.get(1).name) < 0)
+            && (found.size() < 3 || found.get(1).name.compareTo(found.get(2).name) < 0)
+            && UpdateStorage.totalBytes(found) == (links ? 500L : 500L)
+            && UpdateStorage.totalBytes(null) == 0L,
+        "v1.3.23 UpdateStorage.scan: sorted leftovers with sizes; a symlink counts 0 bytes and marks symlink; totalBytes sums");
+    List<UpdateStorage.Leftover> noPending = UpdateStorage.scan(sdir, "", now);
+    check(noPending.size() == (links ? 4 : 3),
+        "v1.3.23 UpdateStorage.scan: with no waiting file the <pending> companions are leftovers too (count=" + noPending.size() + ")");
+    List<UpdateStorage.Leftover> unsafePending = UpdateStorage.scan(sdir, "../../evil/PadFont-1.3.23.apk", now);
+    check(unsafePending.size() == noPending.size(),
+        "v1.3.23 UpdateStorage.scan: an unsafe pending name protects nothing (same count as no pending)");
+    // A link named like a .part is a link, not an in-flight download — counted even when fresh.
+    File linkPart = new File(sdir, "PadFont-1.3.16.apk.part");
+    if (links) {
+      Files.createSymbolicLink(linkPart.toPath(), target.toPath());
+      List<UpdateStorage.Leftover> withLinkPart = UpdateStorage.scan(sdir, "", now);
+      boolean sawLinkPart = false;
+      for (UpdateStorage.Leftover l : withLinkPart) if (l.name.equals("PadFont-1.3.16.apk.part") && l.symlink && l.part) sawLinkPart = true;
+      check(sawLinkPart && withLinkPart.size() == noPending.size() + 1,
+          "v1.3.23 UpdateStorage.scan: a symlinked .part is a leftover (link itself, 0 bytes) even when fresh");
+    }
+    // Directory that is itself a symlink or not a directory is never scanned or cleaned.
+    File dirLink = new File(sdir.getParentFile(), "padfont-storage-link-" + System.nanoTime());
+    boolean dirLinkMade = false;
+    if (links) {
+      try { Files.createSymbolicLink(dirLink.toPath(), sdir.toPath()); dirLinkMade = true; } catch (Exception ignored) {}
+    }
+    if (dirLinkMade) {
+      check(UpdateStorage.scan(dirLink, "PadFont-1.3.23.apk", now).isEmpty()
+              && UpdateStorage.clean(dirLink, "PadFont-1.3.23.apk", now).removedCount == 0
+              && UpdateStorage.clean(foreign, "PadFont-1.3.23.apk", now).removedCount == 0
+              && UpdateStorage.scan(null, "", now).isEmpty()
+              && UpdateStorage.clean(null, "", now).failedCount == 0,
+          "v1.3.23 UpdateStorage: a directory that is a symlink, a file passed as dir and null are never scanned or cleaned");
+    }
+    long beforeBytes = UpdateStorage.totalBytes(UpdateStorage.scan(sdir, "PadFont-1.3.23.apk", now));
+    UpdateStorage.CleanResult cr = UpdateStorage.clean(sdir, "PadFont-1.3.23.apk", now);
+    check(cr.removedCount == found.size() + (links ? 1 : 0) && cr.failedCount == 0
+            && cr.freedBytes == beforeBytes
+            && !oldIdsig.exists() && !oldPart.exists()
+            && (!links || (!linkIdsig.exists() && !linkPart.exists() && target.exists()))
+            && pendingApk.exists() && pendingIdsig.exists() && pendingPart.exists()
+            && recentPart.exists() && foreign.exists() && dirNamed.isDirectory() && target.exists(),
+        "v1.3.23 UpdateStorage.clean: removes only the scanned leftovers (link itself, target kept); pending companions, recent .part, foreign file and directories stay");
+    UpdateStorage.CleanResult again = UpdateStorage.clean(sdir, "PadFont-1.3.23.apk", now);
+    check(again.removedCount == 0 && again.failedCount == 0 && again.freedBytes == 0L
+            && UpdateStorage.cleanToast(again.removedCount, again.freedBytes, again.failedCount)
+                .equals("정리할 오래된 파일이 없어요."),
+        "v1.3.23 UpdateStorage.clean: a second cleanup removes nothing and toasts 정리할 오래된 파일이 없어요.");
+    check(UpdateStorage.cleanToast(0, 0L, 2).equals("오래된 파일을 지우지 못했습니다")
+            && UpdateStorage.cleanToast(2, 1500L, 1).equals("오래된 파일 2건 정리 · 1건은 지우지 못했습니다")
+            && UpdateStorage.cleanToast(2, 1500L, 0).equals("오래된 파일 2건 · 1.50 KB를 정리했습니다"),
+        "v1.3.23 UpdateStorage.cleanToast: honest all-failed · partial · cleaned messages in decimal KB");
+    check(UpdateStorage.spaceLine(false, 0L, 0, 0L).isEmpty()
+            && UpdateStorage.spaceLine(true, 1000L, 0, 0L)
+                .equals("저장 공간 정리 · 받아 둔 업데이트 파일 1.00 KB · 오래된 .idsig/.part 없음")
+            && UpdateStorage.spaceLine(true, 692050L, 3, 1500L)
+                .equals("저장 공간 정리 · 받아 둔 업데이트 파일 692.05 KB · 오래된 .idsig/.part 3건 1.50 KB")
+            && UpdateStorage.spaceLine(false, 0L, 2, 3150L)
+                .equals("저장 공간 정리 · 오래된 .idsig/.part 2건 3.15 KB")
+            && UpdateStorage.cleanButtonA11y(0, 0L).isEmpty()
+            && UpdateStorage.cleanButtonA11y(2, 3150L).equals("오래된 .idsig·.part 파일 2건 (3.15 KB) 정리"),
+        "v1.3.23 UpdateStorage.spaceLine / cleanButtonA11y: decimal KB/MB caption combinations and nothing-to-show empty line");
+    check(AppUpdater.regularFileSizeNoFollow(target) == 500L
+            && AppUpdater.regularFileSizeNoFollow(dirNamed) == 0L
+            && AppUpdater.regularFileSizeNoFollow(pendingApk) == 1000L
+            && (!links || AppUpdater.regularFileSizeNoFollow(linkIdsig) == 0L)
+            && AppUpdater.regularFileSizeNoFollow(null) == 0L,
+        "v1.3.23 AppUpdater.regularFileSizeNoFollow: regular file size only — directory, symlink and null give 0");
+    for (File f : sdir.listFiles()) if (f != null && f.isFile() && !AppUpdater.isSymlink(f)) f.delete();
+    for (File f : sdir.listFiles()) if (f != null) f.delete();
+    sdir.delete();
+    target.getParentFile().delete();
+
+    // ---- v1.3.23 B. pending APK pre-install notice + meta line + 9-arg detailMessage ----
+    String minWarn = UpdateHistory.pendingCompatNotice(37, 67, 35, 66);
+    String sameWarn = UpdateHistory.pendingCompatNotice(28, 67, 35, 67);
+    check(minWarn.contains("Android API 37") && minWarn.contains("API 35")
+            && sameWarn.contains("versionCode") && sameWarn.contains("67")
+            && UpdateHistory.pendingCompatNotice(28, 67, 35, 66).isEmpty()
+            && UpdateHistory.pendingCompatNotice(0, 0, 35, 0).isEmpty()
+            && UpdateHistory.pendingCompatNotice(0, 67, 0, 66).isEmpty()
+            && UpdateHistory.pendingCompatNotice(-3, -1, 35, 67).isEmpty()
+            && UpdateHistory.pendingCompatNotice(37, 67, 35, 67).contains("Android API 37")
+            && UpdateHistory.pendingCompatNotice(2000, 0, 1, 0).contains("999")
+            && UpdateHistory.pendingCompatNotice(0, Long.MAX_VALUE, 35, Long.MAX_VALUE).contains("9999999999"),
+        "v1.3.23 pendingCompatNotice: minSdk newer than device or same versionCode warns; minSdk wins; unknown/zero never warns; huge values clamp");
+    check(UpdateHistory.pendingCompatNotice(37, 67, 35, 66).equals(DownloadHistory.pendingCompatNotice(37, 67, 35, 66))
+            && UpdateHistory.pendingCompatNotice(28, 67, 35, 67).equals(DownloadHistory.pendingCompatNotice(28, 67, 35, 67))
+            && UpdateHistory.pendingCompatNotice(28, 67, 35, 66).equals(DownloadHistory.pendingCompatNotice(28, 67, 35, 66)),
+        "v1.3.23 DownloadHistory.pendingCompatNotice delegates to the same rule as UpdateHistory");
+    check(DownloadHistory.pendingMetaLine(67, 28).equals("versionCode 67 · minSdk 28")
+            && DownloadHistory.pendingMetaLine(52, 0).equals("versionCode 52")
+            && DownloadHistory.pendingMetaLine(0, 28).equals("minSdk 28")
+            && DownloadHistory.pendingMetaLine(0, 0).isEmpty()
+            && DownloadHistory.pendingMetaLine(Long.MAX_VALUE, 5000).equals("versionCode 9999999999 · minSdk 999")
+            && DownloadHistory.pendingMetaInfoLine(67, 28).equals("대기 APK 정보 · versionCode 67 · minSdk 28")
+            && DownloadHistory.pendingMetaInfoLine(0, 0).isEmpty(),
+        "v1.3.23 pendingMetaLine / pendingMetaInfoLine: versionCode · minSdk line, unknown omitted, clamped, localized info line");
+    long at23 = 1_800_000_000_000L;
+    String sha23 = "4a7c1f92b0025ed5073a7fcf1b8de6b37f446c1a6f4ebc17c28e4099c087eaac";
+    String fp23 = "408e290b…fd239d";
+    DownloadHistory.Record ok23 = new DownloadHistory.Record("ok", at23, 120L, "PadFont-1.3.23.apk", "");
+    DownloadHistory.Record fail23 = new DownloadHistory.Record("failed", at23 - 1000L, 90L, "", "HTTP 503 Service Unavailable");
+    String d7ok = DownloadHistory.detailMessage(ok23, "12-30 17:00", "PadFont-1.3.23.apk", 653931L, sha23, fp23, AppUpdater.SIGNER_MATCH);
+    String d9ok = DownloadHistory.detailMessage(ok23, "12-30 17:00", "PadFont-1.3.23.apk", 653931L, sha23, fp23, AppUpdater.SIGNER_MATCH, DownloadHistory.pendingMetaInfoLine(67, 28), "");
+    String d9okNotice = DownloadHistory.detailMessage(ok23, "12-30 17:00", "PadFont-1.3.23.apk", 653931L, sha23, fp23, AppUpdater.SIGNER_MATCH, DownloadHistory.pendingMetaInfoLine(67, 28), minWarn);
+    check(d9ok.equals(d7ok + "\n대기 APK 정보 · versionCode 67 · minSdk 28")
+            && d9okNotice.equals(d9ok + "\n" + minWarn)
+            && DownloadHistory.detailMessage(ok23, "12-30 17:00", "PadFont-1.3.23.apk", 653931L, sha23, fp23, AppUpdater.SIGNER_MATCH, "", "").equals(d7ok)
+            && DownloadHistory.detailMessage(ok23, "12-30 17:00", "PadFont-1.3.23.apk", 653931L, sha23, fp23, AppUpdater.SIGNER_MATCH, "  ", null).equals(d7ok)
+            && DownloadHistory.detailMessage(fail23, "12-30 17:00", "", 0L, "", "", AppUpdater.SIGNER_UNKNOWN, "", "")
+                .equals(DownloadHistory.detailMessage(fail23, "12-30 17:00", "", 0L, "", "", AppUpdater.SIGNER_UNKNOWN)),
+        "v1.3.23 9-arg detailMessage: appends the pending meta info line and the pre-install notice under the signer line; empty additions keep the 7-arg body");
+    check(InstallCheck.pendingBlock(InstallCheck.OK, 28, 67, 35, 66).equals(InstallCheck.OK)
+            && InstallCheck.pendingBlock(InstallCheck.SIGNER_MISMATCH, 37, 67, 35, 66).equals(InstallCheck.SIGNER_MISMATCH)
+            && InstallCheck.pendingBlock(InstallCheck.OK, 37, 67, 35, 66).equals(InstallCheck.MIN_SDK)
+            && InstallCheck.pendingBlock(InstallCheck.OK, 37, 67, 35, 67).equals(InstallCheck.MIN_SDK)
+            && InstallCheck.pendingBlock(InstallCheck.OK, 28, 67, 35, 67).equals(InstallCheck.SAME_VERSION)
+            && InstallCheck.pendingBlock(InstallCheck.OK, 0, 0, 35, 67).equals(InstallCheck.OK)
+            && InstallCheck.pendingBlock("", 28, 67, 35, 66).equals(InstallCheck.OK)
+            && InstallCheck.pendingBlock(null, 28, 67, 35, 66).equals(InstallCheck.OK)
+            && InstallCheck.pendingBlock(" downgrade ", 28, 67, 35, 66).equals(InstallCheck.DOWNGRADE)
+            && !InstallCheck.isBlocked(InstallCheck.OK) && !InstallCheck.isBlocked("") && !InstallCheck.isBlocked(null)
+            && !InstallCheck.isBlocked("   ")
+            && InstallCheck.isBlocked(InstallCheck.MIN_SDK) && InstallCheck.isBlocked(InstallCheck.SAME_VERSION)
+            && InstallCheck.isBlocked(InstallCheck.SIGNER_MISMATCH)
+            && "minsdk".equals(InstallCheck.MIN_SDK) && "same".equals(InstallCheck.SAME_VERSION)
+            && InstallCheck.messageKey(InstallCheck.MIN_SDK).isEmpty()
+            && InstallCheck.messageKey(InstallCheck.SAME_VERSION).isEmpty()
+            && InstallCheck.statusKey(InstallCheck.MIN_SDK).isEmpty()
+            && InstallCheck.statusKey(InstallCheck.SAME_VERSION).isEmpty(),
+        "v1.3.23 InstallCheck.pendingBlock: install-check reasons first, then minSdk, then same versionCode; unknown values never block; isBlocked");
+
+    // ---- v1.3.23 C. [기록 요약] shortcut allocation (recent-first · alternating) + 0-count hidden ----
+    List<UpdateHistory.Record> chk23 = Arrays.asList(
+        new UpdateHistory.Record(false, 100L, "HTTP 503 Service Unavailable"),
+        new UpdateHistory.Record(false, 90L, "SSL handshake failed"),
+        new UpdateHistory.Record(true, 80L, ""));
+    List<DownloadHistory.Record> dl23 = Arrays.asList(
+        new DownloadHistory.Record("failed", 300L, 10L, "", "HTTP 500 Internal Server Error"),
+        new DownloadHistory.Record("ok", 290L, 10L, "PadFont-1.3.23.apk", ""));
+    List<UpdateHistory.SummaryShortcut> oneSlotDlNewer =
+        UpdateHistory.summaryFilterShortcuts(chk23, dl23, "all", "all", 1);
+    check(oneSlotDlNewer.size() == 1 && oneSlotDlNewer.get(0).downloads
+            && "http5xx".equals(oneSlotDlNewer.get(0).filter)
+            && "다운로드 · HTTP 5xx 1".equals(DownloadHistory.filterShortcutLabel(oneSlotDlNewer.get(0).filter, dl23)),
+        "v1.3.23 summaryFilterShortcuts: with one slot left the side whose newest failure is more recent wins (download here)");
+    List<UpdateHistory.Record> chkNewer = Arrays.asList(
+        new UpdateHistory.Record(false, 500L, "HTTP 503 Service Unavailable"));
+    List<UpdateHistory.SummaryShortcut> oneSlotChkNewer =
+        UpdateHistory.summaryFilterShortcuts(chkNewer, dl23, "all", "all", 1);
+    check(oneSlotChkNewer.size() == 1 && !oneSlotChkNewer.get(0).downloads
+            && "5xx".equals(oneSlotChkNewer.get(0).filter)
+            && "확인 · HTTP 5xx 1".equals(UpdateHistory.filterShortcutLabel(oneSlotChkNewer.get(0).filter, chkNewer)),
+        "v1.3.23 summaryFilterShortcuts: a newer check failure takes the single slot");
+    List<UpdateHistory.Record> chkTie = Arrays.asList(
+        new UpdateHistory.Record(false, 300L, "HTTP 503 Service Unavailable"));
+    List<UpdateHistory.SummaryShortcut> tieSlot =
+        UpdateHistory.summaryFilterShortcuts(chkTie, dl23, "all", "all", 1);
+    check(tieSlot.size() == 1 && !tieSlot.get(0).downloads,
+        "v1.3.23 summaryFilterShortcuts: a same-time tie gives the single slot to the check side");
+    List<UpdateHistory.SummaryShortcut> twoSlots =
+        UpdateHistory.summaryFilterShortcuts(chk23, dl23, "all", "all", 2);
+    check(twoSlots.size() == 2 && !twoSlots.get(0).downloads && twoSlots.get(1).downloads
+            && "5xx".equals(twoSlots.get(0).filter) && "http5xx".equals(twoSlots.get(1).filter),
+        "v1.3.23 summaryFilterShortcuts: two slots alternate check → download so a download shortcut never starves");
+    List<UpdateHistory.SummaryShortcut> threeSlots =
+        UpdateHistory.summaryFilterShortcuts(chk23, null, "all", "all", 5);
+    check(threeSlots.size() == 2 && !threeSlots.get(0).downloads && !threeSlots.get(1).downloads
+            && "5xx".equals(threeSlots.get(0).filter) && "tls".equals(threeSlots.get(1).filter),
+        "v1.3.23 summaryFilterShortcuts: only classes with records are offered, in chip order");
+    List<UpdateHistory.SummaryShortcut> oddSlots =
+        UpdateHistory.summaryFilterShortcuts(chk23, dl23, "all", "all", 3);
+    check(oddSlots.size() == 3 && !oddSlots.get(0).downloads && oddSlots.get(1).downloads && !oddSlots.get(2).downloads
+            && "tls".equals(oddSlots.get(2).filter),
+        "v1.3.23 summaryFilterShortcuts: three slots alternate check → download → check");
+    check(UpdateHistory.summaryFilterShortcuts(chk23, dl23, "all", "all", 0).isEmpty()
+            && UpdateHistory.summaryFilterShortcuts(null, null, null, null, 2).isEmpty()
+            && UpdateHistory.summaryFilterShortcuts(Arrays.asList(new UpdateHistory.Record(true, 1L, "")), dl23, "all", "all", 2).size() == 1
+            && UpdateHistory.summaryFilterShortcuts(chk23, null, "bogus", "bogus", 2).size() == 2,
+        "v1.3.23 summaryFilterShortcuts: zero budget, null/empty histories and all-success checks give only what exists");
+    // 0-count classes stay hidden in both compact summary lines.
+    check("HTTP 5xx 1 · TLS 1".equals(UpdateHistory.summaryCategoryLine(chk23))
+            && !UpdateHistory.summaryCategoryLine(chk23).contains(" 0")
+            && "HTTP 5xx 1".equals(DownloadHistory.summaryCategoryLine(dl23))
+            && !DownloadHistory.summaryCategoryLine(dl23).contains(" 0")
+            && DownloadHistory.summaryCategoryLine(Arrays.asList(new DownloadHistory.Record("ok", 1L, 1L, "a.apk", ""))).isEmpty()
+            && UpdateHistory.summaryCategoryLine(Arrays.asList(new UpdateHistory.Record(true, 1L, ""))).isEmpty(),
+        "v1.3.23 summaryCategoryLine: only classes that hold records are written — 0-count classes are hidden on both sides");
+    // Randomized consistency: 600 trials of the allocator + summary lines + window counts.
+    java.util.Random rnd = new java.util.Random(1323L);
+    String[] chkReasons = {"HTTP 503 Service Unavailable", "HTTP 403 Forbidden", "connect timed out", "Unable to resolve host api.github.com", "SSL handshake failed", "HTTP 404 Not Found", ""};
+    String[] dlReasons = {"HTTP 503 Service Unavailable", "HTTP 403 Forbidden", "connect timed out", "Unable to resolve host api.github.com", "SSL handshake failed", "HTTP 404 Not Found", "SHA-256 mismatch", ""};
+    String[] dlResults = {"failed", "failed", "failed", "failed", "failed", "failed", "sha", "space", "ok", "canceled", "bogus"};
+    int mismatchCount = 0;
+    int trials = 600;
+    for (int t = 0; t < trials; t++) {
+      int nc = rnd.nextInt(14);
+      int nd = rnd.nextInt(14);
+      List<UpdateHistory.Record> c = new ArrayList<>();
+      List<DownloadHistory.Record> d = new ArrayList<>();
+      long base = 100_000L + rnd.nextInt(1000);
+      for (int i = 0; i < nc; i++) {
+        boolean ok = rnd.nextInt(3) == 0;
+        c.add(new UpdateHistory.Record(ok, base - i * 10L, ok ? "" : chkReasons[rnd.nextInt(chkReasons.length)]));
+      }
+      for (int i = 0; i < nd; i++) {
+        String res = dlResults[rnd.nextInt(dlResults.length)];
+        d.add(new DownloadHistory.Record(res, base - i * 10L, 5L, "PadFont-1.3.23.apk", dlReasons[rnd.nextInt(dlReasons.length)]));
+      }
+      int max = rnd.nextInt(4);
+      List<UpdateHistory.SummaryShortcut> out = UpdateHistory.summaryFilterShortcuts(c, d, "all", "all", max);
+      boolean bad = out.size() > max;
+      Set<String> seen = new HashSet<>();
+      boolean hasC = false, hasD = false;
+      for (UpdateHistory.SummaryShortcut sc : out) {
+        if (!seen.add((sc.downloads ? "d:" : "c:") + sc.filter)) bad = true;
+        if (sc.downloads) {
+          hasD = true;
+          if (!DownloadHistory.isFilterKey(sc.filter) || sc.filter.equals("all") || sc.filter.equals("ok")
+              || DownloadHistory.countFilter(d, sc.filter) <= 0) bad = true;
+        } else {
+          hasC = true;
+          if (!UpdateHistory.isCategoryFilter(sc.filter) || UpdateHistory.count(c, sc.filter) <= 0) bad = true;
+        }
+      }
+      int chkFail = UpdateHistory.failureCount(c);
+      int dlFail = DownloadHistory.failureCount(d);
+      if (max == 1 && chkFail > 0 && dlFail > 0) {
+        UpdateHistory.Record cf = UpdateHistory.newestFailure(c);
+        DownloadHistory.Record df = DownloadHistory.newestFailure(d);
+        boolean dlFirst = df != null && (cf == null || df.atMs > cf.atMs);
+        if (out.size() != 1 || out.get(0).downloads != dlFirst) bad = true;
+      }
+      if (max >= 2 && chkFail > 0 && dlFail > 0) {
+        if (!hasC || !hasD) bad = true;
+      }
+      if (chkFail > 0) {
+        String line = UpdateHistory.summaryCategoryLine(c);
+        int sum = 0;
+        for (String k : new String[] {"403", "5xx", "timeout", "offline", "tls", "other"}) {
+          if (!k.equals("other") || UpdateHistory.count(c, k) > 0) {
+            // every positive class appears in the line
+            if (UpdateHistory.count(c, k) > 0 && !line.contains(UpdateHistory.categoryLabel(k) + " " + UpdateHistory.count(c, k))) bad = true;
+          }
+          if (line.contains(UpdateHistory.categoryLabel(k) + " 0")) bad = true;
+          sum += UpdateHistory.count(c, k);
+        }
+        if (sum != chkFail) bad = true;
+      }
+      if (dlFail > 0) {
+        String line = DownloadHistory.summaryCategoryLine(d);
+        int sum = 0;
+        for (int i = 2; i < DownloadHistory.filterCount(); i++) {
+          String k = DownloadHistory.filterKeyAt(i);
+          int n = DownloadHistory.countFilter(d, k);
+          if (n > 0 && !line.contains(DownloadHistory.filterLabel(k) + " " + n)) bad = true;
+          if (line.contains(DownloadHistory.filterLabel(k) + " 0")) bad = true;
+          sum += n;
+        }
+        if (sum != dlFail) bad = true;
+      }
+      if (bad) mismatchCount++;
+    }
+    check(mismatchCount == 0,
+        "v1.3.23 randomized consistency (" + trials + " trials): shortcut budget · no duplicates · one-slot recent rule · alternating sides · class counts sum to failureCount · no 0-count class in summary lines (mismatches=" + mismatchCount + ")");
+
+    // ---- v1.3.23 D. Lang rows in all six languages ----
+    for (String code : Lang.CODES) {
+      for (String key : new String[] {"update_pending_meta_line", "update_pending_warn_minsdk", "update_pending_warn_same",
+          "update_pending_delete_hint", "update_install_blocked_btn", "update_summary_shortcut_a11y",
+          "update_storage_title", "update_storage_pending", "update_storage_leftovers", "update_storage_none_left",
+          "update_storage_clean_btn", "update_storage_clean_a11y", "update_storage_toast_none",
+          "update_storage_toast_failed", "update_storage_toast_partial", "update_storage_toast_cleaned"}) {
+        String v = Lang.t(code, key);
+        check(Lang.hasKey(key) && !v.trim().isEmpty() && !v.equals(key), "v1.3.23 Lang (" + code + "): " + key + " exists");
+      }
+      check(Lang.format(code, "update_pending_warn_minsdk", 37, 35).contains("37")
+              && Lang.format(code, "update_pending_warn_minsdk", 37, 35).contains("35")
+              && Lang.format(code, "update_pending_warn_same", 67).contains("67")
+              && Lang.format(code, "update_pending_warn_minsdk", 37, 35).length() <= 120
+              && Lang.format(code, "update_pending_warn_same", 67).length() <= 120
+              && Lang.format(code, "update_pending_meta_line", "versionCode 67 · minSdk 28").length() <= 120
+              && Lang.format(code, "update_storage_leftovers", 3, "1.50 KB").contains("1.50 KB")
+              && Lang.format(code, "update_summary_shortcut_a11y", "확인 · TLS 1").length() > 8,
+          "v1.3.23 Lang (" + code + "): new placeholders substitute and compat notices stay within the 120-char detail clip");
+    }
+    check("설치할 수 없어요".equals(Lang.t("ko", "update_install_blocked_btn"))
+            && "Can't install".equals(Lang.t("en", "update_install_blocked_btn"))
+            && "저장 공간 정리 · 받아 둔 업데이트 파일 1.00 KB · 오래된 .idsig/.part 없음".equals(Lang.t("ko", "update_storage_title") + " · " + Lang.f("update_storage_pending", "1.00 KB") + " · " + Lang.t("ko", "update_storage_none_left"))
+            && !Lang.t("en", "update_storage_title").equals(Lang.t("ko", "update_storage_title"))
+            && !Lang.t("ja", "update_pending_warn_same").equals(Lang.t("en", "update_pending_warn_same")),
+        "v1.3.23 Korean/English wording of the blocked CTA and the storage caption; translations differ per language");
+
+    System.out.println("PASS: AppUpdater v1.3.23 checks (" + checks + ")");
   }
 
   private static void check(boolean ok, String label) {
