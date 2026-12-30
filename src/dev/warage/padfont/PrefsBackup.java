@@ -129,11 +129,12 @@ public final class PrefsBackup {
             || AccordionPrefs.isKnownPref(key));
   }
 
-  /** True only for the three check-history filter values (all / success / failure). */
+  /**
+   * True only for a check-history filter value — the three basic chips (all / success / failure)
+   * and, since v1.3.20, the five failure-class keys (403 / 5xx / timeout / offline / other).
+   */
   public static boolean isValidFilter(String filter) {
-    return UpdateHistory.FILTER_ALL.equals(filter)
-        || UpdateHistory.FILTER_SUCCESS.equals(filter)
-        || UpdateHistory.FILTER_FAILURE.equals(filter);
+    return UpdateHistory.isValidFilter(filter);
   }
 
   /**

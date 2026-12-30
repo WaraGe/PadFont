@@ -630,6 +630,11 @@ public final class DownloadHistory {
     }
     String key = UpdateHistory.failureReasonKey(rec.detail);
     if (key.isEmpty()) return Lang.t("update_dl_detail_title_plain");
+    // v1.3.20 (PayCal v0.6.6 · PadRemote v0.1.39 parity): an HTTP 5xx detail names its class
+    // (HTTP 5xx) instead of one status code.
+    if (UpdateHistory.isHttp5xx(rec.detail)) {
+      return Lang.f("update_dl_detail_title_fail", Lang.t("update_dl_class_http_5xx"));
+    }
     return Lang.f("update_dl_detail_title_fail", UpdateHistory.reasonLabel(rec.detail));
   }
 
@@ -650,6 +655,10 @@ public final class DownloadHistory {
     String key = UpdateHistory.failureReasonKey(rec.detail);
     if ("update_reason_offline".equals(key)) return Lang.t("update_dl_next_offline");
     if ("update_reason_timeout".equals(key)) return Lang.t("update_dl_next_timeout");
+    // v1.3.20 (PayCal v0.6.6 · PadRemote v0.1.39 parity): HTTP 5xx and TLS failures get their
+    // own next steps.
+    if (UpdateHistory.isHttp5xx(rec.detail)) return Lang.t("update_dl_next_5xx");
+    if ("update_reason_tls".equals(key)) return Lang.t("update_dl_next_tls");
     if ("update_reason_http_403".equals(key) || "update_reason_http".equals(key)) {
       return Lang.t("update_dl_next_http");
     }
@@ -910,7 +919,53 @@ public final class DownloadHistory {
   }
 
   /**
-   * v1.3.18 (PadCTS v1.3.20 · PayCal v0.6.4 parity): the success-rate trend within the stored
+   * v1.3.20 (PayCal v0.6.6 · PadCTS v1.3.22 parity): number of failed records inside the newest
+   * {@link #MAX_RECORDS} window (unknown result codes and null entries are skipped).
+   */
+  public static int failureCount(List<Record> records) {
+    if (records == null) return 0;
+    int n = 0;
+    int fail = 0;
+    for (Record r : records) {
+      if (r == null) continue;
+      String res = normalizeResult(r.result);
+      if (res.isEmpty()) continue;
+      if (n >= MAX_RECORDS) break;
+      n++;
+      if (isFailure(r)) fail++;
+    }
+    return fail;
+  }
+
+  /**
+   * v1.3.20 (PayCal v0.6.6 · PadCTS v1.3.22 parity): the compact [기록 요약] download failure-class
+   * line — only the classes that actually have records, in chip order (e.g. {@code HTTP 5xx 1}).
+   * "" when there is no failure.
+   */
+  public static String summaryCategoryLine(List<Record> records) {
+    if (failureCount(records) == 0) return "";
+    StringBuilder sb = new StringBuilder();
+    for (int i = 2; i < FILTER_KEYS.length; i++) {
+      String k = FILTER_KEYS[i];
+      int n = countFilter(records, k);
+      if (n <= 0) continue;
+      if (sb.length() > 0) sb.append(" \u00b7 ");
+      sb.append(filterLabel(k)).append(' ').append(n);
+    }
+    return sb.toString();
+  }
+
+  /**
+   * v1.3.20 (PadCTS v1.3.22 parity): one report/summary line of the selected filter with its
+   * count — {@code 필터 선택: 전체 5} — or "" when there is no valid record.
+   */
+  public static String filterStateLine(String filter, List<Record> records) {
+    if (filter(records, FILTER_ALL).isEmpty()) return "";
+    return Lang.f("update_filter_state", chipLabel(normalizeFilter(filter), records));
+  }
+
+  /**
+   * v1.3.20 (PadCTS v1.3.22 parity): the success-rate trend within the stored
    * window (at most {@link #MAX_RECORDS}) — how the newest record compares with the older ones,
    * e.g. {@code 성공률 추세 · 이전 2건 50% → 최신 1건 100% (상승)}. A success is the {@code ok}
    * result; canceled and failed records count as non-success. Empty when fewer than two valid
@@ -967,7 +1022,74 @@ public final class DownloadHistory {
     return true;
   }
 
-  /** Reads the stored download records (newest first, at most 3). A damaged value is an empty list. */
+  // ---------------------------------------------------------------- v1.3.20 block collapse (10-record window)
+
+  /** v1.3.20 (PadCTS v1.3.22 parity): rows kept visible while the download block is collapsed (newest five). */
+  public static final int COLLAPSED_VISIBLE_RECORDS = 5;
+
+  /**
+   * v1.3.20 (PadCTS v1.3.22 parity): the download block collapses once the shown list holds
+   * more than {@link #COLLAPSED_VISIBLE_RECORDS} (5) valid records — the newest 5 stay visible
+   * and [자세히 보기] reveals the rest up to {@link #MAX_RECORDS} (10). Up to five rows always
+   * show in full so a three- or four-record history is never hidden.
+   */
+  public static final int MIN_COLLAPSE_RECORDS = COLLAPSED_VISIBLE_RECORDS + 1;
+
+  /** v1.3.20: true when the shown download rows fold (more than five valid records). */
+  public static boolean collapsible(List<Record> shown) {
+    return validCount(shown) >= MIN_COLLAPSE_RECORDS;
+  }
+
+  /**
+   * v1.3.20: the download rows to draw — collapsed keeps the newest
+   * {@link #COLLAPSED_VISIBLE_RECORDS} (5) valid records, expanded returns every valid record
+   * (at most {@link #MAX_RECORDS} = 10). Null lists and null records are skipped.
+   */
+  public static List<Record> visibleRecords(List<Record> shown, boolean expanded) {
+    List<Record> out = new ArrayList<>();
+    if (shown == null) return java.util.Collections.unmodifiableList(out);
+    int limit = expanded ? MAX_RECORDS : COLLAPSED_VISIBLE_RECORDS;
+    for (Record r : shown) {
+      if (r == null) continue;
+      if (normalizeResult(r.result).isEmpty()) continue;
+      out.add(r);
+      if (out.size() >= limit) break;
+    }
+    return java.util.Collections.unmodifiableList(out);
+  }
+
+  /** v1.3.20: the block toggle label — 자세히 보기 when collapsed, 접기 when expanded. */
+  public static String toggleLabel(boolean expanded) {
+    return Lang.t(expanded ? "update_dl_history_less" : "update_dl_history_more");
+  }
+
+  /** v1.3.20: TalkBack description of the toggle — 다운로드 기록 10건 자세히 보기. */
+  public static String toggleA11y(List<Record> shown, boolean expanded) {
+    int n = 0;
+    if (shown != null) {
+      for (Record r : shown) {
+        if (r == null) continue;
+        if (normalizeResult(r.result).isEmpty()) continue;
+        if (++n >= MAX_RECORDS) break;
+      }
+    }
+    return Lang.f("update_dl_history_toggle_a11y", n, toggleLabel(expanded));
+  }
+
+  // ---------------------------------------------------------------- v1.3.20 undo-once messages
+
+  /** v1.3.20 (PayCal v0.6.6 · PadCTS v1.3.22 parity): title of the one-shot undo dialog after clearing the download history. */
+  public static String clearUndoTitle() {
+    return Lang.t("update_dl_undo_title");
+  }
+
+  /** v1.3.20: body of the one-shot undo dialog — the cleared count and the one-time promise ("" for 0). */
+  public static String clearUndoBody(int count) {
+    if (count <= 0) return "";
+    return Lang.f("update_dl_undo_body", count);
+  }
+
+  /** Reads the stored download records (newest first, at most 10). A damaged value is an empty list. */
   public static List<Record> parse(String raw) {
     List<Record> out = new ArrayList<>();
     if (raw == null) return out;

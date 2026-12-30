@@ -136,6 +136,12 @@ public final class MainActivity extends Activity {
   private static final String P_UPDATE_RECORDS_OPEN = "update_records_open";
   /** v1.3.16: 전체/성공/실패 filter chip of the download history (ui prefs, cleared with the history). */
   private static final String P_UPDATE_DL_FILTER = "update_download_history_filter";
+  /**
+   * v1.3.20 (PadCTS v1.3.22 parity): ui pref holding whether the downloaded block's ten-record
+   * list is expanded past its first five rows ([자세히 보기]/[접기]); dropped when the block can
+   * no longer fold or the history is cleared.
+   */
+  private static final String P_UPDATE_DL_HISTORY_OPEN = "update_dl_history_open";
   /** v1.3.9: the thread running the in-flight update download; [다운로드 취소] interrupts it. */
   private static volatile Thread UPDATE_DOWNLOAD_THREAD;
   /**
@@ -169,6 +175,20 @@ public final class MainActivity extends Activity {
    * that read the older list before it.
    */
   private static final Object CHECK_HISTORY_LOCK = new Object();
+  /**
+   * v1.3.20 (PayCal v0.6.6 · PadCTS v1.3.22 parity): the raw check-history JSON and record count
+   * kept in memory by the last [기록 비우기], restored exactly once by the [되돌리기] dialog.
+   * Written and consumed under {@link #CHECK_HISTORY_LOCK}.
+   */
+  private static String clearedCheckSnapshot = "";
+  private static int clearedCheckCount = 0;
+  /**
+   * v1.3.20: the same one-shot snapshot for the cleared download history (structured JSON, also
+   * built from the v1.3.11 single last-download keys when only those existed), under {@link
+   * #UPDATE_DOWNLOAD_HISTORY_LOCK}.
+   */
+  private static String clearedDownloadSnapshot = "";
+  private static int clearedDownloadCount = 0;
   /**
    * v1.3.11: immutable download-progress snapshot (the worker replaces it, the UI reads it). One
    * volatile reference means the screen never sees a mixed state like retry=1 with the previous
@@ -2289,6 +2309,21 @@ public final class MainActivity extends Activity {
                   if (Tabs.SETTINGS.equals(tab)) render();
                 }));
       }
+      // v1.3.20 (PayCal v0.6.6 · PadCTS v1.3.22 parity): the five failure-class chips
+      // (HTTP 403 · HTTP 5xx · 시간 초과 · 오프라인 · 그 밖의 실패) follow the three basic chips
+      // for classes with records in the newest ten-record window (no orphan zero-count chip).
+      for (String f : UpdateHistory.visibleCategoryFilters(checkHistory, currentFilter)) {
+        filterRow.addView(
+            Views.filterChip(
+                this,
+                UpdateHistory.chipLabel(f, checkHistory),
+                f.equals(currentFilter),
+                () -> {
+                  if (f.equals(currentFilter)) return;
+                  uiPrefs.edit().putString(P_UPDATE_HISTORY_FILTER, f).apply();
+                  if (Tabs.SETTINGS.equals(tab)) render();
+                }));
+      }
       LinearLayout.LayoutParams filterParams = new LinearLayout.LayoutParams(-1, -2);
       filterParams.setMargins(0, Views.dp(this, UiSpec.GROUP_GAP), 0, 0);
       body.addView(filterRow, filterParams);
@@ -2379,6 +2414,19 @@ public final class MainActivity extends Activity {
         String emptyFilter = DownloadHistory.emptyFilterText(currentDlFilter);
         if (!emptyFilter.isEmpty()) Views.caption(body, emptyFilter);
       }
+      // v1.3.20 (PadCTS v1.3.22 parity): the 10-record window folds the download block to the
+      // newest 5 rows by default once more than 5 match ([자세히 보기] reveals the rest up to
+      // 10). The open state lives in the ui prefs (update_dl_history_open) and is dropped when
+      // the block can no longer fold.
+      if (!DownloadHistory.collapsible(shownDownloads)
+          && uiPrefs.contains(P_UPDATE_DL_HISTORY_OPEN)) {
+        uiPrefs.edit().remove(P_UPDATE_DL_HISTORY_OPEN).apply();
+      }
+      final boolean dlCollapsible = DownloadHistory.collapsible(shownDownloads);
+      final boolean dlExpanded =
+          dlCollapsible && safeBoolPref(uiPrefs, P_UPDATE_DL_HISTORY_OPEN, false);
+      java.util.List<DownloadHistory.Record> visibleDownloads =
+          DownloadHistory.visibleRecords(shownDownloads, !dlCollapsible || dlExpanded);
       // v1.3.14 (PadCTS v1.3.16 parity): one line of recent download statistics right under the
       // history title — recalculated for the selected filter (v1.3.17).
       String dlStats = DownloadHistory.statsLine(shownDownloads);
@@ -2386,7 +2434,7 @@ public final class MainActivity extends Activity {
       // v1.3.16 (PadCTS v1.3.18 parity): per-outcome counts — 성공 1 · 취소 1 · 실패 1 · 체크섬 파일 손상 ×1.
       String dlCounts = DownloadHistory.countsLine(shownDownloads);
       if (!dlCounts.isEmpty()) Views.caption(body, dlCounts);
-      for (DownloadHistory.Record dlRec : shownDownloads) {
+      for (DownloadHistory.Record dlRec : visibleDownloads) {
         final String dlTime = formatHistoryTime(dlRec.atMs);
         // v1.3.15 audit (PadGuard v0.3.8 parity): a record with no readable time produces no
         // line — skip it instead of drawing an empty bullet row.
@@ -2420,6 +2468,18 @@ public final class MainActivity extends Activity {
         }
       }
       LinearLayout dlRow = Views.actions(body);
+      if (dlCollapsible) {
+        Button dlToggle =
+            Views.button(
+                dlRow,
+                DownloadHistory.toggleLabel(dlExpanded),
+                () -> {
+                  uiPrefs.edit().putBoolean(P_UPDATE_DL_HISTORY_OPEN, !dlExpanded).apply();
+                  if (Tabs.SETTINGS.equals(tab)) render();
+                });
+        dlToggle.setContentDescription(
+            DownloadHistory.toggleA11y(shownDownloads, dlExpanded));
+      }
       Button clearDownloads =
           Views.button(
               dlRow, Lang.t("update_history_clear_btn"), this::confirmClearDownloadHistory);
@@ -2884,13 +2944,21 @@ public final class MainActivity extends Activity {
    * stored check history. The last check result, the remembered newer release and any pending
    * APK stay exactly as they are.
    */
-  private void clearCheckHistory() {
+  private int clearCheckHistory() {
+    int cleared = 0;
     try {
       // v1.3.19 audit: the same CHECK_HISTORY_LOCK the check worker holds, and the remembered
       // check filter (update_history_filter) resets to 전체 instead of being left behind.
+      // v1.3.20 (PayCal v0.6.6 · PadCTS v1.3.22 parity): keep the cleared raw JSON and count in
+      // memory under the same lock so [되돌리기] can restore exactly what was deleted once.
       synchronized (CHECK_HISTORY_LOCK) {
-        getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE)
-            .edit()
+        SharedPreferences p = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
+        String raw = safeStringPref(p, P_UPDATE_HISTORY, "");
+        java.util.List<UpdateHistory.Record> list = UpdateHistory.parse(raw);
+        clearedCheckSnapshot = list.isEmpty() ? "" : raw;
+        clearedCheckCount = list.size();
+        cleared = clearedCheckCount;
+        p.edit()
             .remove(P_UPDATE_HISTORY)
             // v1.3.9: clearing the history also resets the 전체/성공/실패 filter chip.
             .putString(P_UPDATE_HISTORY_FILTER, UpdateHistory.FILTER_ALL)
@@ -2900,6 +2968,55 @@ public final class MainActivity extends Activity {
       }
     } catch (RuntimeException ignored) {
     }
+    return cleared;
+  }
+
+  /**
+   * v1.3.20 (PayCal v0.6.6 · PadCTS v1.3.22 parity): restores the check history cleared just now
+   * — exactly once. The snapshot is consumed on the first call whether it succeeds or not. If a
+   * new check landed in between (the stored history is no longer empty) nothing is overwritten
+   * and 0 is returned; otherwise the cleared raw JSON goes back as it was and the restored count
+   * is returned.
+   */
+  private int undoClearCheckHistory() {
+    synchronized (CHECK_HISTORY_LOCK) {
+      String snapshot = clearedCheckSnapshot;
+      int count = clearedCheckCount;
+      clearedCheckSnapshot = "";
+      clearedCheckCount = 0;
+      if (snapshot.isEmpty() || count <= 0) return 0;
+      try {
+        SharedPreferences p = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
+        if (!UpdateHistory.parse(safeStringPref(p, P_UPDATE_HISTORY, "")).isEmpty()) return 0;
+        p.edit().putString(P_UPDATE_HISTORY, snapshot).apply();
+        return UpdateHistory.parse(snapshot).size();
+      } catch (RuntimeException ignored) {
+        return 0;
+      }
+    }
+  }
+
+  /** v1.3.20 (PayCal v0.6.6 · PadCTS v1.3.22 parity): the one-shot [되돌리기] dialog right after clearing the check history. */
+  private void showCheckHistoryUndoDialog(final int cleared) {
+    if (isDestroyed() || isFinishing() || cleared <= 0) return;
+    new AlertDialog.Builder(this)
+        .setTitle(UpdateHistory.clearUndoTitle())
+        .setMessage(UpdateHistory.clearUndoBody(cleared))
+        .setNegativeButton(Lang.t("update_detail_close"), null)
+        .setPositiveButton(
+            Lang.t("update_undo_btn"),
+            (d, w) -> {
+              int restored = undoClearCheckHistory();
+              Toast.makeText(
+                      this,
+                      restored > 0
+                          ? UpdateHistory.undoDoneToast(restored)
+                          : UpdateHistory.undoNoneToast(),
+                      Toast.LENGTH_SHORT)
+                  .show();
+              if (Tabs.SETTINGS.equals(tab)) render();
+            })
+        .show();
   }
 
   /**
@@ -2964,11 +3081,13 @@ public final class MainActivity extends Activity {
         .setPositiveButton(
             Lang.t("update_history_clear_positive"),
             (d, w) -> {
-              clearCheckHistory();
+              int cleared = clearCheckHistory();
               Toast.makeText(this, Lang.t("update_history_cleared_toast"), Toast.LENGTH_SHORT)
                   .show();
               if (Tabs.SETTINGS.equals(tab)) render();
               if (onCleared != null) onCleared.run();
+              // v1.3.20 (PayCal v0.6.6 · PadCTS v1.3.22 parity): one-shot [되돌리기] right after clearing.
+              showCheckHistoryUndoDialog(cleared);
             })
         .show();
   }
@@ -3001,13 +3120,41 @@ public final class MainActivity extends Activity {
    * v1.3.11 single keys (otherwise the last record would come back through the migration
    * fallback). The pending APK and the check history stay untouched.
    */
-  private void clearDownloadHistory() {
+  private int clearDownloadHistory() {
+    int cleared = 0;
     // v1.3.14 audit (PadCTS v1.3.16 parity): the worker's history append holds the same lock, so
     // a clear can never be undone by a concurrent append or lose a record.
+    // v1.3.20 (PayCal v0.6.6 · PadCTS v1.3.22 parity): keep a one-shot snapshot (structured JSON,
+    // including the v1.3.11 single last-download keys when only those existed) for [되돌리기].
     synchronized (UPDATE_DOWNLOAD_HISTORY_LOCK) {
       try {
-        getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE)
-            .edit()
+        SharedPreferences p = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
+        String raw = safeStringPref(p, P_UPDATE_DOWNLOAD_HISTORY, "");
+        java.util.List<DownloadHistory.Record> list = DownloadHistory.parse(raw);
+        if (list.isEmpty()) {
+          list = downloadHistory();
+          String snap = "";
+          for (int i = list.size() - 1; i >= 0; i--) {
+            DownloadHistory.Record r = list.get(i);
+            if (r == null) continue;
+            snap =
+                DownloadHistory.append(
+                    snap,
+                    r.result,
+                    r.atMs,
+                    r.elapsedMs,
+                    r.file,
+                    r.detail,
+                    r.shaExpected,
+                    r.shaActual);
+          }
+          list = DownloadHistory.parse(snap);
+          raw = snap;
+        }
+        clearedDownloadSnapshot = list.isEmpty() ? "" : raw;
+        clearedDownloadCount = list.size();
+        cleared = clearedDownloadCount;
+        p.edit()
             .remove(P_UPDATE_DOWNLOAD_HISTORY)
             .remove(P_UPDATE_LAST_DL_AT)
             .remove(P_UPDATE_LAST_DL_RESULT)
@@ -3017,10 +3164,60 @@ public final class MainActivity extends Activity {
             // records — clearing them resets the filter to 전체 as well (v1.3.19: written as
             // "all" like PadGuard, so an empty history never restores a dangling class filter).
             .putString(P_UPDATE_DL_FILTER, DownloadHistory.FILTER_ALL)
+            // v1.3.20: the download block's 5-row fold state belongs to the records too.
+            .remove(P_UPDATE_DL_HISTORY_OPEN)
             .apply();
       } catch (RuntimeException ignored) {
       }
     }
+    return cleared;
+  }
+
+  /**
+   * v1.3.20 (PayCal v0.6.6 · PadCTS v1.3.22 parity): restores the download history cleared just
+   * now — exactly once. The snapshot is consumed on the first call. If a new download record
+   * arrived in between (the current history is no longer empty) nothing is overwritten and 0 is
+   * returned; otherwise the cleared raw JSON is stored back and the restored count is returned.
+   */
+  private int undoClearDownloadHistory() {
+    synchronized (UPDATE_DOWNLOAD_HISTORY_LOCK) {
+      String snapshot = clearedDownloadSnapshot;
+      int count = clearedDownloadCount;
+      clearedDownloadSnapshot = "";
+      clearedDownloadCount = 0;
+      if (snapshot.isEmpty() || count <= 0) return 0;
+      try {
+        SharedPreferences p = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
+        if (!safeStringPref(p, P_UPDATE_DOWNLOAD_HISTORY, "").trim().isEmpty()) return 0;
+        p.edit().putString(P_UPDATE_DOWNLOAD_HISTORY, snapshot).apply();
+        return DownloadHistory.parse(snapshot).size();
+      } catch (RuntimeException ignored) {
+        return 0;
+      }
+    }
+  }
+
+  /** v1.3.20 (PayCal v0.6.6 · PadCTS v1.3.22 parity): the one-shot [되돌리기] dialog right after clearing the download history. */
+  private void showDownloadHistoryUndoDialog(final int cleared) {
+    if (isDestroyed() || isFinishing() || cleared <= 0) return;
+    new AlertDialog.Builder(this)
+        .setTitle(DownloadHistory.clearUndoTitle())
+        .setMessage(DownloadHistory.clearUndoBody(cleared))
+        .setNegativeButton(Lang.t("update_detail_close"), null)
+        .setPositiveButton(
+            Lang.t("update_undo_btn"),
+            (d, w) -> {
+              int restored = undoClearDownloadHistory();
+              Toast.makeText(
+                      this,
+                      restored > 0
+                          ? UpdateHistory.undoDoneToast(restored)
+                          : UpdateHistory.undoNoneToast(),
+                      Toast.LENGTH_SHORT)
+                  .show();
+              if (Tabs.SETTINGS.equals(tab)) render();
+            })
+        .show();
   }
 
   /**
@@ -3038,10 +3235,12 @@ public final class MainActivity extends Activity {
         .setPositiveButton(
             Lang.t("update_history_clear_positive"),
             (d, w) -> {
-              clearDownloadHistory();
+              int cleared = clearDownloadHistory();
               Toast.makeText(this, Lang.t("update_dl_history_cleared_toast"), Toast.LENGTH_SHORT)
                   .show();
               if (Tabs.SETTINGS.equals(tab)) render();
+              // v1.3.20 (PayCal v0.6.6 · PadCTS v1.3.22 parity): one-shot [되돌리기] right after clearing.
+              showDownloadHistoryUndoDialog(cleared);
             })
         .show();
   }
@@ -3078,7 +3277,13 @@ public final class MainActivity extends Activity {
             samePending ? pendingApkSigner : AppUpdater.SIGNER_UNKNOWN);
     if (msg.isEmpty()) return;
     final Runnable copyDetail = () -> copyDownloadDetail(msg);
-    LinearLayout box = new LinearLayout(this);
+    // v1.3.20 (PadCTS v1.3.21 · PadRemote v0.1.39 parity): every detail dialog uses the same
+    // GlassDialogBox (85 % screen budget + boxCap floor) and CappedScrollView as [기록 요약], so
+    // [복사] · [닫기] · [다시 다운로드] · [파일 지우기] buttons are never pushed off a short
+    // screen or a large font and the body scrolls with a 72 dp floor.
+    int maxHeightPx =
+        NarrowLayout.dialogMaxHeightPx(getResources().getDisplayMetrics().heightPixels);
+    GlassDialogBox box = new GlassDialogBox(this, maxHeightPx);
     box.setOrientation(LinearLayout.VERTICAL);
     box.setBackground(LiquidGlassDrawable.dialog(this));
     int pad = Views.dp(this, UiSpec.DIALOG_PADDING);
@@ -3092,16 +3297,11 @@ public final class MainActivity extends Activity {
     // v1.3.16 (PadCTS v1.3.18 parity): the detail body can be partially selected and copied
     // from the text; the [복사] button still copies the whole body.
     body.setTextIsSelectable(true);
-    body.setPadding(0, Views.dp(this, UiSpec.GROUP_GAP), 0, Views.dp(this, UiSpec.GROUP_GAP));
-    // v1.3.14: the long reason (200 chars at 1.15×) scrolls inside a height-capped ScrollView so
-    // the [복사] / [닫기] / [다시 다운로드] buttons stay reachable on a 360 dp screen.
-    box.addView(
-        Views.cappedScroll(
-            this,
-            body,
-            Math.min(
-                Views.dp(this, 420),
-                (int) (getResources().getDisplayMetrics().heightPixels * 0.5f))));
+    CappedScrollView sv = new CappedScrollView(this);
+    sv.addView(body, new FrameLayout.LayoutParams(-1, -2));
+    LinearLayout.LayoutParams svLp = new LinearLayout.LayoutParams(-1, -2);
+    svLp.setMargins(0, Views.dp(this, UiSpec.GROUP_GAP), 0, Views.dp(this, UiSpec.GROUP_GAP));
+    box.addView(sv, svLp);
     final AlertDialog[] holder = new AlertDialog[1];
     LinearLayout buttons = Views.buttonColumn(box);
     // v1.3.14 (PadCTS v1.3.16 parity): [복사] sits on top of the stacked column (neutral ·
@@ -3473,7 +3673,19 @@ public final class MainActivity extends Activity {
     if (isDestroyed() || isFinishing()) return;
     final java.util.List<UpdateHistory.Record> checks = checkHistory();
     final java.util.List<DownloadHistory.Record> downloads = downloadHistory();
-    final String bodyText = UpdateHistory.summaryDialogBody(checks, downloads);
+    // v1.3.20 (PayCal v0.6.6 · PadCTS v1.3.22 parity): the body also states each side's selected
+    // filter (effectiveFilter) and, when failures exist, the per-class failure counts.
+    SharedPreferences uiPrefs = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
+    final String checkFilter =
+        UpdateHistory.effectiveFilter(
+            UpdateHistory.sanitizeStoredFilter(
+                safeStringPref(uiPrefs, P_UPDATE_HISTORY_FILTER, "")),
+            checks);
+    final String dlFilter =
+        DownloadHistory.effectiveFilter(
+            safeStringPref(uiPrefs, P_UPDATE_DL_FILTER, ""), downloads);
+    final String bodyText =
+        UpdateHistory.summaryDialogBody(checks, downloads, checkFilter, dlFilter);
     if (bodyText.isEmpty()) return;
     // v1.3.19 (PadCTS v1.3.21 · PayCal v0.2.5 · SmoothOS v0.6.0 parity): the box is capped at
     // 85 % of the screen height and the body scrolls inside a CappedScrollView whose cap is the
@@ -3646,7 +3858,13 @@ public final class MainActivity extends Activity {
         chrome += child.getMeasuredHeight() + mt + mb;
       }
       if (scroll != null) {
-        scroll.setMaxHeight(NarrowLayout.dialogScrollMaxPx(cap, chrome, minScrollPx));
+        int scrollMax = NarrowLayout.dialogScrollMaxPx(cap, chrome, minScrollPx);
+        scroll.setMaxHeight(scrollMax);
+        // v1.3.20 (PadRemote v0.1.39 ScreenFit.dialogBoxCapPx parity): if the fixed chrome plus
+        // the 72 dp scroll floor is taller than the 85 % budget (a short window with a vertical
+        // button column), grow the box to chrome + scroll so the bottom buttons stay on screen
+        // and only the body scrolls.
+        cap = NarrowLayout.dialogBoxCapPx(cap, chrome, scrollMax);
       }
       super.onMeasure(
           widthMeasureSpec,
@@ -5792,24 +6010,33 @@ public final class MainActivity extends Activity {
     // v1.3.5: the notes-open toggle belongs to one release only — a different release starts
     // collapsed even when the card was not rendered in between (e.g. manual check from Home).
     syncNotesVersion(uiPrefs, rel.displayTag());
-    LinearLayout box = new LinearLayout(this);
+    // v1.3.20 (PadCTS v1.3.21 · PadRemote v0.1.39 parity): the update popup uses the same
+    // GlassDialogBox (85 % screen budget + boxCap floor) and CappedScrollView as [기록 요약]:
+    // the release info · notes · pending APK · check history scroll inside the box and the
+    // [나중에] / [업데이트] row stays fixed at the bottom, so long release notes (4,000 chars) or
+    // a large font never push the CTA off a small screen.
+    int maxHeightPx =
+        NarrowLayout.dialogMaxHeightPx(getResources().getDisplayMetrics().heightPixels);
+    GlassDialogBox box = new GlassDialogBox(this, maxHeightPx);
     box.setOrientation(LinearLayout.VERTICAL);
     box.setBackground(LiquidGlassDrawable.dialog(this));
     int pad = Views.dp(this, UiSpec.DIALOG_PADDING);
     box.setPadding(pad, pad, pad, Views.dp(this, UiSpec.TWO));
     Views.title(box, Lang.f("update_dialog_title", rel.version));
+    final LinearLayout content = new LinearLayout(this);
+    content.setOrientation(LinearLayout.VERTICAL);
     TextView versions = new TextView(this);
     versions.setText(
         Lang.f("update_dialog_versions", AppUpdater.normalizeVersion(currentVersion), rel.version));
     versions.setTextSize(Views.BODY);
     versions.setTextColor(ink(R.color.op_text_secondary));
     versions.setPadding(0, 0, 0, Views.dp(this, UiSpec.GROUP_GAP));
-    box.addView(versions);
+    content.addView(versions);
     // v1.3.1: decimal APK size of the release when the API reported it (fallback path = 0).
     if (rel.apkSize > 0L) {
-      Views.caption(box, Lang.f("update_apk_size", AppUpdater.formatBytes(rel.apkSize)));
+      Views.caption(content, Lang.f("update_apk_size", AppUpdater.formatBytes(rel.apkSize)));
     }
-    Views.subheading(box, Lang.t("update_dialog_notes_title"));
+    Views.subheading(content, Lang.t("update_dialog_notes_title"));
     // v1.3.3: the popup's release notes collapse to the 6-line summary and expand on request
     // through the same AppUpdater.notesCollapsible / notesFull rule and the same saved state
     // (update_notes_open) as the update card; short notes never show a toggle.
@@ -5825,11 +6052,11 @@ public final class MainActivity extends Activity {
     notesView.setTextSize(Views.CAPTION + 1);
     notesView.setTextColor(ink(R.color.op_text_secondary));
     notesView.setLineSpacing(0, 1.18f);
-    box.addView(notesView);
+    content.addView(notesView);
     final AlertDialog[] holder = new AlertDialog[1];
     if (collapsible) {
       Views.button(
-          Views.buttonColumn(box),
+          Views.buttonColumn(content),
           Lang.t(expanded ? "update_notes_less" : "update_notes_more"),
           () -> {
             boolean next = !expanded;
@@ -5849,7 +6076,7 @@ public final class MainActivity extends Activity {
     // process-cached helper so opening the popup never re-queries PackageManager.
     String installedFp = installedSignerFingerprint();
     if (!installedFp.isEmpty()) {
-      Views.caption(box, Lang.f("update_signer_fingerprint", installedFp));
+      Views.caption(content, Lang.f("update_signer_fingerprint", installedFp));
     }
     // v1.3.5: the full-SHA toggle and its APK marker belong to one pending APK file.
     boolean hasVerifiedPending =
@@ -5864,16 +6091,16 @@ public final class MainActivity extends Activity {
     // v1.3.3: pending verified APK — metadata summary, short/full SHA-256 toggle and signer key.
     if (pendingInstall != null && isPendingRegularFile(pendingInstall)) {
       if (pendingApkMeta != null) {
-        Views.caption(box, pendingMetaCaption(pendingApkMeta));
+        Views.caption(content, pendingMetaCaption(pendingApkMeta));
       } else {
-        Views.caption(box, Lang.f("update_apk_size", AppUpdater.formatBytes(pendingInstall.length())));
+        Views.caption(content, Lang.f("update_apk_size", AppUpdater.formatBytes(pendingInstall.length())));
       }
       if (AppUpdater.isSha256Hex(pendingApkSha)) {
         final boolean shaOpen = safeBoolPref(uiPrefs, P_UPDATE_SHA_OPEN, false);
         Views.caption(
-            box, Lang.f("update_sha_ok_caption", shaOpen ? pendingApkSha : AppUpdater.shortSha(pendingApkSha)));
+            content, Lang.f("update_sha_ok_caption", shaOpen ? pendingApkSha : AppUpdater.shortSha(pendingApkSha)));
         Views.button(
-            Views.buttonColumn(box),
+            Views.buttonColumn(content),
             Lang.t(shaOpen ? "update_sha_less" : "update_sha_more"),
             () -> {
               uiPrefs
@@ -5887,7 +6114,7 @@ public final class MainActivity extends Activity {
             });
       }
       if (!pendingApkSignerFp.isEmpty()) {
-        Views.caption(box, Lang.f("update_pending_signer_fingerprint", pendingApkSignerFp));
+        Views.caption(content, Lang.f("update_pending_signer_fingerprint", pendingApkSignerFp));
       }
     }
     // v1.3.7: the popup carries the same check history as the card (summary line, classified
@@ -5913,7 +6140,7 @@ public final class MainActivity extends Activity {
     if (historyCollapsible) {
       Button historyToggle =
           Views.button(
-              Views.buttonColumn(box),
+              Views.buttonColumn(content),
               UpdateHistory.toggleLabel(historyOpen),
               () -> {
                 uiPrefs.edit().putBoolean(P_UPDATE_HISTORY_OPEN, !historyOpen).apply();
@@ -5923,44 +6150,44 @@ public final class MainActivity extends Activity {
       historyToggle.setContentDescription(UpdateHistory.toggleA11y(dialogShown, historyOpen));
     }
     if (!dialogHistory.isEmpty()) {
-      Views.caption(box, Lang.f("update_history_title", dialogHistory.size()));
+      Views.caption(content, Lang.f("update_history_title", dialogHistory.size()));
       String dialogRate = UpdateHistory.rateLine(dialogHistory);
-      if (!dialogRate.isEmpty()) Views.caption(box, dialogRate);
+      if (!dialogRate.isEmpty()) Views.caption(content, dialogRate);
       String dialogSummary = UpdateHistory.summaryLine(dialogHistory);
-      if (!dialogSummary.isEmpty()) Views.caption(box, dialogSummary);
+      if (!dialogSummary.isEmpty()) Views.caption(content, dialogSummary);
       String dialogFilterStats = UpdateHistory.filterStatsLine(dialogFilter, dialogHistory);
-      if (!dialogFilterStats.isEmpty()) Views.caption(box, dialogFilterStats);
+      if (!dialogFilterStats.isEmpty()) Views.caption(content, dialogFilterStats);
       if (dialogShown.isEmpty()) {
-        Views.caption(box, UpdateHistory.emptyFilterText(dialogFilter));
+        Views.caption(content, UpdateHistory.emptyFilterText(dialogFilter));
       }
       for (UpdateHistory.Record rec :
           UpdateHistory.visibleRecords(dialogShown, !historyCollapsible || historyOpen)) {
-        Views.caption(box, "\u2022 " + UpdateHistory.line(rec, formatHistoryTime(rec.atMs)));
+        Views.caption(content, "\u2022 " + UpdateHistory.line(rec, formatHistoryTime(rec.atMs)));
       }
       String dialogNext = UpdateHistory.nextAction(dialogHistory.get(0));
       if (dialogNext.isEmpty() && lastUpdateCheckMs > 0L && !lastUpdateOk) {
         dialogNext = UpdateHistory.nextAction(lastUpdateError);
       }
       if (!dialogNext.isEmpty()) {
-        Views.callout(box, Views.Tone.WARNING, Lang.t("update_next_title"), dialogNext);
+        Views.callout(content, Views.Tone.WARNING, Lang.t("update_next_title"), dialogNext);
       }
     }
     // v1.3.7 budget: full-width column, same rule as the card's [진단 복사] (the Russian/Thai
     // labels wrap in a 2-up row even at 600 dp).
     Button dialogDiagCopy =
         Views.button(
-            Views.buttonColumn(box), Lang.t("update_diag_copy_btn"), this::copyUpdateDiagnostics);
+            Views.buttonColumn(content), Lang.t("update_diag_copy_btn"), this::copyUpdateDiagnostics);
     dialogDiagCopy.setContentDescription(Lang.t("update_diag_copy_a11y"));
     // v1.3.9: [진단 공유] · [기록 비우기](확인 창) match the card's actions inside the popup;
     // clearing the history reopens the popup so the cleared state shows there right away.
     Button dialogDiagShare =
         Views.button(
-            Views.buttonColumn(box), Lang.t("update_diag_share_btn"), this::shareUpdateDiagnostics);
+            Views.buttonColumn(content), Lang.t("update_diag_share_btn"), this::shareUpdateDiagnostics);
     dialogDiagShare.setContentDescription(Lang.t("update_diag_share_a11y"));
     if (!dialogHistory.isEmpty()) {
       Button dialogClearHistory =
           Views.button(
-              Views.buttonColumn(box),
+              Views.buttonColumn(content),
               Lang.t("update_history_clear_btn"),
               () ->
                   confirmClearCheckHistory(
@@ -5977,13 +6204,18 @@ public final class MainActivity extends Activity {
     final String releasePage = AppUpdater.releasePageUrl(rel.htmlUrl);
     if (Guide.isWebUrl(releasePage)) {
       Views.button(
-          Views.buttonColumn(box),
+          Views.buttonColumn(content),
           Lang.t("update_open_release_page"),
           () -> openUrl(releasePage));
-      LinearLayout linkRow = pairRow(box);
+      LinearLayout linkRow = pairRow(content);
       Views.button(linkRow, Lang.t("update_copy_url_btn"), () -> copyReleasePage(releasePage));
       Views.button(linkRow, Lang.t("update_share_btn"), () -> shareReleasePage(releasePage));
     }
+    CappedScrollView sv = new CappedScrollView(this);
+    sv.addView(content, new FrameLayout.LayoutParams(-1, -2));
+    LinearLayout.LayoutParams svLp = new LinearLayout.LayoutParams(-1, -2);
+    svLp.setMargins(0, Views.dp(this, UiSpec.GROUP_GAP), 0, 0);
+    box.addView(sv, svLp);
     LinearLayout buttons = pairRow(box);
     Views.button(
         buttons,
@@ -5998,12 +6230,7 @@ public final class MainActivity extends Activity {
           if (holder[0] != null) holder[0].dismiss();
           startUpdate(rel);
         });
-    // v1.3.3 audit: a ScrollView keeps the dialog usable when the release notes are expanded to
-    // their full 4,000-character form; without it the taller content pushed the buttons off a
-    // small screen. The Liquid Glass background stays on the inner box.
-    ScrollView dialogScroll = new ScrollView(this);
-    dialogScroll.addView(box);
-    AlertDialog dialog = new AlertDialog.Builder(this).setView(dialogScroll).create();
+    AlertDialog dialog = new AlertDialog.Builder(this).setView(box).create();
     holder[0] = dialog;
     dialog.show();
     Window w = dialog.getWindow();
@@ -6730,7 +6957,11 @@ public final class MainActivity extends Activity {
    * the release page where the APK can be installed after a clean uninstall.
    */
   private void showInstallBlockedDialog(final String reason) {
-    LinearLayout box = new LinearLayout(this);
+    // v1.3.20 (PadCTS v1.3.21 · PadRemote v0.1.39 parity): same GlassDialogBox · CappedScrollView
+    // height budget as the other detail dialogs.
+    int maxHeightPx =
+        NarrowLayout.dialogMaxHeightPx(getResources().getDisplayMetrics().heightPixels);
+    GlassDialogBox box = new GlassDialogBox(this, maxHeightPx);
     box.setOrientation(LinearLayout.VERTICAL);
     box.setBackground(LiquidGlassDrawable.dialog(this));
     int pad = Views.dp(this, UiSpec.DIALOG_PADDING);
@@ -6741,8 +6972,12 @@ public final class MainActivity extends Activity {
     body.setTextSize(Views.CAPTION + 1);
     body.setTextColor(ink(R.color.op_text_secondary));
     body.setLineSpacing(0, 1.18f);
-    body.setPadding(0, Views.dp(this, UiSpec.GROUP_GAP), 0, Views.dp(this, UiSpec.GROUP_GAP));
-    box.addView(body);
+    body.setTextIsSelectable(true);
+    CappedScrollView sv = new CappedScrollView(this);
+    sv.addView(body, new FrameLayout.LayoutParams(-1, -2));
+    LinearLayout.LayoutParams svLp = new LinearLayout.LayoutParams(-1, -2);
+    svLp.setMargins(0, Views.dp(this, UiSpec.GROUP_GAP), 0, Views.dp(this, UiSpec.GROUP_GAP));
+    box.addView(sv, svLp);
     final AlertDialog[] holder = new AlertDialog[1];
     LinearLayout buttons = Views.buttonColumn(box);
     Views.button(

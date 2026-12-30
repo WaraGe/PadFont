@@ -107,6 +107,19 @@ public final class UpdateHistory {
   /** v1.3.9: the three filter chips in display order (전체 · 성공 · 실패). */
   public static final String[] FILTERS = {FILTER_ALL, FILTER_SUCCESS, FILTER_FAILURE};
   /**
+   * v1.3.20 (PayCal v0.6.6 · PadCTS v1.3.22 · PadRemote v0.1.39 parity): check-history
+   * failure-class filter keys — HTTP 403 · HTTP 5xx · 시간 초과 · 오프라인 · 그 밖의 실패. Every
+   * failed check lands in exactly one class.
+   */
+  public static final String FILTER_HTTP_403 = "403";
+  public static final String FILTER_HTTP_5XX = "5xx";
+  public static final String FILTER_TIMEOUT = "timeout";
+  public static final String FILTER_OFFLINE = "offline";
+  public static final String FILTER_OTHER = "other";
+  private static final String[] CATEGORY_FILTER_KEYS = {
+    FILTER_HTTP_403, FILTER_HTTP_5XX, FILTER_TIMEOUT, FILTER_OFFLINE, FILTER_OTHER
+  };
+  /**
    * v1.3.19 (PadCTS v1.3.20 · PadGuard v0.3.12 · PayCal v0.6.5 parity): the shared "ui"
    * preference that remembers the selected check-history filter across app restarts — the same
    * key the sibling apps use ({@code update_history_filter}). Accepts only one of the three filter
@@ -167,6 +180,21 @@ public final class UpdateHistory {
   /** A sane stored/derived check time: 0 or below and anything past {@link #MAX_AT_MS} → 0. */
   public static long cleanAt(long atMs) {
     return atMs > 0L && atMs <= MAX_AT_MS ? atMs : 0L;
+  }
+
+  /**
+   * v1.3.20 audit (PadRemote v0.1.39 parity): the text classification looks at — cleaned and
+   * token-masked like {@link #sanitizeError(String)} but clipped to a longer
+   * {@link #MAX_CLASSIFY_CHARS} (400) instead of the 120-char card label, so an HTTP status or
+   * keyword that sits after the first 120 characters of a stored 200-char detail is still
+   * classified correctly (before, it fell into 그 밖의 실패 / the plain title).
+   */
+  static final int MAX_CLASSIFY_CHARS = 400;
+
+  static String classifyText(String raw) {
+    if (raw == null) return "";
+    String bounded = raw.length() > MAX_RAW_ERROR_CHARS ? raw.substring(0, MAX_RAW_ERROR_CHARS) : raw;
+    return Diagnostics.clip(maskTokens(Diagnostics.clean(bounded)), MAX_CLASSIFY_CHARS);
   }
 
   /**
@@ -320,7 +348,7 @@ public final class UpdateHistory {
    * Never throws.
    */
   public static String failureReasonKey(String rawError) {
-    String error = sanitizeError(rawError);
+    String error = classifyText(rawError);
     if (error.isEmpty()) return "";
     String lower = error.toLowerCase(Locale.ROOT);
     int code = httpStatus(error);
@@ -402,7 +430,7 @@ public final class UpdateHistory {
    * {@code http_403} (inside a longer word) is not an HTTP status.
    */
   public static int httpStatus(String rawError) {
-    String lower = sanitizeError(rawError).toLowerCase(Locale.ROOT);
+    String lower = classifyText(rawError).toLowerCase(Locale.ROOT);
     int from = 0;
     while (from < lower.length()) {
       int i = lower.indexOf("http ", from);
@@ -484,17 +512,30 @@ public final class UpdateHistory {
 
   // ---------------------------------------------------------------- v1.3.9 filter chips + rate
 
-  /** v1.3.9: unknown filter values (including null) mean 전체. */
+  /**
+   * v1.3.9: unknown filter values (including null) mean 전체.
+   * v1.3.20 (PayCal v0.6.6 · PadCTS v1.3.22 parity): the five failure-class keys are accepted
+   * too (trimmed, at most {@link #MAX_FILTER_CHARS} chars); anything else falls back to 전체.
+   */
   public static String normalizeFilter(String filter) {
-    if (FILTER_SUCCESS.equals(filter)) return FILTER_SUCCESS;
-    if (FILTER_FAILURE.equals(filter)) return FILTER_FAILURE;
+    if (filter == null) return FILTER_ALL;
+    String v = filter.trim();
+    if (v.isEmpty() || v.length() > MAX_FILTER_CHARS) return FILTER_ALL;
+    for (String k : FILTERS) if (k.equals(v)) return k;
+    for (String k : CATEGORY_FILTER_KEYS) if (k.equals(v)) return k;
     return FILTER_ALL;
   }
 
-  /** v1.3.19: true when {@code raw} is exactly one of the three check-filter keys within the length cap. */
+  /**
+   * v1.3.19: true when {@code raw} is exactly one of the check-filter keys within the length cap.
+   * v1.3.20: the five failure-class keys (HTTP 403 · HTTP 5xx · 시간 초과 · 오프라인 · 그 밖의 실패)
+   * are accepted as well.
+   */
   public static boolean isValidFilter(String raw) {
     if (raw == null || raw.isEmpty() || raw.length() > MAX_FILTER_CHARS) return false;
-    return FILTER_ALL.equals(raw) || FILTER_SUCCESS.equals(raw) || FILTER_FAILURE.equals(raw);
+    for (String k : FILTERS) if (k.equals(raw)) return true;
+    for (String k : CATEGORY_FILTER_KEYS) if (k.equals(raw)) return true;
+    return false;
   }
 
   /**
@@ -507,30 +548,163 @@ public final class UpdateHistory {
 
   /**
    * v1.3.19 (PadGuard v0.3.12 · PayCal v0.6.5 parity): the filter actually shown for the check
-   * history. All three chips (전체 · 성공 · 실패) are always drawn, so the restored selection is
-   * kept as it is even with 0 successes or an empty history; only an unknown value falls back to
-   * 전체 ({@link #normalizeFilter(String)}).
+   * history. All three basic chips (전체 · 성공 · 실패) are always drawn, so the restored
+   * selection is kept as it is even with 0 successes or an empty history.
+   * v1.3.20 (PayCal v0.6.6 · PadCTS v1.3.22 parity): a failure-class filter stays while its class
+   * has records, survives on an empty history until the first record arrives, and only falls
+   * back to 전체 when its records have rotated out of the newest window — so new records are
+   * never hidden behind an orphan chip. An unknown value always falls back to 전체.
    */
   public static String effectiveFilter(String saved, List<Record> records) {
-    return normalizeFilter(saved);
+    String f = normalizeFilter(saved);
+    if (FILTER_ALL.equals(f) || FILTER_SUCCESS.equals(f) || FILTER_FAILURE.equals(f)) return f;
+    if (validCount(records) == 0) return f;
+    if (count(records, f) > 0) return f;
+    return FILTER_ALL;
   }
 
-  /** v1.3.9: localized filter chip name — 전체 · 성공 · 실패. */
+  /** v1.3.20: true for one of the five failure-class filter keys (the three basic chips are false). */
+  public static boolean isCategoryFilter(String filter) {
+    if (filter == null) return false;
+    String v = filter.trim();
+    for (String k : CATEGORY_FILTER_KEYS) if (k.equals(v)) return true;
+    return false;
+  }
+
+  /** v1.3.20: number of failure-class filter chips (5 — HTTP 403 · HTTP 5xx · 시간 초과 · 오프라인 · 그 밖의 실패). */
+  public static int categoryFilterCount() {
+    return CATEGORY_FILTER_KEYS.length;
+  }
+
+  /** v1.3.20: failure-class filter key at {@code index}, or "" out of range. */
+  public static String categoryFilterKeyAt(int index) {
+    return index < 0 || index >= CATEGORY_FILTER_KEYS.length ? "" : CATEGORY_FILTER_KEYS[index];
+  }
+
+  /** v1.3.20: localized chip name of one failure class (HTTP 403 · HTTP 5xx · 시간 초과 · 오프라인 · 그 밖의 실패), or "". */
+  public static String categoryLabel(String category) {
+    if (category == null) return "";
+    String v = category.trim();
+    if (FILTER_HTTP_403.equals(v)) return Lang.t("update_dl_class_http_403");
+    if (FILTER_HTTP_5XX.equals(v)) return Lang.t("update_dl_class_http_5xx");
+    if (FILTER_TIMEOUT.equals(v)) return Lang.t("update_dl_class_timeout");
+    if (FILTER_OFFLINE.equals(v)) return Lang.t("update_reason_offline");
+    if (FILTER_OTHER.equals(v)) return Lang.t("update_dl_class_other");
+    return "";
+  }
+
+  /**
+   * v1.3.20 (PayCal v0.6.6 · PadRemote v0.1.39 parity): true when the failure reason is a
+   * server-side HTTP 5xx — the classified reason is HTTP and the first word-boundary status is
+   * 500–599 (so {@code HTTP 503 / connect timed out} is 5xx, {@code myhttp 500} is not HTTP).
+   */
+  public static boolean isHttp5xx(String rawError) {
+    if (!"update_reason_http".equals(failureReasonKey(rawError))) return false;
+    int code = httpStatus(rawError);
+    return code >= 500 && code <= 599;
+  }
+
+  /**
+   * v1.3.20 (PayCal v0.6.6 · PadCTS v1.3.22 parity): the failure class of a failed check reason —
+   * HTTP 403 · HTTP 5xx · 시간 초과 · 오프라인 · 그 밖의 실패. Every failure lands in exactly one
+   * class (an empty or unrecognized reason, TLS, response format, a blocked request or another
+   * 4xx is 그 밖의 실패).
+   */
+  public static String failureCategory(String rawError) {
+    String key = failureReasonKey(rawError);
+    if ("update_reason_http_403".equals(key)) return FILTER_HTTP_403;
+    if (isHttp5xx(rawError)) return FILTER_HTTP_5XX;
+    if ("update_reason_timeout".equals(key)) return FILTER_TIMEOUT;
+    if ("update_reason_offline".equals(key)) return FILTER_OFFLINE;
+    return FILTER_OTHER;
+  }
+
+  /** v1.3.20: the failure class of one record — "" for a success or null, else {@link #failureCategory(String)}. */
+  public static String failureCategory(Record rec) {
+    if (rec == null || rec.ok) return "";
+    return failureCategory(rec.error);
+  }
+
+  /** v1.3.20: failed records inside the newest {@link #MAX_RECORDS} window (null entries skipped). */
+  public static int failureCount(List<Record> records) {
+    if (records == null) return 0;
+    int n = 0;
+    int fail = 0;
+    for (Record r : records) {
+      if (r == null) continue;
+      if (n >= MAX_RECORDS) break;
+      n++;
+      if (!r.ok) fail++;
+    }
+    return fail;
+  }
+
+  /**
+   * v1.3.20 (PayCal v0.6.6 · PadCTS v1.3.22 parity): one line of failure-class counts in chip
+   * order — {@code HTTP 403 1 · HTTP 5xx 0 · 시간 초과 1 · 오프라인 0 · 그 밖의 실패 0}. "" when
+   * there is no check record; {@code 실패 없음} when every stored check succeeded.
+   */
+  public static String categoryCountsLine(List<Record> records) {
+    if (validCount(records) == 0) return "";
+    if (failureCount(records) == 0) return Lang.t("update_dl_no_failures");
+    StringBuilder sb = new StringBuilder();
+    for (int i = 0; i < CATEGORY_FILTER_KEYS.length; i++) {
+      if (i > 0) sb.append(" \u00b7 ");
+      sb.append(categoryLabel(CATEGORY_FILTER_KEYS[i]))
+          .append(' ')
+          .append(count(records, CATEGORY_FILTER_KEYS[i]));
+    }
+    return sb.toString();
+  }
+
+  /**
+   * v1.3.20: the compact [기록 요약] failure-class line — only the classes that actually have
+   * records, in chip order (e.g. {@code 시간 초과 1}). "" when there is no failure. The full
+   * zero-padded list stays in {@link #categoryCountsLine(List)} for the [진단 공유] header.
+   */
+  public static String summaryCategoryLine(List<Record> records) {
+    if (failureCount(records) == 0) return "";
+    StringBuilder sb = new StringBuilder();
+    for (String k : CATEGORY_FILTER_KEYS) {
+      int n = count(records, k);
+      if (n <= 0) continue;
+      if (sb.length() > 0) sb.append(" \u00b7 ");
+      sb.append(categoryLabel(k)).append(' ').append(n);
+    }
+    return sb.toString();
+  }
+
+  /**
+   * v1.3.20 (PayCal v0.6.6 · PadCTS v1.3.22 parity): the check failure-class line of the
+   * [진단 공유] header — {@code 확인 실패 분류: HTTP 403 0 · HTTP 5xx 1 · …} (six languages). ""
+   * when there is no check record.
+   */
+  public static String diagShareCheckLine(List<Record> records) {
+    String counts = categoryCountsLine(records);
+    if (counts.isEmpty()) return "";
+    return Lang.f("update_diag_check_classes", counts);
+  }
+
+  /** v1.3.9: localized filter chip name — 전체 · 성공 · 실패 (v1.3.20: 실패 분류 다섯 이름). */
   public static String filterLabel(String filter) {
     String f = normalizeFilter(filter);
     if (FILTER_SUCCESS.equals(f)) return Lang.t("update_hist_ok");
     if (FILTER_FAILURE.equals(f)) return Lang.t("update_hist_fail");
+    if (isCategoryFilter(f)) return categoryLabel(f);
     return Lang.t("update_filter_all");
   }
 
   /**
    * v1.3.9: the records matching the filter (전체/성공/실패) in their original newest-first order;
    * null lists and null records are skipped and an unknown filter means 전체.
+   * v1.3.20: a failure-class filter keeps only failed records of that class (success records
+   * belong to no class); every filter reads the newest {@link #MAX_RECORDS} window only.
    */
   public static List<Record> filter(List<Record> source, String filter) {
     List<Record> out = new ArrayList<>();
     if (source == null) return Collections.unmodifiableList(out);
     String f = normalizeFilter(filter);
+    boolean category = isCategoryFilter(f);
     int seen = 0;
     for (Record r : source) {
       if (r == null) continue;
@@ -539,35 +713,42 @@ public final class UpdateHistory {
       seen++;
       if (FILTER_SUCCESS.equals(f) && !r.ok) continue;
       if (FILTER_FAILURE.equals(f) && r.ok) continue;
+      if (category && !f.equals(failureCategory(r))) continue;
       out.add(r);
     }
     return Collections.unmodifiableList(out);
   }
 
-  /** v1.3.9: one-line empty note for a filter with no records (전체 gives ""). */
+  /**
+   * v1.3.9: one-line empty note for a filter with no records (전체 gives "").
+   * v1.3.20: a failure-class filter reads {@code HTTP 403 기록이 없어요.}.
+   */
   public static String emptyFilterText(String filter) {
     String f = normalizeFilter(filter);
     if (FILTER_SUCCESS.equals(f)) return Lang.t("update_filter_empty_ok");
     if (FILTER_FAILURE.equals(f)) return Lang.t("update_filter_empty_fail");
+    if (isCategoryFilter(f)) return Lang.f("update_hist_filter_empty_cat", filterLabel(f));
     return "";
+  }
+
+  /**
+   * v1.3.20: the failure-class chips the card draws — only when at least one check failed, and
+   * only classes with one or more records in the newest {@link #MAX_RECORDS} window, in chip
+   * order. Zero-count classes are hidden (a lost selection is already returned to 전체 by {@link
+   * #effectiveFilter(String, List)}), so no orphan chip is ever drawn.
+   */
+  public static List<String> visibleCategoryFilters(List<Record> records, String selected) {
+    List<String> out = new ArrayList<>();
+    if (failureCount(records) == 0) return out;
+    for (String k : CATEGORY_FILTER_KEYS) {
+      if (count(records, k) > 0) out.add(k);
+    }
+    return out;
   }
 
   /** v1.3.9: number of stored records matching the filter (null lists/records are not counted). */
   public static int count(List<Record> source, String filter) {
-    if (source == null) return 0;
-    String f = normalizeFilter(filter);
-    int n = 0;
-    int seen = 0;
-    for (Record r : source) {
-      if (r == null) continue;
-      // v1.3.19 audit: the chip badge counts the same newest MAX_RECORDS window as filter().
-      if (seen >= MAX_RECORDS) break;
-      seen++;
-      if (FILTER_SUCCESS.equals(f) && !r.ok) continue;
-      if (FILTER_FAILURE.equals(f) && r.ok) continue;
-      n++;
-    }
-    return n;
+    return filter(source, filter).size();
   }
 
   /** v1.3.9: filter chip label with its count — {@code 전체 5} · {@code 성공 3} · {@code 실패 2}. */
@@ -734,13 +915,16 @@ public final class UpdateHistory {
   /**
    * v1.3.7: Lang key of the one-line next step for a failure reason — offline · HTTP 403 · timed
    * out only (the three failures the user can do something about), or "" for any other reason.
-   * Never throws.
+   * v1.3.20 (PayCal v0.6.6 · PadRemote v0.1.39 parity): HTTP 5xx (500–599) and TLS failures get
+   * their own next step as well. Never throws.
    */
   public static String nextActionKey(String rawError) {
     String key = failureReasonKey(rawError);
     if ("update_reason_offline".equals(key)) return "update_next_offline";
     if ("update_reason_http_403".equals(key)) return "update_next_http_403";
     if ("update_reason_timeout".equals(key)) return "update_next_timeout";
+    if (isHttp5xx(rawError)) return "update_next_5xx";
+    if ("update_reason_tls".equals(key)) return "update_next_tls";
     return "";
   }
 
@@ -973,6 +1157,21 @@ public final class UpdateHistory {
    */
   public static String summaryDialogBody(
       List<Record> checks, List<DownloadHistory.Record> downloads) {
+    return summaryDialogBody(checks, downloads, null, null);
+  }
+
+  /**
+   * v1.3.20 (PayCal v0.6.6 · PadCTS v1.3.22 parity): the same body with the selected filters
+   * stated and the failure-class counts of each side. A null filter omits that side's filter
+   * line (the 2-argument result keeps its original lines). Each side with failures adds
+   * {@code 확인 실패 분류 · …} / {@code 다운로드 실패 분류 · …} under its newest-failure line;
+   * zero-failure sides add nothing.
+   */
+  public static String summaryDialogBody(
+      List<Record> checks,
+      List<DownloadHistory.Record> downloads,
+      String checkFilter,
+      String downloadFilter) {
     StringBuilder sb = new StringBuilder();
     String checkSummary = rateLine(checks);
     String none = Lang.t("update_summary_none");
@@ -982,12 +1181,20 @@ public final class UpdateHistory {
       sb.append(Lang.f("update_summary_check_line", checkSummary));
       String checkTrend = cleanLine(checkTrendLine(checks));
       if (!checkTrend.isEmpty()) sb.append('\n').append(checkTrend);
+      if (checkFilter != null) {
+        String fs = cleanLine(filterStateLine(checkFilter, checks));
+        if (!fs.isEmpty()) sb.append('\n').append(fs);
+      }
       Record fail = newestFailure(checks);
       sb.append('\n')
           .append(
               Lang.f(
                   "update_summary_check_fail",
                   fail == null ? none : cleanLine(checkFailureSummary(fail))));
+      if (failureCount(checks) > 0) {
+        sb.append('\n')
+            .append(Lang.f("update_summary_check_classes", summaryCategoryLine(checks)));
+      }
     }
     sb.append("\n\n");
     String dlSummary = DownloadHistory.statsLine(downloads);
@@ -997,9 +1204,20 @@ public final class UpdateHistory {
       sb.append(Lang.f("update_summary_dl_line", dlSummary));
       String dlTrend = cleanLine(DownloadHistory.trendLine(downloads));
       if (!dlTrend.isEmpty()) sb.append('\n').append(dlTrend);
+      if (downloadFilter != null) {
+        String dfs = cleanLine(DownloadHistory.filterStateLine(downloadFilter, downloads));
+        if (!dfs.isEmpty()) sb.append('\n').append(dfs);
+      }
       String dlFail = DownloadHistory.newestFailureLabel(downloads);
       sb.append('\n')
           .append(Lang.f("update_summary_dl_fail", dlFail.isEmpty() ? none : cleanLine(dlFail)));
+      if (DownloadHistory.failureCount(downloads) > 0) {
+        sb.append('\n')
+            .append(
+                Lang.f(
+                    "update_summary_dl_classes",
+                    DownloadHistory.summaryCategoryLine(downloads)));
+      }
     }
     return sb.toString();
   }
@@ -1329,6 +1547,11 @@ public final class UpdateHistory {
         }
       }
     }
+    // v1.3.20 (PayCal v0.6.6 · PadCTS v1.3.22 parity): the check failure-class counts line sits
+    // above the download summary line in the header (both skipped when there are no records of
+    // that side).
+    String checkLine = diagShareCheckLine(records);
+    if (!checkLine.isEmpty()) header.append('\n').append(cleanLine(checkLine));
     String dlLine = diagShareDownloadLine(downloads);
     if (!dlLine.isEmpty()) header.append('\n').append(cleanLine(dlLine));
     return header + "\n\n" + rep;
@@ -1348,6 +1571,30 @@ public final class UpdateHistory {
     String trend = DownloadHistory.trendLine(downloads);
     if (!trend.isEmpty()) line += " \u00b7 " + trend;
     return line;
+  }
+
+  // ---------------------------------------------------------------- v1.3.20 undo-once messages
+
+  /** v1.3.20 (PayCal v0.6.6 · PadCTS v1.3.22 parity): title of the one-shot undo dialog after clearing the check history. */
+  public static String clearUndoTitle() {
+    return Lang.t("update_check_undo_title");
+  }
+
+  /** v1.3.20: body of the one-shot undo dialog — the cleared count and the one-time promise ("" for 0). */
+  public static String clearUndoBody(int count) {
+    if (count <= 0) return "";
+    return Lang.f("update_check_undo_body", count);
+  }
+
+  /** v1.3.20: toast after a one-shot undo restored {@code count} records ({@code 3건을 되돌렸습니다}). */
+  public static String undoDoneToast(int count) {
+    if (count <= 0) return Lang.t("update_undo_none");
+    return Lang.f("update_undo_done", count);
+  }
+
+  /** v1.3.20: toast when there is nothing left to restore ({@code 되돌릴 기록이 없어요.}). */
+  public static String undoNoneToast() {
+    return Lang.t("update_undo_none");
   }
 
   /**

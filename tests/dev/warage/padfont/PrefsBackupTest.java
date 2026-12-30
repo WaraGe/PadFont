@@ -273,6 +273,21 @@ public final class PrefsBackupTest {
             && main.contains("this::showRestorePrefsDialog"),
         "v1.3.10/v1.3.17 MainActivity: Settings card copies/restores the whitelisted screen-state backup, whose key names match the two ui prefs");
 
+    // ---- 8. v1.3.20: check failure-class filter keys in the backup ----
+    boolean classOk = true;
+    for (String f : new String[] {"403", "5xx", "timeout", "offline", "other"}) {
+      if (!PrefsBackup.isValidFilter(f)) classOk = false;
+      full.put(PrefsBackup.FILTER_KEY, f);
+      PrefsBackup.Restore fr = PrefsBackup.parse(PrefsBackup.export(full));
+      if (!fr.ok || fr.values.size() != 38 || !f.equals(fr.values.get(PrefsBackup.FILTER_KEY))) classOk = false;
+    }
+    check(classOk
+            && !PrefsBackup.isValidFilter("bogus") && !PrefsBackup.isValidFilter("fail")
+            && PrefsBackup.parse("{\"app\":\"PadFont\",\"schema\":1,\"prefs\":{\"update_history_filter\":\"5xx\"}}")
+                .values.get(PrefsBackup.FILTER_KEY).equals("5xx")
+            && src.contains("return UpdateHistory.isValidFilter(filter);"),
+        "v1.3.20 PrefsBackup: the five check failure-class filter keys validate, export and restore (38-key whitelist unchanged; bogus/fail refused)");
+
     System.out.println("PASS: PrefsBackup JVM tests (" + checks + " checks)");
   }
 

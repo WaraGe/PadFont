@@ -838,9 +838,9 @@ public final class UiModelTest {
 
     // ---- 9. v1.2.8 version + documentation coherence (v1.2.7 history kept) ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.3.19\"")
-            && manifest.contains("android:versionCode=\"63\""),
-        "manifest is v1.3.19 / versionCode 63");
+    check(manifest.contains("android:versionName=\"1.3.20\"")
+            && manifest.contains("android:versionCode=\"64\""),
+        "manifest is v1.3.20 / versionCode 64");
     String changelog = read("CHANGELOG.md");
     check(changelog.contains("## v1.3.8") && changelog.contains("## v1.3.7") && changelog.contains("## v1.3.6") && changelog.contains("## v1.3.5") && changelog.contains("## v1.3.4") && changelog.contains("## v1.3.3") && changelog.contains("## v1.3.2") && changelog.contains("## v1.3.1") && changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
             && changelog.contains("## v1.2.5") && changelog.contains("## v1.2.4")
@@ -2244,10 +2244,10 @@ public final class UiModelTest {
             && dialogV133.contains("Lang.f(\"update_signer_fingerprint\", installedFp)")
             && dialogV133.contains("pendingMetaCaption(pendingApkMeta)")
             && dialogV133.contains("Lang.t(shaOpen ? \"update_sha_less\" : \"update_sha_more\")")
-            && dialogV133.contains("ScrollView dialogScroll = new ScrollView(this);")
-            && dialogV133.contains("dialogScroll.addView(box);")
-            && dialogV133.contains("new AlertDialog.Builder(this).setView(dialogScroll).create();"),
-        "v1.3.3: the update popup shares the notes collapse/expand state, shows the signer fingerprint + pending metadata/full SHA-256 toggle and scrolls its content");
+            && dialogV133.contains("GlassDialogBox box = new GlassDialogBox(this, maxHeightPx);")
+            && dialogV133.contains("CappedScrollView sv = new CappedScrollView(this);")
+            && dialogV133.contains("new AlertDialog.Builder(this).setView(box).create();"),
+        "v1.3.3 · v1.3.20: the update popup shares the notes collapse/expand state, shows the signer fingerprint + pending metadata/full SHA-256 toggle and scrolls its content inside GlassDialogBox + CappedScrollView");
     for (String key : new String[] {"update_copy_url_btn", "update_share_btn", "update_url_copied_toast",
         "update_share_chooser", "update_sha_more", "update_sha_less", "update_sha_ok_caption", "update_pending_meta"}) {
       check(Lang.hasKey(key) && !Lang.t("ko", key).equals(key),
@@ -2455,7 +2455,7 @@ public final class UiModelTest {
             && mainV136.contains("final int count = checkHistory().size();")
             && mainV136.contains("if (count <= 0) return;")
             && mainV136.contains("Lang.f(\"update_history_clear_body\", count)")
-            && mainV136.contains("private void clearCheckHistory()")
+            && mainV136.contains("private int clearCheckHistory()")
             && mainV136.contains(".remove(P_UPDATE_HISTORY)")
             && mainV136.contains("Lang.t(\"update_history_cleared_toast\")")
             && mainV136.contains("return UpdateHistory.diagnostics(")
@@ -2603,15 +2603,15 @@ public final class UiModelTest {
         "v1.3.7: Views.sectionAccordion reads both booleans through AccordionPrefs.bool on a guarded snapshot");
     String dialogV137 = methodBody(mainV137, "private void showUpdateDialog(final AppUpdater.Release rel, String currentVersion)");
     check(dialogV137.contains("java.util.List<UpdateHistory.Record> dialogHistory = checkHistory();")
-            && dialogV137.contains("Views.caption(box, Lang.f(\"update_history_title\", dialogHistory.size()));")
+            && dialogV137.contains("Views.caption(content, Lang.f(\"update_history_title\", dialogHistory.size()));")
             && dialogV137.contains("String dialogSummary = UpdateHistory.summaryLine(dialogHistory);")
-            && dialogV137.contains("Views.caption(box, \"\\u2022 \" + UpdateHistory.line(rec, formatHistoryTime(rec.atMs)));")
+            && dialogV137.contains("Views.caption(content, \"\\u2022 \" + UpdateHistory.line(rec, formatHistoryTime(rec.atMs)));")
             && dialogV137.contains("String dialogNext = UpdateHistory.nextAction(dialogHistory.get(0));")
-            && dialogV137.contains("Views.callout(box, Views.Tone.WARNING, Lang.t(\"update_next_title\"), dialogNext);")
+            && dialogV137.contains("Views.callout(content, Views.Tone.WARNING, Lang.t(\"update_next_title\"), dialogNext);")
             && dialogV137.contains("Lang.t(\"update_diag_copy_btn\"), this::copyUpdateDiagnostics")
             && dialogV137.contains("dialogDiagCopy.setContentDescription(Lang.t(\"update_diag_copy_a11y\"));")
-            && dialogV137.contains("Views.buttonColumn(box)"),
-        "v1.3.7: showUpdateDialog shows the 3-line history summary, next-action callout and [진단 복사] in a full-width column");
+            && dialogV137.contains("Views.buttonColumn(content)"),
+        "v1.3.7 · v1.3.20: showUpdateDialog shows the 3-line history summary, next-action callout and [진단 복사] in a full-width column");
     String cardV137 = methodBody(mainV137, "private void buildUpdateCard(LinearLayout body)");
     check(cardV137.contains("String historySummary = UpdateHistory.summaryLine(checkHistory);")
             && cardV137.contains("if (!historySummary.isEmpty()) Views.caption(body, historySummary);")
@@ -2699,7 +2699,7 @@ public final class UiModelTest {
             && cardV139.contains("nextAction = UpdateHistory.nextAction(lastUpdateError);")
             && cardV139.contains("Views.button(upRow, Lang.t(\"update_download_cancel_btn\"), this::cancelUpdateDownload)"),
         "v1.3.9 card: 5-record rate line, counted 전체/성공/실패 filter chips (kept/reset in prefs), filtered lines, next-action fallback and [다운로드 취소]");
-    check(mainV139.contains("private void clearCheckHistory()")
+    check(mainV139.contains("private int clearCheckHistory()")
             && mainV139.contains(".putString(P_UPDATE_HISTORY_FILTER, UpdateHistory.FILTER_ALL)")
             && mainV139.contains("private void confirmClearCheckHistory(final Runnable onCleared)")
             && mainV139.contains("if (onCleared != null) onCleared.run();")
@@ -2813,12 +2813,12 @@ public final class UiModelTest {
     String applyV1310 = methodBody(mainV1310, "private int applyPrefsBackup(PrefsBackup.Restore r)");
     String shareV1310 = methodBody(mainV1310, "private void shareUpdateDiagnostics()");
     String cardV1310 = methodBody(mainV1310, "private void buildUpdateCard(LinearLayout body)");
-    String clearV1310 = methodBody(mainV1310, "private void clearCheckHistory()");
+    String clearV1310 = methodBody(mainV1310, "private int clearCheckHistory()");
     check(!cardV1310.contains("uiPrefs.edit().remove(P_UPDATE_HISTORY_FILTER).apply();")
             && cardV1310.contains("if (checkHistory.isEmpty() && uiPrefs.contains(P_UPDATE_HISTORY_FILTER))") == false
             && clearV1310.contains(".putString(P_UPDATE_HISTORY_FILTER, UpdateHistory.FILTER_ALL)")
             && !clearV1310.contains(".remove(P_UPDATE_HISTORY_FILTER)")
-            && mainV1310.contains("private void clearCheckHistory()"),
+            && mainV1310.contains("private int clearCheckHistory()"),
         "v1.3.10 audit: rendering an empty history no longer wipes a restored check filter — only [기록 비우기] resets it (v1.3.19: update_history_filter → 전체)");
     check(settingsV1310.contains("buildPrefsBackupSection(page);")
             && backupV1310.contains("Views.heading(card, Lang.t(\"settings_backup_title\"));")
@@ -2906,7 +2906,7 @@ public final class UiModelTest {
     String cancelV1311 = methodBody(mainV1311, "private void cancelUpdateDownload()");
     String adoptV1311 = methodBody(mainV1311, "private void adoptUpdateDownload()");
     String renderV1311 = methodBody(mainV1311, "private void render()");
-    String clearV1311 = methodBody(mainV1311, "private void clearCheckHistory()");
+    String clearV1311 = methodBody(mainV1311, "private int clearCheckHistory()");
     check(cardV1311.contains("String filterStats = UpdateHistory.filterStatsLine(currentFilter, checkHistory);")
             && cardV1311.contains("if (!filterStats.isEmpty()) Views.caption(body, filterStats);")
             && cardV1311.indexOf("UpdateHistory.chipLabel(f, checkHistory)")
@@ -2921,7 +2921,7 @@ public final class UiModelTest {
             && dialogV1311.contains("UpdateHistory.toggleLabel(historyOpen)")
             && dialogV1311.contains("historyToggle.setContentDescription(UpdateHistory.toggleA11y(dialogShown, historyOpen));")
             && dialogV1311.contains("String dialogFilterStats = UpdateHistory.filterStatsLine(dialogFilter, dialogHistory);")
-            && dialogV1311.contains("Views.caption(box, UpdateHistory.emptyFilterText(dialogFilter));")
+            && dialogV1311.contains("Views.caption(content, UpdateHistory.emptyFilterText(dialogFilter));")
             && dialogV1311.contains("UpdateHistory.visibleRecords(dialogShown, !historyCollapsible || historyOpen)"),
         "v1.3.11 popup: filtered history, 3+ collapse to newest 1 with an a11y toggle, filter stats line and empty-filter text");
     check(diagV1311.contains("String filterStats = UpdateHistory.filterStatsLine(currentFilter, hist);")
@@ -3060,7 +3060,7 @@ public final class UiModelTest {
     String renderV1312 = methodBody(mainV1312, "private void render()");
     String applyV1312 = methodBody(mainV1312, "private void applyUpdateStateText()");
     String confirmDlV1312 = methodBody(mainV1312, "private void confirmClearDownloadHistory()");
-    String clearDlV1312 = methodBody(mainV1312, "private void clearDownloadHistory()");
+    String clearDlV1312 = methodBody(mainV1312, "private int clearDownloadHistory()");
     String dlHistV1312 =
         methodBody(mainV1312, "private java.util.List<DownloadHistory.Record> downloadHistory()");
     String barPctV1312 = methodBody(mainV1312, "static int downloadProgressBarPercent()");
@@ -3178,7 +3178,7 @@ public final class UiModelTest {
     check(confirmDlV1312.contains("downloadHistory().size()")
             && confirmDlV1312.contains("Lang.t(\"update_dl_history_clear_title\")")
             && confirmDlV1312.contains("Lang.f(\"update_dl_history_clear_body\", count)")
-            && confirmDlV1312.contains("clearDownloadHistory();")
+            && confirmDlV1312.contains("int cleared = clearDownloadHistory();")
             && confirmDlV1312.contains("Lang.t(\"update_dl_history_cleared_toast\")")
             && confirmDlV1312.contains("render();"),
         "v1.3.12 card: [기록 비우기] confirms the count, clears only the download history and re-renders");
@@ -3412,7 +3412,7 @@ public final class UiModelTest {
     String startV1314 = methodBody(mainV1314, "private void startUpdate(final AppUpdater.Release rel)");
     String cancelV1314 = methodBody(mainV1314, "private void cancelUpdateDownload()");
     String deliveryV1314 = methodBody(mainV1314, "private UpdateDelivery updateDelivery()");
-    String clearDlV1314 = methodBody(mainV1314, "private void clearDownloadHistory()");
+    String clearDlV1314 = methodBody(mainV1314, "private int clearDownloadHistory()");
     String diagV1314 = methodBody(mainV1314, "private String buildUpdateDiagnostics()");
     check(cardV1314.contains("String dlStats = DownloadHistory.statsLine(shownDownloads);")
             && cardV1314.contains("if (!dlStats.isEmpty()) Views.caption(body, dlStats);")
@@ -3440,9 +3440,10 @@ public final class UiModelTest {
             && viewsV1314.contains("sv.addView("),
         "v1.3.14 ScrollView: Views.cappedScroll caps the dialog body height (AT_MOST cap; a missing height falls back to the normal measure)");
     check(detailV1314.contains("final Runnable copyDetail = () -> copyDownloadDetail(msg);")
-            && detailV1314.contains("Views.cappedScroll(")
-            && detailV1314.contains("Views.dp(this, 420),")
-            && detailV1314.contains("heightPixels * 0.5f")
+            && detailV1314.contains("GlassDialogBox box = new GlassDialogBox(this, maxHeightPx);")
+            && detailV1314.contains("CappedScrollView sv = new CappedScrollView(this);")
+            && detailV1314.contains("sv.addView(body, new FrameLayout.LayoutParams(-1, -2));")
+            && detailV1314.contains("body.setTextIsSelectable(true);")
             && detailV1314.contains("Lang.t(\"update_dl_detail_copy_btn\"),")
             && detailV1314.contains(
                 "if (holder[0] != null) holder[0].dismiss();\n          copyDetail.run();")
@@ -3453,7 +3454,7 @@ public final class UiModelTest {
                 < detailV1314.indexOf("update_detail_close")
             && detailV1314.indexOf("update_detail_close")
                 < detailV1314.indexOf("update_dl_retry_btn"),
-        "v1.3.14 detail: [복사] · [닫기] · [다시 다운로드] stack in a column over a height-capped ScrollView body (360 dp keeps the buttons reachable)");
+        "v1.3.14 · v1.3.20 detail: [복사] · [닫기] · [다시 다운로드] stack in a column over a GlassDialogBox + CappedScrollView body (360 dp keeps the buttons reachable)");
     check(copyDetailV1314.contains("if (text == null || text.trim().isEmpty()) {")
             && copyDetailV1314.contains("Lang.t(\"update_dl_copy_empty\")")
             && copyDetailV1314.contains("boolean copied = copyToClipboard(text);")
@@ -3719,7 +3720,7 @@ public final class UiModelTest {
     String cardV1316 = methodBody(mainV1316, "private void buildUpdateCard(LinearLayout body)");
     String confirmDelV1316 = methodBody(mainV1316, "private void confirmDeletePendingApk()");
     String delNowV1316 = methodBody(mainV1316, "private void deletePendingApkNow()");
-    String clearDlV1316 = methodBody(mainV1316, "private void clearDownloadHistory()");
+    String clearDlV1316 = methodBody(mainV1316, "private int clearDownloadHistory()");
     String diagV1316 = methodBody(mainV1316, "private String buildUpdateDiagnostics()");
     String summaryV1316 = methodBody(mainV1316, "private void showUpdateSummaryDialog()");
     String shareV1316 = methodBody(mainV1316, "private void shareUpdateSummary(String summary)");
@@ -3816,7 +3817,9 @@ public final class UiModelTest {
             && cardV1316.contains("DownloadHistory.filter(downloadHistory, currentDlFilter)")
             && cardV1316.contains("DownloadHistory.filteredTitle(currentDlFilter, downloadHistory)")
             && cardV1316.contains("DownloadHistory.emptyFilterText(currentDlFilter)")
-            && cardV1316.contains("for (DownloadHistory.Record dlRec : shownDownloads) {")
+            && cardV1316.contains("for (DownloadHistory.Record dlRec : visibleDownloads) {")
+            && cardV1316.contains("DownloadHistory.collapsible(shownDownloads)")
+            && cardV1316.contains("DownloadHistory.visibleRecords(shownDownloads, !dlCollapsible || dlExpanded)")
             && mainV1316.contains("private static final String P_UPDATE_DL_FILTER = \"update_download_history_filter\";"),
         "v1.3.16/1.3.17 card: the download history shows its counts line, failure-class filter chips (전체 · 성공 · HTTP 403 · 시간 초과 · 체크섬 불일치 · 체크섬 파일 손상 · 저장 공간 부족) and lists only the filtered rows");
     check(confirmDelV1316.contains("DownloadHistory.pendingSummary(pending, pendingApkSizeBytes(pending), pendingApkSha)")
@@ -3834,7 +3837,7 @@ public final class UiModelTest {
         "v1.3.16 delete: [파일 지우기] asks first with the file name · decimal size · SHA-256 prefix, refuses a running download and shares UPDATE_DOWNLOAD_LOCK; detail dialogs confirm too and the body is selectable");
     check(diagV1316.contains("String dlCounts = DownloadHistory.countsLine(dlHistory);")
             && diagV1316.contains("dlStats,\n        dlCounts);")
-            && summaryV1316.contains("UpdateHistory.summaryDialogBody(checks, downloads)")
+            && summaryV1316.contains("UpdateHistory.summaryDialogBody(checks, downloads, checkFilter, dlFilter)")
             && summaryV1316.contains("UpdateHistory.summaryDialogTitle()")
             && summaryV1316.contains("body.setTextIsSelectable(true);")
             && summaryV1316.contains("update_summary_copied_toast")
@@ -3933,7 +3936,7 @@ public final class UiModelTest {
     String cardV1317 = methodBody(mainV1317, "private void buildUpdateCard(LinearLayout body)");
     String detailV1317 = methodBody(mainV1317, "private void showDownloadHistoryDetail(");
     String refreshV1317 = methodBody(mainV1317, "private void refreshPendingSummary()");
-    String clearDlV1317 = methodBody(mainV1317, "private void clearDownloadHistory()");
+    String clearDlV1317 = methodBody(mainV1317, "private int clearDownloadHistory()");
     String delV1317 = methodBody(mainV1317, "private boolean deletePendingApk()");
     String startV1317 = methodBody(mainV1317, "private void startUpdate(final AppUpdater.Release rel)");
     String signerV1317 = methodBody(mainV1317, "private int signerStateFor(android.content.pm.PackageInfo archive)");
@@ -3955,7 +3958,7 @@ public final class UiModelTest {
             && cardV1317.indexOf("DownloadHistory.visibleFilters(downloadHistory, currentDlFilter)")
                 < cardV1317.indexOf("DownloadHistory.statsLine(shownDownloads)")
             && cardV1317.indexOf("DownloadHistory.statsLine(shownDownloads)")
-                < cardV1317.indexOf("for (DownloadHistory.Record dlRec : shownDownloads) {"),
+                < cardV1317.indexOf("for (DownloadHistory.Record dlRec : visibleDownloads) {"),
         "v1.3.17 card: the download-history title, the failure-class chips (visibleFilters), the filter fallback (effectiveFilter + pref rewrite), the empty caption and the filtered stats/counts lead the filtered rows");
     check(detailV1317.contains("final boolean samePending = pendingInstall != null && pending.equals(pendingInstall.getName());")
             && detailV1317.contains("samePending ? pendingApkSha : \"\",")
@@ -4146,7 +4149,7 @@ public final class UiModelTest {
             && detailV1318.indexOf("update_detail_close") < detailV1318.indexOf("update_dl_delete_btn")
             && detailV1318.contains("if (!pending.isEmpty()) {"),
         "v1.3.18 failure detail: the retryable newest failure with a waiting APK shows four buttons [복사] · [닫기] · [다시 다운로드] · [파일 지우기] in one vertical column and the body is selectable (setTextIsSelectable)");
-    check(summaryV1318.contains("UpdateHistory.summaryDialogBody(checks, downloads)")
+    check(summaryV1318.contains("UpdateHistory.summaryDialogBody(checks, downloads, checkFilter, dlFilter)")
             && summaryV1318.contains("body.setTextIsSelectable(true);")
             && summaryV1318.contains("new CappedScrollView(this)")
             && summaryV1318.contains("if (!checks.isEmpty()) {")
@@ -4409,6 +4412,153 @@ public final class UiModelTest {
           || !head.contains("한국어")) switchLinks = false;
     }
     check(switchLinks, "v1.3.19: all six READMEs keep the six-language switch links (한국어 | English | 中文 | 日本語 | Русский | ไทย)");
+
+
+    // ---- v1.3.20: check failure-class chips + undo-once + 5xx/TLS next actions + download fold + dialog budget ----
+    String mainV1320 = read("src/dev/warage/padfont/MainActivity.java");
+    String histV1320 = read("src/dev/warage/padfont/UpdateHistory.java");
+    String dlV1320 = read("src/dev/warage/padfont/DownloadHistory.java");
+    String narrowV1320 = read("src/dev/warage/padfont/NarrowLayout.java");
+    String backupV1320 = read("src/dev/warage/padfont/PrefsBackup.java");
+    String cardV1320 = methodBody(mainV1320, "private void buildUpdateCard(LinearLayout body)");
+    String clearCheckV1320 = methodBody(mainV1320, "private int clearCheckHistory()");
+    String clearDlV1320 = methodBody(mainV1320, "private int clearDownloadHistory()");
+    String undoCheckV1320 = methodBody(mainV1320, "private int undoClearCheckHistory()");
+    String undoDlV1320 = methodBody(mainV1320, "private int undoClearDownloadHistory()");
+    String detailV1320 = methodBody(mainV1320, "private void showDownloadHistoryDetail(");
+    String blockedV1320 = methodBody(mainV1320, "private void showInstallBlockedDialog(final String reason)");
+    String updateV1320 = methodBody(mainV1320, "private void showUpdateDialog(final AppUpdater.Release rel, String currentVersion)");
+    String summaryV1320 = methodBody(mainV1320, "private void showUpdateSummaryDialog()");
+    check(histV1320.contains("public static final String FILTER_HTTP_403 = \"403\";")
+            && histV1320.contains("public static final String FILTER_HTTP_5XX = \"5xx\";")
+            && histV1320.contains("public static final String FILTER_TIMEOUT = \"timeout\";")
+            && histV1320.contains("public static final String FILTER_OFFLINE = \"offline\";")
+            && histV1320.contains("public static final String FILTER_OTHER = \"other\";")
+            && histV1320.contains("public static boolean isHttp5xx(String rawError) {")
+            && histV1320.contains("public static String failureCategory(String rawError) {")
+            && histV1320.contains("public static List<String> visibleCategoryFilters(List<Record> records, String selected) {")
+            && histV1320.contains("public static String categoryCountsLine(List<Record> records) {")
+            && histV1320.contains("public static String summaryCategoryLine(List<Record> records) {")
+            && histV1320.contains("public static String diagShareCheckLine(List<Record> records) {")
+            && histV1320.contains("public static String clearUndoTitle() {")
+            && histV1320.contains("public static String clearUndoBody(int count) {")
+            && histV1320.contains("public static String undoDoneToast(int count) {")
+            && histV1320.contains("static final int MAX_CLASSIFY_CHARS = 400;")
+            && histV1320.contains("String checkFilter,\n      String downloadFilter) {")
+            && histV1320.contains("if (category && !f.equals(failureCategory(r))) continue;"),
+        "v1.3.20 source model (UpdateHistory): five check failure-class keys, 1:1 failureCategory, visibleCategoryFilters, class counts lines, undo messages, 4-arg summaryDialogBody and 400-char classification");
+    check(dlV1320.contains("public static final int COLLAPSED_VISIBLE_RECORDS = 5;")
+            && dlV1320.contains("public static final int MIN_COLLAPSE_RECORDS = COLLAPSED_VISIBLE_RECORDS + 1;")
+            && dlV1320.contains("public static boolean collapsible(List<Record> shown) {")
+            && dlV1320.contains("public static List<Record> visibleRecords(List<Record> shown, boolean expanded) {")
+            && dlV1320.contains("public static String toggleLabel(boolean expanded) {")
+            && dlV1320.contains("public static String toggleA11y(List<Record> shown, boolean expanded) {")
+            && dlV1320.contains("public static String clearUndoTitle() {")
+            && dlV1320.contains("public static String clearUndoBody(int count) {")
+            && dlV1320.contains("public static String filterStateLine(String filter, List<Record> records) {")
+            && dlV1320.contains("public static int failureCount(List<Record> records) {")
+            && dlV1320.contains("public static String summaryCategoryLine(List<Record> records) {")
+            && dlV1320.contains("if (UpdateHistory.isHttp5xx(rec.detail)) {\n      return Lang.f(\"update_dl_detail_title_fail\", Lang.t(\"update_dl_class_http_5xx\"));")
+            && dlV1320.contains("if (UpdateHistory.isHttp5xx(rec.detail)) return Lang.t(\"update_dl_next_5xx\");")
+            && dlV1320.contains("if (\"update_reason_tls\".equals(key)) return Lang.t(\"update_dl_next_tls\");"),
+        "v1.3.20 source model (DownloadHistory): 5-of-10 fold helpers, undo messages, filterStateLine, failure class counts and HTTP 5xx / TLS title and next steps");
+    check(cardV1320.contains("for (String f : UpdateHistory.visibleCategoryFilters(checkHistory, currentFilter)) {")
+            && cardV1320.indexOf("for (String f : UpdateHistory.FILTERS) {")
+                < cardV1320.indexOf("for (String f : UpdateHistory.visibleCategoryFilters(checkHistory, currentFilter)) {")
+            && mainV1320.contains("private static final String P_UPDATE_DL_HISTORY_OPEN = \"update_dl_history_open\";")
+            && cardV1320.contains("DownloadHistory.collapsible(shownDownloads)")
+            && cardV1320.contains("DownloadHistory.visibleRecords(shownDownloads, !dlCollapsible || dlExpanded)")
+            && cardV1320.contains("for (DownloadHistory.Record dlRec : visibleDownloads) {")
+            && cardV1320.contains("DownloadHistory.toggleLabel(dlExpanded)")
+            && cardV1320.contains("DownloadHistory.toggleA11y(shownDownloads, dlExpanded)"),
+        "v1.3.20 card wiring: failure-class chips follow 전체·성공·실패, the download block folds to the newest 5 of 10 behind [자세히 보기] with its TalkBack count");
+    check(clearCheckV1320.contains("clearedCheckSnapshot = list.isEmpty() ? \"\" : raw;")
+            && clearCheckV1320.contains("clearedCheckCount = list.size();")
+            && clearCheckV1320.contains("synchronized (CHECK_HISTORY_LOCK)")
+            && clearDlV1320.contains("clearedDownloadSnapshot = list.isEmpty() ? \"\" : raw;")
+            && clearDlV1320.contains("list = downloadHistory();")
+            && clearDlV1320.contains("DownloadHistory.append(")
+            && clearDlV1320.contains(".remove(P_UPDATE_DL_HISTORY_OPEN)")
+            && clearDlV1320.contains("synchronized (UPDATE_DOWNLOAD_HISTORY_LOCK)")
+            && undoCheckV1320.contains("if (!UpdateHistory.parse(safeStringPref(p, P_UPDATE_HISTORY, \"\")).isEmpty()) return 0;")
+            && undoCheckV1320.contains("p.edit().putString(P_UPDATE_HISTORY, snapshot).apply();")
+            && undoDlV1320.contains("if (!safeStringPref(p, P_UPDATE_DOWNLOAD_HISTORY, \"\").trim().isEmpty()) return 0;")
+            && undoDlV1320.contains("p.edit().putString(P_UPDATE_DOWNLOAD_HISTORY, snapshot).apply();")
+            && mainV1320.contains("showCheckHistoryUndoDialog(cleared);")
+            && mainV1320.contains("showDownloadHistoryUndoDialog(cleared);")
+            && mainV1320.contains("Lang.t(\"update_undo_btn\")")
+            && mainV1320.contains("UpdateHistory.clearUndoTitle()")
+            && mainV1320.contains("DownloadHistory.clearUndoTitle()")
+            && mainV1320.contains("private static String clearedCheckSnapshot = \"\";")
+            && mainV1320.contains("private static String clearedDownloadSnapshot = \"\";"),
+        "v1.3.20 undo-once wiring: clear snapshots (including legacy single-key downloads) are kept under the same locks, restored once without overwriting a new record, and the [되돌리기] dialog opens right after clearing");
+    check(detailV1320.contains("GlassDialogBox box = new GlassDialogBox(this, maxHeightPx);")
+            && detailV1320.contains("CappedScrollView sv = new CappedScrollView(this);")
+            && detailV1320.contains("body.setTextIsSelectable(true);")
+            && detailV1320.contains("Views.buttonColumn(box)")
+            && blockedV1320.contains("GlassDialogBox box = new GlassDialogBox(this, maxHeightPx);")
+            && blockedV1320.contains("CappedScrollView sv = new CappedScrollView(this);")
+            && updateV1320.contains("GlassDialogBox box = new GlassDialogBox(this, maxHeightPx);")
+            && updateV1320.contains("CappedScrollView sv = new CappedScrollView(this);")
+            && updateV1320.contains("box.addView(sv, svLp);")
+            && updateV1320.contains("LinearLayout buttons = pairRow(box);")
+            && narrowV1320.contains("public static int dialogBoxCapPx(int measureCapPx, int chromePx, int scrollMaxPx) {")
+            && summaryV1320.contains("UpdateHistory.summaryDialogBody(checks, downloads, checkFilter, dlFilter)")
+            && backupV1320.contains("return UpdateHistory.isValidFilter(filter);")
+            && countOf(mainV1320, "CappedScrollView sv = new CappedScrollView(this);") == 4,
+        "v1.3.20 dialog budget: download detail · install-blocked · update popup join [기록 요약] on GlassDialogBox + CappedScrollView + dialogBoxCapPx; summary passes both filters; backups accept the class filters");
+    check("확인 실패 분류: x".equals(Lang.format("ko", "update_diag_check_classes", "x"))
+            && "Check failure classes: x".equals(Lang.format("en", "update_diag_check_classes", "x"))
+            && "检查失败分类：x".equals(Lang.format("zh", "update_diag_check_classes", "x"))
+            && "確認失敗分類: x".equals(Lang.format("ja", "update_diag_check_classes", "x"))
+            && "Ошибки проверки: x".equals(Lang.format("ru", "update_diag_check_classes", "x"))
+            && "ความล้มเหลวการตรวจ: x".equals(Lang.format("th", "update_diag_check_classes", "x"))
+            && "HTTP 5xx 기록이 없어요.".equals(Lang.format("ko", "update_hist_filter_empty_cat", "HTTP 5xx"))
+            && "자세히 보기".equals(Lang.t("ko", "update_dl_history_more"))
+            && "접기".equals(Lang.t("ko", "update_dl_history_less"))
+            && Lang.t("ko", "update_next_5xx").contains("HTTP 5xx")
+            && Lang.t("ko", "update_dl_next_tls").contains("TLS")
+            && Lang.t("ko", "update_undo_btn").equals("되돌리기"),
+        "v1.3.20 Lang: check class lines, class empty text, fold labels, 5xx/TLS next steps and undo button localized in six languages");
+    check(read("res/drawable/op_ic_info.xml").contains("M12,3 A9,9")
+            && read("res/drawable/op_ic_close.xml").contains("M7,7 L17,17 M17,7 L7,17")
+            && read("src/dev/warage/padfont/Views.java").contains("header.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));")
+            && read("res/values/colors.xml").contains("<color name=\"op_background\">#FFFFFFFF</color>")
+            && read("res/values-night/colors.xml").contains("<color name=\"op_background\">#FF000000</color>")
+            && !dlV1320.contains("MiB") && !dlV1320.contains("KiB")
+            && !histV1320.contains("MiB") && !histV1320.contains("KiB")
+            && !histV1320.contains("import android") && !dlV1320.contains("import android")
+            && !narrowV1320.contains("import android"),
+        "v1.3.20 rules kept: round ⓘ/× icons, 48 dp whole accordion header, pure #FFFFFF / #000000 backdrop, pure-Java history/layout code and decimal-only units");
+    String notes1320 = read("docs/releases/v1.3.20.md");
+    check(notes1320.contains("PadFont v1.3.20") && notes1320.contains("PadFont-1.3.20.apk")
+            && notes1320.contains("versionCode 64") && notes1320.contains("visibleCategoryFilters")
+            && notes1320.contains("failureCategory") && notes1320.contains("diagShareCheckLine")
+            && notes1320.contains("clearUndo") && notes1320.contains("update_dl_history_open")
+            && notes1320.contains("COLLAPSED_VISIBLE_RECORDS") && notes1320.contains("dialogBoxCapPx")
+            && notes1320.contains("update_next_5xx") && notes1320.contains("302")
+            && notes1320.contains("v1.3.21") && !notes1320.contains("PLACEHOLDER"),
+        "docs/releases/v1.3.20.md exists and records the check class chips, undo-once, 5xx/TLS next steps, download fold, dialog boxCap, audit fixes, live 302 check, the APK and v1.3.21 candidates");
+    check(read("CHANGELOG.md").contains("## v1.3.20")
+            && read("CHANGELOG.md").indexOf("## v1.3.20") < read("CHANGELOG.md").indexOf("## v1.3.19")
+            && read("docs/releases/v1.3.19.md").contains("v1.3.20"),
+        "CHANGELOG.md records v1.3.20 above v1.3.19 and the v1.3.19 notes keep their v1.3.20 candidates");
+    boolean readmes1320 = true;
+    for (String path : new String[] {"README.md", "GUIDE-v1.0.md", "docs/README.en.md",
+        "docs/README.zh.md", "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
+      String r = read(path);
+      if (!r.contains("v1.3.20") || !r.contains("releases/v1.3.20.md")) readmes1320 = false;
+    }
+    check(readmes1320,
+        "all six READMEs + GUIDE carry the v1.3.20 summary and the v1.3.20 release notes link");
+    boolean switchLinks1320 = true;
+    for (String path : new String[] {"README.md", "docs/README.en.md", "docs/README.zh.md",
+        "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
+      String head = read(path).substring(0, Math.min(700, read(path).length()));
+      if (countOf(head, "README.") < 5 || !head.contains("日本語") || !head.contains("ไทย")
+          || !head.contains("한국어")) switchLinks1320 = false;
+    }
+    check(switchLinks1320, "v1.3.20: all six READMEs keep the six-language switch links (한국어 | English | 中文 | 日本語 | Русский | ไทย)");
 
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
   }
