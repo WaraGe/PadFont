@@ -115,12 +115,15 @@ public final class MainActivity extends Activity {
    * v1.3.9: 전체/성공/실패 filter chip of the check history (ui prefs, cleared with the history).
    * v1.3.19 (PadCTS v1.3.20 · PadGuard v0.3.12 parity): stored under the sibling apps' shared key
    * {@code update_history_filter} (UpdateHistory.PREF_FILTER); the v1.3.9–v1.3.18 key
-   * {@code update_check_history_filter} is migrated once at start-up (cleanCheckFilterPref).
+   * {@code update_check_history_filter} is migrated once at start-up (cleanUpdateFilterPrefs).
    */
   private static final String P_UPDATE_HISTORY_FILTER = "update_history_filter";
   /** v1.3.19: the v1.3.9–v1.3.18 check filter key — read once for migration and removed. */
   private static final String P_UPDATE_HISTORY_FILTER_LEGACY = "update_check_history_filter";
-  /** v1.3.9: whether the update popup's "확인 기록 자세히" section is expanded (ui prefs). */
+  /**
+   * v1.3.9: whether the check-history list is expanded past its fold (popup since v1.3.9, update
+   * card since v1.3.21 — 6+ shown rows fold to the newest 5 behind [자세히 보기]); ui prefs.
+   */
   private static final String P_UPDATE_HISTORY_OPEN = "update_history_open";
   /** v1.3.11: the last download outcome (time, result code, file, cleaned reason) for diagnostics. */
   private static final String P_UPDATE_LAST_DL_AT = "update_last_download_at";
@@ -134,7 +137,11 @@ public final class MainActivity extends Activity {
    * record area (check + download history, both 3+ records) is expanded.
    */
   private static final String P_UPDATE_RECORDS_OPEN = "update_records_open";
-  /** v1.3.16: 전체/성공/실패 filter chip of the download history (ui prefs, cleared with the history). */
+  /**
+   * v1.3.16: 전체/성공/실패 filter chip of the download history (ui prefs, cleared with the history).
+   * v1.3.21 (PadCTS v1.3.23 · PayCal v0.6.8 parity): the same key as DownloadHistory.PREF_FILTER;
+   * cleanUpdateFilterPrefs hygiene-checks it at start-up like the check filter.
+   */
   private static final String P_UPDATE_DL_FILTER = "update_download_history_filter";
   /**
    * v1.3.20 (PadCTS v1.3.22 parity): ui pref holding whether the downloaded block's ten-record
@@ -142,6 +149,13 @@ public final class MainActivity extends Activity {
    * no longer fold or the history is cleared.
    */
   private static final String P_UPDATE_DL_HISTORY_OPEN = "update_dl_history_open";
+  /**
+   * v1.3.21 (SmoothOS v0.6.2 · PayCal v0.6.8 · PadRemote v0.1.40 parity): [기록 요약] filter
+   * shortcut buttons are capped at two, and the summary dialog keeps its whole button column at
+   * six or fewer so the 85 % dialog budget still holds on a short screen / large font.
+   */
+  private static final int SUMMARY_MAX_FILTER_SHORTCUTS = 2;
+  private static final int SUMMARY_MAX_BUTTONS = 6;
   /** v1.3.9: the thread running the in-flight update download; [다운로드 취소] interrupts it. */
   private static volatile Thread UPDATE_DOWNLOAD_THREAD;
   /**
@@ -474,7 +488,9 @@ public final class MainActivity extends Activity {
     // v1.3.7: drop accordion state left over from removed sections (open.*/help.* whitelist).
     cleanOrphanAccordionPrefs();
     // v1.3.19: start-up hygiene + one-time migration of the remembered check filter.
-    cleanCheckFilterPref(getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE));
+    // v1.3.21 (PadCTS v1.3.23 · PayCal v0.6.8 parity): the download filter is cleaned in the same
+    // pass (padded values trimmed once, damaged / non-String / unknown removed).
+    cleanUpdateFilterPrefs(getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE));
     refreshPendingSummary();
     installedSignerFp = installedSignerFingerprint();
     adoptUpdateDownload();
@@ -2336,7 +2352,19 @@ public final class MainActivity extends Activity {
       if (shownHistory.isEmpty()) {
         Views.caption(body, UpdateHistory.emptyFilterText(currentFilter));
       }
-      for (UpdateHistory.Record rec : shownHistory) {
+      // v1.3.21 (SmoothOS v0.6.2 · PayCal v0.6.8 parity): the check-history block folds to its
+      // newest 5 rows once 6 or more match ([자세히 보기] reveals the rest up to 10). The open
+      // state lives in the ui prefs (update_history_open) and is dropped when the block can no
+      // longer fold (before v1.3.21 only the update popup folded 3+ rows to the newest one).
+      if (!UpdateHistory.collapsible(shownHistory)
+          && uiPrefs.contains(P_UPDATE_HISTORY_OPEN)) {
+        uiPrefs.edit().remove(P_UPDATE_HISTORY_OPEN).apply();
+      }
+      final boolean histCollapsible = UpdateHistory.collapsible(shownHistory);
+      final boolean histExpanded =
+          histCollapsible && safeBoolPref(uiPrefs, P_UPDATE_HISTORY_OPEN, false);
+      for (UpdateHistory.Record rec :
+          UpdateHistory.visibleRecords(shownHistory, !histCollapsible || histExpanded)) {
         Views.caption(body, "\u2022 " + UpdateHistory.line(rec, formatHistoryTime(rec.atMs)));
       }
       String nextAction = UpdateHistory.nextAction(checkHistory.get(0));
@@ -2350,6 +2378,17 @@ public final class MainActivity extends Activity {
         Views.callout(body, Views.Tone.WARNING, Lang.t("update_next_title"), nextAction);
       }
       LinearLayout historyRow = Views.actions(body);
+      if (histCollapsible) {
+        Button histToggle =
+            Views.button(
+                historyRow,
+                UpdateHistory.toggleLabel(histExpanded),
+                () -> {
+                  uiPrefs.edit().putBoolean(P_UPDATE_HISTORY_OPEN, !histExpanded).apply();
+                  if (Tabs.SETTINGS.equals(tab)) render();
+                });
+        histToggle.setContentDescription(UpdateHistory.toggleA11y(shownHistory, histExpanded));
+      }
       Button clearHistory =
           Views.button(
               historyRow, Lang.t("update_history_clear_btn"), this::confirmClearCheckHistory);
@@ -2382,9 +2421,9 @@ public final class MainActivity extends Activity {
       // is never hidden; a stale v1.3.16 "fail" value is rewritten to 전체 as well.
       final String savedDlFilter = safeStringPref(uiPrefs, P_UPDATE_DL_FILTER, "");
       final String currentDlFilter =
-          DownloadHistory.effectiveFilter(savedDlFilter, downloadHistory);
-      if (!currentDlFilter.equals(DownloadHistory.normalizeFilter(savedDlFilter))
-          || (!savedDlFilter.isEmpty() && !savedDlFilter.equals(currentDlFilter))) {
+          DownloadHistory.effectiveFilter(
+              DownloadHistory.sanitizeStoredFilter(savedDlFilter), downloadHistory);
+      if (!savedDlFilter.isEmpty() && !savedDlFilter.equals(currentDlFilter)) {
         uiPrefs.edit().putString(P_UPDATE_DL_FILTER, currentDlFilter).apply();
       }
       Views.caption(body, DownloadHistory.filteredTitle(currentDlFilter, downloadHistory));
@@ -2396,11 +2435,7 @@ public final class MainActivity extends Activity {
                 DownloadHistory.chipLabel(f, downloadHistory),
                 f.equals(currentDlFilter),
                 () -> {
-                  if (f.equals(
-                      DownloadHistory.effectiveFilter(
-                          safeStringPref(uiPrefs, P_UPDATE_DL_FILTER, ""), downloadHistory()))) {
-                    return;
-                  }
+                  if (f.equals(currentDlFilter)) return;
                   uiPrefs.edit().putString(P_UPDATE_DL_FILTER, f).apply();
                   if (Tabs.SETTINGS.equals(tab)) render();
                 }));
@@ -3020,30 +3055,36 @@ public final class MainActivity extends Activity {
   }
 
   /**
-   * v1.3.19 (PadCTS v1.3.20 · PadGuard v0.3.12 parity): start-up hygiene for the remembered check
-   * filter ({@code update_history_filter}) — a value that is not a String, is not one of 전체 ·
-   * 성공 · 실패, or is longer than {@link UpdateHistory#MAX_FILTER_CHARS} is removed; the
-   * v1.3.9–v1.3.18 key {@code update_check_history_filter} is migrated once (a valid legacy value
-   * fills the new key when it is absent) and then removed.
+   * v1.3.19 (PadCTS v1.3.20 · PadGuard v0.3.12 parity), v1.3.21 (PadCTS v1.3.23 · PayCal v0.6.8
+   * parity): start-up hygiene for the remembered check and download filters
+   * ({@code update_history_filter} / {@code update_download_history_filter}). A value that is not
+   * a String, is not one of the filter keys or is longer than the cap is removed
+   * ({@link UpdateHistory#migrateStoredFilter(Object)} · {@link DownloadHistory#migrateStoredFilter(Object)});
+   * a padded value whose trimmed text is a valid key ({@code " 5xx "}) is migrated to the exact
+   * key once. The v1.3.9–v1.3.18 check key {@code update_check_history_filter} is migrated once (a
+   * valid legacy value fills the new key when it is absent) and then removed.
    */
-  private void cleanCheckFilterPref(SharedPreferences prefs) {
+  private void cleanUpdateFilterPrefs(SharedPreferences prefs) {
     if (prefs == null) return;
     try {
       java.util.Map<String, ?> all = snapshotPrefs(prefs);
       boolean hasNew = all.containsKey(P_UPDATE_HISTORY_FILTER);
-      Object rawNew = all.get(P_UPDATE_HISTORY_FILTER);
-      String validNew = rawNew instanceof String ? UpdateHistory.sanitizeStoredFilter((String) rawNew) : "";
       String validLegacy = "";
       if (all.containsKey(P_UPDATE_HISTORY_FILTER_LEGACY)) {
-        Object rawOld = all.get(P_UPDATE_HISTORY_FILTER_LEGACY);
-        validLegacy =
-            rawOld instanceof String ? UpdateHistory.sanitizeStoredFilter((String) rawOld) : "";
+        validLegacy = UpdateHistory.migrateStoredFilter(all.get(P_UPDATE_HISTORY_FILTER_LEGACY));
       }
       SharedPreferences.Editor ed = prefs.edit();
       boolean write = false;
-      if (hasNew && validNew.isEmpty()) {
-        ed.remove(P_UPDATE_HISTORY_FILTER);
-        write = true;
+      if (hasNew) {
+        Object raw = all.get(P_UPDATE_HISTORY_FILTER);
+        String valid = UpdateHistory.migrateStoredFilter(raw);
+        if (valid.isEmpty()) {
+          ed.remove(P_UPDATE_HISTORY_FILTER);
+          write = true;
+        } else if (!valid.equals(raw)) {
+          ed.putString(P_UPDATE_HISTORY_FILTER, valid);
+          write = true;
+        }
       }
       if (!hasNew && !validLegacy.isEmpty()) {
         ed.putString(P_UPDATE_HISTORY_FILTER, validLegacy);
@@ -3052,6 +3093,18 @@ public final class MainActivity extends Activity {
       if (all.containsKey(P_UPDATE_HISTORY_FILTER_LEGACY)) {
         ed.remove(P_UPDATE_HISTORY_FILTER_LEGACY);
         write = true;
+      }
+      // v1.3.21: the download filter pref is cleaned the same way.
+      if (all.containsKey(P_UPDATE_DL_FILTER)) {
+        Object raw = all.get(P_UPDATE_DL_FILTER);
+        String valid = DownloadHistory.migrateStoredFilter(raw);
+        if (valid.isEmpty()) {
+          ed.remove(P_UPDATE_DL_FILTER);
+          write = true;
+        } else if (!valid.equals(raw)) {
+          ed.putString(P_UPDATE_DL_FILTER, valid);
+          write = true;
+        }
       }
       if (write) ed.apply();
     } catch (RuntimeException ignored) {
@@ -3668,6 +3721,10 @@ public final class MainActivity extends Activity {
    * count confirmation dialog (confirmClearCheckHistory · confirmClearDownloadHistory) instead of
    * clearing immediately — and the body carries the success-rate trend line of each side
    * (UpdateHistory.summaryDialogBody · checkTrendLine · DownloadHistory.trendLine).
+   * v1.3.21 (SmoothOS v0.6.2 · PayCal v0.6.8 · PadRemote v0.1.40 parity): a failure class with
+   * records also gets a shortcut button ([확인 · HTTP 5xx 1] · [다운로드 · HTTP 5xx 1]) — at most
+   * two, whole column ≤ six buttons — that turns that chip on, expands the record area and
+   * redraws the card.
    */
   private void showUpdateSummaryDialog() {
     if (isDestroyed() || isFinishing()) return;
@@ -3683,7 +3740,8 @@ public final class MainActivity extends Activity {
             checks);
     final String dlFilter =
         DownloadHistory.effectiveFilter(
-            safeStringPref(uiPrefs, P_UPDATE_DL_FILTER, ""), downloads);
+            DownloadHistory.sanitizeStoredFilter(safeStringPref(uiPrefs, P_UPDATE_DL_FILTER, "")),
+            downloads);
     final String bodyText =
         UpdateHistory.summaryDialogBody(checks, downloads, checkFilter, dlFilter);
     if (bodyText.isEmpty()) return;
@@ -3741,6 +3799,46 @@ public final class MainActivity extends Activity {
             if (holder[0] != null) holder[0].dismiss();
             confirmClearDownloadHistory();
           });
+    }
+    // v1.3.21 (SmoothOS v0.6.2 · PayCal v0.6.8 · PadRemote v0.1.40 parity): failure-class counts
+    // lead straight to the card filter — one button per class that holds records (check first,
+    // then download), at most two and never pushing the whole column past six buttons so the
+    // 85 % dialog budget holds. Tapping one selects that chip and expands the record area.
+    int baseButtons = 1 + (checks.isEmpty() ? 0 : 1) + (downloads.isEmpty() ? 0 : 1) + 2;
+    final int maxShortcuts =
+        Math.min(SUMMARY_MAX_FILTER_SHORTCUTS, Math.max(0, SUMMARY_MAX_BUTTONS - baseButtons));
+    int shortcuts = 0;
+    for (String key : UpdateHistory.visibleFailureClasses(checks)) {
+      if (shortcuts >= maxShortcuts) break;
+      Views.button(
+          buttons,
+          UpdateHistory.filterShortcutLabel(key, checks),
+          () -> {
+            if (holder[0] != null) holder[0].dismiss();
+            uiPrefs
+                .edit()
+                .putString(P_UPDATE_HISTORY_FILTER, key)
+                .putBoolean(P_UPDATE_RECORDS_OPEN, true)
+                .apply();
+            if (Tabs.SETTINGS.equals(tab)) render();
+          });
+      shortcuts++;
+    }
+    for (String key : DownloadHistory.visibleFailureClasses(downloads)) {
+      if (shortcuts >= maxShortcuts) break;
+      Views.button(
+          buttons,
+          DownloadHistory.filterShortcutLabel(key, downloads),
+          () -> {
+            if (holder[0] != null) holder[0].dismiss();
+            uiPrefs
+                .edit()
+                .putString(P_UPDATE_DL_FILTER, key)
+                .putBoolean(P_UPDATE_RECORDS_OPEN, true)
+                .apply();
+            if (Tabs.SETTINGS.equals(tab)) render();
+          });
+      shortcuts++;
     }
     Views.button(
         buttons,

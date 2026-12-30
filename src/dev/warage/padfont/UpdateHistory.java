@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PadFont v1.3.6 → v1.3.19 — the last ten update-check results (success/failure, time, elapsed ms,
+// PadFont v1.3.6 → v1.3.21 — the last ten update-check results (success/failure, time, elapsed ms,
 // classified reason), per-failure next-step guidance, failure summary and success rate, 전체/성공/실패
 // filter chips with counts, diagnostics text, token-masked reasons, the 16 s budget timeout label,
 // the remembered check filter (update_history_filter) and the share template (subject · header ·
 // filter/summary line + download failure-class counts and success-rate trend), pure Java.
 // v1.3.19: ten-record window (MAX_RECORDS 10 · MAX_RAW_CHARS 16,384 · drop-oldest guard, 3/5-record
 // compatibility), PadCTS v1.3.21 · PadGuard v0.3.12 · PayCal v0.6.5 parity.
+// v1.3.21 (SmoothOS v0.6.2 · PayCal v0.6.8 · PadRemote v0.1.40 parity): the check history folds to
+// its newest 5 of 10 rows (6+) behind [자세히 보기]/[접기] (COLLAPSED_VISIBLE_RECORDS 5 ·
+// MIN_COLLAPSE_RECORDS 6), HTTP 5xx reasons pair code and class (HTTP 503 (HTTP 5xx)), the stored
+// filter value is hygiene-checked once (migrateStoredFilter — padded values trimmed, damaged /
+// non-String / unknown removed), [기록 요약] filter shortcuts (visibleFailureClasses ·
+// filterShortcutLabel), and the last-download line classifies the full stored detail.
 package dev.warage.padfont;
 
 import java.util.ArrayList;
@@ -411,6 +417,12 @@ public final class UpdateHistory {
     if (key.isEmpty()) return sanitizeError(rawError);
     if ("update_reason_http".equals(key)) {
       int code = httpStatus(rawError);
+      // v1.3.21 (SmoothOS v0.6.2 · PadRemote v0.1.40 parity): an HTTP 5xx failure pairs its status
+      // code with the class name — HTTP 503 (HTTP 5xx) — on check/download rows, summaries and the
+      // last-download line alike; other codes (HTTP 404 · myhttp 500) stay unpaired.
+      if (code >= 500 && code <= 599) {
+        return Lang.f(key, code + " (" + Lang.t("update_dl_class_http_5xx") + ")");
+      }
       return Lang.f(key, String.valueOf(code));
     }
     if ("update_reason_timeout".equals(key)) return timeoutBudgetLabel();
@@ -544,6 +556,21 @@ public final class UpdateHistory {
    */
   public static String sanitizeStoredFilter(String raw) {
     return isValidFilter(raw) ? raw : "";
+  }
+
+  /**
+   * v1.3.21 (PadCTS v1.3.23 · PayCal v0.6.8 · PadGuard v0.3.12 parity): start-up hygiene decision
+   * for one stored filter value read from SharedPreferences — an exact valid key stays as it is,
+   * a padded value whose trimmed text is a valid key ({@code " 5xx "}) is migrated to the trimmed
+   * key once, and anything else (non-String, unknown, over-long) returns "" so the caller removes
+   * the pref instead of keeping garbage.
+   */
+  public static String migrateStoredFilter(Object raw) {
+    if (!(raw instanceof String)) return "";
+    String text = (String) raw;
+    if (isValidFilter(text)) return text;
+    String trimmed = text.trim();
+    return isValidFilter(trimmed) ? trimmed : "";
   }
 
   /**
@@ -746,6 +773,29 @@ public final class UpdateHistory {
     return out;
   }
 
+  /**
+   * v1.3.21 (SmoothOS v0.6.2 · PayCal v0.6.8 · PadRemote v0.1.40 parity): the failure-class filter
+   * keys that hold one or more records, in chip order — only these become the [기록 요약] filter
+   * shortcut buttons (전체 · 성공 · zero-count classes are excluded).
+   */
+  public static List<String> visibleFailureClasses(List<Record> records) {
+    List<String> out = new ArrayList<>();
+    if (validCount(records) == 0) return out;
+    for (String k : CATEGORY_FILTER_KEYS) {
+      if (count(records, k) > 0) out.add(k);
+    }
+    return out;
+  }
+
+  /**
+   * v1.3.21 (SmoothOS v0.6.2 · PadRemote v0.1.40 parity): the [기록 요약] filter shortcut button
+   * label — {@code 확인 · HTTP 5xx 1} — the same class name and count badge as the check chips.
+   */
+  public static String filterShortcutLabel(String filter, List<Record> records) {
+    String f = normalizeFilter(filter);
+    return Lang.f("update_filter_shortcut_check", chipLabel(f, records));
+  }
+
   /** v1.3.9: number of stored records matching the filter (null lists/records are not counted). */
   public static int count(List<Record> source, String filter) {
     return filter(source, filter).size();
@@ -760,12 +810,18 @@ public final class UpdateHistory {
   // ---------------------------------------------------------------- v1.3.11 filter stats · collapse · last download
 
   /**
-   * v1.3.11 (PadCTS v1.3.13 parity): the shown (filtered) history collapses to its newest row
-   * once it has at least this many (3) valid records.
+   * v1.3.11 (PadCTS v1.3.13 parity), v1.3.21 (SmoothOS v0.6.2 · PayCal v0.6.8 parity): rows kept
+   * visible while the check-history block is collapsed — the newest five of the ten-record window.
    */
-  public static final int MIN_COLLAPSE_RECORDS = 3;
+  public static final int COLLAPSED_VISIBLE_RECORDS = 5;
+  /**
+   * v1.3.11, v1.3.21: the shown (filtered) history folds once it holds more than
+   * {@link #COLLAPSED_VISIBLE_RECORDS} (5) valid records — six or more. Five or fewer always show
+   * in full (before v1.3.21 it folded from three records to the newest one).
+   */
+  public static final int MIN_COLLAPSE_RECORDS = COLLAPSED_VISIBLE_RECORDS + 1;
 
-  /** v1.3.11: true when the shown history has at least {@link #MIN_COLLAPSE_RECORDS} (3) valid records. */
+  /** v1.3.11 · v1.3.21: true when the shown history has at least {@link #MIN_COLLAPSE_RECORDS} (6) valid records. */
   public static boolean collapsible(List<Record> shown) {
     if (shown == null) return false;
     int n = 0;
@@ -776,27 +832,28 @@ public final class UpdateHistory {
   }
 
   /**
-   * v1.3.11: the rows to draw — collapsed ({@code expanded=false}) keeps only the newest valid
-   * record, expanded returns every valid record (at most {@link #MAX_RECORDS}). Null lists and
-   * null records are skipped.
+   * v1.3.11 · v1.3.21: the rows to draw — collapsed ({@code expanded=false}) keeps the newest
+   * {@link #COLLAPSED_VISIBLE_RECORDS} (5) valid records, expanded returns every valid record
+   * (at most {@link #MAX_RECORDS}). Null lists and null records are skipped.
    */
   public static List<Record> visibleRecords(List<Record> shown, boolean expanded) {
     List<Record> out = new ArrayList<>();
     if (shown == null) return Collections.unmodifiableList(out);
+    int limit = expanded ? MAX_RECORDS : COLLAPSED_VISIBLE_RECORDS;
     for (Record r : shown) {
       if (r == null) continue;
       out.add(r);
-      if (!expanded || out.size() >= MAX_RECORDS) break;
+      if (out.size() >= limit) break;
     }
     return Collections.unmodifiableList(out);
   }
 
-  /** v1.3.11: the collapse toggle label — 확인 기록 자세히 when collapsed, 확인 기록 접기 when expanded. */
+  /** v1.3.11 · v1.3.21: the collapse toggle label — 자세히 보기 when collapsed, 접기 when expanded. */
   public static String toggleLabel(boolean expanded) {
     return Lang.t(expanded ? "update_history_less" : "update_history_more");
   }
 
-  /** v1.3.11: TalkBack description of the collapse toggle — {@code 확인 기록 5건 확인 기록 자세히}. */
+  /** v1.3.11 · v1.3.21: TalkBack description of the collapse toggle — {@code 확인 기록 10건 자세히 보기}. */
   public static String toggleA11y(List<Record> shown, boolean expanded) {
     int n = 0;
     if (shown != null) {
@@ -882,7 +939,11 @@ public final class UpdateHistory {
     if ("canceled".equals(r)) return Lang.f("update_last_dl_canceled", time);
     if ("space".equals(r)) return Lang.f("update_last_dl_space", time);
     if (!"sha".equals(r) && !"failed".equals(r)) return "";
-    String why = reasonLabel(sanitizeError(detail));
+    // v1.3.21 audit (PadRemote v0.1.40 parity): classify the full stored detail (up to 200 chars)
+    // instead of the 120-char card clip — reasonLabel cleans the text itself for the fallback
+    // label, so an HTTP status past character 120 still lands in its class and gets the
+    // HTTP 503 (HTTP 5xx) pairing.
+    String why = reasonLabel(detail);
     if (why.isEmpty()) why = Lang.t("update_error_unknown");
     return Lang.f("update_last_dl_failed", time, why);
   }

@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PadFont v1.3.12 → v1.3.19 — last ten update-download outcomes (result · time · elapsed ms ·
+// PadFont v1.3.12 → v1.3.21 — last ten update-download outcomes (result · time · elapsed ms ·
 // file · reason) with failed/success detail dialogs, the [다시 다운로드] shortcut, pending-APK
 // cleanup, [복사] / long-press copy, one-line statistics, separate checksum / API digest labels,
 // failure-class filter chips (HTTP 5xx · 그 밖의 실패 included), the success-rate trend line, the
-// failure-class counts line of the [진단 공유] header and the signing-key line of the waiting APK,
-// pure Java.
-// PadCTS v1.3.14 → v1.3.21, SmoothOS v0.5.4 → v0.6.0, PayCal v0.6.1 → v0.6.5, PadGuard v0.3.12
-// parity.
+// failure-class counts line of the [진단 공유] header, the signing-key line of the waiting APK and
+// the filter pref helpers (update_download_history_filter), pure Java.
+// PadCTS v1.3.14 → v1.3.23, SmoothOS v0.5.4 → v0.6.2, PayCal v0.6.1 → v0.6.8, PadGuard v0.3.12,
+// PadRemote v0.1.40 parity.
+// v1.3.21: migrateStoredFilter hygiene for the remembered download filter, [기록 요약] filter
+// shortcuts (visibleFailureClasses · filterShortcutLabel) and isNewestFailure also comparing the
+// SHA-256 prefixes.
 package dev.warage.padfont;
 
 import java.util.ArrayList;
@@ -352,6 +355,15 @@ public final class DownloadHistory {
     FILTER_ALL, FILTER_OK, FILTER_HTTP_403, FILTER_HTTP_5XX, FILTER_TIMEOUT, FILTER_CHECKSUM,
     FILTER_SHA_ASSET, FILTER_SPACE, FILTER_OTHER
   };
+  /**
+   * v1.3.21 (PadCTS v1.3.23 · PayCal v0.6.8 parity): the "ui" pref that remembers the selected
+   * download filter across restarts ({@code update_download_history_filter} — this app's own key,
+   * mirrored in PrefsBackup.DL_FILTER_KEY). A valid key survives; a padded value is trimmed once
+   * and anything damaged / non-String / unknown / over-long is removed at start-up.
+   */
+  public static final String PREF_FILTER = "update_download_history_filter";
+  /** v1.3.21: longest stored download-filter value accepted (the longest real key is "checksum" = 8). */
+  public static final int MAX_FILTER_CHARS = 16;
   /** v1.3.16 (PadGuard v0.3.9 parity): minimum records per history for the record-area compression. */
   public static final int MIN_COMPRESS_RECORDS = 3;
 
@@ -415,8 +427,43 @@ public final class DownloadHistory {
   public static String normalizeFilter(String raw) {
     if (raw == null) return FILTER_ALL;
     String v = raw.trim();
+    // v1.3.21 audit: an over-long value is refused the same way UpdateHistory.normalizeFilter does.
+    if (v.isEmpty() || v.length() > MAX_FILTER_CHARS) return FILTER_ALL;
     for (String k : FILTER_KEYS) if (k.equals(v)) return k;
     return FILTER_ALL;
+  }
+
+  /**
+   * v1.3.21 (PadCTS v1.3.23 parity): true when {@code raw} is exactly one of the nine
+   * download-filter keys within {@link #MAX_FILTER_CHARS} — no trimming, no legacy "fail".
+   */
+  public static boolean isValidFilter(String raw) {
+    if (raw == null || raw.isEmpty() || raw.length() > MAX_FILTER_CHARS) return false;
+    for (String k : FILTER_KEYS) if (k.equals(raw)) return true;
+    return false;
+  }
+
+  /**
+   * v1.3.21: a filter value read back from prefs — the key itself when valid, or "" for a
+   * damaged / unknown / over-long value so the caller removes it instead of keeping garbage.
+   */
+  public static String sanitizeStoredFilter(String raw) {
+    return isValidFilter(raw) ? raw : "";
+  }
+
+  /**
+   * v1.3.21 (PadCTS v1.3.23 · PayCal v0.6.8 · PadGuard v0.3.12 parity): start-up hygiene decision
+   * for one stored download-filter value from SharedPreferences — an exact valid key stays, a
+   * padded value whose trimmed text is a valid key ({@code " http5xx "}) is migrated to the
+   * trimmed key once, and anything else (non-String, unknown, over-long) returns "" so the
+   * caller removes the pref instead of keeping garbage.
+   */
+  public static String migrateStoredFilter(Object raw) {
+    if (!(raw instanceof String)) return "";
+    String text = (String) raw;
+    if (isValidFilter(text)) return text;
+    String trimmed = text.trim();
+    return isValidFilter(trimmed) ? trimmed : "";
   }
 
   /**
@@ -494,6 +541,31 @@ public final class DownloadHistory {
   }
 
   /**
+   * v1.3.21 (SmoothOS v0.6.2 · PayCal v0.6.8 · PadRemote v0.1.40 parity): the download failure
+   * classes that hold one or more records, in chip order — only these become the [기록 요약]
+   * filter shortcut buttons (전체 · 성공 · zero-count classes are excluded).
+   */
+  public static List<String> visibleFailureClasses(List<Record> records) {
+    List<String> out = new ArrayList<>();
+    if (validCount(records) == 0) return out;
+    for (int i = 2; i < FILTER_KEYS.length; i++) {
+      String k = FILTER_KEYS[i];
+      if (countFilter(records, k) > 0) out.add(k);
+    }
+    return out;
+  }
+
+  /**
+   * v1.3.21 (SmoothOS v0.6.2 · PadRemote v0.1.40 parity): the [기록 요약] filter shortcut button
+   * label — {@code 다운로드 · HTTP 5xx 1} — the same class name and count badge as the download
+   * chips.
+   */
+  public static String filterShortcutLabel(String filter, List<Record> records) {
+    String f = normalizeFilter(filter);
+    return Lang.f("update_filter_shortcut_dl", chipLabel(f, records));
+  }
+
+  /**
    * v1.3.17 audit (PadCTS v1.3.19 parity): the filter that is actually shown — a remembered
    * failure-class filter whose records have all rotated out of the recent three falls back to
    * 전체 so a new record is never hidden behind a chip the user picked for an older list. The
@@ -531,12 +603,17 @@ public final class DownloadHistory {
   public static boolean isNewestFailure(Record rec, List<Record> records) {
     if (rec == null) return false;
     Record newest = newestFailure(records);
+    // v1.3.21 audit: the masked SHA-256 prefixes are part of the record's identity too — two
+    // checksum failures with the same time, file and detail text but different hashes must not
+    // both be treated as the newest failure (only the newest gets [다시 다운로드]).
     return newest != null
         && newest.result.equals(rec.result)
         && newest.atMs == rec.atMs
         && newest.elapsedMs == rec.elapsedMs
         && newest.file.equals(rec.file)
-        && newest.detail.equals(rec.detail);
+        && newest.detail.equals(rec.detail)
+        && newest.shaExpected.equals(rec.shaExpected)
+        && newest.shaActual.equals(rec.shaActual);
   }
 
   /** v1.3.17: empty-filter caption — {@code • HTTP 403 기록이 없습니다}; "" for 전체. */

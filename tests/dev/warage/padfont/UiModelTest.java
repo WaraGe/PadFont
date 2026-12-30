@@ -838,9 +838,9 @@ public final class UiModelTest {
 
     // ---- 9. v1.2.8 version + documentation coherence (v1.2.7 history kept) ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.3.20\"")
-            && manifest.contains("android:versionCode=\"64\""),
-        "manifest is v1.3.20 / versionCode 64");
+    check(manifest.contains("android:versionName=\"1.3.21\"")
+            && manifest.contains("android:versionCode=\"65\""),
+        "manifest is v1.3.21 / versionCode 65");
     String changelog = read("CHANGELOG.md");
     check(changelog.contains("## v1.3.8") && changelog.contains("## v1.3.7") && changelog.contains("## v1.3.6") && changelog.contains("## v1.3.5") && changelog.contains("## v1.3.4") && changelog.contains("## v1.3.3") && changelog.contains("## v1.3.2") && changelog.contains("## v1.3.1") && changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
             && changelog.contains("## v1.2.5") && changelog.contains("## v1.2.4")
@@ -2694,7 +2694,7 @@ public final class UiModelTest {
             && cardV139.contains("Views.filterChip(")
             && cardV139.contains("java.util.List<UpdateHistory.Record> shownHistory =\n          UpdateHistory.filter(checkHistory, currentFilter);")
             && cardV139.contains("UpdateHistory.emptyFilterText(currentFilter)")
-            && cardV139.contains("for (UpdateHistory.Record rec : shownHistory) {")
+            && cardV139.contains("UpdateHistory.visibleRecords(shownHistory, !histCollapsible || histExpanded)")
             && cardV139.contains("if (nextAction.isEmpty() && lastUpdateCheckMs > 0L && !lastUpdateOk) {")
             && cardV139.contains("nextAction = UpdateHistory.nextAction(lastUpdateError);")
             && cardV139.contains("Views.button(upRow, Lang.t(\"update_download_cancel_btn\"), this::cancelUpdateDownload)"),
@@ -3944,7 +3944,7 @@ public final class UiModelTest {
     String backupSrcV1317 = read("src/dev/warage/padfont/PrefsBackup.java");
     String updSrcV1317 = read("src/dev/warage/padfont/AppUpdater.java");
     check(cardV1317.contains("final String savedDlFilter = safeStringPref(uiPrefs, P_UPDATE_DL_FILTER, \"\");")
-            && cardV1317.contains("DownloadHistory.effectiveFilter(savedDlFilter, downloadHistory)")
+            && cardV1317.contains("DownloadHistory.effectiveFilter(\n              DownloadHistory.sanitizeStoredFilter(savedDlFilter), downloadHistory)")
             && cardV1317.contains("uiPrefs.edit().putString(P_UPDATE_DL_FILTER, currentDlFilter).apply();")
             && cardV1317.contains("DownloadHistory.visibleFilters(downloadHistory, currentDlFilter)")
             && cardV1317.contains("DownloadHistory.filteredTitle(currentDlFilter, downloadHistory)")
@@ -4129,7 +4129,7 @@ public final class UiModelTest {
     String backupSrcV1318 = read("src/dev/warage/padfont/PrefsBackup.java");
     check(cardV1318.contains("DownloadHistory.visibleFilters(downloadHistory, currentDlFilter)")
             && cardV1318.contains("DownloadHistory.chipLabel(f, downloadHistory)")
-            && cardV1318.contains("DownloadHistory.effectiveFilter(savedDlFilter, downloadHistory)")
+            && cardV1318.contains("DownloadHistory.effectiveFilter(\n              DownloadHistory.sanitizeStoredFilter(savedDlFilter), downloadHistory)")
             && cardV1318.contains("DownloadHistory.statsLine(shownDownloads)")
             && cardV1318.contains("DownloadHistory.countsLine(shownDownloads)")
             && dlSrcV1318.contains("FILTER_ALL, FILTER_OK, FILTER_HTTP_403, FILTER_HTTP_5XX, FILTER_TIMEOUT, FILTER_CHECKSUM,\n    FILTER_SHA_ASSET, FILTER_SPACE, FILTER_OTHER")
@@ -4331,8 +4331,8 @@ public final class UiModelTest {
             && cardV1319.contains("uiPrefs.edit().putString(P_UPDATE_HISTORY_FILTER, currentFilter).apply();")
             && cardV1319.indexOf("UpdateHistory.effectiveFilter(")
                 < cardV1319.indexOf("UpdateHistory.chipLabel(f, checkHistory)")
-            && mainV1319.contains("private void cleanCheckFilterPref(SharedPreferences prefs)")
-            && mainV1319.contains("cleanCheckFilterPref(getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE));")
+            && mainV1319.contains("private void cleanUpdateFilterPrefs(SharedPreferences prefs)")
+            && mainV1319.contains("cleanUpdateFilterPrefs(getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE));")
             && mainV1319.contains(".putString(P_UPDATE_HISTORY_FILTER, UpdateHistory.FILTER_ALL)")
             && mainV1319.contains("P_UPDATE_HISTORY_FILTER_LEGACY = \"update_check_history_filter\";")
             && mainV1319.contains("private static final Object CHECK_HISTORY_LOCK = new Object();")
@@ -4559,6 +4559,102 @@ public final class UiModelTest {
           || !head.contains("한국어")) switchLinks1320 = false;
     }
     check(switchLinks1320, "v1.3.20: all six READMEs keep the six-language switch links (한국어 | English | 中文 | 日本語 | Русский | ไทย)");
+
+    // ---- v1.3.21: filter pref hygiene + check-history fold + HTTP 5xx pairing + summary filter shortcuts ----
+    String histV1321 = read("src/dev/warage/padfont/UpdateHistory.java");
+    String dlV1321 = read("src/dev/warage/padfont/DownloadHistory.java");
+    String mainV1321 = read("src/dev/warage/padfont/MainActivity.java");
+    String cardV1321 = methodBody(mainV1321, "private void buildUpdateCard(LinearLayout body)");
+    String summaryV1321 = methodBody(mainV1321, "private void showUpdateSummaryDialog()");
+    String cleanV1321 = methodBody(mainV1321, "private void cleanUpdateFilterPrefs(SharedPreferences prefs)");
+    check(histV1321.contains("public static final int COLLAPSED_VISIBLE_RECORDS = 5;")
+            && histV1321.contains("public static final int MIN_COLLAPSE_RECORDS = COLLAPSED_VISIBLE_RECORDS + 1;")
+            && histV1321.contains("public static String migrateStoredFilter(Object raw) {")
+            && histV1321.contains("public static List<String> visibleFailureClasses(List<Record> records) {")
+            && histV1321.contains("public static String filterShortcutLabel(String filter, List<Record> records) {")
+            && histV1321.contains("code + \" (\" + Lang.t(\"update_dl_class_http_5xx\") + \")\"")
+            && histV1321.contains("int limit = expanded ? MAX_RECORDS : COLLAPSED_VISIBLE_RECORDS;")
+            && histV1321.contains("String why = reasonLabel(detail);")
+            && !histV1321.contains("reasonLabel(sanitizeError(detail))"),
+        "v1.3.21 UpdateHistory source: 5-of-10 fold constants, migrateStoredFilter, visibleFailureClasses/filterShortcutLabel, HTTP 5xx pairing and the last-download line classifying the full detail");
+    check(dlV1321.contains("public static final String PREF_FILTER = \"update_download_history_filter\";")
+            && dlV1321.contains("public static final int MAX_FILTER_CHARS = 16;")
+            && dlV1321.contains("public static boolean isValidFilter(String raw) {")
+            && dlV1321.contains("public static String sanitizeStoredFilter(String raw) {")
+            && dlV1321.contains("public static String migrateStoredFilter(Object raw) {")
+            && dlV1321.contains("public static List<String> visibleFailureClasses(List<Record> records) {")
+            && dlV1321.contains("public static String filterShortcutLabel(String filter, List<Record> records) {")
+            && dlV1321.contains("&& newest.shaExpected.equals(rec.shaExpected)")
+            && dlV1321.contains("&& newest.shaActual.equals(rec.shaActual)"),
+        "v1.3.21 DownloadHistory source: filter pref helpers (PREF_FILTER · isValidFilter · sanitizeStoredFilter · migrateStoredFilter), shortcut helpers and newest-failure SHA-prefix identity");
+    check(cardV1321.contains("final boolean histCollapsible = UpdateHistory.collapsible(shownHistory);")
+            && cardV1321.contains("UpdateHistory.visibleRecords(shownHistory, !histCollapsible || histExpanded)")
+            && cardV1321.contains("UpdateHistory.toggleLabel(histExpanded)")
+            && cardV1321.contains("UpdateHistory.toggleA11y(shownHistory, histExpanded)")
+            && cardV1321.contains("uiPrefs.edit().putBoolean(P_UPDATE_HISTORY_OPEN, !histExpanded).apply();")
+            && cardV1321.contains("DownloadHistory.sanitizeStoredFilter(savedDlFilter), downloadHistory)")
+            && mainV1321.contains("private static final int SUMMARY_MAX_FILTER_SHORTCUTS = 2;")
+            && mainV1321.contains("private static final int SUMMARY_MAX_BUTTONS = 6;")
+            && summaryV1321.contains("Math.min(SUMMARY_MAX_FILTER_SHORTCUTS, Math.max(0, SUMMARY_MAX_BUTTONS - baseButtons))")
+            && summaryV1321.contains("UpdateHistory.filterShortcutLabel(key, checks)")
+            && summaryV1321.contains("DownloadHistory.filterShortcutLabel(key, downloads)")
+            && summaryV1321.contains(".putBoolean(P_UPDATE_RECORDS_OPEN, true)")
+            && cleanV1321.contains("UpdateHistory.migrateStoredFilter(raw)")
+            && cleanV1321.contains("DownloadHistory.migrateStoredFilter(raw)")
+            && mainV1321.contains("cleanUpdateFilterPrefs(getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE));"),
+        "v1.3.21 card wiring: 6+ check rows fold to the newest 5 behind [자세히 보기] in update_history_open, download filter sanitized via effectiveFilter, [기록 요약] filter shortcuts (≤2, column ≤6 buttons) and cleanUpdateFilterPrefs at start-up");
+    check("확인 · HTTP 5xx 1".equals(Lang.format("ko", "update_filter_shortcut_check", "HTTP 5xx 1"))
+            && "다운로드 · HTTP 5xx 1".equals(Lang.format("ko", "update_filter_shortcut_dl", "HTTP 5xx 1"))
+            && "Check · HTTP 5xx 1".equals(Lang.format("en", "update_filter_shortcut_check", "HTTP 5xx 1"))
+            && "Download · HTTP 5xx 1".equals(Lang.format("en", "update_filter_shortcut_dl", "HTTP 5xx 1"))
+            && "检查 · HTTP 5xx 1".equals(Lang.format("zh", "update_filter_shortcut_check", "HTTP 5xx 1"))
+            && "確認 · HTTP 5xx 1".equals(Lang.format("ja", "update_filter_shortcut_check", "HTTP 5xx 1"))
+            && "Проверка · HTTP 5xx 1".equals(Lang.format("ru", "update_filter_shortcut_check", "HTTP 5xx 1"))
+            && "ตรวจสอบ · HTTP 5xx 1".equals(Lang.format("th", "update_filter_shortcut_check", "HTTP 5xx 1"))
+            && "자세히 보기".equals(Lang.t("ko", "update_history_more"))
+            && "접기".equals(Lang.t("ko", "update_history_less"))
+            && "Show all".equals(Lang.t("en", "update_history_more"))
+            && "Collapse".equals(Lang.t("en", "update_history_less")),
+        "v1.3.21 Lang: filter shortcut templates (확인 · / 다운로드 ·) and the 자세히 보기/접기 fold labels in six languages");
+    check(read("res/drawable/op_ic_info.xml").contains("M12,3 A9,9")
+            && read("res/drawable/op_ic_close.xml").contains("M7,7 L17,17 M17,7 L7,17")
+            && read("src/dev/warage/padfont/Views.java").contains("header.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));")
+            && read("res/values/colors.xml").contains("<color name=\"op_background\">#FFFFFFFF</color>")
+            && read("res/values-night/colors.xml").contains("<color name=\"op_background\">#FF000000</color>")
+            && !dlV1321.contains("MiB") && !dlV1321.contains("KiB")
+            && !histV1321.contains("MiB") && !histV1321.contains("KiB")
+            && !histV1321.contains("import android") && !dlV1321.contains("import android"),
+        "v1.3.21 rules kept: round ⓘ/× icons, 48 dp whole accordion header, pure #FFFFFF / #000000 backdrop, pure-Java history code and decimal-only units");
+    String notes1321 = read("docs/releases/v1.3.21.md");
+    check(notes1321.contains("PadFont v1.3.21") && notes1321.contains("PadFont-1.3.21.apk")
+            && notes1321.contains("versionCode 65") && notes1321.contains("migrateStoredFilter")
+            && notes1321.contains("cleanUpdateFilterPrefs") && notes1321.contains("COLLAPSED_VISIBLE_RECORDS")
+            && notes1321.contains("visibleFailureClasses") && notes1321.contains("filterShortcutLabel")
+            && notes1321.contains("HTTP 503 (HTTP 5xx)") && notes1321.contains("보안 연결 실패")
+            && notes1321.contains("isNewestFailure") && notes1321.contains("302")
+            && notes1321.contains("v1.3.22") && !notes1321.contains("PLACEHOLDER"),
+        "docs/releases/v1.3.21.md exists and records the pref hygiene, check fold, HTTP 5xx pairing/TLS, summary shortcuts, audit fixes, live 302 check, the APK and v1.3.22 candidates");
+    check(read("CHANGELOG.md").contains("## v1.3.21")
+            && read("CHANGELOG.md").indexOf("## v1.3.21") < read("CHANGELOG.md").indexOf("## v1.3.20")
+            && read("docs/releases/v1.3.20.md").contains("v1.3.21"),
+        "CHANGELOG.md records v1.3.21 above v1.3.20 and the v1.3.20 notes keep their v1.3.21 candidates");
+    boolean readmes1321 = true;
+    for (String path : new String[] {"README.md", "GUIDE-v1.0.md", "docs/README.en.md",
+        "docs/README.zh.md", "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
+      String r = read(path);
+      if (!r.contains("v1.3.21") || !r.contains("releases/v1.3.21.md")) readmes1321 = false;
+    }
+    check(readmes1321,
+        "all six READMEs + GUIDE carry the v1.3.21 summary and the v1.3.21 release notes link");
+    boolean switchLinks1321 = true;
+    for (String path : new String[] {"README.md", "docs/README.en.md", "docs/README.zh.md",
+        "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
+      String r = read(path);
+      String head = r.substring(0, Math.min(700, r.length()));
+      if (countOf(head, "README.") < 5 || !head.contains("日本語") || !head.contains("ไทย")
+          || !head.contains("한국어")) switchLinks1321 = false;
+    }
+    check(switchLinks1321, "v1.3.21: all six READMEs keep the six-language switch links (한국어 | English | 中文 | 日本語 | Русский | ไทย)");
 
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
   }
