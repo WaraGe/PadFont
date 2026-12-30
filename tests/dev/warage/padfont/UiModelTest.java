@@ -511,7 +511,7 @@ public final class UiModelTest {
       "private void launchInstaller(File apk)",
       "AppUpdater.checkLatest(current)",
       "AppUpdater.httpGetAllowedString(",
-      "AppUpdater.parseSha256File(",
+      "AppUpdater.parseSha256Asset(",
       "AppUpdater.downloadToFile(",
       "AppUpdater.verifySha256(apk, expected)",
       "LiquidGlassDrawable.dialog(this)",
@@ -621,7 +621,7 @@ public final class UiModelTest {
     String provider = read("src/dev/warage/padfont/UpdateFileProvider.java");
     String typeBody = methodBody(provider, "public String getType(Uri uri)");
     check(typeBody.contains("resolveApk(getContext(), uri) == null ? null : MIME_APK")
-            && launchBody.contains("if (apk == null || !apk.isFile())"),
+            && launchBody.contains("if (apk == null || AppUpdater.isSymlink(apk) || !AppUpdater.isRegularNoFollow(apk))"),
         "getType answers the APK MIME only for a verified existing file, and launchInstaller re-checks the file before starting the intent");
 
     // ---- 6. Updated honest permission/guide strings ----
@@ -838,9 +838,9 @@ public final class UiModelTest {
 
     // ---- 9. v1.2.8 version + documentation coherence (v1.2.7 history kept) ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.3.15\"")
-            && manifest.contains("android:versionCode=\"59\""),
-        "manifest is v1.3.15 / versionCode 59");
+    check(manifest.contains("android:versionName=\"1.3.16\"")
+            && manifest.contains("android:versionCode=\"60\""),
+        "manifest is v1.3.16 / versionCode 60");
     String changelog = read("CHANGELOG.md");
     check(changelog.contains("## v1.3.8") && changelog.contains("## v1.3.7") && changelog.contains("## v1.3.6") && changelog.contains("## v1.3.5") && changelog.contains("## v1.3.4") && changelog.contains("## v1.3.3") && changelog.contains("## v1.3.2") && changelog.contains("## v1.3.1") && changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
             && changelog.contains("## v1.2.5") && changelog.contains("## v1.2.4")
@@ -2208,7 +2208,7 @@ public final class UiModelTest {
             && mainV133.contains("if (!fp.isEmpty()) installedSignerFpCache = fp;")
             && mainV133.contains("if (AppUpdater.isSha256Hex(pendingApkSha))")
             && mainV133.contains("if (pendingName != null && AppUpdater.safeApkName(pendingName)) {")
-            && mainV133.contains("final String fSha = AppUpdater.isSha256Hex(sha) ? sha.toLowerCase(Locale.ROOT) : \"\";"),
+            && mainV133.contains("final String fSha = pendingDigestCache.digest(apk);"),
         "v1.3.3: MainActivity caches a successful installed fingerprint, validates pending SHA-256 (64-hex) and the stored pending file name");
     String cardV133 = methodBody(mainV133, "private void buildUpdateCard(LinearLayout body)");
     check(cardV133.contains("LinearLayout pageRow = Views.actions(body);")
@@ -2348,10 +2348,10 @@ public final class UiModelTest {
             && copyMethod.contains("cm.setPrimaryClip(clip);")
             && copyMethod.contains("catch (RuntimeException e) {\n      return false;\n    }"),
         "v1.3.4 clipboard: null/empty text is refused, a null manager/ClipData or exception returns false");
-    check(countOf(mainV133, "Lang.t(copied ?") == 9
-            && countOf(mainV133, "\"copy_failed_toast\"") == 9
+    check(countOf(mainV133, "Lang.t(copied ?") == 10
+            && countOf(mainV133, "\"copy_failed_toast\"") == 10
             && !mainV133.contains("private void copyToClipboard") ,
-        "v1.3.4/v1.3.6/v1.3.14 clipboard: all 9 copy/fallback toasts (7 from v1.3.4 + the v1.3.6 diagnostics toastCopied helper + v1.3.14 copyDownloadDetail) pick the success or copy_failed_toast string from the boolean result");
+        "v1.3.4/v1.3.6/v1.3.14 clipboard: all 10 copy/fallback toasts (7 from v1.3.4 + the v1.3.6 diagnostics toastCopied helper + v1.3.14 copyDownloadDetail + v1.3.16 summary copy) pick the success or copy_failed_toast string from the boolean result");
     String buildUpdateV134 = methodBody(mainV133, "private void buildUpdateCard(LinearLayout body)");
     check(buildUpdateV134.contains("if (!(lastUpdateHadNewer && !lastUpdateTag.isEmpty())")
             && buildUpdateV134.contains("clearNotesToggle(uiPrefs);")
@@ -2925,7 +2925,7 @@ public final class UiModelTest {
             && diagV1311.contains("UpdateHistory.collapseStateLine(")
             && diagV1311.contains("safeBoolPref(uiPrefs, P_UPDATE_HISTORY_OPEN, false)")
             && diagV1311.contains("DownloadHistory.line(dlRec, formatHistoryTime(dlRec.atMs))")
-            && diagV1311.contains("histLines,\n        filterStats,\n        collapseLine,\n        downloadLines,\n        dlStats);"),
+            && diagV1311.contains("histLines,\n        filterStats,\n        collapseLine,\n        downloadLines,\n        dlStats,\n        dlCounts);"),
         "v1.3.11/1.3.14 diagnostics: [진단 복사]/[진단 공유] add the filter stats, collapse state, the stored last download records and their statistics line");
     check(mainV1311.contains("private static final String P_UPDATE_LAST_DL_AT = \"update_last_download_at\";")
             && mainV1311.contains("private static final String P_UPDATE_LAST_DL_RESULT = \"update_last_download_result\";")
@@ -3187,7 +3187,7 @@ public final class UiModelTest {
         "v1.3.12 storage: the worker's guarded prefs edit appends the outcome to the structured download history next to the legacy single keys");
     check(diagV1312.contains("java.util.List<String> downloadLines = new java.util.ArrayList<>();")
             && diagV1312.contains("downloadLines.add(DownloadHistory.line(dlRec, formatHistoryTime(dlRec.atMs)));")
-            && diagV1312.contains("collapseLine,\n        downloadLines,\n        dlStats);")
+            && diagV1312.contains("collapseLine,\n        downloadLines,\n        dlStats,\n        dlCounts);")
             && !diagV1312.contains("lastDlLine"),
         "v1.3.12/1.3.14 diagnostics: [진단 복사]/[진단 공유] pass the recent download records and their statistics line as the 12-argument report block");
 
@@ -3488,9 +3488,9 @@ public final class UiModelTest {
             && startV1314.contains("String shaWant = \"\";\n          String shaGot = \"\";"),
         "v1.3.14 sha wiring: only a checksum mismatch reads the received file's SHA-256 and stores the masked expected / actual prefixes with the failure record");
     check(diagV1314.contains("String dlStats = DownloadHistory.statsLine(dlHistory);")
-            && diagV1314.contains("downloadLines,\n        dlStats);")
+            && diagV1314.contains("downloadLines,\n        dlStats,\n        dlCounts);")
             && diagV1314.indexOf("DownloadHistory.statsLine(dlHistory)")
-                < diagV1314.indexOf("downloadLines,\n        dlStats);"),
+                < diagV1314.indexOf("downloadLines,\n        dlStats,\n        dlCounts);"),
         "v1.3.14 diagnostics: buildUpdateDiagnostics passes the download statistics line to the 12-argument report");
     String infoXml1314 = read("res/drawable/op_ic_info.xml");
     String closeXml1314 = read("res/drawable/op_ic_close.xml");
@@ -3572,7 +3572,7 @@ public final class UiModelTest {
     String applyV1315 = methodBody(mainV1315, "private void applyUpdateStateText()");
     String loadV1315 = methodBody(mainV1315, "private void loadUpdateState()");
     check(cardV1315.contains("LinearLayout delPendingRow = Views.actions(body);")
-            && cardV1315.contains("Views.button(delPendingRow, Lang.t(\"update_dl_delete_btn\"), this::deletePendingApkNow);")
+            && cardV1315.contains("Views.button(delPendingRow, Lang.t(\"update_dl_delete_btn\"), this::confirmDeletePendingApk);")
             && cardV1315.contains("deletePendingBtn.setContentDescription(Lang.t(\"update_dl_delete_a11y\"));")
             && cardV1315.indexOf("update_pending_signer_fingerprint") < cardV1315.indexOf("deletePendingBtn.setContentDescription"),
         "v1.3.15 card: the waiting-APK section carries [파일 지우기] (48 dp Views.button with a TalkBack description)");
@@ -3582,19 +3582,20 @@ public final class UiModelTest {
             && detailV1315.contains("pendingInstall != null && pending.equals(pendingInstall.getName()) ? pendingApkSha : \"\");")
             && detailV1315.contains("if (DownloadHistory.isFailure(rec)) {")
             && detailV1315.contains("} else if (!pending.isEmpty()) {")
-            && detailV1315.contains("Views.primaryButton(\n          buttons,\n          Lang.t(\"update_dl_delete_btn\"),\n          () -> {\n            if (holder[0] != null) holder[0].dismiss();\n            deletePendingApkNow();\n          });")
+            && detailV1315.contains("Views.primaryButton(\n          buttons,\n          Lang.t(\"update_dl_delete_btn\"),\n          () -> {\n            if (holder[0] != null) holder[0].dismiss();\n            confirmDeletePendingApk();\n          });")
             && detailV1315.indexOf("update_dl_detail_copy_btn") < detailV1315.indexOf("update_detail_close")
             && detailV1315.indexOf("update_detail_close") < detailV1315.indexOf("update_dl_retry_btn")
             && detailV1315.indexOf("update_detail_close") < detailV1315.indexOf("update_dl_delete_btn"),
         "v1.3.15 detail: a success row with a waiting APK opens 다운로드 성공 상세 with [복사] · [닫기] · [파일 지우기] in the capped ScrollView dialog (PayCal v0.6.1 · PadCTS v1.3.17 parity)");
     check(sizeV1315.contains("if (fileName == null || !AppUpdater.safeApkName(fileName)) return 0L;")
-            && sizeV1315.contains("if (AppUpdater.isSymlink(f) || !f.isFile()) return 0L;")
+            && sizeV1315.contains("if (AppUpdater.isSymlink(f) || !AppUpdater.isRegularNoFollow(f)) return 0L;")
             && sizeV1315.contains("return Math.max(0L, f.length());"),
         "v1.3.15 detail: the waiting APK size is read from disk only when the name is safe and the file is not a symbolic link");
     check(delNowV1315.contains("if (isDestroyed() || isFinishing()) return;")
             && delNowV1315.contains("if (updateDownloading || UPDATE_DOWNLOAD.isBusy()) {")
             && delNowV1315.contains("Lang.t(\"update_dl_delete_busy_toast\")")
-            && delNowV1315.contains("boolean deleted = deletePendingApk();")
+            && delNowV1315.contains("synchronized (UPDATE_DOWNLOAD_LOCK) {")
+            && delNowV1315.contains("deleted = deletePendingApk();")
             && delNowV1315.contains("Lang.t(deleted ? \"update_dl_deleted_toast\" : \"update_dl_delete_failed_toast\")")
             && delNowV1315.contains("if (Tabs.SETTINGS.equals(tab)) render();"),
         "v1.3.15 delete: [파일 지우기] refuses while a download runs (honest busy toast), then reports deleted / failed and re-renders");
@@ -3608,7 +3609,7 @@ public final class UiModelTest {
             && delV1315.contains("clearShaToggle(p);")
             && delV1315.contains("AppUpdater.pruneUpdateDownloads(dir, null);"),
         "v1.3.15 delete: the pending file is deleted via AppUpdater.deletePendingUpdateFile, the pending pref and SHA toggle are cleared, and older leftovers are pruned");
-    check(loadV1315.contains("if (f.isFile() && !AppUpdater.isSymlink(f)) pendingInstall = f;"),
+    check(loadV1315.contains("if (!AppUpdater.isSymlink(f) && AppUpdater.isRegularNoFollow(f)) pendingInstall = f;"),
         "v1.3.15 audit: a planted symbolic link in cache/updates is never restored as the waiting APK");
     check(startV1315.contains("shaWant = digest;\n              shaGot = assetSha;\n              throw new IOException(\"digest-disagree\");")
             && startV1315.contains("detail = \"SHA-256 mismatch\";")
@@ -3617,11 +3618,10 @@ public final class UiModelTest {
             && startV1315.contains("resultCode = \"sha\";\n              detail = \"digest-disagree\";")
             && startV1315.indexOf("shaWant = digest;") < startV1315.indexOf("throw new IOException(\"digest-disagree\");"),
         "v1.3.15 worker: API digest vs .sha256 disagreement stores both published prefixes, stops before download, and records result sha with detail digest-disagree (SmoothOS v0.5.6 parity)");
-    check(progV1315.contains("if (UpdateProgress.isDeterminate(p.total)) {")
-            && progV1315.contains("body = Lang.f(\"update_download_progress\", UpdateProgress.format(p.done, p.total));")
-            && progV1315.contains("body = Lang.f(\"update_download_progress\", UpdateProgress.size(Math.max(0L, p.done)));")
-            && !progV1315.contains("p.done > 0L")
-            && progV1315.contains("if (p.retry > 0) {"),
+    check(progV1315.contains("UpdateProgress.progressBody(p.done, p.total, elapsedMs)")
+            && progV1315.contains("if (p.retry == 0 && UpdateProgress.isDeterminate(p.total)) {")
+            && progV1315.contains("if (p.retry > 0) {")
+            && !progV1315.contains("p.done > 0L"),
         "v1.3.15 progress: a chunked response (no Content-Length) always names the decimal size received so far (0 B at the start) instead of 0%");
     check(deliveryV1315.contains("updateMessage = downloadProgressText();\n        applyUpdateStateText();")
             && applyV1315.contains("updateStateView.setText(updateStatusText());")
@@ -3632,7 +3632,7 @@ public final class UiModelTest {
         "v1.3.15 TalkBack: every progress callback forwards the new text and announces the contentDescription only when the 10% / 1 MB bucket changes (bucket forwarding verified)");
     check(cardV1315.contains("final String dlText = DownloadHistory.line(dlRec, dlTime);")
             && cardV1315.contains("if (dlText.isEmpty()) continue;")
-            && cardV1315.contains("final String dlPending =\n          pendingInstall != null && pendingInstall.isFile() ? pendingInstall.getName() : \"\";")
+            && cardV1315.contains("final String dlPending =\n          pendingInstall != null && AppUpdater.isRegularNoFollow(pendingInstall)\n              ? pendingInstall.getName()\n              : \"\";")
             && cardV1315.contains("final String dlPendingSha = dlPending.isEmpty() ? \"\" : pendingApkSha;")
             && cardV1315.contains("final boolean dlHasPending = !dlPending.isEmpty();"),
         "v1.3.15 card: the waiting APK name / size / SHA-256 are passed to the detail dialog and an empty-time record is skipped (no bullet-only row)");
@@ -3707,6 +3707,214 @@ public final class UiModelTest {
         "v1.3.15 budget: the pending-file summary wraps within 4 card lines (360 dp) and 3 dialog lines at 1.15× ("
             + maxPendingName1315 + " " + Math.round(maxPending1315) + "dp)");
 
+
+    // ---- v1.3.16: ETA + damaged .sha256 asset + counts + record compression + delete confirm + dl filter + summary ----
+    String mainV1316 = read("src/dev/warage/padfont/MainActivity.java");
+    String cardV1316 = methodBody(mainV1316, "private void buildUpdateCard(LinearLayout body)");
+    String confirmDelV1316 = methodBody(mainV1316, "private void confirmDeletePendingApk()");
+    String delNowV1316 = methodBody(mainV1316, "private void deletePendingApkNow()");
+    String clearDlV1316 = methodBody(mainV1316, "private void clearDownloadHistory()");
+    String diagV1316 = methodBody(mainV1316, "private String buildUpdateDiagnostics()");
+    String summaryV1316 = methodBody(mainV1316, "private void showUpdateSummaryDialog()");
+    String shareV1316 = methodBody(mainV1316, "private void shareUpdateSummary(String summary)");
+    String detailV1316 = methodBody(mainV1316, "private void showDownloadHistoryDetail(");
+    String progV1316 = methodBody(mainV1316, "static String downloadProgressText()");
+    String startV1316 = methodBody(mainV1316, "private void startUpdate(final AppUpdater.Release rel)");
+    String refreshV1316 = methodBody(mainV1316, "private void refreshPendingSummary()");
+    String sizeV1316 = methodBody(mainV1316, "private long pendingApkSizeBytes(String fileName)");
+    String helperV1316 = methodBody(mainV1316, "private static boolean isPendingRegularFile(File f)");
+    String updSrcV1316 = read("src/dev/warage/padfont/AppUpdater.java");
+    String dlSrcV1316 = read("src/dev/warage/padfont/DownloadHistory.java");
+    String histSrcV1316 = read("src/dev/warage/padfont/UpdateHistory.java");
+    String progSrcV1316 = read("src/dev/warage/padfont/UpdateProgress.java");
+    String langSrcV1316 = read("src/dev/warage/padfont/Lang.java");
+
+    check(progSrcV1316.contains("public static final long ETA_MIN_ELAPSED_MS = 1_000L;")
+            && progSrcV1316.contains("public static final long ETA_MAX_SECONDS = 3_600L;")
+            && progSrcV1316.contains("public static long etaSeconds(long done, long total, long elapsedMs) {")
+            && progSrcV1316.contains("public static String etaText(long done, long total, long elapsedMs) {")
+            && progSrcV1316.contains("public static String progressBody(long done, long total, long elapsedMs) {"),
+        "v1.3.16 UpdateProgress: etaSeconds / etaText / progressBody implement the average-speed remaining time with the 1 s minimum and 1 hour cap");
+    check(mainV1316.contains("private static volatile long downloadStartedNanos = 0L;")
+            && progV1316.contains("if (p.retry == 0 && UpdateProgress.isDeterminate(p.total)) {")
+            && progV1316.contains("UpdateProgress.progressBody(p.done, p.total, elapsedMs)")
+            && mainV1316.contains("if (d <= 0L) downloadStartedNanos = System.nanoTime();")
+            && methodBody(mainV1316, "private static void resetDownloadProgress()")
+                .contains("downloadStartedNanos = System.nanoTime();"),
+        "v1.3.16 progress: the ETA clock resets with each transfer / retry and is hidden while a retry runs or the size is unknown");
+    check(updSrcV1316.contains("public static final String SHA_ASSET = \"sha-asset\";")
+            && updSrcV1316.contains("public static final class ShaAsset {")
+            && updSrcV1316.contains("public static ShaAsset parseSha256Asset(String text) {")
+            && updSrcV1316.contains("public static final String ASSET_LEN65 = \"len65\";")
+            && updSrcV1316.contains("public static final String ASSET_NAME = \"name\";")
+            && updSrcV1316.contains("public static final String ASSET_TWO = \"two\";")
+            && updSrcV1316.contains("public static final String ASSET_EMPTY = \"empty\";")
+            && updSrcV1316.contains("public static final String ASSET_FORMAT = \"format\";")
+            && updSrcV1316.contains("private static boolean containsHexRun(String s, int min) {"),
+        "v1.3.16 AppUpdater: parseSha256Asset reports len65 / name / two / empty / format causes alongside the strict digest parser");
+    check(startV1316.contains("AppUpdater.ShaAsset parsedSha = AppUpdater.parseSha256Asset(shaText);")
+            && startV1316.contains("throw new IOException(AppUpdater.SHA_ASSET + \":\" + parsedSha.cause);")
+            && startV1316.contains("} else if (msg.startsWith(AppUpdater.SHA_ASSET + \":\")) {")
+            && startV1316.contains("message = Lang.t(\"update_sha_asset_failed\");")
+            && startV1316.contains("pendingDigestCache.clear();")
+            && startV1316.contains("synchronized (UPDATE_DOWNLOAD_LOCK) {")
+            && startV1316.contains("begun = UPDATE_DOWNLOAD.begin(updateDelivery());"),
+        "v1.3.16 worker: a damaged .sha256 asset is recorded as sha-asset:<cause> with its own sentence, and begin() shares UPDATE_DOWNLOAD_LOCK");
+    check(dlSrcV1316.contains("public static String shaAssetCause(String detail) {")
+            && dlSrcV1316.contains("public static String shaAssetSummaryLine(String detail) {")
+            && dlSrcV1316.contains("public static String countsLine(List<Record> records) {")
+            && dlSrcV1316.contains("public static int validCount(List<Record> records) {")
+            && dlSrcV1316.contains("public static final String FILTER_ALL = \"all\";")
+            && dlSrcV1316.contains("public static final String FILTER_OK = \"ok\";")
+            && dlSrcV1316.contains("public static final String FILTER_FAIL = \"fail\";")
+            && dlSrcV1316.contains("public static String filterLabel(String filter) {")
+            && dlSrcV1316.contains("public static List<Record> filter(List<Record> records, String filter) {")
+            && dlSrcV1316.contains("public static String chipLabel(String filter, List<Record> records) {")
+            && dlSrcV1316.contains("public static String newestFailureLabel(List<Record> records) {")
+            && dlSrcV1316.contains("AppUpdater.SHA_ASSET + \":\"")
+            && dlSrcV1316.contains("return Lang.t(\"update_dl_next_sha_asset\");"),
+        "v1.3.16 DownloadHistory: damaged checksum cause helpers, per-outcome counts line, 전체/성공/실패 download filter chips and newestFailureLabel");
+    check(histSrcV1316.contains("public static final int MIN_COMPRESS_RECORDS = DownloadHistory.MIN_COMPRESS_RECORDS;")
+            && histSrcV1316.contains("public static boolean recordsCompressible(")
+            && histSrcV1316.contains("public static String recordsSummary(")
+            && histSrcV1316.contains("public static String recordsToggleLabel(boolean expanded) {")
+            && histSrcV1316.contains("public static String recordsToggleA11y(")
+            && histSrcV1316.contains("public static String summaryDialogTitle() {")
+            && histSrcV1316.contains("public static String summaryShareSubject(String version) {")
+            && histSrcV1316.contains("public static String summaryDialogBody(")
+            && histSrcV1316.contains("String downloadCountsLine) {")
+            && histSrcV1316.contains("appendReportLine(sb, \"update_diag_dl_counts\", downloadCountsLine);")
+            && histSrcV1316.contains("if (lower.contains(\"sha-asset:\") || lower.contains(\"checksum file damaged\")) {"),
+        "v1.3.16 UpdateHistory: record-area compression, the unified summary dialog body, the 12-argument counts report line and the sha-asset failure class");
+    check(cardV1316.contains("final boolean recordsCompressible =")
+            && cardV1316.contains("UpdateHistory.recordsCompressible(checkHistory, downloadHistory);")
+            && cardV1316.contains("uiPrefs.edit().remove(P_UPDATE_RECORDS_OPEN).apply();")
+            && cardV1316.contains("UpdateHistory.recordsSummary(checkHistory, downloadHistory)")
+            && cardV1316.contains("UpdateHistory.recordsToggleLabel(false)")
+            && cardV1316.contains("UpdateHistory.recordsToggleLabel(true)")
+            && cardV1316.contains("if (!recordsCompressed && !checkHistory.isEmpty()) {")
+            && cardV1316.contains("if (!recordsCompressed && !downloadHistory.isEmpty()) {")
+            && cardV1316.indexOf("if (!recordsCompressed && !downloadHistory.isEmpty()) {")
+                < cardV1316.indexOf("LinearLayout diagColumn = Views.buttonColumn(body);"),
+        "v1.3.16 card: both histories fold into the 확인 N건 · 다운로드 N건 summary + [기록 펼치기]/[기록 접기] only when both hold 3+ records, and the diagnostics buttons stay outside the compression");
+    check(cardV1316.contains("DownloadHistory.countsLine(downloadHistory)")
+            && cardV1316.contains("DownloadHistory.filterCount()")
+            && cardV1316.contains("DownloadHistory.chipLabel(f, downloadHistory)")
+            && cardV1316.contains("DownloadHistory.filter(downloadHistory, currentDlFilter)")
+            && cardV1316.contains("\"update_dl_filter_title\",")
+            && cardV1316.contains("Lang.f(\"update_dl_filter_empty\",")
+            && cardV1316.contains("for (DownloadHistory.Record dlRec : shownDownloads) {")
+            && mainV1316.contains("private static final String P_UPDATE_DL_FILTER = \"update_download_history_filter\";"),
+        "v1.3.16 card: the download history shows its counts line, 전체/성공/실패 filter chips and lists only the filtered rows");
+    check(confirmDelV1316.contains("DownloadHistory.pendingSummary(pending, pendingApkSizeBytes(pending), pendingApkSha)")
+            && confirmDelV1316.contains("Lang.t(\"update_dl_delete_title\")")
+            && confirmDelV1316.contains("Lang.f(\"update_dl_delete_body\", summary)")
+            && confirmDelV1316.contains("Lang.t(\"update_dl_delete_confirm\")")
+            && confirmDelV1316.contains("(d, w) -> deletePendingApkNow()")
+            && confirmDelV1316.contains("Lang.t(\"update_dl_delete_busy_toast\")")
+            && delNowV1316.contains("synchronized (UPDATE_DOWNLOAD_LOCK) {")
+            && delNowV1316.contains("deleted = deletePendingApk();")
+            && cardV1316.contains("this::confirmDeletePendingApk")
+            && detailV1316.contains("confirmDeletePendingApk();")
+            && detailV1316.contains("body.setTextIsSelectable(true);")
+            && detailV1316.contains("if (!pending.isEmpty()) {"),
+        "v1.3.16 delete: [파일 지우기] asks first with the file name · decimal size · SHA-256 prefix, refuses a running download and shares UPDATE_DOWNLOAD_LOCK; detail dialogs confirm too and the body is selectable");
+    check(diagV1316.contains("String dlCounts = DownloadHistory.countsLine(dlHistory);")
+            && diagV1316.contains("dlStats,\n        dlCounts);")
+            && summaryV1316.contains("UpdateHistory.summaryDialogBody(checkHistory(), downloadHistory())")
+            && summaryV1316.contains("UpdateHistory.summaryDialogTitle()")
+            && summaryV1316.contains("body.setTextIsSelectable(true);")
+            && summaryV1316.contains("update_summary_copied_toast")
+            && summaryV1316.contains("shareUpdateSummary(bodyText)")
+            && shareV1316.contains("UpdateHistory.summaryShareSubject(versionLabel())")
+            && shareV1316.contains("Lang.t(\"update_summary_share_chooser\")")
+            && cardV1316.contains("Lang.t(\"update_summary_btn\"), this::showUpdateSummaryDialog"),
+        "v1.3.16 summary: the 12-argument diagnostics carry the counts line, and [기록 요약] opens the unified dialog with [복사] · [공유]");
+    check(clearDlV1316.contains(".remove(P_UPDATE_DL_FILTER)")
+            && mainV1316.contains("private static final AppUpdater.DigestCache pendingDigestCache = new AppUpdater.DigestCache();")
+            && refreshV1316.contains("final String fSha = pendingDigestCache.digest(apk);")
+            && refreshV1316.contains("AppUpdater.isSymlink(apk) || !AppUpdater.isRegularNoFollow(apk)")
+            && helperV1316.contains("!AppUpdater.isSymlink(f) && AppUpdater.isRegularNoFollow(f)")
+            && sizeV1316.contains("AppUpdater.isSymlink(f) || !AppUpdater.isRegularNoFollow(f)")
+            && updSrcV1316.contains("public static final class DigestCache {")
+            && updSrcV1316.contains("newInputStream(\n              file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)"),
+        "v1.3.16 audit: clearing the download history resets its filter chip, the waiting-APK digest is cached, and every pending-file read refuses symbolic links (NOFOLLOW)");
+    check(langSrcV1316.contains("\"update_download_eta\"")
+            && langSrcV1316.contains("\"update_reason_sha_asset\"")
+            && langSrcV1316.contains("\"update_sha_asset_failed\"")
+            && langSrcV1316.contains("\"update_dl_detail_sha_asset\"")
+            && langSrcV1316.contains("\"update_dl_sha_asset_len65\"")
+            && langSrcV1316.contains("\"update_dl_sha_asset_two\"")
+            && langSrcV1316.contains("\"update_dl_sha_asset_name\"")
+            && langSrcV1316.contains("\"update_dl_sha_asset_format\"")
+            && langSrcV1316.contains("\"update_dl_sha_asset_empty\"")
+            && langSrcV1316.contains("\"update_dl_next_sha_asset\"")
+            && langSrcV1316.contains("\"update_dl_counts\"")
+            && langSrcV1316.contains("\"update_diag_dl_counts\"")
+            && langSrcV1316.contains("\"update_records_summary\"")
+            && langSrcV1316.contains("\"update_records_more\"")
+            && langSrcV1316.contains("\"update_records_less\"")
+            && langSrcV1316.contains("\"update_records_toggle_a11y\"")
+            && langSrcV1316.contains("\"update_dl_delete_title\"")
+            && langSrcV1316.contains("\"update_dl_delete_body\"")
+            && langSrcV1316.contains("\"update_dl_delete_confirm\"")
+            && langSrcV1316.contains("\"update_dl_filter_title\"")
+            && langSrcV1316.contains("\"update_dl_filter_empty\"")
+            && langSrcV1316.contains("\"update_summary_title\"")
+            && langSrcV1316.contains("\"update_summary_share_subject\"")
+            && langSrcV1316.contains("\"update_summary_btn\"")
+            && langSrcV1316.contains("\"update_summary_btn_a11y\"")
+            && langSrcV1316.contains("\"update_summary_check_line\"")
+            && langSrcV1316.contains("\"update_summary_check_empty\"")
+            && langSrcV1316.contains("\"update_summary_check_fail\"")
+            && langSrcV1316.contains("\"update_summary_dl_line\"")
+            && langSrcV1316.contains("\"update_summary_dl_empty\"")
+            && langSrcV1316.contains("\"update_summary_dl_fail\"")
+            && langSrcV1316.contains("\"update_summary_none\"")
+            && langSrcV1316.contains("\"update_summary_copied_toast\"")
+            && langSrcV1316.contains("\"update_summary_share_chooser\""),
+        "v1.3.16 Lang: all new strings (ETA, sha asset causes, counts, compression, delete confirm, download filter, summary dialog) are present");
+    for (String key : new String[] {"update_download_eta", "update_reason_sha_asset",
+        "update_sha_asset_failed", "update_dl_counts", "update_records_summary",
+        "update_records_more", "update_records_less", "update_dl_delete_title",
+        "update_dl_delete_confirm", "update_dl_filter_title", "update_dl_filter_empty",
+        "update_summary_btn", "update_dl_detail_sha_asset", "update_dl_next_sha_asset"}) {
+      double widest = 0;
+      String widestName = "";
+      for (String code : Lang.CODES) {
+        String text = sampleForBudget(code, key);
+        double w = estWidthDp(text, 14f) * 1.15;
+        if (w > widest) {
+          widest = w;
+          widestName = code;
+        }
+      }
+      int lines = (int) Math.ceil(widest / Math.max(1.0, NarrowLayout.cardContentWidthDp(360)));
+      int maxLines = 4;
+      check(lines <= maxLines,
+          "v1.3.16 budget: " + key + " wraps within " + maxLines + " lines at 360 dp 1.15× ("
+              + widestName + " " + Math.round(widest) + "dp → " + lines + " lines)");
+    }
+    String notes1316 = read("docs/releases/v1.3.16.md");
+    check(notes1316.contains("PadFont v1.3.16") && notes1316.contains("PadFont-1.3.16.apk")
+            && notes1316.contains("versionCode 60") && notes1316.contains("남은 시간")
+            && notes1316.contains("체크섬 파일 손상") && notes1316.contains("recordsSummary")
+            && notes1316.contains("기록 요약") && notes1316.contains("v1.3.17")
+            && notes1316.contains("302") && !notes1316.contains("PLACEHOLDER"),
+        "docs/releases/v1.3.16.md exists and records the ETA, damaged checksum causes, counts, compression, delete confirm, download filter, summary dialog, audit fixes, the APK and v1.3.17 candidates");
+    check(read("CHANGELOG.md").contains("## v1.3.16")
+            && read("CHANGELOG.md").indexOf("## v1.3.16") < read("CHANGELOG.md").indexOf("## v1.3.15")
+            && read("docs/releases/v1.3.15.md").contains("v1.3.16"),
+        "CHANGELOG.md records v1.3.16 above v1.3.15 and the v1.3.15 notes keep their v1.3.16 candidates");
+    boolean readmes1316 = true;
+    for (String path : new String[] {"README.md", "GUIDE-v1.0.md", "docs/README.en.md",
+        "docs/README.zh.md", "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
+      String r = read(path);
+      if (!r.contains("v1.3.16") || !r.contains("releases/v1.3.16.md")) readmes1316 = false;
+    }
+    check(readmes1316,
+        "all six READMEs + GUIDE carry the v1.3.16 summary and the v1.3.16 release notes link");
+
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
   }
 
@@ -3753,6 +3961,27 @@ public final class UiModelTest {
         return Lang.format(code, key, "408e290b\u2026", "fedcba98\u2026");
       case "update_dl_detail_sha_api":
         return Lang.format(code, key, "408e290b\u2026", "fedcba98\u2026");
+      case "update_download_eta":
+        return Lang.format(code, key, "59");
+      case "update_dl_detail_sha_asset":
+        return Lang.format(code, key, Lang.t(code, "update_dl_sha_asset_len65"));
+      case "update_dl_counts":
+        return Lang.format(code, key, 1, 1, 1);
+      case "update_records_summary":
+        return Lang.format(code, key, 5, 60, 3, 33);
+      case "update_records_toggle_a11y":
+        return Lang.format(code, key, 5, 3, Lang.t(code, "update_records_less"));
+      case "update_dl_delete_body":
+        return Lang.format(code, key, Lang.t(code, "update_dl_pending_file")
+            + " · PadFont-1.3.16.apk · 627 KB · SHA-256 3cc2ed182c86\u2026");
+      case "update_dl_filter_title":
+        return Lang.format(code, key, Lang.t(code, "update_hist_fail"), 2, 3);
+      case "update_dl_filter_empty":
+        return Lang.format(code, key, Lang.t(code, "update_hist_fail"));
+      case "update_summary_check_fail":
+        return Lang.format(code, key, Lang.t(code, "update_reason_timeout_budget"));
+      case "update_summary_dl_fail":
+        return Lang.format(code, key, Lang.t(code, "update_reason_sha_asset"));
       default:
         return Lang.t(code, key);
     }

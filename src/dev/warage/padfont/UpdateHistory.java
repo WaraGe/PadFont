@@ -334,6 +334,12 @@ public final class UpdateHistory {
         "redirect to untrusted tag location", "untrusted tag location", "request blocked")) {
       return "update_reason_blocked";
     }
+    // v1.3.16 (SmoothOS v0.5.7 · PadCTS v1.3.18 parity): a fetched .sha256 asset whose own content
+    // is damaged (sha-asset:len65 · name · two · empty · format) is its own failure — checksum
+    // file damaged — separate from a downloaded file that does not match.
+    if (lower.contains("sha-asset:") || lower.contains("checksum file damaged")) {
+      return "update_reason_sha_asset";
+    }
     // v1.3.15 (SmoothOS v0.5.6 · PadCTS v1.3.17 parity): a downloaded file whose actual SHA-256
     // did not match (checksum mismatch) and the API digest disagreeing with the published .sha256
     // asset are two different failures with their own labels.
@@ -738,6 +744,172 @@ public final class UpdateHistory {
     return sb.toString();
   }
 
+  // ---------------------------------------------------------------- v1.3.16 record compression + summary
+
+  /**
+   * v1.3.16 (PadGuard v0.3.9 · PadCTS v1.3.18 parity): the update card's two record blocks (check
+   * history and download history) compress into one summary line + [기록 펼치기]/[기록 접기]
+   * toggle once BOTH hold at least this many valid records. Below the threshold either side keeps
+   * its normal block (the check history still has its own row collapse).
+   */
+  public static final int MIN_COMPRESS_RECORDS = DownloadHistory.MIN_COMPRESS_RECORDS;
+
+  /** Number of non-null check-history records counted (bounded by {@link #MAX_RECORDS}). */
+  public static int validCount(List<Record> shown) {
+    int n = 0;
+    if (shown != null) {
+      for (Record r : shown) {
+        if (r == null) continue;
+        if (++n >= MAX_RECORDS) break;
+      }
+    }
+    return n;
+  }
+
+  /**
+   * v1.3.16 (PadGuard v0.3.9 · PadCTS v1.3.18 parity): true when the check history and the
+   * download history BOTH have at least {@link #MIN_COMPRESS_RECORDS} valid records, so the
+   * record area can collapse to one line. Null lists / null entries are skipped.
+   */
+  public static boolean recordsCompressible(
+      List<Record> checks, List<DownloadHistory.Record> downloads) {
+    return validCount(checks) >= MIN_COMPRESS_RECORDS
+        && DownloadHistory.validCount(downloads) >= MIN_COMPRESS_RECORDS;
+  }
+
+  /**
+   * v1.3.16 (PadGuard v0.3.9 · PadCTS v1.3.18 parity): the one-line summary of the compressed
+   * record area — {@code 확인 5건(성공률 60%) · 다운로드 3건(성공률 33%)} (six languages). Success
+   * means an ok check / an {@code ok} download result; canceled and failed downloads count in the
+   * total only. Both sides are counted over the newest stored records only and null entries are
+   * skipped; an empty result is "" so the card draws nothing.
+   */
+  public static String recordsSummary(
+      List<Record> checks, List<DownloadHistory.Record> downloads) {
+    int checkTotal = 0;
+    int checkOk = 0;
+    if (checks != null) {
+      for (Record r : checks) {
+        if (r == null) continue;
+        if (checkTotal >= MAX_RECORDS) break;
+        checkTotal++;
+        if (r.ok) checkOk++;
+      }
+    }
+    int dlTotal = 0;
+    int dlOk = 0;
+    if (downloads != null) {
+      for (DownloadHistory.Record r : downloads) {
+        if (r == null) continue;
+        if (dlTotal >= DownloadHistory.MAX_RECORDS) break;
+        dlTotal++;
+        if (DownloadHistory.RESULT_OK.equals(r.result)) dlOk++;
+      }
+    }
+    if (checkTotal == 0 && dlTotal == 0) return "";
+    return Lang.f(
+        "update_records_summary",
+        checkTotal,
+        percentOf(checkOk, checkTotal),
+        dlTotal,
+        percentOf(dlOk, dlTotal));
+  }
+
+  /** Rounded 0..100 percentage; 0 for an empty side. */
+  private static int percentOf(int part, int total) {
+    if (total <= 0) return 0;
+    int pct = (int) Math.round(part * 100.0 / total);
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+    return pct;
+  }
+
+  /** v1.3.16: the compressed record area's toggle label — 기록 펼치기 when collapsed, 기록 접기 when open. */
+  public static String recordsToggleLabel(boolean expanded) {
+    return Lang.t(expanded ? "update_records_less" : "update_records_more");
+  }
+
+  /**
+   * v1.3.16: TalkBack description of the record-area toggle —
+   * {@code 기록 요약, 확인 5건 · 다운로드 3건, 기록 펼치기} (six languages), carrying both counts.
+   */
+  public static String recordsToggleA11y(
+      List<Record> checks, List<DownloadHistory.Record> downloads, boolean expanded) {
+    return Lang.f(
+        "update_records_toggle_a11y",
+        validCount(checks),
+        DownloadHistory.validCount(downloads),
+        recordsToggleLabel(expanded));
+  }
+
+  // ---- v1.3.16 unified [기록 요약] dialog body (PayCal v0.6.3 parity)
+
+  /** v1.3.16: title of the [기록 요약] dialog. */
+  public static String summaryDialogTitle() {
+    return Lang.t("update_summary_title");
+  }
+
+  /** v1.3.16: share subject of the [기록 요약] dialog (EXTRA_SUBJECT). */
+  public static String summaryShareSubject(String version) {
+    String v = safeShareVersion(version);
+    return Lang.f("update_summary_share_subject", v.isEmpty() ? "?" : v);
+  }
+
+  /** v1.3.16: the short label of one failed check — classified reason first, else the cleaned error. */
+  public static String checkFailureSummary(Record rec) {
+    if (rec == null || rec.ok) return "";
+    String label = reasonLabel(rec.error);
+    if (!label.isEmpty()) return label;
+    String reason = sanitizeError(rec.error);
+    return reason.isEmpty() ? Lang.t("update_error_unknown") : reason;
+  }
+
+  /** v1.3.16: the newest failed check record, or null when every stored check succeeded. */
+  public static Record newestFailure(List<Record> records) {
+    if (records == null) return null;
+    int n = 0;
+    for (Record r : records) {
+      if (r == null) continue;
+      if (n++ >= MAX_RECORDS) break;
+      if (!r.ok) return r;
+    }
+    return null;
+  }
+
+  /**
+   * v1.3.16 (PayCal v0.6.3 parity): the body of the unified [기록 요약] dialog — recent check
+   * success rate and newest check failure, then recent download statistics and newest download
+   * failure, in one screen. A missing side honestly says "없음" instead of being omitted.
+   */
+  public static String summaryDialogBody(
+      List<Record> checks, List<DownloadHistory.Record> downloads) {
+    StringBuilder sb = new StringBuilder();
+    String checkSummary = rateLine(checks);
+    String none = Lang.t("update_summary_none");
+    if (checkSummary.isEmpty()) {
+      sb.append(Lang.t("update_summary_check_empty"));
+    } else {
+      sb.append(Lang.f("update_summary_check_line", checkSummary));
+      Record fail = newestFailure(checks);
+      sb.append('\n')
+          .append(
+              Lang.f(
+                  "update_summary_check_fail",
+                  fail == null ? none : cleanLine(checkFailureSummary(fail))));
+    }
+    sb.append("\n\n");
+    String dlSummary = DownloadHistory.statsLine(downloads);
+    if (dlSummary.isEmpty()) {
+      sb.append(Lang.t("update_summary_dl_empty"));
+    } else {
+      sb.append(Lang.f("update_summary_dl_line", dlSummary));
+      String dlFail = DownloadHistory.newestFailureLabel(downloads);
+      sb.append('\n')
+          .append(Lang.f("update_summary_dl_fail", dlFail.isEmpty() ? none : cleanLine(dlFail)));
+    }
+    return sb.toString();
+  }
+
   // ---------------------------------------------------------------- v1.3.6 diagnostics report
 
   /**
@@ -799,6 +971,7 @@ public final class UpdateHistory {
         collapseLine,
         lastDownloadLine,
         null,
+        "",
         "");
   }
 
@@ -853,6 +1026,40 @@ public final class UpdateHistory {
       String collapseLine,
       List<String> downloadLines,
       String downloadStatsLine) {
+    return diagnostics(
+        appVersion,
+        lastLine,
+        latestLine,
+        apkSizeLine,
+        pendingLine,
+        installedFp,
+        historyLines,
+        filterStatsLine,
+        collapseLine,
+        downloadLines,
+        downloadStatsLine,
+        "");
+  }
+
+  /**
+   * v1.3.16 (PadCTS v1.3.18 parity): the same report with the per-outcome download counts line
+   * ({@code 성공 1 · 취소 1 · 실패 1 · 체크섬 불일치 ×1}, {@link DownloadHistory#countsLine(List)})
+   * added as its own labelled line right after the download statistics. An empty value adds
+   * nothing (identical to the 11-argument overload).
+   */
+  public static String diagnostics(
+      String appVersion,
+      String lastLine,
+      String latestLine,
+      String apkSizeLine,
+      String pendingLine,
+      String installedFp,
+      List<String> historyLines,
+      String filterStatsLine,
+      String collapseLine,
+      List<String> downloadLines,
+      String downloadStatsLine,
+      String downloadCountsLine) {
     return buildDiagnostics(
         appVersion,
         lastLine,
@@ -865,7 +1072,8 @@ public final class UpdateHistory {
         collapseLine,
         "",
         downloadLines,
-        downloadStatsLine);
+        downloadStatsLine,
+        downloadCountsLine);
   }
 
   private static String buildDiagnostics(
@@ -880,7 +1088,8 @@ public final class UpdateHistory {
       String collapseLine,
       String lastDownloadLine,
       List<String> downloadLines,
-      String downloadStatsLine) {
+      String downloadStatsLine,
+      String downloadCountsLine) {
     StringBuilder sb = new StringBuilder();
     sb.append(Lang.t("update_diag_title"));
     appendReportLine(sb, "update_diag_app", appVersion);
@@ -891,6 +1100,7 @@ public final class UpdateHistory {
     appendReportLine(sb, "update_diag_last_download", lastDownloadLine);
     appendDownloadLines(sb, downloadLines);
     appendReportLine(sb, "update_diag_dl_stats", downloadStatsLine);
+    appendReportLine(sb, "update_diag_dl_counts", downloadCountsLine);
     appendReportLine(sb, "update_diag_signer", installedFp);
     appendReportLine(sb, "update_diag_filter_stats", filterStatsLine);
     appendReportLine(sb, "update_diag_collapse", collapseLine);

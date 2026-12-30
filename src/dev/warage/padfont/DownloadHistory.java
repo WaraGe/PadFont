@@ -211,6 +211,189 @@ public final class DownloadHistory {
   }
 
   /**
+   * v1.3.16 (SmoothOS v0.5.7 · PadCTS v1.3.18 parity): the localized cause of a damaged .sha256
+   * asset whose detail token is {@code sha-asset:<cause>} ({@code len65} · {@code name} ·
+   * {@code two} · {@code empty} · {@code format}), or "" for any other detail. An unknown cause
+   * reads as the format error.
+   */
+  public static String shaAssetCause(String detail) {
+    String d = cleanDetail(detail).toLowerCase(Locale.ROOT);
+    if (!d.startsWith(AppUpdater.SHA_ASSET + ":")) return "";
+    String cause = d.substring(AppUpdater.SHA_ASSET.length() + 1).trim();
+    if (AppUpdater.ASSET_LEN65.equals(cause)) return Lang.t("update_dl_sha_asset_len65");
+    if (AppUpdater.ASSET_TWO.equals(cause)) return Lang.t("update_dl_sha_asset_two");
+    if (AppUpdater.ASSET_NAME.equals(cause)) return Lang.t("update_dl_sha_asset_name");
+    if (AppUpdater.ASSET_EMPTY.equals(cause)) return Lang.t("update_dl_sha_asset_empty");
+    return Lang.t("update_dl_sha_asset_format");
+  }
+
+  /**
+   * v1.3.16 (SmoothOS v0.5.7 · PadCTS v1.3.18 parity): {@code 체크섬 파일 손상 · 원인: 65자 해시} —
+   * the summary line of a damaged checksum file in the failure detail, separate from
+   * {@link #shaSummaryLine} and {@link #shaApiSummaryLine}. "" when the detail is not a sha-asset
+   * token.
+   */
+  public static String shaAssetSummaryLine(String detail) {
+    String cause = shaAssetCause(detail);
+    if (cause.isEmpty()) return "";
+    return Lang.f("update_dl_detail_sha_asset", cause);
+  }
+
+  /** v1.3.16 (PadGuard v0.3.9 parity): number of non-null download records (bounded by MAX_RECORDS). */
+  public static int validCount(List<Record> records) {
+    int n = 0;
+    if (records != null) {
+      for (Record r : records) {
+        if (r == null) continue;
+        if (++n >= MAX_RECORDS) break;
+      }
+    }
+    return n;
+  }
+
+  /**
+   * v1.3.16 (PadCTS v1.3.18 parity): the per-outcome counts of the stored download records —
+   * {@code 성공 1 · 취소 1 · 실패 1} plus each failure reason with its count in first-seen order
+   * ({@code · 체크섬 불일치 ×1, 저장 공간 부족 ×1}). Success is {@code ok}; canceled is
+   * {@code canceled}; every other result (space · sha · failed) counts as a failure. Empty list → "".
+   */
+  public static String countsLine(List<Record> records) {
+    if (records == null) return "";
+    int total = 0;
+    int ok = 0;
+    int canceled = 0;
+    int failed = 0;
+    Map<String, Integer> reasons = new java.util.LinkedHashMap<>();
+    for (Record r : records) {
+      if (r == null) continue;
+      if (total >= MAX_RECORDS) break;
+      total++;
+      if (RESULT_OK.equals(r.result)) {
+        ok++;
+      } else if ("canceled".equals(r.result)) {
+        canceled++;
+      } else {
+        failed++;
+        String why = failureReasonLabel(r);
+        if (!why.isEmpty()) {
+          Integer prev = reasons.get(why);
+          reasons.put(why, prev == null ? 1 : prev + 1);
+        }
+      }
+    }
+    if (total == 0) return "";
+    StringBuilder sb = new StringBuilder(Lang.f("update_dl_counts", ok, canceled, failed));
+    if (!reasons.isEmpty()) {
+      sb.append(" \u00b7 ");
+      boolean first = true;
+      for (Map.Entry<String, Integer> e : reasons.entrySet()) {
+        if (!first) sb.append(", ");
+        first = false;
+        sb.append(e.getKey()).append(" \u00d7").append(e.getValue());
+      }
+    }
+    return sb.toString();
+  }
+
+  /** Localized short label of one failed record's reason (space · checksum · digest · damaged asset · classified text). */
+  private static String failureReasonLabel(Record rec) {
+    if (rec == null) return "";
+    if ("space".equals(rec.result)) return Lang.t("update_dl_reason_space");
+    String why = UpdateHistory.reasonLabel(rec.detail);
+    if (why.isEmpty()) why = Lang.t("update_error_unknown");
+    return why;
+  }
+
+  /**
+   * v1.3.16 (PayCal v0.6.3 parity): the short label of the newest failed download record (failure
+   * only — ok and canceled rows are skipped), or "" when there is none.
+   */
+  public static String newestFailureLabel(List<Record> records) {
+    if (records == null) return "";
+    int n = 0;
+    for (Record r : records) {
+      if (r == null) continue;
+      if (n++ >= MAX_RECORDS) break;
+      if (RESULT_OK.equals(r.result) || "canceled".equals(r.result)) continue;
+      return failureReasonLabel(r);
+    }
+    return "";
+  }
+
+  // ---- v1.3.16: download-history filter chips (전체 N · 성공 N · 실패 N), PayCal v0.6.3 parity
+
+  /** v1.3.16: download-history filter key — all records. */
+  public static final String FILTER_ALL = "all";
+  /** v1.3.16: download-history filter key — successful ({@code ok}) downloads only. */
+  public static final String FILTER_OK = "ok";
+  /** v1.3.16: download-history filter key — failures and cancels only. */
+  public static final String FILTER_FAIL = "fail";
+  private static final String[] FILTER_KEYS = {FILTER_ALL, FILTER_OK, FILTER_FAIL};
+  /** v1.3.16 (PadGuard v0.3.9 parity): minimum records per history for the record-area compression. */
+  public static final int MIN_COMPRESS_RECORDS = 3;
+
+  /** v1.3.16: number of download filter chips (3 — 전체 · 성공 · 실패). */
+  public static int filterCount() {
+    return FILTER_KEYS.length;
+  }
+
+  /** v1.3.16: filter key at a chip index ("" out of range). */
+  public static String filterKeyAt(int index) {
+    return index < 0 || index >= FILTER_KEYS.length ? "" : FILTER_KEYS[index];
+  }
+
+  /** v1.3.16: accepts only a known filter key; null / unknown values fall back to 전체. */
+  public static String normalizeFilter(String raw) {
+    if (raw == null) return FILTER_ALL;
+    String v = raw.trim();
+    for (String k : FILTER_KEYS) if (k.equals(v)) return k;
+    return FILTER_ALL;
+  }
+
+  /** v1.3.16: localized filter chip name — 전체 · 성공 · 실패 (reuses the check-history labels). */
+  public static String filterLabel(String filter) {
+    String f = normalizeFilter(filter);
+    if (FILTER_OK.equals(f)) return Lang.t("update_hist_ok");
+    if (FILTER_FAIL.equals(f)) return Lang.t("update_hist_fail");
+    return Lang.t("update_filter_all");
+  }
+
+  /**
+   * v1.3.16 (PayCal v0.6.3 parity): the download records matching the filter in newest-first
+   * order — ok keeps successes, fail keeps failures and cancels, null records are skipped and at
+   * most {@link #MAX_RECORDS} stored records are considered.
+   */
+  public static List<Record> filter(List<Record> records, String filter) {
+    List<Record> out = new ArrayList<>();
+    if (records == null) return out;
+    String f = normalizeFilter(filter);
+    int n = 0;
+    for (Record r : records) {
+      if (r == null) continue;
+      if (n >= MAX_RECORDS) break;
+      String res = normalizeResult(r.result);
+      if (res.isEmpty()) continue;
+      n++;
+      boolean ok = RESULT_OK.equals(res);
+      if (FILTER_OK.equals(f) && !ok) continue;
+      if (FILTER_FAIL.equals(f) && ok) continue;
+      out.add(r);
+    }
+    return out;
+  }
+
+  /** v1.3.16: how many records match the filter (chip count). */
+  public static int countFilter(List<Record> records, String filter) {
+    return filter(records, filter).size();
+  }
+
+  /** v1.3.16: chip label with its count — {@code 전체 3} · {@code 성공 1} · {@code 실패 2}. */
+  public static String chipLabel(String filter, List<Record> records) {
+    String f = normalizeFilter(filter);
+    return filterLabel(f) + " " + countFilter(records, f);
+  }
+
+  /**
    * v1.3.15 (PayCal v0.6.1 parity): one line of the waiting update file —
    * {@code 받아 둔 업데이트 파일 · PadFont-1.3.15.apk · 0.62 MB · SHA-256 408e290bda55…}. The
    * decimal size (KB/MB/GB/TB) and the first-12-hex digest are omitted when unknown; "" when the
@@ -293,6 +476,11 @@ public final class DownloadHistory {
    */
   public static String nextAction(Record rec) {
     if (!isFailure(rec)) return "";
+    // v1.3.16 (SmoothOS v0.5.7 · PadCTS v1.3.18 parity): a damaged published checksum file
+    // gets its own next step, not the generic checksum-mismatch hint.
+    if ("update_reason_sha_asset".equals(UpdateHistory.failureReasonKey(rec.detail))) {
+      return Lang.t("update_dl_next_sha_asset");
+    }
     if ("space".equals(rec.result)) return Lang.t("update_dl_next_space");
     if ("sha".equals(rec.result)) return Lang.t("update_dl_next_verify");
     String key = UpdateHistory.failureReasonKey(rec.detail);
@@ -330,6 +518,9 @@ public final class DownloadHistory {
     } else if ("SHA-256 mismatch".equalsIgnoreCase(reason)
         || "SHA-256 verification failed".equalsIgnoreCase(reason)) {
       reason = Lang.t("update_reason_checksum_mismatch");
+    } else if (reason.toLowerCase(Locale.ROOT).startsWith(AppUpdater.SHA_ASSET + ":")) {
+      // v1.3.16: a damaged .sha256 asset token reads as its own sentence as well.
+      reason = Lang.t("update_sha_asset_failed");
     }
     sb.append("\n\n")
         .append(Lang.t("update_detail_reason"))
@@ -343,6 +534,9 @@ public final class DownloadHistory {
             ? shaApiSummaryLine(rec.shaExpected, rec.shaActual)
             : shaSummaryLine(rec.shaExpected, rec.shaActual);
     if (!shaShown.isEmpty()) sb.append("\n\n").append(shaShown);
+    // v1.3.16 (SmoothOS v0.5.7 · PadCTS v1.3.18 parity): a damaged checksum file names its cause.
+    String assetShown = shaAssetSummaryLine(rec.detail);
+    if (!assetShown.isEmpty()) sb.append("\n\n").append(assetShown);
     String next = nextAction(rec);
     if (!next.isEmpty()) {
       sb.append("\n\n").append(Lang.t("update_next_title")).append('\n').append(next);

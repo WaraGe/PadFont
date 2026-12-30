@@ -122,6 +122,13 @@ public final class MainActivity extends Activity {
   private static final String P_UPDATE_LAST_DL_DETAIL = "update_last_download_detail";
   /** v1.3.12: the recent three download outcomes (DownloadHistory JSON, newest first). */
   private static final String P_UPDATE_DOWNLOAD_HISTORY = "update_download_history";
+  /**
+   * v1.3.16 (PadGuard v0.3.9 · PadCTS v1.3.18 parity): ui pref holding whether the compressed
+   * record area (check + download history, both 3+ records) is expanded.
+   */
+  private static final String P_UPDATE_RECORDS_OPEN = "update_records_open";
+  /** v1.3.16: 전체/성공/실패 filter chip of the download history (ui prefs, cleared with the history). */
+  private static final String P_UPDATE_DL_FILTER = "update_download_history_filter";
   /** v1.3.9: the thread running the in-flight update download; [다운로드 취소] interrupts it. */
   private static volatile Thread UPDATE_DOWNLOAD_THREAD;
   /**
@@ -168,6 +175,23 @@ public final class MainActivity extends Activity {
 
   private static volatile DownloadProgress downloadProgress =
       new DownloadProgress(0L, -1L, 0, 0);
+  /**
+   * v1.3.16 (PayCal v0.6.2 · PadCTS v1.3.18 parity): monotonic start of the current transfer for
+   * the remaining-time estimate. Reset when a download starts and whenever progress restarts from
+   * 0 (retry), so the retry pause is never counted as transfer time.
+   */
+  private static volatile long downloadStartedNanos = 0L;
+  /**
+   * v1.3.16 audit (PadCTS v1.3.18 parity): serialises starting a download (UPDATE_DOWNLOAD.begin)
+   * against [파일 지우기], so deleting the waiting file can never race a new download's first step.
+   */
+  private static final Object UPDATE_DOWNLOAD_LOCK = new Object();
+  /**
+   * v1.3.16 (PayCal v0.6.3 · SmoothOS v0.5.7 parity): SHA-256 digest cache of the waiting APK —
+   * re-rendering the card or returning from the install-permission screen does not hash the whole
+   * file again while path · size · modified time stay the same.
+   */
+  private static final AppUpdater.DigestCache pendingDigestCache = new AppUpdater.DigestCache();
   private static final long UPDATE_INTERVAL_MS = 24L * 60L * 60L * 1000L;
 
   private final RootRunner root = new RootRunner();
@@ -544,7 +568,7 @@ public final class MainActivity extends Activity {
       pendingInstall = null;
       savePendingInstall(null);
       refreshPendingSummary();
-      if (apk.isFile()) {
+      if (isPendingRegularFile(apk)) {
         beginInstall(apk);
       } else {
         updateMessage = Lang.t("update_cache_missing");
@@ -2146,11 +2170,40 @@ public final class MainActivity extends Activity {
     // (전체 5 · 성공 3 · 실패 2) and each line's elapsed ms.
     final SharedPreferences uiPrefs = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
     java.util.List<UpdateHistory.Record> checkHistory = checkHistory();
+    java.util.List<DownloadHistory.Record> downloadHistory = downloadHistory();
+    // v1.3.16 (PadGuard v0.3.9 · PadCTS v1.3.18 parity): record-area compression — when BOTH the
+    // check history and the download history hold 3+ records the two blocks fold into one summary
+    // line and a [기록 펼치기] toggle so the update card stays short at 360 dp / 600 dp. The open
+    // state lives in the ui prefs (update_records_open) and is dropped once a side falls below 3.
+    final boolean recordsCompressible =
+        UpdateHistory.recordsCompressible(checkHistory, downloadHistory);
+    if (!recordsCompressible && uiPrefs.contains(P_UPDATE_RECORDS_OPEN)) {
+      uiPrefs.edit().remove(P_UPDATE_RECORDS_OPEN).apply();
+    }
+    final boolean recordsExpanded =
+        recordsCompressible && safeBoolPref(uiPrefs, P_UPDATE_RECORDS_OPEN, false);
+    final boolean recordsCompressed = recordsCompressible && !recordsExpanded;
+    if (recordsCompressed) {
+      String recordsSummary = UpdateHistory.recordsSummary(checkHistory, downloadHistory);
+      if (!recordsSummary.isEmpty()) Views.caption(body, recordsSummary);
+      Button recordsToggle =
+          Views.button(
+              Views.actions(body),
+              UpdateHistory.recordsToggleLabel(false),
+              () -> {
+                uiPrefs.edit().putBoolean(P_UPDATE_RECORDS_OPEN, true).apply();
+                if (Tabs.SETTINGS.equals(tab)) render();
+              });
+      recordsToggle.setContentDescription(
+          UpdateHistory.recordsToggleA11y(checkHistory, downloadHistory, false));
+    }
     // v1.3.10 audit: an empty history no longer deletes the remembered filter chip — a restored
     // screen-state backup (update_check_history_filter) must survive on a fresh install until the
     // first check fills the history, and [기록 비우기] still clears the filter explicitly.
     // No chips are drawn while the history is empty (the block below is skipped).
-    if (!checkHistory.isEmpty()) {
+    // v1.3.16: while the record area is compressed (both histories 3+), the summary + toggle
+    // replace both blocks.
+    if (!recordsCompressed && !checkHistory.isEmpty()) {
       Views.caption(body, Lang.f("update_history_title", checkHistory.size()));
       // v1.3.9: recent success rate (최근 5건 중 성공 3건 (60%)) — always over the whole history.
       String historyRate = UpdateHistory.rateLine(checkHistory);
@@ -2214,13 +2267,14 @@ public final class MainActivity extends Activity {
     // reason) with their own [기록 비우기] — independent of the check history, so they stay visible
     // when the last check failed or the check history was cleared. The same lines go into the
     // diagnostics report.
-    java.util.List<DownloadHistory.Record> downloadHistory = downloadHistory();
-    if (!downloadHistory.isEmpty()) {
+    if (!recordsCompressed && !downloadHistory.isEmpty()) {
       // v1.3.15 (PayCal v0.6.1 · PadCTS v1.3.17 parity): the waiting APK's name, decimal size
       // and SHA-256 prefix are shown in the download detail dialog, and a success row becomes
       // tappable while its verified file is still waiting on disk.
       final String dlPending =
-          pendingInstall != null && pendingInstall.isFile() ? pendingInstall.getName() : "";
+          pendingInstall != null && AppUpdater.isRegularNoFollow(pendingInstall)
+              ? pendingInstall.getName()
+              : "";
       final long dlPendingSize = dlPending.isEmpty() ? 0L : pendingApkSizeBytes(dlPending);
       final String dlPendingSha = dlPending.isEmpty() ? "" : pendingApkSha;
       final boolean dlHasPending = !dlPending.isEmpty();
@@ -2229,7 +2283,47 @@ public final class MainActivity extends Activity {
       // history title — 최근 3건 중 성공 1건 (33%) · 평균 189 ms.
       String dlStats = DownloadHistory.statsLine(downloadHistory);
       if (!dlStats.isEmpty()) Views.caption(body, dlStats);
-      for (DownloadHistory.Record dlRec : downloadHistory) {
+      // v1.3.16 (PadCTS v1.3.18 parity): per-outcome counts — 성공 1 · 취소 1 · 실패 1 · 체크섬 파일 손상 ×1.
+      String dlCounts = DownloadHistory.countsLine(downloadHistory);
+      if (!dlCounts.isEmpty()) Views.caption(body, dlCounts);
+      // v1.3.16 (PayCal v0.6.3 parity): 전체/성공/실패 download-history filter chips with counts.
+      final String currentDlFilter =
+          DownloadHistory.normalizeFilter(safeStringPref(uiPrefs, P_UPDATE_DL_FILTER, ""));
+      ViewGroup dlFilterRow = Views.chipFlow(this);
+      for (int i = 0; i < DownloadHistory.filterCount(); i++) {
+        final String f = DownloadHistory.filterKeyAt(i);
+        dlFilterRow.addView(
+            Views.filterChip(
+                this,
+                DownloadHistory.chipLabel(f, downloadHistory),
+                f.equals(currentDlFilter),
+                () -> {
+                  if (f.equals(
+                      DownloadHistory.normalizeFilter(
+                          safeStringPref(uiPrefs, P_UPDATE_DL_FILTER, "")))) return;
+                  uiPrefs.edit().putString(P_UPDATE_DL_FILTER, f).apply();
+                  if (Tabs.SETTINGS.equals(tab)) render();
+                }));
+      }
+      LinearLayout.LayoutParams dlFilterParams = new LinearLayout.LayoutParams(-1, -2);
+      dlFilterParams.setMargins(0, Views.dp(this, UiSpec.GROUP_GAP), 0, 0);
+      body.addView(dlFilterRow, dlFilterParams);
+      java.util.List<DownloadHistory.Record> shownDownloads =
+          DownloadHistory.filter(downloadHistory, currentDlFilter);
+      if (!DownloadHistory.FILTER_ALL.equals(currentDlFilter)) {
+        Views.caption(
+            body,
+            Lang.f(
+                "update_dl_filter_title",
+                DownloadHistory.filterLabel(currentDlFilter),
+                shownDownloads.size(),
+                downloadHistory.size()));
+      }
+      if (shownDownloads.isEmpty()) {
+        Views.caption(
+            body, Lang.f("update_dl_filter_empty", DownloadHistory.filterLabel(currentDlFilter)));
+      }
+      for (DownloadHistory.Record dlRec : shownDownloads) {
         final String dlTime = formatHistoryTime(dlRec.atMs);
         // v1.3.15 audit (PadGuard v0.3.8 parity): a record with no readable time produces no
         // line — skip it instead of drawing an empty bullet row.
@@ -2262,11 +2356,33 @@ public final class MainActivity extends Activity {
       clearDownloads.setContentDescription(
           Lang.f("update_dl_history_clear_a11y", downloadHistory.size()));
     }
+    if (recordsCompressible && recordsExpanded) {
+      // v1.3.16: the expanded record area folds back into the one-line summary.
+      Button recordsCollapse =
+          Views.button(
+              Views.actions(body),
+              UpdateHistory.recordsToggleLabel(true),
+              () -> {
+                uiPrefs.edit().putBoolean(P_UPDATE_RECORDS_OPEN, false).apply();
+                if (Tabs.SETTINGS.equals(tab)) render();
+              });
+      recordsCollapse.setContentDescription(
+          UpdateHistory.recordsToggleA11y(checkHistory, downloadHistory, true));
+    }
     // v1.3.6: [진단 복사] (honest success/failure toast) and [진단 공유] (ACTION_SEND, no new
     // permission; clipboard fallback when no share sheet opens) use the same report text.
     // v1.3.6 budget: a 600 dp 2-up row left 208 dp of text per button and the Russian/Thai
-    // labels ("Поделиться диагностикой" 241 dp, "คัดลอกการวินิจฉัย" 224 dp at 1.15×) wrapped, so
-    // the buttons use the full-width column (same rule as the v1.3.4 guide links).
+    // labels ("Поделиться диагностикой" 241 dp, "копировать диагностику" 224 dp at 1.15×) wrapped,
+    // so the buttons use the full-width column (same rule as the v1.3.4 guide links).
+    // v1.3.16: drawn outside the record-area compression gate so diagnostics stay reachable
+    // while the two record blocks are folded into the summary line. [기록 요약] opens the unified
+    // check + download summary dialog with [복사] · [공유].
+    if (!checkHistory.isEmpty() || !downloadHistory.isEmpty()) {
+      Button summaryBtn =
+          Views.button(
+              Views.actions(body), Lang.t("update_summary_btn"), this::showUpdateSummaryDialog);
+      summaryBtn.setContentDescription(Lang.t("update_summary_btn_a11y"));
+    }
     LinearLayout diagColumn = Views.buttonColumn(body);
     Button diagCopy =
         Views.button(diagColumn, Lang.t("update_diag_copy_btn"), this::copyUpdateDiagnostics);
@@ -2324,7 +2440,7 @@ public final class MainActivity extends Activity {
     final SharedPreferences shaPrefs = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
     boolean hasVerifiedPending =
         pendingInstall != null
-            && pendingInstall.isFile()
+            && isPendingRegularFile(pendingInstall)
             && AppUpdater.isSha256Hex(pendingApkSha);
     if (!hasVerifiedPending) {
       clearShaToggle(shaPrefs);
@@ -2334,7 +2450,7 @@ public final class MainActivity extends Activity {
 
     // v1.2.9: pending-APK install summary — the verified file's SHA-256 (short) and whether its
     // signing certificate matches the installed app.
-    if (pendingInstall != null && pendingInstall.isFile()) {
+    if (pendingInstall != null && isPendingRegularFile(pendingInstall)) {
       Views.caption(body, Lang.f("update_pending_apk", pendingInstall.getName()));
       // v1.3.3: manifest metadata of the verified pending APK (version, version code, minSdk,
       // decimal size) read off the UI thread; the plain size caption is the fallback when the
@@ -2376,7 +2492,7 @@ public final class MainActivity extends Activity {
       // and clears the pending prefs.
       LinearLayout delPendingRow = Views.actions(body);
       Button deletePendingBtn =
-          Views.button(delPendingRow, Lang.t("update_dl_delete_btn"), this::deletePendingApkNow);
+          Views.button(delPendingRow, Lang.t("update_dl_delete_btn"), this::confirmDeletePendingApk);
       deletePendingBtn.setContentDescription(Lang.t("update_dl_delete_a11y"));
     } else if (pendingRelease != null && pendingRelease.apkSize > 0L) {
       // v1.3.1: the release API reports the APK size — shown in decimal KB/MB before download.
@@ -2454,7 +2570,9 @@ public final class MainActivity extends Activity {
    * Fields the platform could not parse stay 0 / "" instead of being guessed.
    */
   private PendingMeta pendingMeta(File apk) {
-    if (apk == null || !apk.isFile()) return null;
+    // v1.3.16 audit: PackageManager never sees a link, directory or special file — a regular
+    // file only (NOFOLLOW attribute check).
+    if (apk == null || AppUpdater.isSymlink(apk) || !AppUpdater.isRegularNoFollow(apk)) return null;
     long size = apk.length();
     int minSdk = 0;
     long code = 0L;
@@ -2499,11 +2617,15 @@ public final class MainActivity extends Activity {
    */
   private void refreshPendingSummary() {
     final File apk = pendingInstall;
-    if (apk == null || !apk.isFile()) {
+    // v1.3.16 audit (PadCTS v1.3.18 parity): a symbolic link, directory or special file named
+    // like the waiting APK is never hashed for the summary.
+    if (apk == null || AppUpdater.isSymlink(apk) || !AppUpdater.isRegularNoFollow(apk)) {
       pendingApkSha = "";
       pendingApkSignerFp = "";
       pendingApkSigner = AppUpdater.SIGNER_UNKNOWN;
       pendingApkMeta = null;
+      // v1.3.16: no waiting APK — drop the cached digest too.
+      pendingDigestCache.clear();
       // v1.3.4 audit + v1.3.5: no pending APK means no full-SHA toggle — drop its remembered
       // open state and APK marker.
       clearShaToggle(getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE));
@@ -2511,13 +2633,10 @@ public final class MainActivity extends Activity {
     }
     worker.submit(
         () -> {
-          String sha = "";
-          try {
-            sha = AppUpdater.sha256Hex(apk);
-          } catch (Exception ignored) {
-          }
-          // v1.3.3 audit: only a strict 64-hex digest is accepted as the verified pending SHA.
-          final String fSha = AppUpdater.isSha256Hex(sha) ? sha.toLowerCase(Locale.ROOT) : "";
+          // v1.3.16 (PayCal v0.6.3 · SmoothOS v0.5.7 parity): the digest cache reuses the previous
+          // SHA-256 while path · byte size · modified time are unchanged — no re-hash per render.
+          // It never follows a symbolic link and accepts only a strict 64-hex digest.
+          final String fSha = pendingDigestCache.digest(apk);
           final int signer = signerStateFor(apk);
           final String signerFp = archiveSignerFingerprint(apk);
           // v1.3.3: manifest metadata is parsed here on the worker thread (never on the UI
@@ -2685,6 +2804,9 @@ public final class MainActivity extends Activity {
             .remove(P_UPDATE_LAST_DL_RESULT)
             .remove(P_UPDATE_LAST_DL_FILE)
             .remove(P_UPDATE_LAST_DL_DETAIL)
+            // v1.3.16 audit (PayCal v0.6.3 parity): the download filter chip belongs to the
+            // records — clearing them resets the filter to 전체 as well.
+            .remove(P_UPDATE_DL_FILTER)
             .apply();
       } catch (RuntimeException ignored) {
       }
@@ -2752,6 +2874,9 @@ public final class MainActivity extends Activity {
     body.setTextSize(Views.CAPTION + 1);
     body.setTextColor(ink(R.color.op_text_secondary));
     body.setLineSpacing(0, 1.18f);
+    // v1.3.16 (PadCTS v1.3.18 parity): the detail body can be partially selected and copied
+    // from the text; the [복사] button still copies the whole body.
+    body.setTextIsSelectable(true);
     body.setPadding(0, Views.dp(this, UiSpec.GROUP_GAP), 0, Views.dp(this, UiSpec.GROUP_GAP));
     // v1.3.14: the long reason (200 chars at 1.15×) scrolls inside a height-capped ScrollView so
     // the [복사] / [닫기] / [다시 다운로드] buttons stay reachable on a 360 dp screen.
@@ -2791,15 +2916,26 @@ public final class MainActivity extends Activity {
               startRedownload();
             });
       }
+      if (!pending.isEmpty()) {
+        // v1.3.16 (PadCTS v1.3.18 parity): a failed record with a waiting file can clean it up
+        // from its own detail dialog too — always after the confirmation dialog.
+        Views.button(
+            buttons,
+            Lang.t("update_dl_delete_btn"),
+            () -> {
+              if (holder[0] != null) holder[0].dismiss();
+              confirmDeletePendingApk();
+            });
+      }
     } else if (!pending.isEmpty()) {
       // v1.3.15 (PayCal v0.6.1 · PadCTS v1.3.17 parity): success + waiting APK — [복사] · [닫기]
-      // · [파일 지우기] stacked in one column.
+      // · [파일 지우기] stacked in one column. v1.3.16: asks first with the file summary.
       Views.primaryButton(
           buttons,
           Lang.t("update_dl_delete_btn"),
           () -> {
             if (holder[0] != null) holder[0].dismiss();
-            deletePendingApkNow();
+            confirmDeletePendingApk();
           });
     }
     AlertDialog dialog = new AlertDialog.Builder(this).setView(box).create();
@@ -2817,11 +2953,20 @@ public final class MainActivity extends Activity {
    * v1.3.15 (PayCal v0.6.1 parity): byte size of the waiting APK file (0 when the file is
    * missing, the name is not a safe update name, or it is a symbolic link).
    */
+  /**
+   * v1.3.16 audit (PadCTS v1.3.18 parity): true only for a regular waiting-APK file that is not a
+   * symbolic link — the meta, signer, hash, summary and installer paths never follow a link.
+   */
+  private static boolean isPendingRegularFile(File f) {
+    return f != null && !AppUpdater.isSymlink(f) && AppUpdater.isRegularNoFollow(f);
+  }
+
   private long pendingApkSizeBytes(String fileName) {
     if (fileName == null || !AppUpdater.safeApkName(fileName)) return 0L;
     try {
       File f = new File(new File(getCacheDir(), "updates"), fileName);
-      if (AppUpdater.isSymlink(f) || !f.isFile()) return 0L;
+      // v1.3.16 audit: NOFOLLOW regular-file check (link · directory · special file read as 0).
+      if (AppUpdater.isSymlink(f) || !AppUpdater.isRegularNoFollow(f)) return 0L;
       return Math.max(0L, f.length());
     } catch (RuntimeException e) {
       return 0L;
@@ -2829,18 +2974,62 @@ public final class MainActivity extends Activity {
   }
 
   /**
-   * v1.3.15 (PayCal v0.6.1 · PadCTS v1.3.17 parity): [파일 지우기] from the waiting-APK card
-   * section or a success detail dialog — refuses while a download runs, then deletes the verified
-   * file (a symbolic link as the link only) and clears the pending prefs, with an honest toast
-   * and a re-render.
+   * v1.3.16 (PadCTS v1.3.18 parity): [파일 지우기] asks first — the confirmation repeats the
+   * waiting file's name, decimal size and SHA-256 prefix (the same pending summary as the card)
+   * so a wrong tap can never delete the verified update file. A running download is refused
+   * before any dialog.
    */
-  private void deletePendingApkNow() {
+  private void confirmDeletePendingApk() {
     if (isDestroyed() || isFinishing()) return;
     if (updateDownloading || UPDATE_DOWNLOAD.isBusy()) {
       Toast.makeText(this, Lang.t("update_dl_delete_busy_toast"), Toast.LENGTH_SHORT).show();
       return;
     }
-    boolean deleted = deletePendingApk();
+    String pending = "";
+    try {
+      SharedPreferences p = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
+      pending = safeStringPref(p, P_UPDATE_PENDING, "");
+      if (!AppUpdater.safeApkName(pending) && pendingInstall != null
+          && AppUpdater.isRegularNoFollow(pendingInstall)) {
+        pending = pendingInstall.getName();
+      }
+    } catch (RuntimeException ignored) {
+    }
+    // v1.3.16 audit: nothing waiting on disk (pref only, or a zero-byte entry) — clear the stale
+    // pending record directly instead of showing a confirmation for a file that is not there.
+    if (pending.isEmpty() || pendingApkSizeBytes(pending) <= 0L) {
+      deletePendingApkNow();
+      return;
+    }
+    String summary =
+        DownloadHistory.pendingSummary(pending, pendingApkSizeBytes(pending), pendingApkSha);
+    new AlertDialog.Builder(this)
+        .setTitle(Lang.t("update_dl_delete_title"))
+        .setMessage(Lang.f("update_dl_delete_body", summary))
+        .setNegativeButton(Lang.t("update_history_clear_negative"), null)
+        .setPositiveButton(
+            Lang.t("update_dl_delete_confirm"), (d, w) -> deletePendingApkNow())
+        .show();
+  }
+
+  /**
+   * v1.3.15 (PayCal v0.6.1 · PadCTS v1.3.17 parity): [파일 지우기] after the v1.3.16 confirmation —
+   * refuses while a download runs, then deletes the verified file (a symbolic link as the link
+   * only) and clears the pending prefs, with an honest toast and a re-render.
+   */
+  private void deletePendingApkNow() {
+    if (isDestroyed() || isFinishing()) return;
+    final boolean deleted;
+    // v1.3.16 audit (PadCTS v1.3.18 parity): the busy check and the deletion share
+    // UPDATE_DOWNLOAD_LOCK with UPDATE_DOWNLOAD.begin(), so a download starting at the same
+    // moment can never end up without its file or a stale busy state.
+    synchronized (UPDATE_DOWNLOAD_LOCK) {
+      if (updateDownloading || UPDATE_DOWNLOAD.isBusy()) {
+        Toast.makeText(this, Lang.t("update_dl_delete_busy_toast"), Toast.LENGTH_SHORT).show();
+        return;
+      }
+      deleted = deletePendingApk();
+    }
     Toast.makeText(
             this,
             Lang.t(deleted ? "update_dl_deleted_toast" : "update_dl_delete_failed_toast"),
@@ -2866,6 +3055,7 @@ public final class MainActivity extends Activity {
       boolean gone = AppUpdater.deletePendingUpdateFile(dir, name);
       p.edit().remove(P_UPDATE_PENDING).apply();
       pendingInstall = null;
+      pendingDigestCache.clear();
       refreshPendingSummary();
       clearShaToggle(p);
       try {
@@ -2933,7 +3123,7 @@ public final class MainActivity extends Activity {
     }
     long apkSize = 0L;
     String pendingLine = "";
-    if (pendingInstall != null && pendingInstall.isFile()) {
+    if (pendingInstall != null && isPendingRegularFile(pendingInstall)) {
       apkSize = pendingInstall.length();
       pendingLine = pendingInstall.getName();
     } else if (pendingRelease != null && pendingRelease.apkSize > 0L) {
@@ -2965,6 +3155,9 @@ public final class MainActivity extends Activity {
     // v1.3.14 (PadCTS v1.3.16 parity): the one-line download statistics go into the report too —
     // 최근 3건 중 성공 1건 (33%) · 평균 189 ms.
     String dlStats = DownloadHistory.statsLine(dlHistory);
+    // v1.3.16 (PadCTS v1.3.18 parity): per-outcome counts and failure reason counts go into
+    // the report too — 성공 1 · 취소 1 · 실패 1 · 체크섬 파일 손상 ×1.
+    String dlCounts = DownloadHistory.countsLine(dlHistory);
     return UpdateHistory.diagnostics(
         versionLabel(),
         lastLine,
@@ -2976,7 +3169,8 @@ public final class MainActivity extends Activity {
         filterStats,
         collapseLine,
         downloadLines,
-        dlStats);
+        dlStats,
+        dlCounts);
   }
 
   /** v1.3.6: honest toast — the success sentence only when the clipboard really took the text. */
@@ -3025,6 +3219,88 @@ public final class MainActivity extends Activity {
       startActivity(Intent.createChooser(send, Lang.t("update_diag_share_chooser")));
     } catch (RuntimeException e) {
       boolean copied = copyToClipboard(report);
+      Toast.makeText(this, UpdateHistory.shareFallbackMessage(copied), Toast.LENGTH_LONG).show();
+    }
+  }
+
+  /**
+   * v1.3.16 (PayCal v0.6.3 parity): [기록 요약] — check and download records in one dialog with
+   * the recent success rate, average ms and the newest failure of each side, and [복사] · [공유] ·
+   * [닫기] in one stacked column. The body is selectable as well.
+   */
+  private void showUpdateSummaryDialog() {
+    if (isDestroyed() || isFinishing()) return;
+    final String bodyText = UpdateHistory.summaryDialogBody(checkHistory(), downloadHistory());
+    if (bodyText.isEmpty()) return;
+    LinearLayout box = new LinearLayout(this);
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setBackground(LiquidGlassDrawable.dialog(this));
+    int pad = Views.dp(this, UiSpec.DIALOG_PADDING);
+    box.setPadding(pad, pad, pad, Views.dp(this, UiSpec.TWO));
+    Views.title(box, UpdateHistory.summaryDialogTitle());
+    TextView body = new TextView(this);
+    body.setText(bodyText);
+    body.setTextSize(Views.CAPTION + 1);
+    body.setTextColor(ink(R.color.op_text_secondary));
+    body.setLineSpacing(0, 1.18f);
+    body.setTextIsSelectable(true);
+    body.setPadding(0, Views.dp(this, UiSpec.GROUP_GAP), 0, Views.dp(this, UiSpec.GROUP_GAP));
+    box.addView(
+        Views.cappedScroll(
+            this,
+            body,
+            Math.min(
+                Views.dp(this, 420),
+                (int) (getResources().getDisplayMetrics().heightPixels * 0.5f))));
+    final AlertDialog[] holder = new AlertDialog[1];
+    LinearLayout buttons = Views.buttonColumn(box);
+    Views.button(
+        buttons,
+        Lang.t("update_dl_detail_copy_btn"),
+        () -> {
+          if (holder[0] != null) holder[0].dismiss();
+          boolean copied = copyToClipboard(bodyText);
+          Toast.makeText(
+                  MainActivity.this,
+                  Lang.t(copied ? "update_summary_copied_toast" : "copy_failed_toast"),
+                  Toast.LENGTH_SHORT)
+              .show();
+        });
+    Views.button(
+        buttons,
+        Lang.t("update_share_btn"),
+        () -> {
+          if (holder[0] != null) holder[0].dismiss();
+          shareUpdateSummary(bodyText);
+        });
+    Views.button(
+        buttons,
+        Lang.t("update_detail_close"),
+        () -> {
+          if (holder[0] != null) holder[0].dismiss();
+        });
+    AlertDialog dialog = new AlertDialog.Builder(this).setView(box).create();
+    holder[0] = dialog;
+    dialog.show();
+    Window w = dialog.getWindow();
+    if (w != null) {
+      w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0x00000000));
+      int width = (int) (getResources().getDisplayMetrics().widthPixels * 0.9f);
+      w.setLayout(Math.min(width, Views.dp(this, 520)), ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+  }
+
+  /** v1.3.16: shares the [기록 요약] body (ACTION_SEND, clipboard fallback when no share sheet opens). */
+  private void shareUpdateSummary(String summary) {
+    if (summary == null || summary.isEmpty()) return;
+    Intent send = new Intent(Intent.ACTION_SEND);
+    send.setType("text/plain");
+    send.putExtra(Intent.EXTRA_SUBJECT, UpdateHistory.summaryShareSubject(versionLabel()));
+    send.putExtra(Intent.EXTRA_TEXT, summary);
+    try {
+      startActivity(Intent.createChooser(send, Lang.t("update_summary_share_chooser")));
+    } catch (RuntimeException e) {
+      boolean copied = copyToClipboard(summary);
       Toast.makeText(this, UpdateHistory.shareFallbackMessage(copied), Toast.LENGTH_LONG).show();
     }
   }
@@ -4771,7 +5047,8 @@ public final class MainActivity extends Activity {
     if (pendingName != null && AppUpdater.safeApkName(pendingName)) {
       File f = new File(new File(getCacheDir(), "updates"), pendingName);
       // v1.3.15: a planted symbolic link is never treated as the waiting update file.
-      if (f.isFile() && !AppUpdater.isSymlink(f)) pendingInstall = f;
+      // v1.3.16 audit: NOFOLLOW regular-file check closes the directory/special-file hole.
+      if (!AppUpdater.isSymlink(f) && AppUpdater.isRegularNoFollow(f)) pendingInstall = f;
     }
     // v1.3.4 audit + v1.3.5 (PadCTS v1.3.6 cross-patch): pref hygiene — the remembered
     // notes-expanded state belongs to one newer release only; a new release, or no newer release
@@ -5190,7 +5467,7 @@ public final class MainActivity extends Activity {
     // v1.3.5: the full-SHA toggle and its APK marker belong to one pending APK file.
     boolean hasVerifiedPending =
         pendingInstall != null
-            && pendingInstall.isFile()
+            && isPendingRegularFile(pendingInstall)
             && AppUpdater.isSha256Hex(pendingApkSha);
     if (!hasVerifiedPending) {
       clearShaToggle(uiPrefs);
@@ -5198,7 +5475,7 @@ public final class MainActivity extends Activity {
       syncShaApk(uiPrefs, pendingInstall.getName());
     }
     // v1.3.3: pending verified APK — metadata summary, short/full SHA-256 toggle and signer key.
-    if (pendingInstall != null && pendingInstall.isFile()) {
+    if (pendingInstall != null && isPendingRegularFile(pendingInstall)) {
       if (pendingApkMeta != null) {
         Views.caption(box, pendingMetaCaption(pendingApkMeta));
       } else {
@@ -5361,7 +5638,13 @@ public final class MainActivity extends Activity {
       if (Tabs.SETTINGS.equals(tab)) render();
       return;
     }
-    if (!UPDATE_DOWNLOAD.begin(updateDelivery())) {
+    // v1.3.16 audit (PadCTS v1.3.18 parity): begin() and [파일 지우기] share UPDATE_DOWNLOAD_LOCK so
+    // deleting the waiting file can never race the first step of a new download.
+    final boolean begun;
+    synchronized (UPDATE_DOWNLOAD_LOCK) {
+      begun = UPDATE_DOWNLOAD.begin(updateDelivery());
+    }
+    if (!begun) {
       // Another screen instance already started this download: take its result over.
       updateDownloading = true;
       String live = downloadProgressText();
@@ -5436,7 +5719,8 @@ public final class MainActivity extends Activity {
               } catch (IOException ignored) {
               }
             }
-            String assetSha = AppUpdater.parseSha256File(shaText);
+            AppUpdater.ShaAsset parsedSha = AppUpdater.parseSha256Asset(shaText);
+            String assetSha = parsedSha.digest;
             if (assetSha != null && digest != null && !assetSha.equals(digest)) {
               // v1.3.15 (SmoothOS v0.5.6 · PadCTS v1.3.17 parity): the API digest and the
               // published .sha256 asset disagreeing is its own failure (digest-disagree) with
@@ -5444,6 +5728,12 @@ public final class MainActivity extends Activity {
               shaWant = digest;
               shaGot = assetSha;
               throw new IOException("digest-disagree");
+            }
+            if (digest == null && shaText != null && !parsedSha.ok() && !parsedSha.cause.isEmpty()) {
+              // v1.3.16 (SmoothOS v0.5.7 · PadCTS v1.3.18 parity): the API digest is absent and the
+              // published .sha256 asset itself is damaged — keep its cause (len65 · name · two ·
+              // empty · format) in the token sha-asset:<cause>, separate from a file hash mismatch.
+              throw new IOException(AppUpdater.SHA_ASSET + ":" + parsedSha.cause);
             }
             String expected = AppUpdater.reconcileSha(digest, shaText);
             if (expected == null) throw new IOException(Lang.t("update_no_asset"));
@@ -5505,6 +5795,8 @@ public final class MainActivity extends Activity {
               message = Lang.t("update_install_ready");
               resultCode = "ok";
               ok = true;
+              // v1.3.16: a newly saved waiting APK invalidates the cached digest.
+              pendingDigestCache.clear();
             }
           } catch (Throwable t) {
             final String msg = t.getMessage() == null ? t.toString() : t.getMessage();
@@ -5526,6 +5818,12 @@ public final class MainActivity extends Activity {
               message = Lang.t("update_digest_failed");
               resultCode = "sha";
               detail = "digest-disagree";
+            } else if (msg.startsWith(AppUpdater.SHA_ASSET + ":")) {
+              // v1.3.16 (SmoothOS v0.5.7 · PadCTS v1.3.18 parity): the published checksum file
+              // itself is damaged — its own sentence and a separate label in the history.
+              message = Lang.t("update_sha_asset_failed");
+              resultCode = "sha";
+              detail = msg;
             } else {
               message = Lang.f("update_download_failed", msg);
               resultCode = "failed";
@@ -5773,6 +6071,8 @@ public final class MainActivity extends Activity {
   /** v1.3.11: clears the progress snapshot (a new download starts from 0 of unknown size). */
   private static void resetDownloadProgress() {
     downloadProgress = new DownloadProgress(0L, -1L, 0, 0);
+    // v1.3.16: the remaining-time clock starts with the new transfer.
+    downloadStartedNanos = System.nanoTime();
   }
 
   /** v1.3.11: records the bytes received so far; keeps the current retry counters. */
@@ -5780,6 +6080,8 @@ public final class MainActivity extends Activity {
     DownloadProgress p = downloadProgress;
     long d = Math.max(0L, done);
     long t = total > 0L ? total : -1L;
+    // v1.3.16: a progress restart (first bytes of a try, retry reset) restarts the ETA clock.
+    if (d <= 0L) downloadStartedNanos = System.nanoTime();
     downloadProgress = new DownloadProgress(d, t, p.retry, p.retryMax);
   }
 
@@ -5799,15 +6101,19 @@ public final class MainActivity extends Activity {
     // (a re-render or a late progress callback must not bring the percentage back).
     if (updateDownloadCanceling) return Lang.t("update_download_canceling");
     DownloadProgress p = downloadProgress;
-    String body;
-    if (UpdateProgress.isDeterminate(p.total)) {
-      body = Lang.f("update_download_progress", UpdateProgress.format(p.done, p.total));
-    } else {
-      // v1.3.15 (SmoothOS v0.5.6 · PadCTS v1.3.17 parity): a chunked response (no Content-Length)
-      // never shows an invented 0% — the line always names the decimal size received so far
-      // (0 B at the start).
-      body = Lang.f("update_download_progress", UpdateProgress.size(Math.max(0L, p.done)));
+    // v1.3.16 (PayCal v0.6.2 · PadCTS v1.3.18 parity): the ETA clock only runs for the current
+    // try — a retry drops the estimate. With a known total past one second the average-speed
+    // remaining time is appended (45% · 621 KB / 1.1 MB · 남은 시간 약 3초); a chunked response,
+    // a finished transfer and a sub-second elapsed time keep the previous wording.
+    long elapsedMs = 0L;
+    if (p.retry == 0 && UpdateProgress.isDeterminate(p.total)) {
+      long start = downloadStartedNanos;
+      if (start != 0L) elapsedMs = UpdateProgress.elapsedMs(start, System.nanoTime());
     }
+    String body =
+        Lang.f(
+            "update_download_progress",
+            UpdateProgress.progressBody(p.done, p.total, elapsedMs));
     if (p.retry > 0) {
       body = Lang.f("update_download_retry_prefix", p.retry, p.retryMax, body);
     }
@@ -5961,7 +6267,7 @@ public final class MainActivity extends Activity {
 
   /** Asks for "Install unknown apps" when needed; otherwise opens the APK install screen. */
   private void beginInstall(File apk) {
-    if (apk == null || !apk.isFile()) {
+    if (apk == null || AppUpdater.isSymlink(apk) || !AppUpdater.isRegularNoFollow(apk)) {
       updateMessage = Lang.t("update_cache_missing");
       saveUpdateState();
       if (Tabs.SETTINGS.equals(tab)) render();
@@ -6065,7 +6371,7 @@ public final class MainActivity extends Activity {
 
   /** Hands the verified APK to the system installer through UpdateFileProvider (read grant). */
   private void launchInstaller(File apk) {
-    if (apk == null || !apk.isFile()) {
+    if (apk == null || AppUpdater.isSymlink(apk) || !AppUpdater.isRegularNoFollow(apk)) {
       updateMessage = Lang.t("update_cache_missing");
       saveUpdateState();
       if (Tabs.SETTINGS.equals(tab)) render();

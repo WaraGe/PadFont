@@ -517,10 +517,10 @@ public final class LangTest {
             && mainUi.contains("for (int start = 0; start < IconChoice.OPTIONS.length; start += columns)")
             && mainUi.contains("row.addView(new View(this), new LinearLayout.LayoutParams(0, -2, 1f));")
             && mainUi.contains("label.setEllipsize(TextUtils.TruncateAt.END);")
-            && countOf(mainUi, "Views.chipFlow(this)") == 4
+            && countOf(mainUi, "Views.chipFlow(this)") == 5
             && !mainUi.contains("LinearLayout chips1 = new LinearLayout(this)")
             && !mainUi.contains("LinearLayout chips2 = new LinearLayout(this)"),
-        "MainActivity: adaptive 3/5-column icon grid with spacer cells, ellipsized icon labels, both fact chip rows + the v1.2.5 compare chips + the v1.3.9 update-history filter chips use chipFlow");
+        "MainActivity: adaptive 3/5-column icon grid with spacer cells, ellipsized icon labels, both fact chip rows + the v1.2.5 compare chips + the v1.3.9 update-history filter chips + the v1.3.16 download-history filter chips use chipFlow");
     int linksAt = mainUi.indexOf("for (Guide.Link link : Guide.LINKS)");
     check(linksAt > 0
             && mainUi.substring(Math.max(0, linksAt - 260), linksAt).contains("Views.buttonColumn(linksPanel)")

@@ -50,7 +50,7 @@ public final class AppUpdater {
   public static final String RELEASES_TAG_BASE = "https://github.com/" + REPO + "/releases/tag/";
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
-  public static final String USER_AGENT = "PadFont/1.3.15";
+  public static final String USER_AGENT = "PadFont/1.3.16";
   public static final int TIMEOUT_MS = 8000;
   public static final int DOWNLOAD_READ_TIMEOUT_MS = 30000;
   public static final long MAX_APK_BYTES = 64L * 1024L * 1024L;
@@ -1830,18 +1830,70 @@ public final class AppUpdater {
    * refused.
    */
   public static String parseSha256File(String content) {
-    if (content == null || content.isEmpty()) return null;
-    String body = content.replace("\uFEFF", "");
+    String digest = parseSha256Asset(content).digest;
+    return digest == null || digest.isEmpty() ? null : digest;
+  }
+
+  /**
+   * v1.3.16 (SmoothOS v0.5.7 · PadCTS v1.3.18 parity): failure token of a published .sha256 asset
+   * whose own content is damaged — distinct from a downloaded file that does not match (SHA-256
+   * mismatch) and from the API digest disagreeing with the checksum asset (digest-disagree).
+   */
+  public static final String SHA_ASSET = "sha-asset";
+  /** v1.3.16: the cause codes of a damaged .sha256 asset. */
+  public static final String ASSET_LEN65 = "len65";
+  public static final String ASSET_NAME = "name";
+  public static final String ASSET_TWO = "two";
+  public static final String ASSET_EMPTY = "empty";
+  public static final String ASSET_FORMAT = "format";
+
+  /**
+   * v1.3.16 (SmoothOS v0.5.7 · PadCTS v1.3.18 parity): what {@link #parseSha256Asset(String)}
+   * found — the strict lower-case 64-hex digest when the file is valid (otherwise null) and an
+   * empty cause on success or one of {@link #ASSET_LEN65}·{@link #ASSET_NAME}·{@link #ASSET_TWO}·
+   * {@link #ASSET_EMPTY}·{@link #ASSET_FORMAT} when it is not.
+   */
+  public static final class ShaAsset {
+    public final String digest;
+    public final String cause;
+
+    ShaAsset(String digest, String cause) {
+      this.digest = digest == null || digest.isEmpty() ? null : digest;
+      this.cause = cause == null ? "" : cause;
+    }
+
+    public boolean ok() {
+      return digest != null && cause.isEmpty();
+    }
+  }
+
+  /**
+   * v1.3.16: the same strict line parser as v1.3.8 ({@link #parseSha256File(String)}) and the
+   * reason a damaged asset was refused: every non-empty line must start with a 64-hex digest
+   * followed by the end of the line or one of space, tab, '*'. The cause is chosen in a fixed
+   * order — a 65+-hex run (len65), a digest inside a file name or elsewhere in a line (name), two
+   * different valid digests on separate lines (two), an empty/blank file (empty), otherwise
+   * another bad line (format). A valid file ignores plain lines without any digest, as before.
+   */
+  public static ShaAsset parseSha256Asset(String text) {
+    if (text == null || text.isEmpty()) return new ShaAsset(null, ASSET_EMPTY);
+    String body = text.replace("\uFEFF", "");
     String normalized =
         body.replace("\r\n", "\n")
             .replace('\r', '\n')
             .replace('\u2028', '\n')
             .replace('\u2029', '\n');
     String found = null;
+    boolean any = false;
     boolean bad = false;
-    for (String raw : normalized.split("\n")) {
+    boolean len65 = false;
+    boolean name = false;
+    boolean two = false;
+    boolean format = false;
+    for (String raw : normalized.split("\n", -1)) {
       String line = raw.trim();
       if (line.isEmpty()) continue;
+      any = true;
       boolean startsHex64 = line.length() >= 64 && isSha256Hex(line.substring(0, 64));
       boolean validLine =
           startsHex64
@@ -1850,31 +1902,58 @@ public final class AppUpdater {
                   || line.charAt(64) == '\t'
                   || line.charAt(64) == '*');
       if (!validLine) {
-        if (startsHex64 || containsSha256HexRun(line)) bad = true;
+        if (startsHex64) {
+          bad = true;
+          if (isHexDigit(line.charAt(64))) len65 = true;
+          else format = true;
+        } else if (containsSha256HexRun(line)) {
+          bad = true;
+          if (containsHexRun(line, 65)) len65 = true;
+          else name = true;
+        }
         continue;
       }
       String rest = line.length() > 64 ? line.substring(65) : "";
       if (containsSha256HexRun(rest)) {
         bad = true;
+        if (containsHexRun(rest, 65)) len65 = true;
+        else name = true;
         continue;
       }
       String hex = line.substring(0, 64).toLowerCase(Locale.ROOT);
-      if (found != null && !found.equals(hex)) return null;
-      found = hex;
+      if (found != null && !found.equals(hex)) {
+        two = true;
+        bad = true;
+      } else if (found == null) {
+        found = hex;
+      }
     }
-    return bad ? null : found;
+    if (!any) return new ShaAsset(null, ASSET_EMPTY);
+    if (!bad && found != null) return new ShaAsset(found, "");
+    String cause =
+        len65 ? ASSET_LEN65
+            : name ? ASSET_NAME
+                : two ? ASSET_TWO : format ? ASSET_FORMAT : ASSET_FORMAT;
+    return new ShaAsset(null, cause);
+  }
+
+  /** v1.3.16: true for one hexadecimal character (0-9, a-f, A-F). */
+  private static boolean isHexDigit(char c) {
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
   }
 
   /** True when a run of 64 consecutive hex characters appears anywhere in {@code s}. */
   private static boolean containsSha256HexRun(String s) {
-    if (s == null || s.length() < 64) return false;
+    return containsHexRun(s, 64);
+  }
+
+  /** v1.3.16: true when a run of at least {@code min} consecutive hex characters appears in {@code s}. */
+  private static boolean containsHexRun(String s, int min) {
+    if (s == null || s.length() < min) return false;
     int run = 0;
     for (int i = 0; i < s.length(); i++) {
-      char c = s.charAt(i);
-      boolean hex =
-          (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
-      run = hex ? run + 1 : 0;
-      if (run >= 64) return true;
+      run = isHexDigit(s.charAt(i)) ? run + 1 : 0;
+      if (run >= min) return true;
     }
     return false;
   }
@@ -2072,9 +2151,17 @@ public final class AppUpdater {
   }
 
   public static String sha256Hex(File file) throws IOException {
+    // v1.3.16 audit (SmoothOS v0.5.7 · PadCTS v1.3.18 parity): never hash through a symbolic
+    // link, directory or special file — only a regular file opened with NOFOLLOW_LINKS.
+    if (file == null || isSymlink(file) || !isRegularNoFollow(file)) {
+      throw new IOException("not a regular file");
+    }
     try {
       MessageDigest md = MessageDigest.getInstance("SHA-256");
-      try (InputStream in = new FileInputStream(file)) {
+      try (InputStream in =
+          java.nio.file.Files.newInputStream(
+              file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+        if (!isRegularNoFollow(file)) throw new IOException("not a regular file");
         byte[] buf = new byte[64 * 1024];
         int n;
         while ((n = in.read(buf)) != -1) md.update(buf, 0, n);
@@ -2087,6 +2174,58 @@ public final class AppUpdater {
       throw e;
     } catch (Exception e) {
       throw new IOException("SHA-256 unavailable", e);
+    }
+  }
+
+  /**
+   * v1.3.16 (PayCal v0.6.3 · SmoothOS v0.5.7 parity): caches a waiting APK's SHA-256 digest keyed
+   * by path · byte size · last-modified millis, so re-rendering the update card or returning from
+   * the install-permission screen does not hash the whole file again. A symbolic link, directory
+   * or special file is never followed, hashed or cached; an unreadable file is not cached either
+   * so a transient failure is retried next time.
+   */
+  public static final class DigestCache {
+    private String key = "";
+    private String digest = "";
+    /** How many times the remembered digest was reused without hashing. */
+    public int hits;
+    /** How many times the file was actually hashed. */
+    public int misses;
+
+    public synchronized String digest(File file) {
+      if (file == null || isSymlink(file) || !isRegularNoFollow(file)) {
+        key = "";
+        digest = "";
+        return "";
+      }
+      String k = file.getAbsolutePath() + "|" + file.length() + "|" + file.lastModified();
+      if (k.equals(key)) {
+        hits++;
+        return digest;
+      }
+      misses++;
+      String hex;
+      try {
+        hex = sha256Hex(file);
+      } catch (IOException e) {
+        key = "";
+        digest = "";
+        return "";
+      }
+      if (!isSha256Hex(hex)) {
+        key = "";
+        digest = "";
+        return "";
+      }
+      key = k;
+      digest = hex.toLowerCase(Locale.ROOT);
+      return digest;
+    }
+
+    /** Forgets the remembered digest (after a new download, [파일 지우기] or an installed update). */
+    public synchronized void clear() {
+      key = "";
+      digest = "";
     }
   }
 
