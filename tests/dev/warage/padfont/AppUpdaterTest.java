@@ -44,7 +44,7 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.3.17".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.17");
+    check("PadFont/1.3.18".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.18");
     // v1.1.9: only a manual check / check-then-install shows the busy state (busy line +
     // disabled update buttons); the silent daily auto check must not touch the UI state.
     check(!AppUpdater.checkShowsBusy(false, false),
@@ -281,7 +281,7 @@ public final class AppUpdaterTest {
     // ---- 6. Static source checks: timeouts, User-Agent, no cleartext ----
     String updaterSrc = read("src/dev/warage/padfont/AppUpdater.java");
     for (String needle : new String[] {
-      "https://api.github.com/repos/", "PadFont/1.3.17", "setConnectTimeout(connectTimeoutMs)",
+      "https://api.github.com/repos/", "PadFont/1.3.18", "setConnectTimeout(connectTimeoutMs)",
       "setReadTimeout(readTimeoutMs)", "MessageDigest.getInstance(\"SHA-256\")",
       "setRequestProperty(\"User-Agent\", USER_AGENT)", "MAX_NOTES_LINES = 6", "TIMEOUT_MS = 8000"
     }) {
@@ -826,8 +826,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.3.17\""), "manifest versionName 1.3.17");
-    check(manifest.contains("android:versionCode=\"61\""), "manifest versionCode 61");
+    check(manifest.contains("android:versionName=\"1.3.18\""), "manifest versionName 1.3.18");
+    check(manifest.contains("android:versionCode=\"62\""), "manifest versionCode 62");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");
@@ -1134,7 +1134,7 @@ public final class AppUpdaterTest {
             && mainV129.contains("AppUpdater.signerSummaryKey(pendingApkSigner)")
             && mainV129.contains("P_UPDATE_PAGE = \"update_page\"")
             && mainV129.contains("private void refreshPendingSummary()")
-            && mainV129.contains("private int signerStateFor(File apk)"),
+            && mainV129.contains("private int signerStateFor(android.content.pm.PackageInfo archive)"),
         "v1.2.9: update card wires the verified release page link and the pending-APK SHA/signer summary");
     check(mainV129.contains("P_PICKED_NAME = \"picked_name\"")
             && mainV129.contains("private void restorePickedCache()")
@@ -1383,7 +1383,7 @@ public final class AppUpdaterTest {
             && updaterV134.contains("public static long cleanAssetSize(long size)")
             && updaterV134.contains("this.size = cleanAssetSize(size);")
             && updaterV134.contains("this.apkSize = cleanAssetSize(apkSize);")
-            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.17\";"),
+            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.18\";"),
         "v1.3.4: AppUpdater source applies cleanAssetSize to Asset and Release.apkSize and carries the current 1.3.15 User-Agent");
 
     // ---- v1.3.5: release-path asset binding (SmoothOS v0.4.5 · PadRemote v0.1.24 · PadCTS v1.3.6) ----
@@ -2632,7 +2632,7 @@ public final class AppUpdaterTest {
     String updaterV139 = read("src/dev/warage/padfont/AppUpdater.java");
     String updateCheckV139 = read("src/dev/warage/padfont/UpdateCheck.java");
     String historyV139 = read("src/dev/warage/padfont/UpdateHistory.java");
-    check(updaterV139.contains("USER_AGENT = \"PadFont/1.3.17\";")
+    check(updaterV139.contains("USER_AGENT = \"PadFont/1.3.18\";")
             && updaterV139.contains("interface RetryListener {")
             && updaterV139.contains("void onRetry(int retry, int totalRetries);")
             && updaterV139.contains("public static long downloadToFile(String url, File dst, RetryListener listener)")
@@ -4341,7 +4341,7 @@ public final class AppUpdaterTest {
             && updSrcV1315.contains("public static boolean isSymlink(File f) {")
             && updSrcV1315.contains("static boolean isRegularNoFollow(File f) {")
             && updSrcV1315.contains("return Long.valueOf(Long.parseLong(token));")
-            && updSrcV1315.contains("USER_AGENT = \"PadFont/1.3.17\";"),
+            && updSrcV1315.contains("USER_AGENT = \"PadFont/1.3.18\";"),
         "v1.3.15 source: AppUpdater deletes only the link for a symbolic pending file, keeps directories, and the JSON parser preserves integer literals as Long");
 
 
@@ -4504,10 +4504,10 @@ public final class AppUpdaterTest {
         "v1.3.16 summary dialog: title and share subject (a leading v is dropped)");
     String summaryBodyV1316 = UpdateHistory.summaryDialogBody(checksV1316, dlsV1316);
     check("확인 기록 · 최근 5건 중 성공 3건 (60%)".equals(summaryBodyV1316.split("\n")[0])
-            && "최신 확인 실패 · 시간 초과 (16초 예산)".equals(summaryBodyV1316.split("\n")[1])
+            && "최신 확인 실패 · 시간 초과 (16초 예산)".equals(summaryBodyV1316.split("\n")[2])
             && summaryBodyV1316.contains("\n\n다운로드 기록 · 최근 3건 중 성공 1건 (33%) · 평균 159 ms")
             && summaryBodyV1316.endsWith("\n최신 다운로드 실패 · 체크섬 파일 손상"),
-        "v1.3.16 summary dialog body: check rate · newest check failure, then download stats · newest download failure");
+        "v1.3.16 summary dialog body: check rate · newest check failure, then download stats · newest download failure (v1.3.18 inserts the trend line under each stats line)");
     check("확인 기록 · 없음\n\n다운로드 기록 · 없음".equals(UpdateHistory.summaryDialogBody(null, null))
             && UpdateHistory.summaryDialogBody(
                     Arrays.asList(new UpdateHistory.Record(true, t0V1316, "")), null)
@@ -4599,20 +4599,23 @@ public final class AppUpdaterTest {
             && "checksum".equals(DownloadHistory.failureClassOf(digestRecV1317))
             && "checksum".equals(DownloadHistory.failureClassOf(untokenedShaRecV1317))
             && "shaasset".equals(DownloadHistory.failureClassOf(assetRecV1316))
-            && "".equals(DownloadHistory.failureClassOf(offlineRecV1317))
-            && "".equals(DownloadHistory.failureClassOf(http503RecV1316)),
-        "v1.3.17 failureClassOf: space · damaged checksum file (sha-asset) · checksum/API digest mismatch (and untokened sha) · HTTP 403 · timeout — ok/cancel/offline/HTTP 503 have no class");
-    check(DownloadHistory.filterCount() == 7
+            && "http5xx".equals(DownloadHistory.failureClassOf(http503RecV1316))
+            && "other".equals(DownloadHistory.failureClassOf(offlineRecV1317)),
+        "v1.3.17 · v1.3.18 failureClassOf: space · damaged checksum file (sha-asset) · checksum/API digest mismatch (and untokened sha) · HTTP 403 · timeout — ok/cancel have no class; v1.3.18 sends HTTP 503 to http5xx and offline to other so every failure has exactly one class");
+    check(DownloadHistory.filterCount() == 9
             && "all".equals(DownloadHistory.filterKeyAt(0))
             && "ok".equals(DownloadHistory.filterKeyAt(1))
             && "http403".equals(DownloadHistory.filterKeyAt(2))
-            && "timeout".equals(DownloadHistory.filterKeyAt(3))
-            && "checksum".equals(DownloadHistory.filterKeyAt(4))
-            && "shaasset".equals(DownloadHistory.filterKeyAt(5))
-            && "space".equals(DownloadHistory.filterKeyAt(6))
+            && "http5xx".equals(DownloadHistory.filterKeyAt(3))
+            && "timeout".equals(DownloadHistory.filterKeyAt(4))
+            && "checksum".equals(DownloadHistory.filterKeyAt(5))
+            && "shaasset".equals(DownloadHistory.filterKeyAt(6))
+            && "space".equals(DownloadHistory.filterKeyAt(7))
+            && "other".equals(DownloadHistory.filterKeyAt(8))
             && "".equals(DownloadHistory.filterKeyAt(-1))
-            && "".equals(DownloadHistory.filterKeyAt(7))
+            && "".equals(DownloadHistory.filterKeyAt(9))
             && DownloadHistory.isFilterKey("http403") && DownloadHistory.isFilterKey("all")
+            && DownloadHistory.isFilterKey("http5xx") && DownloadHistory.isFilterKey("other")
             && !DownloadHistory.isFilterKey("fail") && !DownloadHistory.isFilterKey("HTTP403")
             && !DownloadHistory.isFilterKey(null) && !DownloadHistory.isFilterKey("")
             && "all".equals(DownloadHistory.normalizeFilter("bogus"))
@@ -4620,14 +4623,18 @@ public final class AppUpdaterTest {
             && "all".equals(DownloadHistory.normalizeFilter("fail"))
             && "ok".equals(DownloadHistory.normalizeFilter(" ok "))
             && "http403".equals(DownloadHistory.normalizeFilter("http403"))
+            && "http5xx".equals(DownloadHistory.normalizeFilter("http5xx"))
+            && "other".equals(DownloadHistory.normalizeFilter(" other "))
             && "전체".equals(DownloadHistory.filterLabel("all"))
             && "성공".equals(DownloadHistory.filterLabel("ok"))
             && "HTTP 403".equals(DownloadHistory.filterLabel("http403"))
+            && "HTTP 5xx".equals(DownloadHistory.filterLabel("http5xx"))
             && "시간 초과".equals(DownloadHistory.filterLabel("timeout"))
             && "체크섬 불일치".equals(DownloadHistory.filterLabel("checksum"))
             && "체크섬 파일 손상".equals(DownloadHistory.filterLabel("shaasset"))
-            && "저장 공간 부족".equals(DownloadHistory.filterLabel("space")),
-        "v1.3.17 filter keys: seven exact keys (all · ok · http403 · timeout · checksum · shaasset · space), the retired v1.3.16 'fail' falls back to 전체, and every class has a Korean label");
+            && "저장 공간 부족".equals(DownloadHistory.filterLabel("space"))
+            && "그 밖의 실패".equals(DownloadHistory.filterLabel("other")),
+        "v1.3.17 · v1.3.18 filter keys: nine exact keys (all · ok · http403 · http5xx · timeout · checksum · shaasset · space · other), the retired v1.3.16 'fail' falls back to 전체, and every class has a Korean label");
     List<DownloadHistory.Record> classRecsV1317 =
         Arrays.asList(http403RecV1317, timeoutRecV1317, assetRecV1316);
     check("전체 3".equals(DownloadHistory.chipLabel("all", classRecsV1317))
@@ -4821,7 +4828,7 @@ public final class AppUpdaterTest {
             && dlSrcV1317.contains("public static String emptyFilterText(String filter) {")
             && !dlSrcV1317.contains("FILTER_FAIL") && !dlSrcV1317.contains("import android")
             && mainV1317.contains("private static final AppUpdater.SignerCache pendingSignerCache = new AppUpdater.SignerCache();")
-            && mainV1317.contains("if (pendingSignerCache.matches(apk)) {")
+            && mainV1317.contains("final boolean signerHit = pendingSignerCache.matches(apk);")
             && mainV1317.contains("pendingSignerCache.store(apk, signerFp, signer);")
             && mainV1317.contains("private String installedSignerFingerprints() {")
             && mainV1317.contains("private static volatile String installedSignerFingerprintsCache = \"\";")
@@ -4836,6 +4843,343 @@ public final class AppUpdaterTest {
               && !Lang.t("ru", key).equals(key) && !Lang.t("th", key).equals(key),
           "v1.3.17: Lang has the 6-language string " + key);
     }
+
+    // ==================================================================== v1.3.18
+    // ---- v1.3.18 A. HTTP 5xx + 그 밖의 실패 failure classes (PadCTS v1.3.20 parity) ----
+    long t0V1318 = 1_790_030_000_000L;
+    DownloadHistory.Record http500RecV1318 =
+        new DownloadHistory.Record("failed", t0V1318 + 1L, 90L, "", "HTTP 500 Internal Server Error");
+    DownloadHistory.Record http503RecV1318 =
+        new DownloadHistory.Record("failed", t0V1318 + 2L, 91L, "", "HTTP 503 Service Unavailable");
+    DownloadHistory.Record http599RecV1318 =
+        new DownloadHistory.Record("failed", t0V1318 + 3L, 92L, "", "HTTP 599 custom");
+    DownloadHistory.Record http503timeoutRecV1318 =
+        new DownloadHistory.Record("failed", t0V1318 + 4L, 93L, "", "HTTP 503 / connect timed out");
+    DownloadHistory.Record http404RecV1318 =
+        new DownloadHistory.Record("failed", t0V1318 + 5L, 94L, "", "HTTP 404 Not Found");
+    DownloadHistory.Record offlineRecV1318 =
+        new DownloadHistory.Record("failed", t0V1318 + 6L, 95L, "", "Unable to resolve host \"api.github.com\"");
+    DownloadHistory.Record tlsRecV1318 =
+        new DownloadHistory.Record("failed", t0V1318 + 7L, 96L, "", "SSL handshake failed");
+    DownloadHistory.Record blockedRecV1318 =
+        new DownloadHistory.Record("failed", t0V1318 + 8L, 97L, "", "disallowed download url");
+    DownloadHistory.Record unknownRecV1318 =
+        new DownloadHistory.Record("failed", t0V1318 + 9L, 98L, "", "something odd happened");
+    check("http5xx".equals(DownloadHistory.failureClassOf(http500RecV1318))
+            && "http5xx".equals(DownloadHistory.failureClassOf(http503RecV1318))
+            && "http5xx".equals(DownloadHistory.failureClassOf(http599RecV1318))
+            && "http5xx".equals(DownloadHistory.failureClassOf(http503timeoutRecV1318))
+            && "http403".equals(DownloadHistory.failureClassOf(http403RecV1317))
+            && "other".equals(DownloadHistory.failureClassOf(http404RecV1318))
+            && "other".equals(DownloadHistory.failureClassOf(offlineRecV1318))
+            && "other".equals(DownloadHistory.failureClassOf(tlsRecV1318))
+            && "other".equals(DownloadHistory.failureClassOf(blockedRecV1318))
+            && "other".equals(DownloadHistory.failureClassOf(unknownRecV1318))
+            && "timeout".equals(DownloadHistory.failureClassOf(timeoutRecV1317))
+            && "checksum".equals(DownloadHistory.failureClassOf(checksumRecV1317))
+            && "shaasset".equals(DownloadHistory.failureClassOf(assetRecV1316))
+            && "space".equals(DownloadHistory.failureClassOf(spaceRecV1317))
+            && "".equals(DownloadHistory.failureClassOf(okRecV1316))
+            && "".equals(DownloadHistory.failureClassOf(canceledRecV1316)),
+        "v1.3.18 failureClassOf: HTTP 500/503/599 → http5xx (even with a timeout phrase — HTTP wins), 404 · offline · TLS · blocked · unknown → other, and every failure lands in exactly one class");
+    List<DownloadHistory.Record> classRecsV1318 =
+        Arrays.asList(http503RecV1318, offlineRecV1318, assetRecV1316);
+    check("HTTP 5xx 1".equals(DownloadHistory.chipLabel("http5xx", classRecsV1318))
+            && "그 밖의 실패 1".equals(DownloadHistory.chipLabel("other", classRecsV1318))
+            && "HTTP 403 0".equals(DownloadHistory.chipLabel("http403", classRecsV1318))
+            && DownloadHistory.filter(classRecsV1318, "http5xx").size() == 1
+            && DownloadHistory.filter(classRecsV1318, "http5xx").get(0) == http503RecV1318
+            && DownloadHistory.filter(classRecsV1318, "other").size() == 1
+            && DownloadHistory.filter(classRecsV1318, "other").get(0) == offlineRecV1318
+            && DownloadHistory.countFilter(classRecsV1318, "http5xx") == 1
+            && Arrays.asList("all", "ok", "http5xx", "shaasset", "other")
+                .equals(DownloadHistory.visibleFilters(classRecsV1318, "all"))
+            && Arrays.asList("all", "ok", "http5xx", "shaasset", "space", "other")
+                .equals(DownloadHistory.visibleFilters(classRecsV1318, "space"))
+            && "다운로드 기록 · HTTP 5xx 1건 / 전체 3건"
+                .equals(DownloadHistory.filteredTitle("http5xx", classRecsV1318))
+            && "다운로드 기록 · 그 밖의 실패 1건 / 전체 3건"
+                .equals(DownloadHistory.filteredTitle("other", classRecsV1318))
+            && "• HTTP 5xx 기록이 없습니다".equals(DownloadHistory.emptyFilterText("http5xx"))
+            && "• 그 밖의 실패 기록이 없습니다".equals(DownloadHistory.emptyFilterText("other"))
+            && "http5xx".equals(DownloadHistory.effectiveFilter("http5xx", classRecsV1318))
+            && "other".equals(DownloadHistory.effectiveFilter("other", classRecsV1318))
+            && "all".equals(DownloadHistory.effectiveFilter("checksum", classRecsV1318))
+            && "other".equals(DownloadHistory.effectiveFilter("other", Arrays.<DownloadHistory.Record>asList())),
+        "v1.3.18 chips/filters: HTTP 5xx and 그 밖의 실패 get their own chips · counts · titles · empty captions, and a rotated-out class falls back to 전체");
+
+    // ---- v1.3.18 B. success-rate trend line in [기록 요약] (PadCTS v1.3.20 · PayCal v0.6.4 parity) ----
+    DownloadHistory.Record dlOkV1318 =
+        new DownloadHistory.Record("ok", t0V1318 + 20L, 100L, "PadFont-1.3.18.apk", "");
+    DownloadHistory.Record dlTimeoutV1318 =
+        new DownloadHistory.Record("failed", t0V1318 + 21L, 200L, "", "connect timed out");
+    DownloadHistory.Record dlFailV1318 =
+        new DownloadHistory.Record("failed", t0V1318 + 22L, 300L, "", "HTTP 403 rate limit");
+    check("성공률 추세 · 이전 2건 50% → 최신 1건 100% (상승)".equals(
+                DownloadHistory.trendLine(Arrays.asList(dlOkV1318, dlTimeoutV1318, dlOkV1318)))
+            && "성공률 추세 · 이전 2건 100% → 최신 1건 0% (하락)".equals(
+                DownloadHistory.trendLine(Arrays.asList(dlTimeoutV1318, dlOkV1318, dlOkV1318)))
+            && "성공률 추세 · 이전 1건 0% → 최신 1건 0% (유지)".equals(
+                DownloadHistory.trendLine(Arrays.asList(dlFailV1318, dlTimeoutV1318)))
+            && "성공률 추세 · 이전 1건 100% → 최신 1건 100% (유지)".equals(
+                DownloadHistory.trendLine(Arrays.asList(dlOkV1318, dlOkV1318)))
+            && "".equals(DownloadHistory.trendLine(Arrays.asList(dlOkV1318)))
+            && "".equals(DownloadHistory.trendLine(null))
+            && "".equals(DownloadHistory.trendLine(Arrays.asList((DownloadHistory.Record) null, dlOkV1318)))
+            && DownloadHistory.trendLine(Arrays.asList(
+                    dlOkV1318, dlOkV1318, dlOkV1318, dlTimeoutV1318))
+                .startsWith("성공률 추세 · 이전 2건"),
+        "v1.3.18 DownloadHistory.trendLine: compares the newest record with the older ones (up · down · same), skips null / <2 records and stays inside the 3-record window");
+    List<UpdateHistory.Record> checkTrendUpV1318 =
+        Arrays.asList(
+            new UpdateHistory.Record(true, t0V1318 + 30L, "", 100L),
+            new UpdateHistory.Record(false, t0V1318 + 31L, "timed out", 16000L),
+            new UpdateHistory.Record(true, t0V1318 + 32L, "", 120L));
+    List<UpdateHistory.Record> checkTrendDownV1318 =
+        Arrays.asList(
+            new UpdateHistory.Record(false, t0V1318 + 33L, "HTTP 403 rate limit", 80L),
+            new UpdateHistory.Record(true, t0V1318 + 34L, "", 100L));
+    check("확인 성공률 추세 · 이전 2건 50% → 최신 1건 100% (상승)".equals(
+                UpdateHistory.checkTrendLine(checkTrendUpV1318))
+            && "확인 성공률 추세 · 이전 1건 100% → 최신 1건 0% (하락)".equals(
+                UpdateHistory.checkTrendLine(checkTrendDownV1318))
+            && "확인 성공률 추세 · 이전 1건 0% → 최신 1건 0% (유지)".equals(
+                UpdateHistory.checkTrendLine(
+                    Arrays.asList(
+                        new UpdateHistory.Record(false, t0V1318 + 35L, "HTTP 403", 80L),
+                        new UpdateHistory.Record(false, t0V1318 + 36L, "timed out", 100L))))
+            && "".equals(UpdateHistory.checkTrendLine(
+                Arrays.asList(new UpdateHistory.Record(true, t0V1318 + 37L, "", 100L))))
+            && "".equals(UpdateHistory.checkTrendLine(null)),
+        "v1.3.18 UpdateHistory.checkTrendLine: 확인 성공률 추세 · 이전 N건 P% → 최신 1건 P% (상승/하락/유지), empty under two records");
+    String trendBodyV1318 =
+        UpdateHistory.summaryDialogBody(checkTrendUpV1318, Arrays.asList(dlOkV1318, dlTimeoutV1318, dlFailV1318));
+    String[] trendLinesV1318 = trendBodyV1318.split("\n");
+    check(trendBodyV1318.startsWith("확인 기록 · 최근 3건 중 성공 2건 (67%)\n")
+            && trendLinesV1318[1].equals("확인 성공률 추세 · 이전 2건 50% → 최신 1건 100% (상승)")
+            && trendLinesV1318[2].equals("최신 확인 실패 · 시간 초과 (16초 예산)")
+            && trendBodyV1318.contains("\n\n다운로드 기록 · 최근 3건 중 성공 1건 (33%) · 평균 200 ms\n")
+            && trendBodyV1318.contains("\n성공률 추세 · 이전 2건 0% → 최신 1건 100% (상승)\n최신 다운로드 실패 · 시간 초과 (16초 예산)")
+            && "".equals(UpdateHistory.checkTrendLine(Arrays.asList(
+                    new UpdateHistory.Record(true, t0V1318, "", 100L), null))),
+        "v1.3.18 summaryDialogBody: the trend line sits right under each side's stats line and above its newest failure; a side with one record gets no trend line");
+    for (String[] tr : new String[][] {
+        {"ko", "상승", "하락", "유지", "HTTP 5xx", "그 밖의 실패", "확인 기록 지우기", "다운로드 기록 지우기"},
+        {"en", "Up", "Down", "Same", "HTTP 5xx", "Other failures", "Clear check records", "Clear download records"},
+        {"zh", "上升", "下降", "持平", "HTTP 5xx", "其他失败", "清空检查记录", "清空下载记录"},
+        {"ja", "上昇", "下降", "維持", "HTTP 5xx", "その他の失敗", "確認履歴を消去", "ダウンロード履歴を消去"},
+        {"ru", "рост", "спад", "ровно", "HTTP 5xx", "Прочие ошибки", "Очистить проверки", "Очистить загрузки"},
+        {"th", "ขึ้น", "ลง", "คงที่", "HTTP 5xx", "ล้มเหลวอื่นๆ", "ล้างประวัติตรวจ", "ล้างดาวน์โหลด"}
+    }) {
+      String code = tr[0];
+      check(tr[1].equals(Lang.t(code, "update_trend_up"))
+              && tr[2].equals(Lang.t(code, "update_trend_down"))
+              && tr[3].equals(Lang.t(code, "update_trend_same"))
+              && tr[4].equals(Lang.t(code, "update_dl_class_http_5xx"))
+              && tr[5].equals(Lang.t(code, "update_dl_class_other"))
+              && tr[6].equals(Lang.t(code, "update_summary_clear_checks"))
+              && tr[7].equals(Lang.t(code, "update_summary_clear_downloads"))
+              && Lang.format(code, "update_dl_trend", 2, 50, 100, tr[1]).contains("50%")
+              && Lang.format(code, "update_check_trend", 4, 50, 100, tr[1]).contains("4")
+              && !Lang.t(code, "update_dl_trend").equals("update_dl_trend")
+              && !Lang.t(code, "update_check_trend").equals("update_check_trend"),
+          "v1.3.18 Lang (" + code + "): trend direction · HTTP 5xx / 그 밖의 실패 chip labels · summary clear shortcuts · both trend patterns");
+    }
+
+    // ---- v1.3.18 C. recent 4 s window remaining time (PadGuard v0.3.11 parity) ----
+    check(UpdateProgress.ETA_WINDOW_MS == 4_000L && UpdateProgress.ETA_WINDOW_MAX_SAMPLES == 32,
+        "v1.3.18 EtaWindow constants: 4 s window and at most 32 samples");
+    UpdateProgress.EtaWindow etaV1318 = new UpdateProgress.EtaWindow();
+    check(etaV1318.size() == 0 && etaV1318.etaSeconds(1_000_000L) == -1L
+            && "".equals(etaV1318.etaText(1_000_000L))
+            && "45% · 626 KB / 1.39 MB".equals(UpdateProgress.progressBody(626_000L, 1_390_000L, etaV1318))
+            && "45% · 626 KB / 1.39 MB".equals(UpdateProgress.progressBody(626_000L, 1_390_000L, null))
+            && "626 KB".equals(UpdateProgress.progressBody(626_000L, -1L, etaV1318, 5_000L)),
+        "v1.3.18 EtaWindow: an empty window omits the estimate, a null window omits it too and a chunked response keeps the decimal size only");
+    etaV1318.add(0L, 0L);
+    etaV1318.add(100_000L, 1_000L);
+    etaV1318.add(200_000L, 2_000L);
+    check(etaV1318.size() == 3
+            && etaV1318.etaSeconds(1_000_000L) == 8L
+            && "남은 시간 약 8초".equals(etaV1318.etaText(1_000_000L))
+            && "20% · 200 KB / 1.00 MB · 남은 시간 약 8초"
+                .equals(UpdateProgress.progressBody(200_000L, 1_000_000L, etaV1318, 2_000L)),
+        "v1.3.18 EtaWindow: samples over the last 4 s give the rate (100 KB/s → 남은 시간 약 8초) and progressBody appends the sentence");
+    check(etaV1318.etaSeconds(1_000_000L, 5_000L) == 32L
+            && etaV1318.etaSeconds(1_000_000L, 2_000L) == 8L
+            && etaV1318.etaSeconds(1_000_000L, 1_000L) == 8L
+            && etaV1318.etaSeconds(1_000_000L, 10_000L) == -1L,
+        "v1.3.18 EtaWindow stall-aware: time without a new sample counts against the rate (8 s → 32 s at 3 s stalled), and a full stall omits the estimate");
+    UpdateProgress.EtaWindow etaBurstV1318 = new UpdateProgress.EtaWindow();
+    etaBurstV1318.add(0L, 0L);
+    etaBurstV1318.add(1_000_000L, 5_000L);
+    etaBurstV1318.add(1_100_000L, 6_000L);
+    etaBurstV1318.add(1_200_000L, 7_000L);
+    check(UpdateProgress.etaSeconds(1_200_000L, 2_000_000L, 7_000L) == 5L
+            && etaBurstV1318.etaSeconds(2_000_000L, 7_000L) == 8L
+            && etaBurstV1318.etaSeconds(1_200_000L, 7_000L) == -1L,
+        "v1.3.18 EtaWindow smoothing: an early burst leaves the recent window slower (8 s) than the since-start average (5 s), and a finished transfer omits the estimate");
+    UpdateProgress.EtaWindow etaMinSpanV1318 = new UpdateProgress.EtaWindow();
+    etaMinSpanV1318.add(100_000L, 0L);
+    etaMinSpanV1318.add(200_000L, 900L);
+    check(etaMinSpanV1318.etaSeconds(1_000_000L, 900L) == -1L
+            && etaMinSpanV1318.etaSeconds(1_000_000L, 1_100L) == 9L
+            && etaMinSpanV1318.etaSeconds(-1L, 1_100L) == -1L
+            && etaMinSpanV1318.etaSeconds(1_000_000L, 0L) == -1L,
+        "v1.3.18 EtaWindow: a span under 1 s (and an unknown total) omits the estimate, and an earlier now value never shrinks the newest sample");
+    UpdateProgress.EtaWindow etaBoundsV1318 = new UpdateProgress.EtaWindow();
+    etaBoundsV1318.add(1L, 1_000L);
+    etaBoundsV1318.add(2L, 2_000L);
+    check(etaBoundsV1318.etaSeconds(1_000_000_000_000L, 2_000L) == -1L
+            && etaBoundsV1318.etaSeconds(Long.MAX_VALUE, 2_000L) == -1L
+            && etaBoundsV1318.etaSeconds(1_000L, 2_000L) == 998L,
+        "v1.3.18 EtaWindow: an estimate above one hour (or huge byte counts) is omitted instead of overflowing");
+    UpdateProgress.EtaWindow etaOrderV1318 = new UpdateProgress.EtaWindow();
+    etaOrderV1318.add(100L, 500L);
+    etaOrderV1318.add(50L, 600L);
+    etaOrderV1318.add(150L, 400L);
+    etaOrderV1318.add(100L, 500L);
+    etaOrderV1318.add(-1L, 600L);
+    etaOrderV1318.add(100L, -1L);
+    check(etaOrderV1318.size() == 1,
+        "v1.3.18 EtaWindow ordering: out-of-order · duplicate · negative samples are ignored");
+    UpdateProgress.EtaWindow etaCapV1318 = new UpdateProgress.EtaWindow();
+    for (int i = 0; i < 40; i++) etaCapV1318.add(i * 1000L, i * 100L);
+    check(etaCapV1318.size() == UpdateProgress.ETA_WINDOW_MAX_SAMPLES,
+        "v1.3.18 EtaWindow cap: at most 32 samples are kept (oldest dropped)");
+    etaCapV1318.reset();
+    check(etaCapV1318.size() == 0 && etaCapV1318.etaSeconds(1_000_000L) == -1L,
+        "v1.3.18 EtaWindow reset: drops every sample (new download · retry · cancel)");
+
+    // ---- v1.3.18 D. waiting-APK metadata + PendingMetaCache (v1.3.17 SignerCache parity) ----
+    AppUpdater.PendingMeta metaV1318 = new AppUpdater.PendingMeta(-1, -5L, "  1.3.18 ", -9L);
+    check(metaV1318.minSdk == 0 && metaV1318.versionCode == 0L
+            && "1.3.18".equals(metaV1318.versionName) && metaV1318.sizeBytes == 0L
+            && "".equals(new AppUpdater.PendingMeta(28, 62L, null, 639102L).versionName)
+            && new AppUpdater.PendingMeta(28, 62L, "1.3.18", 639102L).sizeBytes == 639102L,
+        "v1.3.18 PendingMeta value: unknown fields stay 0 / empty, versionName is trimmed and negative values clamp to 0");
+    File metaDirV1318 = Files.createTempDirectory("padfont-v1318-meta").toFile();
+    File metaApkV1318 = new File(metaDirV1318, "PadFont-1.3.18.apk");
+    writeText(metaApkV1318, "pk-meta-test");
+    AppUpdater.PendingMetaCache metaCacheV1318 = new AppUpdater.PendingMetaCache();
+    boolean metaFreshV1318 = metaCacheV1318.matches(metaApkV1318);
+    AppUpdater.PendingMeta storedMetaV1318 = new AppUpdater.PendingMeta(28, 62L, "1.3.18", 639102L);
+    metaCacheV1318.store(metaApkV1318, storedMetaV1318);
+    boolean metaSecondV1318 = metaCacheV1318.matches(metaApkV1318);
+    check(!metaFreshV1318 && metaSecondV1318 && metaCacheV1318.meta() == storedMetaV1318
+            && metaCacheV1318.hits == 1 && metaCacheV1318.misses == 1,
+        "v1.3.18 PendingMetaCache: the first lookup misses, a store remembers the metadata, and the same path · size · mtime is reused (hits=1 misses=1)");
+    writeText(metaApkV1318, "pk-meta-test-changed");
+    check(!metaCacheV1318.matches(metaApkV1318) && metaCacheV1318.meta() == null
+            && metaCacheV1318.hits == 1 && metaCacheV1318.misses == 1,
+        "v1.3.18 PendingMetaCache: a changed file (new size) no longer matches and clears the stale metadata");
+    metaCacheV1318.store(metaApkV1318, storedMetaV1318);
+    metaCacheV1318.clear();
+    check(!metaCacheV1318.matches(metaApkV1318) && metaCacheV1318.meta() == null,
+        "v1.3.18 PendingMetaCache: clear() drops the remembered metadata (no waiting APK · [파일 지우기] · new download)");
+    metaCacheV1318.store(metaApkV1318, storedMetaV1318);
+    int metaMissesBeforeV1318 = metaCacheV1318.misses;
+    metaCacheV1318.store(new File(metaDirV1318, "missing.apk"), storedMetaV1318);
+    check(metaCacheV1318.misses == metaMissesBeforeV1318
+            && !metaCacheV1318.matches(new File(metaDirV1318, "missing.apk"))
+            && !metaCacheV1318.matches(null) && metaCacheV1318.meta() == null,
+        "v1.3.18 PendingMetaCache: a missing file or null is never cached and never matches");
+    metaCacheV1318.store(metaApkV1318, storedMetaV1318);
+    int metaMissesBeforeNullV1318 = metaCacheV1318.misses;
+    metaCacheV1318.store(metaApkV1318, null);
+    check(metaCacheV1318.misses == metaMissesBeforeNullV1318 && !metaCacheV1318.matches(metaApkV1318)
+            && metaCacheV1318.meta() == null,
+        "v1.3.18 PendingMetaCache: storing null metadata is refused (nothing cached, misses unchanged)");
+    File metaLinkV1318 = new File(metaDirV1318, "link.apk");
+    boolean metaLinkMadeV1318 = false;
+    try {
+      Files.createSymbolicLink(metaLinkV1318.toPath(), metaApkV1318.toPath());
+      metaLinkMadeV1318 = true;
+    } catch (Exception ignored) {
+    }
+    if (metaLinkMadeV1318) {
+      metaCacheV1318.store(metaApkV1318, storedMetaV1318);
+      int metaMissesV1318 = metaCacheV1318.misses;
+      check(!metaCacheV1318.matches(metaLinkV1318) && metaCacheV1318.meta() == null
+              && "".equals(AppUpdater.SignerCache.cacheKey(metaLinkV1318)),
+          "v1.3.18 PendingMetaCache NOFOLLOW: a symbolic link never matches and clears the remembered metadata");
+      metaCacheV1318.store(metaLinkV1318, storedMetaV1318);
+      check(metaCacheV1318.misses == metaMissesV1318 && metaCacheV1318.meta() == null,
+          "v1.3.18 PendingMetaCache NOFOLLOW: storing a symbolic link is refused (nothing cached)");
+    } else {
+      check(true, "v1.3.18 PendingMetaCache NOFOLLOW: symbolic links unavailable on this filesystem (skipped)");
+      check(true, "v1.3.18 PendingMetaCache NOFOLLOW: symbolic links unavailable on this filesystem (skipped)");
+    }
+    String updSrcV1318 = read("src/dev/warage/padfont/AppUpdater.java");
+    String mainV1318 = read("src/dev/warage/padfont/MainActivity.java");
+    String dlSrcV1318 = read("src/dev/warage/padfont/DownloadHistory.java");
+    String histSrcV1318 = read("src/dev/warage/padfont/UpdateHistory.java");
+    String progSrcV1318 = read("src/dev/warage/padfont/UpdateProgress.java");
+    String refreshV1318 = methodBody(mainV1318, "private void refreshPendingSummary()");
+    String readArchiveV1318 = methodBody(mainV1318, "private PendingArchive readPendingArchive(File apk)");
+    String detailV1318 = methodBody(mainV1318, "private void showDownloadHistoryDetail(");
+    String summaryV1318 = methodBody(mainV1318, "private void showUpdateSummaryDialog()");
+    String progressV1318 = methodBody(mainV1318, "static String downloadProgressText()");
+    check(dlSrcV1318.contains("public static final String FILTER_HTTP_5XX = \"http5xx\";")
+            && dlSrcV1318.contains("public static final String FILTER_OTHER = \"other\";")
+            && dlSrcV1318.contains("public static String trendLine(List<Record> records) {")
+            && histSrcV1318.contains("public static String checkTrendLine(List<Record> records) {")
+            && progSrcV1318.contains("public static final long ETA_WINDOW_MS = 4_000L;")
+            && progSrcV1318.contains("public static final class EtaWindow {")
+            && progSrcV1318.contains("public static String progressBody(long done, long total, EtaWindow window) {")
+            && progSrcV1318.contains("public static String progressBody(\n      long done, long total, EtaWindow window, long nowElapsedMs) {")
+            && updSrcV1318.contains("public static final class PendingMeta {")
+            && updSrcV1318.contains("public static final class PendingMetaCache {"),
+        "v1.3.18 source: HTTP 5xx/other filters + trendLine in DownloadHistory, checkTrendLine in UpdateHistory, EtaWindow in UpdateProgress, PendingMeta + PendingMetaCache in AppUpdater");
+    check(refreshV1318.contains("final boolean signerHit = pendingSignerCache.matches(apk);")
+            && refreshV1318.contains("final boolean metaHit = pendingMetaCache.matches(apk);")
+            && refreshV1318.contains("final PendingArchive archive = readPendingArchive(apk);")
+            && refreshV1318.contains("pendingSignerCache.store(apk, signerFp, signer);")
+            && refreshV1318.contains("pendingMetaCache.store(apk, meta);")
+            && refreshV1318.contains("pendingMetaCache.clear();")
+            && refreshV1318.indexOf("readPendingArchive(apk)") < refreshV1318.indexOf("pendingSignerCache.store(apk, signerFp, signer);")
+            && readArchiveV1318.contains("pm.getPackageArchiveInfo(")
+            && countOf(readArchiveV1318, "getPackageArchiveInfo(") == 2
+            && readArchiveV1318.contains("PackageManager.GET_SIGNING_CERTIFICATES")
+            && readArchiveV1318.contains("return new PendingArchive(")
+            && readArchiveV1318.contains("archiveSignerFingerprint(archive), signerStateFor(archive), pendingMeta(archive, size));")
+            && !methodBody(mainV1318, "private String archiveSignerFingerprint(android.content.pm.PackageInfo archive)")
+                .contains("getPackageArchiveInfo")
+            && !methodBody(mainV1318, "private int signerStateFor(android.content.pm.PackageInfo archive)")
+                .contains("getPackageArchiveInfo")
+            && !methodBody(mainV1318, "private AppUpdater.PendingMeta pendingMeta(\n      android.content.pm.PackageInfo archive, long sizeBytes)")
+                .contains("getPackageArchiveInfo")
+            && mainV1318.contains("private static final AppUpdater.PendingMetaCache pendingMetaCache =\n      new AppUpdater.PendingMetaCache();")
+            && countOf(mainV1318, "pendingMetaCache.clear();") == 3,
+        "v1.3.18 archive read: refreshPendingSummary reuses signer and meta caches and, on a miss, reads the archive ONCE (readPendingArchive) — fingerprint, signer state and metadata derive from that single PackageInfo; the cache is cleared with the digest/signer caches");
+    check(progressV1318.contains("UpdateProgress.progressBody(p.done, p.total, UPDATE_ETA_WINDOW, elapsedNow)")
+            && progressV1318.contains("long elapsedNow = start == 0L ? 0L : UpdateProgress.elapsedMs(start, System.nanoTime());")
+            && methodBody(mainV1318, "private static void noteDownloadProgress(long done, long total)")
+                .contains("UPDATE_ETA_WINDOW.add(d, elapsed);")
+            && methodBody(mainV1318, "private static void noteDownloadRetry(int retry, int retryMax)")
+                .contains("UPDATE_ETA_WINDOW.reset();")
+            && methodBody(mainV1318, "private static void resetDownloadProgress()")
+                .contains("UPDATE_ETA_WINDOW.reset();")
+            && mainV1318.contains("private static final UpdateProgress.EtaWindow UPDATE_ETA_WINDOW = new UpdateProgress.EtaWindow();"),
+        "v1.3.18 ETA wiring: progress events feed the 4 s window, a retry / new download resets it, and the progress line reads the stall-aware estimate");
+    check(summaryV1318.contains("final java.util.List<UpdateHistory.Record> checks = checkHistory();")
+            && summaryV1318.contains("final java.util.List<DownloadHistory.Record> downloads = downloadHistory();")
+            && summaryV1318.contains("UpdateHistory.summaryDialogBody(checks, downloads)")
+            && summaryV1318.contains("if (!checks.isEmpty()) {")
+            && summaryV1318.contains("Lang.t(\"update_summary_clear_checks\")")
+            && summaryV1318.contains("confirmClearCheckHistory();")
+            && summaryV1318.contains("if (!downloads.isEmpty()) {")
+            && summaryV1318.contains("Lang.t(\"update_summary_clear_downloads\")")
+            && summaryV1318.contains("confirmClearDownloadHistory();")
+            && summaryV1318.indexOf("update_summary_clear_checks") < summaryV1318.indexOf("Lang.t(\"update_share_btn\")")
+            && summaryV1318.indexOf("update_summary_clear_downloads") < summaryV1318.indexOf("Lang.t(\"update_detail_close\")")
+            && detailV1318.contains("body.setTextIsSelectable(true);")
+            && detailV1318.contains("Views.buttonColumn(box)")
+            && detailV1318.contains("Lang.t(\"update_dl_detail_copy_btn\")")
+            && detailV1318.contains("Lang.t(\"update_detail_close\")")
+            && detailV1318.contains("Lang.t(\"update_dl_retry_btn\")")
+            && detailV1318.contains("Lang.t(\"update_dl_delete_btn\")"),
+        "v1.3.18 summary dialog: [확인 기록 지우기] / [다운로드 기록 지우기] shortcuts (only for sides with records) lead to the existing count confirmations; the failure detail keeps its [복사] · [닫기] · [다시 다운로드] · [파일 지우기] column and selectable body");
 
     System.out.println("PASS: AppUpdater + manifest JVM tests (" + checks + " checks)");
   }
@@ -4920,6 +5264,21 @@ public final class AppUpdaterTest {
 
   private static String read(String path) throws IOException {
     return new String(Files.readAllBytes(new File(path).toPath()), StandardCharsets.UTF_8);
+  }
+
+  /** v1.3.18: the source text of one method — from its signature line to the matching closing brace. */
+  private static String methodBody(String src, String signature) {
+    int i = src.indexOf(signature);
+    if (i < 0) return "";
+    int brace = src.indexOf('{', i + signature.length() - 1);
+    if (brace < 0) return "";
+    int depth = 0;
+    for (int k = brace; k < src.length(); k++) {
+      char c = src.charAt(k);
+      if (c == '{') depth++;
+      else if (c == '}' && --depth == 0) return src.substring(i, k + 1);
+    }
+    return "";
   }
 
   private static void check(boolean ok, String label) {

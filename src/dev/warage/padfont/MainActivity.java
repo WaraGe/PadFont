@@ -199,6 +199,19 @@ public final class MainActivity extends Activity {
    * of reading the archive through PackageManager again.
    */
   private static final AppUpdater.SignerCache pendingSignerCache = new AppUpdater.SignerCache();
+  /**
+   * v1.3.18 (v1.3.17 SignerCache parity): manifest metadata cache of the waiting APK (version name ·
+   * version code · minSdk · size) keyed by path · size · modified time — a redraw reuses the
+   * remembered metadata instead of parsing the archive through PackageManager again.
+   */
+  private static final AppUpdater.PendingMetaCache pendingMetaCache =
+      new AppUpdater.PendingMetaCache();
+  /**
+   * v1.3.18 (PadGuard v0.3.11 parity): recent 4-second window of (elapsed ms, bytes) progress
+   * samples feeding the remaining-time estimate — a stalled or bursty second no longer distorts
+   * every later estimate the way the since-start average did.
+   */
+  private static final UpdateProgress.EtaWindow UPDATE_ETA_WINDOW = new UpdateProgress.EtaWindow();
   private static final long UPDATE_INTERVAL_MS = 24L * 60L * 60L * 1000L;
 
   private final RootRunner root = new RootRunner();
@@ -330,7 +343,7 @@ public final class MainActivity extends Activity {
   /** v1.3.2: short signing-key fingerprint (first 8…last 6 hex) of the pending APK. */
   private String pendingApkSignerFp = "";
   /** v1.3.3: manifest metadata of the pending APK, read off the UI thread (null when none). */
-  private PendingMeta pendingApkMeta;
+  private AppUpdater.PendingMeta pendingApkMeta;
   /**
    * v1.3.3 (SmoothOS v0.4.3 cross-patch): the installed app's signer cannot change while this
    * process lives (reinstalling kills the process), so a successful non-empty fingerprint is
@@ -2573,57 +2586,33 @@ public final class MainActivity extends Activity {
     }
   }
 
-  /** v1.3.3: metadata read from the verified pending APK on disk (no network, no install). */
-  private static final class PendingMeta {
-    final int minSdk;
-    final long versionCode;
-    final String versionName;
-    final long sizeBytes;
-
-    PendingMeta(int minSdk, long versionCode, String versionName, long sizeBytes) {
-      this.minSdk = minSdk;
-      this.versionCode = versionCode;
-      this.versionName = versionName == null ? "" : versionName;
-      this.sizeBytes = sizeBytes;
-    }
-  }
-
   /**
    * v1.3.3 (PadCTS v1.3.0 · PayCal v0.4.6 parity): reads the pending APK's manifest metadata
    * (version name, version code, minSdk) with PackageManager plus its byte size. Runs on the
    * worker thread (refreshPendingSummary) so parsing the archive never blocks the UI thread.
    * Fields the platform could not parse stay 0 / "" instead of being guessed.
+   * v1.3.18: takes the PackageInfo that {@link #readPendingArchive(File)} read ONCE (signing key
+   * and manifest metadata share one getPackageArchiveInfo result) and returns the cached value
+   * type {@link AppUpdater.PendingMeta}.
    */
-  private PendingMeta pendingMeta(File apk) {
-    // v1.3.16 audit: PackageManager never sees a link, directory or special file — a regular
-    // file only (NOFOLLOW attribute check).
-    if (apk == null || AppUpdater.isSymlink(apk) || !AppUpdater.isRegularNoFollow(apk)) return null;
-    long size = apk.length();
+  private AppUpdater.PendingMeta pendingMeta(
+      android.content.pm.PackageInfo archive, long sizeBytes) {
     int minSdk = 0;
     long code = 0L;
     String versionName = "";
-    try {
-      PackageManager pm = getPackageManager();
-      android.content.pm.PackageInfo info;
-      if (Build.VERSION.SDK_INT >= 33) {
-        info =
-            pm.getPackageArchiveInfo(
-                apk.getAbsolutePath(), PackageManager.PackageInfoFlags.of(0));
-      } else {
-        info = pm.getPackageArchiveInfo(apk.getAbsolutePath(), 0);
+    if (archive != null) {
+      try {
+        if (archive.applicationInfo != null) minSdk = archive.applicationInfo.minSdkVersion;
+        code = archive.getLongVersionCode();
+        versionName = archive.versionName == null ? "" : archive.versionName.trim();
+      } catch (RuntimeException ignored) {
       }
-      if (info != null) {
-        if (info.applicationInfo != null) minSdk = info.applicationInfo.minSdkVersion;
-        code = info.getLongVersionCode();
-        versionName = info.versionName == null ? "" : info.versionName.trim();
-      }
-    } catch (RuntimeException ignored) {
     }
-    return new PendingMeta(minSdk, code, versionName, size);
+    return new AppUpdater.PendingMeta(minSdk, code, versionName, sizeBytes);
   }
 
   /** v1.3.3: one caption for the pending APK metadata (unknown fields show "?"). */
-  private String pendingMetaCaption(PendingMeta meta) {
+  private String pendingMetaCaption(AppUpdater.PendingMeta meta) {
     if (meta == null) return "";
     String vName = meta.versionName.isEmpty() ? "?" : "v" + meta.versionName;
     String codeText = meta.versionCode > 0L ? String.valueOf(meta.versionCode) : "?";
@@ -2637,8 +2626,58 @@ public final class MainActivity extends Activity {
   }
 
   /**
+   * v1.3.18: the single PackageManager archive read of the waiting APK shared by the signing-key
+   * fingerprint, the signer match state and the manifest metadata — exactly ONE
+   * getPackageArchiveInfo call per fresh waiting file instead of three.
+   */
+  private static final class PendingArchive {
+    final String fingerprint;
+    final int signerState;
+    final AppUpdater.PendingMeta meta;
+
+    PendingArchive(String fingerprint, int signerState, AppUpdater.PendingMeta meta) {
+      this.fingerprint = fingerprint == null ? "" : fingerprint;
+      this.signerState = signerState;
+      this.meta = meta;
+    }
+  }
+
+  /**
+   * v1.3.18: reads the waiting APK archive once — PackageManager.getPackageArchiveInfo with
+   * GET_SIGNING_CERTIFICATES — and derives the short signing-key fingerprint
+   * ({@link #archiveSignerFingerprint(android.content.pm.PackageInfo)}), the signer match state
+   * ({@link #signerStateFor(android.content.pm.PackageInfo)}) and the manifest metadata
+   * ({@link #pendingMeta(android.content.pm.PackageInfo, long)}) from that one result. A symbolic
+   * link, directory or special file is never handed to PackageManager (null).
+   */
+  private PendingArchive readPendingArchive(File apk) {
+    if (apk == null || AppUpdater.isSymlink(apk) || !AppUpdater.isRegularNoFollow(apk)) return null;
+    long size = Math.max(0L, apk.length());
+    android.content.pm.PackageInfo archive = null;
+    try {
+      PackageManager pm = getPackageManager();
+      if (Build.VERSION.SDK_INT >= 33) {
+        archive =
+            pm.getPackageArchiveInfo(
+                apk.getAbsolutePath(),
+                PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES));
+      } else {
+        archive =
+            pm.getPackageArchiveInfo(
+                apk.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
+      }
+    } catch (RuntimeException ignored) {
+    }
+    return new PendingArchive(
+        archiveSignerFingerprint(archive), signerStateFor(archive), pendingMeta(archive, size));
+  }
+
+  /**
    * v1.2.9: hashes the APK waiting for the install permission and compares its signing
    * certificate with the installed app off the main thread; the update card shows the summary.
+   * v1.3.18: the signer fingerprint/state and the manifest metadata come from ONE archive read
+   * ({@link #readPendingArchive(File)}) and each is reused from its own path · size · mtime cache
+   * (SignerCache · PendingMetaCache) while the file is unchanged.
    */
   private void refreshPendingSummary() {
     final File apk = pendingInstall;
@@ -2653,6 +2692,8 @@ public final class MainActivity extends Activity {
       pendingDigestCache.clear();
       // v1.3.17: …and the cached signer fingerprint / state.
       pendingSignerCache.clear();
+      // v1.3.18: …and the cached manifest metadata.
+      pendingMetaCache.clear();
       // v1.3.4 audit + v1.3.5: no pending APK means no full-SHA toggle — drop its remembered
       // open state and APK marker.
       clearShaToggle(getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE));
@@ -2667,19 +2708,39 @@ public final class MainActivity extends Activity {
           // v1.3.17 (PadCTS v1.3.19 · PayCal v0.6.3 parity): the fingerprint and signer match
           // state come from the cache while the pending file (path · size · mtime) is unchanged;
           // only a fresh file reads the archive through PackageManager again.
+          // v1.3.18: the same fresh read (ONE getPackageArchiveInfo) now also yields the manifest
+          // metadata, and the PendingMetaCache reuses it on every later render.
           final int signer;
           final String signerFp;
-          if (pendingSignerCache.matches(apk)) {
+          final AppUpdater.PendingMeta meta;
+          final boolean signerHit = pendingSignerCache.matches(apk);
+          final boolean metaHit = pendingMetaCache.matches(apk);
+          if (signerHit && metaHit && pendingMetaCache.meta() != null) {
             signer = pendingSignerCache.state();
             signerFp = pendingSignerCache.fingerprint();
+            meta = pendingMetaCache.meta();
           } else {
-            signer = signerStateFor(apk);
-            signerFp = archiveSignerFingerprint(apk);
-            pendingSignerCache.store(apk, signerFp, signer);
+            final PendingArchive archive = readPendingArchive(apk);
+            if (signerHit) {
+              signer = pendingSignerCache.state();
+              signerFp = pendingSignerCache.fingerprint();
+            } else if (archive != null) {
+              signer = archive.signerState;
+              signerFp = archive.fingerprint;
+              pendingSignerCache.store(apk, signerFp, signer);
+            } else {
+              signer = AppUpdater.SIGNER_UNKNOWN;
+              signerFp = "";
+            }
+            if (metaHit && pendingMetaCache.meta() != null) {
+              meta = pendingMetaCache.meta();
+            } else {
+              meta = archive == null ? null : archive.meta;
+              pendingMetaCache.store(apk, meta);
+            }
           }
-          // v1.3.3: manifest metadata is parsed here on the worker thread (never on the UI
-          // thread) and shown on both the update card and the update popup.
-          final PendingMeta meta = pendingMeta(apk);
+          // v1.3.3: manifest metadata is parsed on the worker thread (never on the UI thread) and
+          // shown on both the update card and the update popup.
           postUi(
               () -> {
                 if (pendingInstall != apk) return;
@@ -3106,6 +3167,8 @@ public final class MainActivity extends Activity {
       pendingDigestCache.clear();
       // v1.3.17: the waiting file is gone — drop its cached signer fingerprint / state as well.
       pendingSignerCache.clear();
+      // v1.3.18: …and its cached manifest metadata.
+      pendingMetaCache.clear();
       refreshPendingSummary();
       clearShaToggle(p);
       try {
@@ -3277,10 +3340,17 @@ public final class MainActivity extends Activity {
    * v1.3.16 (PayCal v0.6.3 parity): [기록 요약] — check and download records in one dialog with
    * the recent success rate, average ms and the newest failure of each side, and [복사] · [공유] ·
    * [닫기] in one stacked column. The body is selectable as well.
+   * v1.3.18 (PadCTS v1.3.20 · PayCal v0.6.4 parity): the same column also offers [확인 기록 지우기]
+   * and [다운로드 기록 지우기] shortcuts for the sides that hold records — each opens its own
+   * count confirmation dialog (confirmClearCheckHistory · confirmClearDownloadHistory) instead of
+   * clearing immediately — and the body carries the success-rate trend line of each side
+   * (UpdateHistory.summaryDialogBody · checkTrendLine · DownloadHistory.trendLine).
    */
   private void showUpdateSummaryDialog() {
     if (isDestroyed() || isFinishing()) return;
-    final String bodyText = UpdateHistory.summaryDialogBody(checkHistory(), downloadHistory());
+    final java.util.List<UpdateHistory.Record> checks = checkHistory();
+    final java.util.List<DownloadHistory.Record> downloads = downloadHistory();
+    final String bodyText = UpdateHistory.summaryDialogBody(checks, downloads);
     if (bodyText.isEmpty()) return;
     LinearLayout box = new LinearLayout(this);
     box.setOrientation(LinearLayout.VERTICAL);
@@ -3316,6 +3386,24 @@ public final class MainActivity extends Activity {
                   Toast.LENGTH_SHORT)
               .show();
         });
+    if (!checks.isEmpty()) {
+      Views.button(
+          buttons,
+          Lang.t("update_summary_clear_checks"),
+          () -> {
+            if (holder[0] != null) holder[0].dismiss();
+            confirmClearCheckHistory();
+          });
+    }
+    if (!downloads.isEmpty()) {
+      Views.button(
+          buttons,
+          Lang.t("update_summary_clear_downloads"),
+          () -> {
+            if (holder[0] != null) holder[0].dismiss();
+            confirmClearDownloadHistory();
+          });
+    }
     Views.button(
         buttons,
         Lang.t("update_share_btn"),
@@ -3559,12 +3647,13 @@ public final class MainActivity extends Activity {
     }
   }
 
-  /** v1.3.2: short signing-key fingerprint (first 8…last 6 hex) of a pending APK archive. */
-  private String archiveSignerFingerprint(File apk) {
+  /**
+   * v1.3.2: short signing-key fingerprint (first 8…last 6 hex) of a pending APK archive.
+   * v1.3.18: derived from the PackageInfo that {@link #readPendingArchive(File)} read once — this
+   * method no longer calls getPackageArchiveInfo itself.
+   */
+  private String archiveSignerFingerprint(android.content.pm.PackageInfo archive) {
     try {
-      android.content.pm.PackageInfo archive =
-          getPackageManager()
-              .getPackageArchiveInfo(apk.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
       android.content.pm.SigningInfo si = archive == null ? null : archive.signingInfo;
       if (si == null) return "";
       android.content.pm.Signature[] sigs =
@@ -3579,8 +3668,9 @@ public final class MainActivity extends Activity {
   /**
    * v1.3.17: normalized signing-certificate fingerprints of the installed app (the form
    * {@link InstallCheck} compares) — read once per process and reused by
-   * {@link #signerStateFor(File)}, so verifying a waiting APK no longer asks PackageManager for
-   * the installed package on every refresh. Failures and empty reads are not cached.
+   * {@link #signerStateFor(android.content.pm.PackageInfo)}, so verifying a waiting APK no longer
+   * asks PackageManager for the installed package on every refresh. Failures and empty reads are
+   * not cached.
    */
   private String installedSignerFingerprints() {
     String cached = installedSignerFingerprintsCache;
@@ -3598,14 +3688,15 @@ public final class MainActivity extends Activity {
     }
   }
 
-  /** Signer comparison of one archive against the installed app (AppUpdater.SIGNER_*). */
-  private int signerStateFor(File apk) {
+  /**
+   * Signer comparison of one archive against the installed app (AppUpdater.SIGNER_*).
+   * v1.3.18: compares the PackageInfo from the single {@link #readPendingArchive(File)} read
+   * instead of asking PackageManager for the archive again.
+   */
+  private int signerStateFor(android.content.pm.PackageInfo archive) {
     try {
-      // v1.3.17: the installed side is process-cached — only the archive is read here.
+      // v1.3.17: the installed side is process-cached — only the archive is inspected here.
       String mineSigners = installedSignerFingerprints();
-      android.content.pm.PackageInfo archive =
-          getPackageManager()
-              .getPackageArchiveInfo(apk.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
       if (archive == null) return AppUpdater.SIGNER_UNKNOWN;
       String archiveSigners = signerFingerprints(archive);
       if (mineSigners.isEmpty() || archiveSigners.isEmpty()) return AppUpdater.SIGNER_UNKNOWN;
@@ -5869,6 +5960,8 @@ public final class MainActivity extends Activity {
               pendingDigestCache.clear();
               // v1.3.17: a newly saved waiting APK also invalidates the cached signer values.
               pendingSignerCache.clear();
+              // v1.3.18: …and its cached manifest metadata.
+              pendingMetaCache.clear();
             }
           } catch (Throwable t) {
             final String msg = t.getMessage() == null ? t.toString() : t.getMessage();
@@ -6145,21 +6238,38 @@ public final class MainActivity extends Activity {
     downloadProgress = new DownloadProgress(0L, -1L, 0, 0);
     // v1.3.16: the remaining-time clock starts with the new transfer.
     downloadStartedNanos = System.nanoTime();
+    // v1.3.18: a new download starts with an empty recent-window (last 4 s) sample set.
+    UPDATE_ETA_WINDOW.reset();
   }
 
-  /** v1.3.11: records the bytes received so far; keeps the current retry counters. */
+  /**
+   * v1.3.11: records the bytes received so far; keeps the current retry counters.
+   * v1.3.16: a progress restart (first bytes of a try, retry reset) restarts the ETA clock.
+   * v1.3.18 (PadGuard v0.3.11 parity): each event also feeds the recent-window estimate
+   * ({@link UpdateProgress.EtaWindow}) with (done, elapsed since the attempt started).
+   */
   private static void noteDownloadProgress(long done, long total) {
     DownloadProgress p = downloadProgress;
     long d = Math.max(0L, done);
     long t = total > 0L ? total : -1L;
-    // v1.3.16: a progress restart (first bytes of a try, retry reset) restarts the ETA clock.
-    if (d <= 0L) downloadStartedNanos = System.nanoTime();
+    if (d <= 0L || downloadStartedNanos == 0L) {
+      downloadStartedNanos = System.nanoTime();
+      UPDATE_ETA_WINDOW.reset();
+    }
+    long elapsed = UpdateProgress.elapsedMs(downloadStartedNanos, System.nanoTime());
+    UPDATE_ETA_WINDOW.add(d, elapsed);
     downloadProgress = new DownloadProgress(d, t, p.retry, p.retryMax);
   }
 
-  /** v1.3.11: starts a retry attempt — zeroes the byte progress and remembers retry/max. */
+  /**
+   * v1.3.11: starts a retry attempt — zeroes the byte progress and remembers retry/max.
+   * v1.3.16: the retry pause is not transfer time — restart the estimate clock.
+   * v1.3.18: the retry attempt gets a fresh recent window (no ETA until 1 s of its own).
+   */
   private static void noteDownloadRetry(int retry, int retryMax) {
     downloadProgress = new DownloadProgress(0L, -1L, retry, retryMax);
+    downloadStartedNanos = System.nanoTime();
+    UPDATE_ETA_WINDOW.reset();
   }
 
   /**
@@ -6167,25 +6277,26 @@ public final class MainActivity extends Activity {
    * {@code 내려받는 중 45% · 273 KB / 606 KB} when the Content-Length was declared,
    * {@code 내려받는 중 273 KB} (bytes only) without one, and the retry sentence while a retry
    * is about to start (with the progress after its first bytes: {@code 다시 시도 1/2 · 내려받는 중 …}).
+   * v1.3.16 (PayCal v0.6.2 · PadCTS v1.3.18 parity): a known total past one second adds the
+   * remaining time ({@code 45% · 621 KB / 1.1 MB · 남은 시간 약 3초}); a chunked response, a
+   * finished transfer and a sub-second elapsed time keep the previous wording.
+   * v1.3.18 (PadGuard v0.3.11 parity): the estimate comes from the recent 4-second window
+   * ({@link UpdateProgress.EtaWindow}) with the attempt's current elapsed time — the window is
+   * reset when a retry attempt begins, so a retry shows its ETA only after a full second of its
+   * own transfer, and a stalled transfer grows its estimate instead of freezing at the last
+   * sample's value.
    */
   static String downloadProgressText() {
     // v1.3.11 audit: once the user asked to cancel, the row says so instead of the last %
     // (a re-render or a late progress callback must not bring the percentage back).
     if (updateDownloadCanceling) return Lang.t("update_download_canceling");
     DownloadProgress p = downloadProgress;
-    // v1.3.16 (PayCal v0.6.2 · PadCTS v1.3.18 parity): the ETA clock only runs for the current
-    // try — a retry drops the estimate. With a known total past one second the average-speed
-    // remaining time is appended (45% · 621 KB / 1.1 MB · 남은 시간 약 3초); a chunked response,
-    // a finished transfer and a sub-second elapsed time keep the previous wording.
-    long elapsedMs = 0L;
-    if (p.retry == 0 && UpdateProgress.isDeterminate(p.total)) {
-      long start = downloadStartedNanos;
-      if (start != 0L) elapsedMs = UpdateProgress.elapsedMs(start, System.nanoTime());
-    }
+    long start = downloadStartedNanos;
+    long elapsedNow = start == 0L ? 0L : UpdateProgress.elapsedMs(start, System.nanoTime());
     String body =
         Lang.f(
             "update_download_progress",
-            UpdateProgress.progressBody(p.done, p.total, elapsedMs));
+            UpdateProgress.progressBody(p.done, p.total, UPDATE_ETA_WINDOW, elapsedNow));
     if (p.retry > 0) {
       body = Lang.f("update_download_retry_prefix", p.retry, p.retryMax, body);
     }

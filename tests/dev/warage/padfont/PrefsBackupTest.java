@@ -49,12 +49,14 @@ public final class PrefsBackupTest {
             && PrefsBackup.isValidDownloadFilter("http403") && PrefsBackup.isValidDownloadFilter("timeout")
             && PrefsBackup.isValidDownloadFilter("checksum") && PrefsBackup.isValidDownloadFilter("shaasset")
             && PrefsBackup.isValidDownloadFilter("space")
+            && PrefsBackup.isValidDownloadFilter("http5xx") && PrefsBackup.isValidDownloadFilter("other")
             && !PrefsBackup.isValidDownloadFilter("fail")
             && !PrefsBackup.isValidDownloadFilter("success")
             && !PrefsBackup.isValidDownloadFilter(" ok ")
             && !PrefsBackup.isValidDownloadFilter("")
-            && !PrefsBackup.isValidDownloadFilter(null),
-        "v1.3.17 PrefsBackup.isValidDownloadFilter: exactly the seven download filter keys (the retired v1.3.16 'fail' is refused)");
+            && !PrefsBackup.isValidDownloadFilter(null)
+            && DownloadHistory.filterCount() == 9,
+        "v1.3.17 · v1.3.18 PrefsBackup.isValidDownloadFilter: exactly the nine download filter keys (HTTP 5xx and 그 밖의 실패 included; the retired v1.3.16 'fail' is refused)");
 
     // ---- 2. export: only valid whitelisted values, sorted and compact ----
     Map<String, Object> prefs = new HashMap<>();
@@ -204,12 +206,21 @@ public final class PrefsBackupTest {
     }
     check(fullOk, "PrefsBackup: all 36 boolean keys + each of the 3 check-filter values round-trip (37 values)");
     boolean dlFullOk = true;
-    for (String f : new String[] {"all", "ok", "http403", "timeout", "checksum", "shaasset", "space"}) {
+    for (String f : new String[] {"all", "ok", "http403", "http5xx", "timeout", "checksum", "shaasset", "space", "other"}) {
       full.put(PrefsBackup.DL_FILTER_KEY, f);
       PrefsBackup.Restore fr = PrefsBackup.parse(PrefsBackup.export(full));
       if (!fr.ok || fr.values.size() != 38 || !f.equals(fr.values.get(PrefsBackup.DL_FILTER_KEY))) dlFullOk = false;
     }
-    check(dlFullOk, "v1.3.17 PrefsBackup: all 36 boolean keys + a filter + each of the 7 download filter values round-trip (38 values)");
+    check(dlFullOk, "v1.3.17 · v1.3.18 PrefsBackup: all 36 boolean keys + a filter + each of the 9 download filter values round-trip (38 values)");
+    check(PrefsBackup.export(java.util.Collections.singletonMap("update_download_history_filter", "http5xx"))
+                .contains("\"update_download_history_filter\":\"http5xx\"")
+            && PrefsBackup.export(java.util.Collections.singletonMap("update_download_history_filter", "other"))
+                .contains("\"update_download_history_filter\":\"other\"")
+            && PrefsBackup.parse("{\"app\":\"PadFont\",\"schema\":1,\"prefs\":{\"update_download_history_filter\":\"http5xx\"}}")
+                .ok
+            && "http5xx".equals(PrefsBackup.parse("{\"app\":\"PadFont\",\"schema\":1,\"prefs\":{\"update_download_history_filter\":\"http5xx\"}}").values.get(PrefsBackup.DL_FILTER_KEY))
+            && "other".equals(PrefsBackup.parse("{\"app\":\"PadFont\",\"schema\":1,\"prefs\":{\"update_download_history_filter\":\"other\"}}").values.get(PrefsBackup.DL_FILTER_KEY)),
+        "v1.3.18 PrefsBackup: the new HTTP 5xx / 그 밖의 실패 download filter values export and restore; a restored filter stays valid for the nine-key whitelist");
     check(Boolean.TRUE.equals(PrefsBackup.parse(PrefsBackup.export(full)).values.get("update_records_open"))
             == (Boolean) full.get("update_records_open"),
         "v1.3.17 PrefsBackup: update_records_open keeps its boolean value through export/parse");

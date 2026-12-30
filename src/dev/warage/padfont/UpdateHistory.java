@@ -877,9 +877,41 @@ public final class UpdateHistory {
   }
 
   /**
+   * v1.3.18 (PadCTS v1.3.20 · PayCal v0.6.4 parity): the success-rate trend within the check-history
+   * window (at most {@link #MAX_RECORDS}) — how the newest check compares with the older ones,
+   * e.g. {@code 확인 성공률 추세 · 이전 2건 50% → 최신 1건 100% (상승)}. Empty when fewer than two
+   * records.
+   */
+  public static String checkTrendLine(List<Record> records) {
+    List<Record> valid = new ArrayList<>();
+    if (records != null) {
+      for (Record r : records) {
+        if (r == null) continue;
+        valid.add(r);
+        if (valid.size() >= MAX_RECORDS) break;
+      }
+    }
+    if (valid.size() < 2) return "";
+    int newestPct = valid.get(0).ok ? 100 : 0;
+    int olderOk = 0;
+    for (int i = 1; i < valid.size(); i++) {
+      if (valid.get(i).ok) olderOk++;
+    }
+    int olderTotal = valid.size() - 1;
+    int olderPct = percentOf(olderOk, olderTotal);
+    String dir =
+        newestPct > olderPct
+            ? Lang.t("update_trend_up")
+            : (newestPct < olderPct ? Lang.t("update_trend_down") : Lang.t("update_trend_same"));
+    return Lang.f("update_check_trend", olderTotal, olderPct, newestPct, dir);
+  }
+
+  /**
    * v1.3.16 (PayCal v0.6.3 parity): the body of the unified [기록 요약] dialog — recent check
    * success rate and newest check failure, then recent download statistics and newest download
    * failure, in one screen. A missing side honestly says "없음" instead of being omitted.
+   * v1.3.18 (PadCTS v1.3.20 parity): each side with two or more records also carries its
+   * success-rate trend line right under the stats line (checkTrendLine · DownloadHistory.trendLine).
    */
   public static String summaryDialogBody(
       List<Record> checks, List<DownloadHistory.Record> downloads) {
@@ -890,6 +922,8 @@ public final class UpdateHistory {
       sb.append(Lang.t("update_summary_check_empty"));
     } else {
       sb.append(Lang.f("update_summary_check_line", checkSummary));
+      String checkTrend = cleanLine(checkTrendLine(checks));
+      if (!checkTrend.isEmpty()) sb.append('\n').append(checkTrend);
       Record fail = newestFailure(checks);
       sb.append('\n')
           .append(
@@ -903,6 +937,8 @@ public final class UpdateHistory {
       sb.append(Lang.t("update_summary_dl_empty"));
     } else {
       sb.append(Lang.f("update_summary_dl_line", dlSummary));
+      String dlTrend = cleanLine(DownloadHistory.trendLine(downloads));
+      if (!dlTrend.isEmpty()) sb.append('\n').append(dlTrend);
       String dlFail = DownloadHistory.newestFailureLabel(downloads);
       sb.append('\n')
           .append(Lang.f("update_summary_dl_fail", dlFail.isEmpty() ? none : cleanLine(dlFail)));

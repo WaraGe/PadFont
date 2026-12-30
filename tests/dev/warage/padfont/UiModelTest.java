@@ -838,9 +838,9 @@ public final class UiModelTest {
 
     // ---- 9. v1.2.8 version + documentation coherence (v1.2.7 history kept) ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.3.17\"")
-            && manifest.contains("android:versionCode=\"61\""),
-        "manifest is v1.3.17 / versionCode 61");
+    check(manifest.contains("android:versionName=\"1.3.18\"")
+            && manifest.contains("android:versionCode=\"62\""),
+        "manifest is v1.3.18 / versionCode 62");
     String changelog = read("CHANGELOG.md");
     check(changelog.contains("## v1.3.8") && changelog.contains("## v1.3.7") && changelog.contains("## v1.3.6") && changelog.contains("## v1.3.5") && changelog.contains("## v1.3.4") && changelog.contains("## v1.3.3") && changelog.contains("## v1.3.2") && changelog.contains("## v1.3.1") && changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
             && changelog.contains("## v1.2.5") && changelog.contains("## v1.2.4")
@@ -2184,7 +2184,7 @@ public final class UiModelTest {
     String mainV132 = read("src/dev/warage/padfont/MainActivity.java");
     check(mainV132.contains("private void recordCheckFailure(final String error)")
             && mainV132.contains("private String installedSignerFingerprint()")
-            && mainV132.contains("private String archiveSignerFingerprint(File apk)")
+            && mainV132.contains("private String archiveSignerFingerprint(android.content.pm.PackageInfo archive)")
             && mainV132.contains("private static String boundedNotes(String body)")
             && mainV132.contains("latestNotesBody = boundedNotes(res.release.body);")
             && mainV132.contains("installedSignerFp = installedSignerFingerprint();"),
@@ -2227,13 +2227,13 @@ public final class UiModelTest {
             && mainV133.contains("startActivity(Intent.createChooser(send, Lang.t(\"update_share_chooser\")));")
             && mainV133.contains("Lang.t(copied ? \"update_url_copied_toast\" : \"copy_failed_toast\")"),
         "v1.3.3/v1.3.4: copy/share re-check isAllowedReleasePageUrl and fall back to the clipboard with an honest success/failure toast when no share target opens");
-    check(mainV133.contains("private static final class PendingMeta")
-            && mainV133.contains("private PendingMeta pendingMeta(File apk)")
-            && mainV133.contains("final PendingMeta meta = pendingMeta(apk);")
+    check(mainV133.contains("private AppUpdater.PendingMeta pendingMeta(")
+            && mainV133.contains("android.content.pm.PackageInfo archive, long sizeBytes) {")
+            && mainV133.contains("final AppUpdater.PendingMeta meta;")
             && mainV133.contains("pendingApkMeta = meta;")
-            && mainV133.contains("private String pendingMetaCaption(PendingMeta meta)")
+            && mainV133.contains("private String pendingMetaCaption(AppUpdater.PendingMeta meta)")
             && mainV133.contains("Lang.f(\n        \"update_pending_meta\","),
-        "v1.3.3: pending APK metadata (version/code/minSdk/size) is parsed off the UI thread in refreshPendingSummary and shown via update_pending_meta");
+        "v1.3.3 · v1.3.18: pending APK metadata (version/code/minSdk/size) is parsed off the UI thread from the shared archive read and shown via update_pending_meta");
     String dialogV133 = methodBody(mainV133, "private void showUpdateDialog(final AppUpdater.Release rel, String currentVersion)");
     check(dialogV133.contains("final boolean collapsible = AppUpdater.notesCollapsible(notesBody);")
             && dialogV133.contains("final boolean expanded = collapsible && safeBoolPref(uiPrefs, P_UPDATE_NOTES_OPEN, false);")
@@ -3306,9 +3306,9 @@ public final class UiModelTest {
                 "updateMessage = Lang.t(\"update_verifying\");\n        // v1.3.13: the verifying sentence replaces the last percentage, so it is announced too.\n        updateAnnounceBucket = -1;\n        applyUpdateStateText();")
             && cancelV1313.contains("updateAnnounceBucket = -1;\n        applyUpdateStateText();"),
         "v1.3.13 a11y: the progress row stays a polite live region and TalkBack reads only new 10% / 1 MB buckets (retry · verify · canceling notices are always announced)");
-    check(mainV1313.contains("private static void noteDownloadRetry(int retry, int retryMax) {\n    downloadProgress = new DownloadProgress(0L, -1L, retry, retryMax);\n  }")
+    check(mainV1313.contains("private static void noteDownloadRetry(int retry, int retryMax) {\n    downloadProgress = new DownloadProgress(0L, -1L, retry, retryMax);\n    downloadStartedNanos = System.nanoTime();\n    UPDATE_ETA_WINDOW.reset();\n  }")
             && mainV1313.contains("downloadProgress = new DownloadProgress(d, t, p.retry, p.retryMax);"),
-        "v1.3.13 retry: noteDownloadRetry zeroes bytes/total (the bar leaves the failed try's %) and the following progress keeps the retry counters so 다시 시도 1/2 stays consistent");
+        "v1.3.13 retry (v1.3.18 window reset added): noteDownloadRetry zeroes bytes/total (the bar leaves the failed try's %), restarts the attempt clock and empties the 4 s window so 다시 시도 1/2 stays consistent");
     check(startV1313.contains("long elapsedMs = 0L;")
             && startV1313.contains("long dlStartNanos = 0L;")
             && startV1313.contains("dlStartNanos = System.nanoTime();")
@@ -3621,11 +3621,11 @@ public final class UiModelTest {
             && startV1315.contains("resultCode = \"sha\";\n              detail = \"digest-disagree\";")
             && startV1315.indexOf("shaWant = digest;") < startV1315.indexOf("throw new IOException(\"digest-disagree\");"),
         "v1.3.15 worker: API digest vs .sha256 disagreement stores both published prefixes, stops before download, and records result sha with detail digest-disagree (SmoothOS v0.5.6 parity)");
-    check(progV1315.contains("UpdateProgress.progressBody(p.done, p.total, elapsedMs)")
-            && progV1315.contains("if (p.retry == 0 && UpdateProgress.isDeterminate(p.total)) {")
+    check(progV1315.contains("UpdateProgress.progressBody(p.done, p.total, UPDATE_ETA_WINDOW, elapsedNow)")
+            && progV1315.contains("long elapsedNow = start == 0L ? 0L : UpdateProgress.elapsedMs(start, System.nanoTime());")
             && progV1315.contains("if (p.retry > 0) {")
             && !progV1315.contains("p.done > 0L"),
-        "v1.3.15 progress: a chunked response (no Content-Length) always names the decimal size received so far (0 B at the start) instead of 0%");
+        "v1.3.15 progress (v1.3.18 EtaWindow update): a chunked response (no Content-Length) always names the decimal size received so far (0 B at the start) instead of 0%");
     check(deliveryV1315.contains("updateMessage = downloadProgressText();\n        applyUpdateStateText();")
             && applyV1315.contains("updateStateView.setText(updateStatusText());")
             && applyV1315.contains("int bucket = downloadAnnounceBucket();")
@@ -3739,12 +3739,15 @@ public final class UiModelTest {
             && progSrcV1316.contains("public static String progressBody(long done, long total, long elapsedMs) {"),
         "v1.3.16 UpdateProgress: etaSeconds / etaText / progressBody implement the average-speed remaining time with the 1 s minimum and 1 hour cap");
     check(mainV1316.contains("private static volatile long downloadStartedNanos = 0L;")
-            && progV1316.contains("if (p.retry == 0 && UpdateProgress.isDeterminate(p.total)) {")
-            && progV1316.contains("UpdateProgress.progressBody(p.done, p.total, elapsedMs)")
-            && mainV1316.contains("if (d <= 0L) downloadStartedNanos = System.nanoTime();")
+            && progV1316.contains("UpdateProgress.progressBody(p.done, p.total, UPDATE_ETA_WINDOW, elapsedNow)")
+            && mainV1316.contains("if (d <= 0L || downloadStartedNanos == 0L) {")
             && methodBody(mainV1316, "private static void resetDownloadProgress()")
-                .contains("downloadStartedNanos = System.nanoTime();"),
-        "v1.3.16 progress: the ETA clock resets with each transfer / retry and is hidden while a retry runs or the size is unknown");
+                .contains("UPDATE_ETA_WINDOW.reset();")
+            && methodBody(mainV1316, "private static void noteDownloadRetry(int retry, int retryMax)")
+                .contains("downloadStartedNanos = System.nanoTime();")
+            && methodBody(mainV1316, "private static void noteDownloadProgress(long done, long total)")
+                .contains("UPDATE_ETA_WINDOW.add(d, elapsed);"),
+        "v1.3.16 progress (v1.3.18 EtaWindow update): the ETA clock resets with each transfer / retry and each progress event feeds the recent 4 s window");
     check(updSrcV1316.contains("public static final String SHA_ASSET = \"sha-asset\";")
             && updSrcV1316.contains("public static final class ShaAsset {")
             && updSrcV1316.contains("public static ShaAsset parseSha256Asset(String text) {")
@@ -3828,7 +3831,7 @@ public final class UiModelTest {
         "v1.3.16 delete: [파일 지우기] asks first with the file name · decimal size · SHA-256 prefix, refuses a running download and shares UPDATE_DOWNLOAD_LOCK; detail dialogs confirm too and the body is selectable");
     check(diagV1316.contains("String dlCounts = DownloadHistory.countsLine(dlHistory);")
             && diagV1316.contains("dlStats,\n        dlCounts);")
-            && summaryV1316.contains("UpdateHistory.summaryDialogBody(checkHistory(), downloadHistory())")
+            && summaryV1316.contains("UpdateHistory.summaryDialogBody(checks, downloads)")
             && summaryV1316.contains("UpdateHistory.summaryDialogTitle()")
             && summaryV1316.contains("body.setTextIsSelectable(true);")
             && summaryV1316.contains("update_summary_copied_toast")
@@ -3930,7 +3933,7 @@ public final class UiModelTest {
     String clearDlV1317 = methodBody(mainV1317, "private void clearDownloadHistory()");
     String delV1317 = methodBody(mainV1317, "private boolean deletePendingApk()");
     String startV1317 = methodBody(mainV1317, "private void startUpdate(final AppUpdater.Release rel)");
-    String signerV1317 = methodBody(mainV1317, "private int signerStateFor(File apk)");
+    String signerV1317 = methodBody(mainV1317, "private int signerStateFor(android.content.pm.PackageInfo archive)");
     String dlSrcV1317 = read("src/dev/warage/padfont/DownloadHistory.java");
     String backupSrcV1317 = read("src/dev/warage/padfont/PrefsBackup.java");
     String updSrcV1317 = read("src/dev/warage/padfont/AppUpdater.java");
@@ -3961,9 +3964,9 @@ public final class UiModelTest {
             && detailV1317.contains("body.setTextIsSelectable(true);")
             && detailV1317.contains("confirmDeletePendingApk();"),
         "v1.3.17 detail: the success detail body carries the waiting APK's signing-key line (7-arg detailMessage, only for that pending file) and [다시 다운로드] is offered only on the newest failed record");
-    check(refreshV1317.contains("if (pendingSignerCache.matches(apk)) {")
-            && refreshV1317.contains("signer = signerStateFor(apk);")
-            && refreshV1317.contains("signerFp = archiveSignerFingerprint(apk);")
+    check(refreshV1317.contains("final boolean signerHit = pendingSignerCache.matches(apk);")
+            && refreshV1317.contains("final boolean metaHit = pendingMetaCache.matches(apk);")
+            && refreshV1317.contains("final PendingArchive archive = readPendingArchive(apk);")
             && refreshV1317.contains("pendingSignerCache.store(apk, signerFp, signer);")
             && refreshV1317.contains("pendingSignerCache.clear();")
             && refreshV1317.contains("pendingDigestCache.clear();")
@@ -4102,6 +4105,195 @@ public final class UiModelTest {
     check(readmes1317,
         "all six READMEs + GUIDE carry the v1.3.17 summary and the v1.3.17 release notes link");
 
+    // ---- v1.3.18: HTTP 5xx/other filters + summary trend/clear shortcuts + EtaWindow + PendingMeta cache ----
+    String mainV1318 = read("src/dev/warage/padfont/MainActivity.java");
+    String cardV1318 = methodBody(mainV1318, "private void buildUpdateCard(LinearLayout body)");
+    String detailV1318 = methodBody(mainV1318, "private void showDownloadHistoryDetail(");
+    String refreshV1318 = methodBody(mainV1318, "private void refreshPendingSummary()");
+    String readArchiveV1318 = methodBody(mainV1318, "private PendingArchive readPendingArchive(File apk)");
+    String summaryV1318 = methodBody(mainV1318, "private void showUpdateSummaryDialog()");
+    String progressV1318 = methodBody(mainV1318, "static String downloadProgressText()");
+    String noteProgV1318 = methodBody(mainV1318, "private static void noteDownloadProgress(long done, long total)");
+    String noteRetryV1318 = methodBody(mainV1318, "private static void noteDownloadRetry(int retry, int retryMax)");
+    String resetProgV1318 = methodBody(mainV1318, "private static void resetDownloadProgress()");
+    String dlSrcV1318 = read("src/dev/warage/padfont/DownloadHistory.java");
+    String histSrcV1318 = read("src/dev/warage/padfont/UpdateHistory.java");
+    String progSrcV1318 = read("src/dev/warage/padfont/UpdateProgress.java");
+    String updSrcV1318 = read("src/dev/warage/padfont/AppUpdater.java");
+    String backupSrcV1318 = read("src/dev/warage/padfont/PrefsBackup.java");
+    check(cardV1318.contains("DownloadHistory.visibleFilters(downloadHistory, currentDlFilter)")
+            && cardV1318.contains("DownloadHistory.chipLabel(f, downloadHistory)")
+            && cardV1318.contains("DownloadHistory.effectiveFilter(savedDlFilter, downloadHistory)")
+            && cardV1318.contains("DownloadHistory.statsLine(shownDownloads)")
+            && cardV1318.contains("DownloadHistory.countsLine(shownDownloads)")
+            && dlSrcV1318.contains("FILTER_ALL, FILTER_OK, FILTER_HTTP_403, FILTER_HTTP_5XX, FILTER_TIMEOUT, FILTER_CHECKSUM,\n    FILTER_SHA_ASSET, FILTER_SPACE, FILTER_OTHER")
+            && dlSrcV1318.contains("if (\"update_reason_http\".equals(key) && status >= 500 && status <= 599) {")
+            && dlSrcV1318.contains("return FILTER_OTHER;")
+            && !dlSrcV1318.contains("import android"),
+        "v1.3.18 card/filters: the card draws every visible failure class (HTTP 5xx + 그 밖의 실패 included) through the same chips/stats/filter path, and failureClassOf classifies every failure");
+    check(detailV1318.contains("Views.buttonColumn(box)")
+            && detailV1318.contains("body.setTextIsSelectable(true);")
+            && detailV1318.contains("Lang.t(\"update_dl_detail_copy_btn\")")
+            && detailV1318.contains("Lang.t(\"update_detail_close\")")
+            && detailV1318.contains("Lang.t(\"update_dl_retry_btn\")")
+            && detailV1318.contains("Lang.t(\"update_dl_delete_btn\")")
+            && detailV1318.contains("DownloadHistory.isNewestFailure(rec, downloadHistory())")
+            && detailV1318.indexOf("update_dl_detail_copy_btn") < detailV1318.indexOf("update_detail_close")
+            && detailV1318.indexOf("update_detail_close") < detailV1318.indexOf("update_dl_retry_btn")
+            && detailV1318.indexOf("update_detail_close") < detailV1318.indexOf("update_dl_delete_btn")
+            && detailV1318.contains("if (!pending.isEmpty()) {"),
+        "v1.3.18 failure detail: the retryable newest failure with a waiting APK shows four buttons [복사] · [닫기] · [다시 다운로드] · [파일 지우기] in one vertical column and the body is selectable (setTextIsSelectable)");
+    check(summaryV1318.contains("UpdateHistory.summaryDialogBody(checks, downloads)")
+            && summaryV1318.contains("body.setTextIsSelectable(true);")
+            && summaryV1318.contains("Views.cappedScroll(")
+            && summaryV1318.contains("if (!checks.isEmpty()) {")
+            && summaryV1318.contains("Lang.t(\"update_summary_clear_checks\")")
+            && summaryV1318.contains("confirmClearCheckHistory();")
+            && summaryV1318.contains("if (!downloads.isEmpty()) {")
+            && summaryV1318.contains("Lang.t(\"update_summary_clear_downloads\")")
+            && summaryV1318.contains("confirmClearDownloadHistory();")
+            && summaryV1318.indexOf("update_dl_detail_copy_btn") < summaryV1318.indexOf("update_summary_clear_checks")
+            && summaryV1318.indexOf("update_summary_clear_checks") < summaryV1318.indexOf("update_summary_clear_downloads")
+            && summaryV1318.indexOf("update_summary_clear_downloads") < summaryV1318.indexOf("Lang.t(\"update_share_btn\")")
+            && summaryV1318.indexOf("Lang.t(\"update_share_btn\")") < summaryV1318.indexOf("Lang.t(\"update_detail_close\")")
+            && histSrcV1318.contains("if (!checkTrend.isEmpty()) sb.append('\\n').append(checkTrend);")
+            && histSrcV1318.contains("if (!dlTrend.isEmpty()) sb.append('\\n').append(dlTrend);")
+            && histSrcV1318.contains("String checkTrend = cleanLine(checkTrendLine(checks));")
+            && histSrcV1318.contains("String dlTrend = cleanLine(DownloadHistory.trendLine(downloads));"),
+        "v1.3.18 summary dialog: [복사] · [확인 기록 지우기] · [다운로드 기록 지우기] · [공유] · [닫기] in one column (clear shortcuts only for sides with records and gated by the count confirmation), selectable capped body, trend line under each stats line");
+    check(readArchiveV1318.contains("pm.getPackageArchiveInfo(")
+            && countOf(readArchiveV1318, "getPackageArchiveInfo(") == 2
+            && readArchiveV1318.contains("PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES)")
+            && readArchiveV1318.contains("PackageManager.GET_SIGNING_CERTIFICATES")
+            && readArchiveV1318.contains("return new PendingArchive(\n        archiveSignerFingerprint(archive), signerStateFor(archive), pendingMeta(archive, size));")
+            && !methodBody(mainV1318, "private String archiveSignerFingerprint(android.content.pm.PackageInfo archive)").contains("getPackageArchiveInfo")
+            && !methodBody(mainV1318, "private int signerStateFor(android.content.pm.PackageInfo archive)").contains("getPackageArchiveInfo")
+            && !methodBody(mainV1318, "private AppUpdater.PendingMeta pendingMeta(").contains("getPackageArchiveInfo")
+            && refreshV1318.contains("final boolean signerHit = pendingSignerCache.matches(apk);")
+            && refreshV1318.contains("final boolean metaHit = pendingMetaCache.matches(apk);")
+            && refreshV1318.contains("if (signerHit && metaHit && pendingMetaCache.meta() != null) {")
+            && refreshV1318.contains("final PendingArchive archive = readPendingArchive(apk);")
+            && refreshV1318.contains("pendingSignerCache.store(apk, signerFp, signer);")
+            && refreshV1318.contains("pendingMetaCache.store(apk, meta);")
+            && refreshV1318.contains("pendingMetaCache.clear();")
+            && mainV1318.contains("private static final AppUpdater.PendingMetaCache pendingMetaCache =\n      new AppUpdater.PendingMetaCache();")
+            && countOf(mainV1318, "pendingMetaCache.clear();") == 3
+            && updSrcV1318.contains("public static final class PendingMeta {")
+            && updSrcV1318.contains("public static final class PendingMetaCache {")
+            && updSrcV1318.contains("String k = SignerCache.cacheKey(file);"),
+        "v1.3.18 archive read: signerStateFor · archiveSignerFingerprint · pendingMeta share ONE getPackageArchiveInfo result from readPendingArchive, both caches (SignerCache · PendingMetaCache) are consulted first and cleared together (no pending APK · [파일 지우기] · new download)");
+    check(progressV1318.contains("UpdateProgress.progressBody(p.done, p.total, UPDATE_ETA_WINDOW, elapsedNow)")
+            && progressV1318.contains("long elapsedNow = start == 0L ? 0L : UpdateProgress.elapsedMs(start, System.nanoTime());")
+            && noteProgV1318.contains("UPDATE_ETA_WINDOW.add(d, elapsed);")
+            && noteProgV1318.contains("UPDATE_ETA_WINDOW.reset();")
+            && noteRetryV1318.contains("UPDATE_ETA_WINDOW.reset();")
+            && noteRetryV1318.contains("downloadStartedNanos = System.nanoTime();")
+            && resetProgV1318.contains("UPDATE_ETA_WINDOW.reset();")
+            && mainV1318.contains("private static final UpdateProgress.EtaWindow UPDATE_ETA_WINDOW = new UpdateProgress.EtaWindow();")
+            && progSrcV1318.contains("public static final long ETA_WINDOW_MS = 4_000L;")
+            && progSrcV1318.contains("public static final class EtaWindow {")
+            && backupSrcV1318.contains("return DownloadHistory.isFilterKey(filter);"),
+        "v1.3.18 ETA: progress events feed the 4 s EtaWindow, a new download / retry resets it and restarts the attempt clock, and the progress line reads the stall-aware estimate; PrefsBackup accepts the nine download filter keys through isFilterKey");
+    for (String key : new String[] {"update_dl_class_http_5xx", "update_dl_class_other",
+        "update_trend_up", "update_trend_down", "update_trend_same", "update_dl_trend",
+        "update_check_trend", "update_summary_clear_checks", "update_summary_clear_downloads"}) {
+      check(Lang.hasKey(key) && !Lang.t("ko", key).equals(key) && !Lang.t("en", key).equals(key)
+              && !Lang.t("zh", key).equals(key) && !Lang.t("ja", key).equals(key)
+              && !Lang.t("ru", key).equals(key) && !Lang.t("th", key).equals(key),
+          "v1.3.18 Lang: " + key + " exists in 6 languages");
+    }
+    for (String key : new String[] {"update_dl_trend", "update_check_trend"}) {
+      double widest = 0;
+      String widestName = "";
+      for (String code : Lang.CODES) {
+        double w = estWidthDp(sampleForBudget(code, key), 13f) * 1.15;
+        if (w > widest) {
+          widest = w;
+          widestName = code;
+        }
+      }
+      int lines = (int) Math.ceil(widest / 292.0);
+      check(lines <= 3,
+          "v1.3.18 budget: " + key + " wraps within 3 dialog lines at 292 dp 1.15× ("
+              + widestName + " " + Math.round(widest) + "dp → " + lines + " lines)");
+    }
+    double maxChip1318 = 0;
+    String maxChipName1318 = "";
+    for (String code : Lang.CODES) {
+      for (String k : new String[] {"update_filter_all", "update_hist_ok", "update_dl_class_http_403",
+          "update_dl_class_http_5xx", "update_dl_class_timeout", "update_dl_class_checksum",
+          "update_dl_class_sha_asset", "update_dl_class_space", "update_dl_class_other"}) {
+        double w = estWidthDp(Lang.t(code, k) + " 1", 13f) * 1.15 + 22 + 6;
+        if (w > maxChip1318) {
+          maxChip1318 = w;
+          maxChipName1318 = code + ":" + k;
+        }
+      }
+    }
+    check(maxChip1318 <= NarrowLayout.cardContentWidthDp(360),
+        "v1.3.18 budget: the widest of the nine failure-class chips with its count fits one 360 dp card line at 1.15× ("
+            + maxChipName1318 + " " + Math.round(maxChip1318) + "dp ≤ "
+            + Math.round(NarrowLayout.cardContentWidthDp(360)) + "dp)");
+    double maxClearBtn1318 = 0;
+    String maxClearName1318 = "";
+    for (String code : Lang.CODES) {
+      for (String k : new String[] {"update_summary_clear_checks", "update_summary_clear_downloads"}) {
+        double w = estWidthDp(Lang.t(code, k), 15f) * 1.15;
+        if (w > maxClearBtn1318) {
+          maxClearBtn1318 = w;
+          maxClearName1318 = code + ":" + k;
+        }
+      }
+    }
+    check(maxClearBtn1318 <= 292f,
+        "v1.3.18 budget: [확인 기록 지우기] · [다운로드 기록 지우기] fit one line in the 292 dp dialog button column at 1.15× ("
+            + maxClearName1318 + " " + Math.round(maxClearBtn1318) + "dp ≤ 292dp)");
+    check("HTTP 5xx".equals(Lang.t("update_dl_class_http_5xx"))
+            && "그 밖의 실패".equals(Lang.t("update_dl_class_other"))
+            && "상승".equals(Lang.t("update_trend_up"))
+            && "하락".equals(Lang.t("update_trend_down"))
+            && "유지".equals(Lang.t("update_trend_same"))
+            && "성공률 추세 · 이전 2건 50% → 최신 1건 100% (상승)".equals(
+                Lang.format("ko", "update_dl_trend", 2, 50, 100, Lang.t("update_trend_up")))
+            && "확인 성공률 추세 · 이전 4건 50% → 최신 1건 100% (상승)".equals(
+                Lang.format("ko", "update_check_trend", 4, 50, 100, Lang.t("update_trend_up")))
+            && "확인 기록 지우기".equals(Lang.t("update_summary_clear_checks"))
+            && "다운로드 기록 지우기".equals(Lang.t("update_summary_clear_downloads")),
+        "v1.3.18 strings: Korean HTTP 5xx · 그 밖의 실패 · 상승/하락/유지 · both trend patterns · clear shortcut labels match the brief");
+    check(dlSrcV1318.contains("public static String trendLine(List<Record> records) {")
+            && histSrcV1318.contains("public static String checkTrendLine(List<Record> records) {")
+            && dlSrcV1318.contains("public static final String FILTER_HTTP_5XX = \"http5xx\";")
+            && dlSrcV1318.contains("public static final String FILTER_OTHER = \"other\";")
+            && !dlSrcV1318.contains("MiB") && !dlSrcV1318.contains("KiB")
+            && !progSrcV1318.contains("import android") && !histSrcV1318.contains("import android")
+            && read("res/drawable/op_ic_info.xml").contains("M12,3 A9,9")
+            && read("res/drawable/op_ic_close.xml").contains("M7,7 L17,17 M17,7 L7,17")
+            && read("src/dev/warage/padfont/Views.java").contains("header.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));")
+            && read("res/values/colors.xml").contains("<color name=\"op_background\">#FFFFFFFF</color>")
+            && read("res/values-night/colors.xml").contains("<color name=\"op_background\">#FF000000</color>"),
+        "v1.3.18 rules kept: round ⓘ/× icons, 48 dp whole accordion header, pure #FFFFFF / #000000 backdrop, pure-Java trend/window code and decimal-only units");
+    String notes1318 = read("docs/releases/v1.3.18.md");
+    check(notes1318.contains("PadFont v1.3.18") && notes1318.contains("PadFont-1.3.18.apk")
+            && notes1318.contains("versionCode 62") && notes1318.contains("FILTER_HTTP_5XX")
+            && notes1318.contains("FILTER_OTHER") && notes1318.contains("trendLine")
+            && notes1318.contains("checkTrendLine") && notes1318.contains("EtaWindow")
+            && notes1318.contains("PendingMetaCache") && notes1318.contains("readPendingArchive")
+            && notes1318.contains("update_summary_clear_checks") && notes1318.contains("302")
+            && notes1318.contains("v1.3.19") && !notes1318.contains("PLACEHOLDER"),
+        "docs/releases/v1.3.18.md exists and records the HTTP 5xx/other filters, trend line, summary clear shortcuts, EtaWindow, single archive read + PendingMetaCache, audit fixes, the live 302 check, the APK and v1.3.19 candidates");
+    check(read("CHANGELOG.md").contains("## v1.3.18")
+            && read("CHANGELOG.md").indexOf("## v1.3.18") < read("CHANGELOG.md").indexOf("## v1.3.17")
+            && read("docs/releases/v1.3.17.md").contains("v1.3.18"),
+        "CHANGELOG.md records v1.3.18 above v1.3.17 and the v1.3.17 notes keep their v1.3.18 candidates");
+    boolean readmes1318 = true;
+    for (String path : new String[] {"README.md", "GUIDE-v1.0.md", "docs/README.en.md",
+        "docs/README.zh.md", "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
+      String r = read(path);
+      if (!r.contains("v1.3.18") || !r.contains("releases/v1.3.18.md")) readmes1318 = false;
+    }
+    check(readmes1318,
+        "all six READMEs + GUIDE carry the v1.3.18 summary and the v1.3.18 release notes link");
+
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
   }
 
@@ -4171,6 +4363,10 @@ public final class UiModelTest {
         return Lang.format(code, key, Lang.t(code, "update_reason_timeout_budget"));
       case "update_summary_dl_fail":
         return Lang.format(code, key, Lang.t(code, "update_reason_sha_asset"));
+      case "update_dl_trend":
+        return Lang.format(code, key, 4, 50, 100, Lang.t(code, "update_trend_up"));
+      case "update_check_trend":
+        return Lang.format(code, key, 4, 50, 100, Lang.t(code, "update_trend_up"));
       default:
         return Lang.t(code, key);
     }

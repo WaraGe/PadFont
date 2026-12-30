@@ -19,8 +19,9 @@ import java.util.TreeMap;
  *
  * <p>v1.3.17 (v1.3.16 candidate 2): the record-area expand state ({@code update_records_open},
  * boolean) and the download-history filter chip ({@code update_download_history_filter}, one of
- * all/ok/http403/timeout/checksum/shaasset/space) join the whitelist so a restored backup on a
- * new device brings back the same records screen as well (36 booleans + 2 strings = 38 keys).
+ * all/ok/http403/http5xx/timeout/checksum/shaasset/space/other — v1.3.18 widened the seven keys
+ * with HTTP 5xx and 그 밖의 실패) join the whitelist so a restored backup on a new device brings
+ * back the same records screen as well (36 booleans + 2 strings = 38 keys).
  *
  * <p>Why: those preferences live only in the app's {@code ui} prefs file, so a reinstall, a new
  * device or a cleared data folder resets every accordion and the history filter. The backup is a
@@ -59,7 +60,7 @@ public final class PrefsBackup {
   public static final String RECORDS_OPEN_KEY = "update_records_open";
   /** The check-history filter chip pref (all/success/failure). */
   public static final String FILTER_KEY = "update_check_history_filter";
-  /** v1.3.17: the download-history filter chip pref (all/ok/http403/timeout/checksum/shaasset/space). */
+  /** v1.3.17: the download-history filter chip pref (all/ok/http403/http5xx/timeout/checksum/shaasset/space/other). */
   public static final String DL_FILTER_KEY = "update_download_history_filter";
   /** Longest backup JSON accepted (a full snapshot is under 1.5 KB). */
   public static final int MAX_JSON_CHARS = 8192;
@@ -128,9 +129,9 @@ public final class PrefsBackup {
   }
 
   /**
-   * v1.3.17: true only for one of the seven download-history filter keys of this app
-   * (all / ok / http403 / timeout / checksum / shaasset / space) — the exact stored value, no
-   * trimming or legacy v1.3.16 "fail".
+   * v1.3.17 · v1.3.18: true only for one of the nine download-history filter keys of this app
+   * (all / ok / http403 / http5xx / timeout / checksum / shaasset / space / other) — the exact
+   * stored value, no trimming or legacy v1.3.16 "fail".
    */
   public static boolean isValidDownloadFilter(String filter) {
     return DownloadHistory.isFilterKey(filter);

@@ -50,7 +50,7 @@ public final class AppUpdater {
   public static final String RELEASES_TAG_BASE = "https://github.com/" + REPO + "/releases/tag/";
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
-  public static final String USER_AGENT = "PadFont/1.3.17";
+  public static final String USER_AGENT = "PadFont/1.3.18";
   public static final int TIMEOUT_MS = 8000;
   public static final int DOWNLOAD_READ_TIMEOUT_MS = 30000;
   public static final long MAX_APK_BYTES = 64L * 1024L * 1024L;
@@ -2341,6 +2341,92 @@ public final class AppUpdater {
       } catch (RuntimeException e) {
         return "";
       }
+    }
+  }
+
+  /**
+   * v1.3.18: manifest metadata read from the waiting APK archive — version name, version code,
+   * minSdk and byte size. Fields the platform could not parse stay 0 / "" instead of being
+   * guessed (same values v1.3.3's MainActivity.PendingMeta held).
+   */
+  public static final class PendingMeta {
+    public final int minSdk;
+    public final long versionCode;
+    public final String versionName;
+    public final long sizeBytes;
+
+    public PendingMeta(int minSdk, long versionCode, String versionName, long sizeBytes) {
+      this.minSdk = Math.max(0, minSdk);
+      this.versionCode = Math.max(0L, versionCode);
+      String v = versionName == null ? "" : versionName.trim();
+      this.versionName = v;
+      this.sizeBytes = Math.max(0L, sizeBytes);
+    }
+  }
+
+  /**
+   * v1.3.18 (v1.3.17 SignerCache parity): caches the waiting APK's manifest metadata
+   * ({@link PendingMeta}) keyed by path · byte size · last-modified millis so a card re-render,
+   * the install-permission return or the update popup reuses the remembered version · minSdk ·
+   * size instead of parsing the archive through PackageManager again. A symbolic link, directory
+   * or special file is never cached (and clears the remembered entry); a changed file misses at
+   * once. {@link #hits} counts reused results, {@link #misses} counts fresh stores.
+   */
+  public static final class PendingMetaCache {
+    private String key = "";
+    private PendingMeta meta;
+    /** How many times the remembered metadata was reused without reading the archive. */
+    public int hits;
+    /** How many times freshly read metadata was stored. */
+    public int misses;
+
+    /**
+     * True when the remembered metadata still describes this file. A different file (another path,
+     * size or modified time) and an invalid path (null, link, directory, missing, zero bytes) clear
+     * the remembered entry and return false — a false answer never leaves old metadata readable
+     * through {@link #meta()}.
+     */
+    public synchronized boolean matches(File file) {
+      String k = SignerCache.cacheKey(file);
+      if (k.isEmpty()) {
+        key = "";
+        meta = null;
+        return false;
+      }
+      if (k.equals(key)) {
+        hits++;
+        return true;
+      }
+      key = "";
+      meta = null;
+      return false;
+    }
+
+    /** The remembered metadata — null when none matches the current file. */
+    public synchronized PendingMeta meta() {
+      return meta;
+    }
+
+    /**
+     * Stores freshly read metadata for {@code file}. A null value or an invalid file (null, link,
+     * directory, missing, zero bytes) clears the cache instead of storing anything.
+     */
+    public synchronized void store(File file, PendingMeta value) {
+      String k = SignerCache.cacheKey(file);
+      if (k.isEmpty() || value == null) {
+        key = "";
+        meta = null;
+        return;
+      }
+      misses++;
+      key = k;
+      meta = value;
+    }
+
+    /** Drops the remembered metadata (no waiting APK, after [파일 지우기], a new download or install). */
+    public synchronized void clear() {
+      key = "";
+      meta = null;
     }
   }
 
