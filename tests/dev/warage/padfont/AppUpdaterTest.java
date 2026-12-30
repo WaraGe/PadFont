@@ -44,7 +44,7 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.3.18".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.18");
+    check("PadFont/1.3.19".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.19");
     // v1.1.9: only a manual check / check-then-install shows the busy state (busy line +
     // disabled update buttons); the silent daily auto check must not touch the UI state.
     check(!AppUpdater.checkShowsBusy(false, false),
@@ -281,7 +281,7 @@ public final class AppUpdaterTest {
     // ---- 6. Static source checks: timeouts, User-Agent, no cleartext ----
     String updaterSrc = read("src/dev/warage/padfont/AppUpdater.java");
     for (String needle : new String[] {
-      "https://api.github.com/repos/", "PadFont/1.3.18", "setConnectTimeout(connectTimeoutMs)",
+      "https://api.github.com/repos/", "PadFont/1.3.19", "setConnectTimeout(connectTimeoutMs)",
       "setReadTimeout(readTimeoutMs)", "MessageDigest.getInstance(\"SHA-256\")",
       "setRequestProperty(\"User-Agent\", USER_AGENT)", "MAX_NOTES_LINES = 6", "TIMEOUT_MS = 8000"
     }) {
@@ -826,8 +826,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.3.18\""), "manifest versionName 1.3.18");
-    check(manifest.contains("android:versionCode=\"62\""), "manifest versionCode 62");
+    check(manifest.contains("android:versionName=\"1.3.19\""), "manifest versionName 1.3.19");
+    check(manifest.contains("android:versionCode=\"63\""), "manifest versionCode 63");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");
@@ -1383,7 +1383,7 @@ public final class AppUpdaterTest {
             && updaterV134.contains("public static long cleanAssetSize(long size)")
             && updaterV134.contains("this.size = cleanAssetSize(size);")
             && updaterV134.contains("this.apkSize = cleanAssetSize(apkSize);")
-            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.18\";"),
+            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.19\";"),
         "v1.3.4: AppUpdater source applies cleanAssetSize to Asset and Release.apkSize and carries the current 1.3.15 User-Agent");
 
     // ---- v1.3.5: release-path asset binding (SmoothOS v0.4.5 · PadRemote v0.1.24 · PadCTS v1.3.6) ----
@@ -1505,8 +1505,8 @@ public final class AppUpdaterTest {
     check(Lang.hasKey("update_history_title") && Lang.hasKey("update_hist_ok") && Lang.hasKey("update_hist_fail")
             && Lang.hasKey("compare_limit_note"),
         "v1.3.5: update history and compare limit strings exist in 6 languages");
-    check(UpdateHistory.MAX_RECORDS == 5 && UpdateHistory.MAX_ERROR_CHARS == 120 && UpdateHistory.MAX_RAW_CHARS == 4096,
-        "v1.3.9: UpdateHistory keeps the documented 5-record / 120-char / 4096-raw limits");
+    check(UpdateHistory.MAX_RECORDS == 10 && UpdateHistory.MAX_ERROR_CHARS == 120 && UpdateHistory.MAX_RAW_CHARS == 16384,
+        "v1.3.9 · v1.3.19: UpdateHistory keeps the documented 10-record / 120-char / 16,384-raw limits");
     // ---- v1.3.6: other-version asset fallback removed, digest algorithm, JSON depth, MAX_AT_MS, classified reasons, diagnostics ----
     AppUpdater.Release otherVersionOnly =
         AppUpdater.parseLatestRelease(
@@ -1700,15 +1700,15 @@ public final class AppUpdaterTest {
     String dirtyReport =
         UpdateHistory.diagnostics(
             "v1.3.6\u001b[31m\nsecond", "", "", "", "", "fp\nline",
-            Arrays.asList("a", "", "b", "c", "d", "e", "f", "g"));
+            Arrays.asList("a", "", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k"));
     check(dirtyReport.contains("\n앱: v1.3.6 second")
             && !dirtyReport.contains("\u001b")
             && !dirtyReport.contains("\n\n")
             && !dirtyReport.contains("\n마지막 확인:") && !dirtyReport.contains("\n최신 버전:")
             && dirtyReport.contains("\n설치 서명 키: fp line")
-            && dirtyReport.contains("확인 기록 (최근 5건):")
-            && dirtyReport.contains("• e") && !dirtyReport.contains("• f"),
-        "v1.3.6: diagnostics cleans every value to one line, skips empty fields and caps the history at five lines (v1.3.9)");
+            && dirtyReport.contains("확인 기록 (최근 10건):")
+            && dirtyReport.contains("• j") && !dirtyReport.contains("• k"),
+        "v1.3.6: diagnostics cleans every value to one line, skips empty fields and caps the history at ten lines (v1.3.19)");
     StringBuilder hugeReportArg = new StringBuilder();
     for (int i = 0; i < 5000; i++) hugeReportArg.append('x');
     String hugeReport =
@@ -1864,7 +1864,7 @@ public final class AppUpdaterTest {
             && dialogBody.contains("Views.buttonColumn(box)"),
         "v1.3.7: the update popup shows the 3-line history summary, next-action callout and [진단 복사] (full-width column, a11y)");
     int cardStart = mainSrc.indexOf("private void buildUpdateCard(LinearLayout body)");
-    String cardBodyV137 = cardStart < 0 ? "" : mainSrc.substring(cardStart, Math.min(mainSrc.length(), cardStart + 11000));
+    String cardBodyV137 = cardStart < 0 ? "" : mainSrc.substring(cardStart, Math.min(mainSrc.length(), cardStart + 15000));
     check(cardBodyV137.contains("String historySummary = UpdateHistory.summaryLine(checkHistory);")
             && cardBodyV137.contains("if (!historySummary.isEmpty()) Views.caption(body, historySummary);")
             && cardBodyV137.contains("String nextAction = UpdateHistory.nextAction(checkHistory.get(0));")
@@ -2291,8 +2291,8 @@ public final class AppUpdaterTest {
 
     // ==================================================================== v1.3.9
     // ---- v1.3.9 A. five check records + elapsed ms unit boundaries ----
-    check(UpdateHistory.MAX_RECORDS == 5 && UpdateHistory.MAX_ELAPSED_MS == 60000L,
-        "v1.3.9: UpdateHistory keeps 5 records and caps a stored elapsed at 60,000 ms");
+    check(UpdateHistory.MAX_RECORDS == 10 && UpdateHistory.MAX_ELAPSED_MS == 60000L,
+        "v1.3.9 · v1.3.19: UpdateHistory keeps 10 records and caps a stored elapsed at 60,000 ms");
     check(UpdateHistory.cleanElapsed(0L) == 0L && UpdateHistory.cleanElapsed(-5L) == 0L
             && UpdateHistory.cleanElapsed(1L) == 1L && UpdateHistory.cleanElapsed(60000L) == 60000L
             && UpdateHistory.cleanElapsed(60001L) == 0L && UpdateHistory.cleanElapsed(Long.MAX_VALUE) == 0L,
@@ -2302,14 +2302,14 @@ public final class AppUpdaterTest {
             && "60,000 ms".equals(UpdateHistory.elapsedText(60000L)),
         "v1.3.9: elapsedText formats 1..60,000 ms with grouping and is empty otherwise");
     String hist5 = "";
-    for (int i = 0; i < 7; i++) {
+    for (int i = 0; i < 12; i++) {
       hist5 = UpdateHistory.append(hist5, i % 2 == 0, histAt + i * 1000L, i % 2 == 0 ? "" : "HTTP 503", 100L + i);
     }
     List<UpdateHistory.Record> parsed5 = UpdateHistory.parse(hist5);
-    check(parsed5.size() == 5 && parsed5.get(0).atMs == histAt + 6000L && parsed5.get(0).elapsedMs == 106L
-            && parsed5.get(4).atMs == histAt + 2000L && parsed5.get(4).elapsedMs == 102L,
-        "v1.3.9: append keeps the newest 5 records (oldest two dropped) with each elapsed ms");
-    check(hist5.contains("\"ms\":106") && !hist5.contains("\"ms\":0"),
+    check(parsed5.size() == 10 && parsed5.get(0).atMs == histAt + 11000L && parsed5.get(0).elapsedMs == 111L
+            && parsed5.get(9).atMs == histAt + 2000L && parsed5.get(9).elapsedMs == 102L,
+        "v1.3.9 · v1.3.19: append keeps the newest 10 records (oldest two dropped) with each elapsed ms");
+    check(hist5.contains("\"ms\":111") && !hist5.contains("\"ms\":0"),
         "v1.3.9: a sane elapsed is stored as JSON \"ms\"");
     String noMs = UpdateHistory.append("", true, histAt, "", 0L);
     String badMs1 = UpdateHistory.append("", true, histAt, "", -10L);
@@ -2391,12 +2391,11 @@ public final class AppUpdaterTest {
             && "".equals(UpdateHistory.rateLine(null)) && "".equals(UpdateHistory.rateLine(Arrays.asList()))
             && "".equals(UpdateHistory.rateLine(Arrays.asList((UpdateHistory.Record) null))),
         "v1.3.9: rateLine rounds 1/3→33%, 2/3→67% and is empty without records");
-    List<UpdateHistory.Record> sixOk = Arrays.asList(
-        new UpdateHistory.Record(false, histAt, ""), new UpdateHistory.Record(false, histAt - 1, ""),
-        new UpdateHistory.Record(false, histAt - 2, ""), new UpdateHistory.Record(false, histAt - 3, ""),
-        new UpdateHistory.Record(false, histAt - 4, ""), new UpdateHistory.Record(true, histAt - 5, ""));
-    check("최근 5건 중 성공 0건 (0%)".equals(UpdateHistory.rateLine(sixOk)),
-        "v1.3.9: rateLine only counts the newest 5 records");
+    List<UpdateHistory.Record> sixOk = new ArrayList<>();
+    for (int i = 0; i < 10; i++) sixOk.add(new UpdateHistory.Record(false, histAt - i, ""));
+    sixOk.add(new UpdateHistory.Record(true, histAt - 10, ""));
+    check("최근 10건 중 성공 0건 (0%)".equals(UpdateHistory.rateLine(sixOk)),
+        "v1.3.9 · v1.3.19: rateLine only counts the newest 10 records");
     check(UpdateHistory.httpStatus("HTTP 403 rate limit / timed out") == 403
             && UpdateHistory.httpStatus("redirect HTTP 404") == 404
             && UpdateHistory.httpStatus("myhttp 500") == 0
@@ -2632,7 +2631,7 @@ public final class AppUpdaterTest {
     String updaterV139 = read("src/dev/warage/padfont/AppUpdater.java");
     String updateCheckV139 = read("src/dev/warage/padfont/UpdateCheck.java");
     String historyV139 = read("src/dev/warage/padfont/UpdateHistory.java");
-    check(updaterV139.contains("USER_AGENT = \"PadFont/1.3.18\";")
+    check(updaterV139.contains("USER_AGENT = \"PadFont/1.3.19\";")
             && updaterV139.contains("interface RetryListener {")
             && updaterV139.contains("void onRetry(int retry, int totalRetries);")
             && updaterV139.contains("public static long downloadToFile(String url, File dst, RetryListener listener)")
@@ -2649,7 +2648,7 @@ public final class AppUpdaterTest {
             && updateCheckV139.contains("leftNanos % 1_000_000L == 0L")
             && updateCheckV139.contains("return nowNanos >= deadlineNanos;"),
         "v1.3.9 UpdateCheck: overflow-safe expired()/remainingMs() and the nanosecond hopTimeout(deadline) overload exist");
-    check(historyV139.contains("public static final int MAX_RECORDS = 5;")
+    check(historyV139.contains("public static final int MAX_RECORDS = 10;")
             && historyV139.contains("public static final long MAX_ELAPSED_MS = 60000L;")
             && historyV139.contains("public static final String[] FILTERS = {FILTER_ALL, FILTER_SUCCESS, FILTER_FAILURE};")
             && historyV139.contains("public static String rateLine(List<Record> history)")
@@ -2940,7 +2939,7 @@ public final class AppUpdaterTest {
             && historyV1310.contains("Lang.t(\"update_diag_summary\")"),
         "v1.3.10 UpdateHistory: maskTokens, the budget timeout label, filter state line and the share template exist");
     String mainV1310 = read("src/dev/warage/padfont/MainActivity.java");
-    check(mainV1310.contains("UpdateHistory.diagShareBody(version, report, currentFilter, checkHistory())")
+    check(mainV1310.contains("UpdateHistory.diagShareBody(version, report, currentFilter, checkHist, dlHist)")
             && mainV1310.contains("send.putExtra(Intent.EXTRA_SUBJECT, UpdateHistory.diagShareSubject(version));")
             && mainV1310.contains("send.putExtra(Intent.EXTRA_TEXT, report);")
             && mainV1310.contains("UpdateHistory.shareFallbackMessage(copied)")
@@ -3238,10 +3237,10 @@ public final class AppUpdaterTest {
                         new UpdateHistory.Record(false, tBase, "offline", 0L)))),
         "v1.3.11: filterStatsLine is empty for no matching records and keeps the rate only without elapsed ms");
     List<UpdateHistory.Record> many1311 = new ArrayList<>();
-    for (int i = 0; i < 6; i++) many1311.add(new UpdateHistory.Record(true, tBase - i, "", 100L));
-    many1311.add(new UpdateHistory.Record(false, tBase - 9, "HTTP 503", 100L));
+    for (int i = 0; i < 10; i++) many1311.add(new UpdateHistory.Record(true, tBase - i, "", 100L));
+    many1311.add(new UpdateHistory.Record(false, tBase - 19, "HTTP 503", 100L));
     check("성공률 100% · 평균 100 ms".equals(UpdateHistory.filterStatsLine("all", many1311)),
-        "v1.3.11: filterStatsLine counts at most MAX_RECORDS (5) records");
+        "v1.3.11 · v1.3.19: filterStatsLine counts at most MAX_RECORDS (10) records");
 
     check(UpdateHistory.collapsible(recs1311) && !UpdateHistory.collapsible(recs1311.subList(1, 3))
             && UpdateHistory.collapsible(recs1311.subList(0, 3))
@@ -3443,9 +3442,9 @@ public final class AppUpdaterTest {
         "v1.3.12 mask source: AUTH_HEADER and BEARER consume a masked tail or a star run as one value");
 
     // ---- v1.3.12 C. DownloadHistory (last 3 outcomes), pure Java ----
-    check(DownloadHistory.MAX_RECORDS == 3 && DownloadHistory.MAX_FILE_CHARS == 80
-            && DownloadHistory.MAX_DETAIL_CHARS == 200 && DownloadHistory.MAX_RAW_CHARS == 4096,
-        "v1.3.12 dlV1312 history: keeps the recent 3 records (file 80 · detail 200 · raw 4096)");
+    check(DownloadHistory.MAX_RECORDS == 10 && DownloadHistory.MAX_FILE_CHARS == 80
+            && DownloadHistory.MAX_DETAIL_CHARS == 200 && DownloadHistory.MAX_RAW_CHARS == 16384,
+        "v1.3.12 dlV1312 history: v1.3.19 keeps the recent 10 records (file 80 · detail 200 · raw 16,384)");
     long t0V1312 = 1_790_003_000_000L;
     String dlV1312 = "";
     dlV1312 = DownloadHistory.append(dlV1312, "failed", t0V1312, "", "HTTP 503 Service Unavailable");
@@ -3453,11 +3452,12 @@ public final class AppUpdaterTest {
     dlV1312 = DownloadHistory.append(dlV1312, "canceled", t0V1312 + 2000L, "", "interrupted");
     dlV1312 = DownloadHistory.append(dlV1312, "space", t0V1312 + 3000L, "", "No space left on device");
     List<DownloadHistory.Record> dlRecs = DownloadHistory.parse(dlV1312);
-    check(dlRecs.size() == 3 && "space".equals(dlRecs.get(0).result) && dlRecs.get(0).atMs == t0V1312 + 3000L
+    check(dlRecs.size() == 4 && "space".equals(dlRecs.get(0).result) && dlRecs.get(0).atMs == t0V1312 + 3000L
             && "canceled".equals(dlRecs.get(1).result) && "ok".equals(dlRecs.get(2).result)
-            && "PadFont-1.3.12.apk".equals(dlRecs.get(2).file) && !dlV1312.contains("HTTP 503"),
-        "v1.3.12 dlV1312 history: append keeps the newest first and drops the fourth-oldest record");
-    check(DownloadHistory.parse(DownloadHistory.append(dlV1312, "bogus", t0V1312 + 9000L, "x", "y")).size() == 3
+            && "PadFont-1.3.12.apk".equals(dlRecs.get(2).file) && "failed".equals(dlRecs.get(3).result)
+            && dlV1312.contains("HTTP 503"),
+        "v1.3.12 dlV1312 history (v1.3.19 10-record window): append keeps the newest first and all four records now fit");
+    check(DownloadHistory.parse(DownloadHistory.append(dlV1312, "bogus", t0V1312 + 9000L, "x", "y")).size() == 4
             && "space".equals(DownloadHistory.parse(DownloadHistory.append(dlV1312, "bogus", t0V1312 + 9000L, "x", "y")).get(0).result)
             && "space".equals(DownloadHistory.parse(DownloadHistory.append(dlV1312, "ok", 0L, "x", "")).get(0).result)
             && "space".equals(DownloadHistory.parse(DownloadHistory.append(dlV1312, "ok", DownloadHistory.MAX_TIME_MS + 1L, "x", "")).get(0).result)
@@ -3527,7 +3527,7 @@ public final class AppUpdaterTest {
                 DownloadHistory.line(dlRecs.get(1), "12-29 21:40"),
                 DownloadHistory.line(dlRecs.get(2), "12-29 21:40"),
                 "성공 · 12-29 21:40 · 넘치는 기록"));
-    int iDlHead = rep1312.indexOf(Lang.f("update_dl_history_title", 3) + ":\n");
+    int iDlHead = rep1312.indexOf(Lang.f("update_dl_history_title", 4) + ":\n");
     int iPending = rep1312.indexOf(Lang.t("update_diag_pending"));
     int iSigner = rep1312.indexOf(Lang.t("update_diag_signer"));
     int iStat = rep1312.indexOf(Lang.t("update_diag_filter_stats"));
@@ -3535,12 +3535,12 @@ public final class AppUpdaterTest {
     check(iDlHead > 0 && iPending < iDlHead && iSigner > iDlHead && iStat > iSigner && iHist > iStat,
         "v1.3.12 report: the download history sits under its own heading after 받아 둔 업데이트 and before the signing key");
     String dlBlock = rep1312.substring(iDlHead, iSigner);
-    check(countOf(dlBlock, "\u2022 ") == 3
+    check(countOf(dlBlock, "\u2022 ") == 4
             && dlBlock.contains("\u2022 " + Lang.f("update_last_dl_space", "12-29 21:40"))
             && dlBlock.contains("\u2022 취소 · 12-29 21:40")
             && dlBlock.contains("\u2022 성공 · 12-29 21:40 · PadFont-1.3.12.apk")
-            && !dlBlock.contains("넘치는 기록"),
-        "v1.3.12 report: at most 3 download bullets are listed (newest first) and none of the 4th slips in");
+            && dlBlock.contains("넘치는 기록"),
+        "v1.3.12 report (v1.3.19 10-record window): four download bullets are listed (newest first) — the old 3-line cap is gone");
     String rep1312EmptyList =
         UpdateHistory.diagnostics(
             "v1.3.12", "a", "b", "c", "d", "e", Arrays.asList("f"), "", "",
@@ -3892,15 +3892,16 @@ public final class AppUpdaterTest {
             && "최근 3건 중 성공 2건 (67%)"
                 .equals(DownloadHistory.statsLine(Arrays.asList(okNoMs, okNoMs, failNoMs))),
         "v1.3.14 stats: records without an elapsed time count in the total; when none has one the average is omitted (rate-only sentence)");
+    List<DownloadHistory.Record> tenOkPlusOldFail = new ArrayList<>();
+    for (int i = 0; i < 10; i++) tenOkPlusOldFail.add(ok305);
+    tenOkPlusOldFail.add(fail1003);
     check("최근 3건 중 성공 3건 (100%) · 평균 305 ms"
             .equals(DownloadHistory.statsLine(Arrays.asList(ok305, ok305, ok305)))
             && "최근 3건 중 성공 2건 (67%) · 평균 654 ms"
                 .equals(DownloadHistory.statsLine(Arrays.asList(ok305, okNoMs, fail1003)))
-            && "최근 3건 중 성공 3건 (100%) · 평균 305 ms"
-                .equals(
-                    DownloadHistory.statsLine(
-                        Arrays.asList(ok305, ok305, ok305, fail1003))),
-        "v1.3.14 stats: 3/3 is 100%, 0-ms records are excluded from the average, and only the newest 3 records count");
+            && "최근 10건 중 성공 10건 (100%) · 평균 305 ms"
+                .equals(DownloadHistory.statsLine(tenOkPlusOldFail)),
+        "v1.3.14 stats: 3/3 is 100%, 0-ms records are excluded from the average, and only the newest 10 records count (v1.3.19)");
     check("최근 3건 중 성공 0건 (0%) · 평균 1,003 ms"
             .equals(DownloadHistory.statsLine(Arrays.asList(fail1003, fail1003, fail1003)))
             && "최근 2건 중 성공 1건 (50%) · 평균 2 ms"
@@ -4341,7 +4342,7 @@ public final class AppUpdaterTest {
             && updSrcV1315.contains("public static boolean isSymlink(File f) {")
             && updSrcV1315.contains("static boolean isRegularNoFollow(File f) {")
             && updSrcV1315.contains("return Long.valueOf(Long.parseLong(token));")
-            && updSrcV1315.contains("USER_AGENT = \"PadFont/1.3.18\";"),
+            && updSrcV1315.contains("USER_AGENT = \"PadFont/1.3.19\";"),
         "v1.3.15 source: AppUpdater deletes only the link for a symbolic pending file, keeps directories, and the JSON parser preserves integer literals as Long");
 
 
@@ -4447,8 +4448,8 @@ public final class AppUpdaterTest {
                 .equals(DownloadHistory.countsLine(Arrays.asList(okRecV1316, http503RecV1316, mismatchRecV1316)))
             && "".equals(DownloadHistory.countsLine(Arrays.asList()))
             && "".equals(DownloadHistory.countsLine(null))
-            && DownloadHistory.validCount(Arrays.asList(okRecV1316, null, canceledRecV1316, assetRecV1316, okRecV1316)) == 3,
-        "v1.3.16 counts: countsLine names success · canceled · failed and each failure reason with its count, bounded by 3 records");
+            && DownloadHistory.validCount(Arrays.asList(okRecV1316, null, canceledRecV1316, assetRecV1316, okRecV1316)) == 4,
+        "v1.3.16 counts: countsLine names success · canceled · failed and each failure reason with its count, bounded by 10 records (v1.3.19)");
     List<String> histLinesV1316 = Arrays.asList("성공 · 12-29 21:40", "실패 · 12-29 21:40 — 시간 초과 (16초 예산)");
     List<String> dlLinesV1316 = Arrays.asList("성공 · 12-29 21:40 · 315 ms · PadFont-1.3.16.apk");
     String countsV1316 = "성공 1 · 취소 0 · 실패 2 · HTTP 503 ×1, 체크섬 불일치 ×1";
@@ -4652,18 +4653,18 @@ public final class AppUpdaterTest {
             && DownloadHistory.filter(Arrays.asList(okRecV1316, canceledRecV1316, http403RecV1317), "ok").size() == 1
             && DownloadHistory.filter(Arrays.asList(okRecV1316, canceledRecV1316, http403RecV1317), "http403").size() == 1
             && DownloadHistory.filter(null, "ok").isEmpty()
-            && DownloadHistory.filter(Arrays.asList(okRecV1316, canceledRecV1316, assetRecV1316, http403RecV1317, timeoutRecV1317), "all").size() == 3
+            && DownloadHistory.filter(Arrays.asList(okRecV1316, canceledRecV1316, assetRecV1316, http403RecV1317, timeoutRecV1317), "all").size() == 5
             && DownloadHistory.countFilter(Arrays.asList(okRecV1316, canceledRecV1316, http403RecV1317), "http403") == 1,
-        "v1.3.17 filter/count: only records of the selected failure class (or ok) are kept, at most the stored three; counts carry the class label");
+        "v1.3.17 · v1.3.19 filter/count: only records of the selected failure class (or ok) are kept, up to the newest 10 records; counts carry the class label");
     check(Arrays.asList("all", "ok", "http403", "timeout", "shaasset")
                 .equals(DownloadHistory.visibleFilters(classRecsV1317, "all"))
-            && Arrays.asList("all", "ok", "http403", "timeout", "shaasset", "space")
+            && Arrays.asList("all", "ok", "http403", "timeout", "shaasset")
                 .equals(DownloadHistory.visibleFilters(classRecsV1317, "space"))
             && Arrays.asList("all", "ok").equals(DownloadHistory.visibleFilters(Arrays.asList(okRecV1316), "all"))
             && Arrays.asList("all", "ok", "checksum")
                 .equals(DownloadHistory.visibleFilters(Arrays.asList(checksumRecV1317), "all"))
             && DownloadHistory.visibleFilters(null, null).equals(Arrays.asList("all", "ok")),
-        "v1.3.17 visibleFilters: 전체 and 성공 always, only failure classes with a record are drawn, and a selected class stays visible even at 0");
+        "v1.3.17 · v1.3.19 visibleFilters: 전체 and 성공 always, only failure classes with a record are drawn, and a selected 0-count class (or a filter restored on an empty history) is not drawn as an orphan chip");
     check("http403".equals(DownloadHistory.effectiveFilter("http403", classRecsV1317))
             && "all".equals(DownloadHistory.effectiveFilter("space", classRecsV1317))
             && "all".equals(DownloadHistory.effectiveFilter("fail", classRecsV1317))
@@ -4894,7 +4895,7 @@ public final class AppUpdaterTest {
             && DownloadHistory.countFilter(classRecsV1318, "http5xx") == 1
             && Arrays.asList("all", "ok", "http5xx", "shaasset", "other")
                 .equals(DownloadHistory.visibleFilters(classRecsV1318, "all"))
-            && Arrays.asList("all", "ok", "http5xx", "shaasset", "space", "other")
+            && Arrays.asList("all", "ok", "http5xx", "shaasset", "other")
                 .equals(DownloadHistory.visibleFilters(classRecsV1318, "space"))
             && "다운로드 기록 · HTTP 5xx 1건 / 전체 3건"
                 .equals(DownloadHistory.filteredTitle("http5xx", classRecsV1318))
@@ -4926,10 +4927,9 @@ public final class AppUpdaterTest {
             && "".equals(DownloadHistory.trendLine(Arrays.asList(dlOkV1318)))
             && "".equals(DownloadHistory.trendLine(null))
             && "".equals(DownloadHistory.trendLine(Arrays.asList((DownloadHistory.Record) null, dlOkV1318)))
-            && DownloadHistory.trendLine(Arrays.asList(
-                    dlOkV1318, dlOkV1318, dlOkV1318, dlTimeoutV1318))
-                .startsWith("성공률 추세 · 이전 2건"),
-        "v1.3.18 DownloadHistory.trendLine: compares the newest record with the older ones (up · down · same), skips null / <2 records and stays inside the 3-record window");
+            && DownloadHistory.trendLine(trendWindowV1319(t0V1318))
+                .startsWith("성공률 추세 · 이전 9건 0% → 최신 1건 100% (상승)"),
+        "v1.3.18 DownloadHistory.trendLine: compares the newest record with the older ones (up · down · same), skips null / <2 records and stays inside the 10-record window (v1.3.19)");
     List<UpdateHistory.Record> checkTrendUpV1318 =
         Arrays.asList(
             new UpdateHistory.Record(true, t0V1318 + 30L, "", 100L),
@@ -5142,7 +5142,10 @@ public final class AppUpdaterTest {
             && countOf(readArchiveV1318, "getPackageArchiveInfo(") == 2
             && readArchiveV1318.contains("PackageManager.GET_SIGNING_CERTIFICATES")
             && readArchiveV1318.contains("return new PendingArchive(")
-            && readArchiveV1318.contains("archiveSignerFingerprint(archive), signerStateFor(archive), pendingMeta(archive, size));")
+            && readArchiveV1318.contains("archiveSignerFingerprint(archive),")
+            && readArchiveV1318.contains("signerStateFor(archive),")
+            && readArchiveV1318.contains("pendingMeta(archive, size),")
+            && readArchiveV1318.contains("new AppUpdater.InstallArchive(archivePkg, archiveSigners, archiveCode));")
             && !methodBody(mainV1318, "private String archiveSignerFingerprint(android.content.pm.PackageInfo archive)")
                 .contains("getPackageArchiveInfo")
             && !methodBody(mainV1318, "private int signerStateFor(android.content.pm.PackageInfo archive)")
@@ -5181,7 +5184,345 @@ public final class AppUpdaterTest {
             && detailV1318.contains("Lang.t(\"update_dl_delete_btn\")"),
         "v1.3.18 summary dialog: [확인 기록 지우기] / [다운로드 기록 지우기] shortcuts (only for sides with records) lead to the existing count confirmations; the failure detail keeps its [복사] · [닫기] · [다시 다운로드] · [파일 지우기] column and selectable body");
 
+
+    // v1.3.19 section runs in its own method (keeps main() under the 64 KB bytecode limit).
+    v1319Tests();
+
     System.out.println("PASS: AppUpdater + manifest JVM tests (" + checks + " checks)");
+  }
+
+  private static void v1319Tests() throws Exception {
+
+    // ==================================================================== v1.3.19
+    // ---- v1.3.19 A. ten-record histories (MAX_RECORDS 10 · MAX_RAW_CHARS 16,384 · drop-oldest) ----
+    check(UpdateHistory.MAX_RECORDS == 10 && UpdateHistory.MAX_RAW_CHARS == 16384
+            && DownloadHistory.MAX_RECORDS == 10 && DownloadHistory.MAX_RAW_CHARS == 16384,
+        "v1.3.19 limits: both histories keep 10 records and accept 16,384 raw JSON chars");
+    String old5Checks =
+        "[{\"ok\":true,\"at\":1790000000000,\"error\":\"\"},"
+            + "{\"ok\":false,\"at\":1790000001000,\"error\":\"HTTP 403\",\"ms\":300},"
+            + "{\"ok\":true,\"at\":1790000002000,\"error\":\"\",\"ms\":250},"
+            + "{\"ok\":false,\"at\":1790000003000,\"error\":\"request timed out\",\"ms\":16000},"
+            + "{\"ok\":true,\"at\":1790000004000,\"error\":\"\",\"ms\":120}]";
+    String old3Downloads =
+        "[{\"result\":\"ok\",\"at\":1790000000000,\"file\":\"PadFont-1.3.18.apk\"},"
+            + "{\"result\":\"failed\",\"at\":1790000001000,\"detail\":\"HTTP 503\"},"
+            + "{\"result\":\"canceled\",\"at\":1790000002000}]";
+    check(UpdateHistory.parse(old5Checks).size() == 5
+            && DownloadHistory.parse(old3Downloads).size() == 3,
+        "v1.3.19 compat: a v1.3.18 five-record check history and three-record download history still parse unchanged");
+    String tenChecks = "";
+    String quoteErr = repeat('"', 120);
+    for (int i = 0; i < 12; i++) {
+      tenChecks = UpdateHistory.append(tenChecks, i % 2 == 0, 1790000010000L + i, i % 2 == 0 ? "" : quoteErr, 100L + i);
+    }
+    List<UpdateHistory.Record> tenChecksParsed = UpdateHistory.parse(tenChecks);
+    check(tenChecks.length() <= UpdateHistory.MAX_RAW_CHARS && tenChecksParsed.size() == 10
+            && tenChecksParsed.get(0).atMs == 1790000010011L && tenChecksParsed.get(9).atMs == 1790000010002L
+            && tenChecksParsed.get(9).elapsedMs == 102L,
+        "v1.3.19 check window: 12 appends keep the newest 10 (oldest two dropped) and quote-heavy reasons stay inside 16,384 chars (" + tenChecks.length() + ")");
+    String tenDownloads = "";
+    for (int i = 0; i < 12; i++) {
+      tenDownloads =
+          DownloadHistory.append(
+              tenDownloads,
+              i % 3 == 0 ? "failed" : (i % 3 == 1 ? "ok" : "canceled"),
+              1790000020000L + i,
+              100L + i,
+              repeat('"', 80) + ".apk",
+              repeat('"', 200));
+    }
+    List<DownloadHistory.Record> tenDownloadsParsed = DownloadHistory.parse(tenDownloads);
+    check(tenDownloads.length() <= DownloadHistory.MAX_RAW_CHARS && tenDownloadsParsed.size() == 10
+            && tenDownloadsParsed.get(0).atMs == 1790000020011L
+            && tenDownloadsParsed.get(9).atMs == 1790000020002L,
+        "v1.3.19 download window: 12 appends keep the newest 10 (oldest two dropped) inside 16,384 chars (" + tenDownloads.length() + ")");
+    String histSrcV1319 = read("src/dev/warage/padfont/UpdateHistory.java");
+    String dlSrcV1319 = read("src/dev/warage/padfont/DownloadHistory.java");
+    check(histSrcV1319.contains("while (json.length() > MAX_RAW_CHARS && all.size() > 1) {")
+            && histSrcV1319.contains("private static String serialize(List<Record> all) {")
+            && dlSrcV1319.contains("while (json.length() > MAX_RAW_CHARS && all.size() > 1) {")
+            && dlSrcV1319.contains("private static String serialize(List<Record> all) {")
+            && histSrcV1319.contains("public static final int MAX_RECORDS = 10;")
+            && histSrcV1319.contains("public static final int MAX_RAW_CHARS = 16384;")
+            && dlSrcV1319.contains("public static final int MAX_RECORDS = 10;")
+            && dlSrcV1319.contains("public static final int MAX_RAW_CHARS = 16384;"),
+        "v1.3.19 drop-oldest guard: both histories serialise in one place and drop the oldest records if a value would exceed MAX_RAW_CHARS");
+
+    // ---- v1.3.19 B. newest-10 window across count / filter / summary / filterStateLine / toggleA11y ----
+    List<UpdateHistory.Record> twelveChecks = new ArrayList<>();
+    for (int i = 0; i < 12; i++) twelveChecks.add(new UpdateHistory.Record(i == 11, 1790000100000L - i, i == 11 ? "" : "HTTP 403", 100L));
+    check(UpdateHistory.count(twelveChecks, "all") == 10 && UpdateHistory.count(twelveChecks, "failure") == 10
+            && UpdateHistory.filter(twelveChecks, "all").size() == 10
+            && UpdateHistory.filter(twelveChecks, "success").isEmpty()
+            && UpdateHistory.summaryLine(twelveChecks).equals("성공 0 · 실패 10 · HTTP 403 (한도 초과·접근 거부) ×10")
+            && UpdateHistory.filterStateLine("all", twelveChecks).equals("필터 선택: 전체 10")
+            && UpdateHistory.toggleA11y(twelveChecks, false).startsWith("확인 기록 10건 "),
+        "v1.3.19 check window: count · filter · summaryLine · filterStateLine · toggleA11y all stop at the newest 10 records");
+    List<DownloadHistory.Record> twelveDownloads = new ArrayList<>();
+    for (int i = 0; i < 12; i++) {
+      twelveDownloads.add(
+          new DownloadHistory.Record(
+              i % 4 == 0 ? "ok" : (i % 4 == 1 ? "failed" : (i % 4 == 2 ? "failed" : "canceled")),
+              1790000110000L - i,
+              100L,
+              "PadFont-1.3.19.apk",
+              i % 4 == 1 ? "HTTP 403 rate limit" : (i % 4 == 2 ? "connect timed out" : "")));
+    }
+    // newest 10: indices 0..9 → ok at 0,4,8 (3 ok) · failed-403 at 1,5,9 (3) · failed-timeout at 2,6 (2) · canceled at 3,7 (2)
+    check(DownloadHistory.validCount(twelveDownloads) == 10
+            && DownloadHistory.filter(twelveDownloads, "all").size() == 10
+            && DownloadHistory.countFilter(twelveDownloads, "ok") == 3
+            && DownloadHistory.countsLine(twelveDownloads).startsWith("성공 3 · 취소 2 · 실패 5")
+            && DownloadHistory.statsLine(twelveDownloads).startsWith("최근 10건 중 성공 3건 (30%)")
+            && DownloadHistory.trendLine(twelveDownloads).startsWith("성공률 추세 · 이전 9건 22% → 최신 1건 100% (상승)"),
+        "v1.3.19 download window: validCount · filter · countsLine · statsLine · trendLine all stop at the newest 10 records");
+
+    // ---- v1.3.19 C. check filter remembered across restarts (update_history_filter) ----
+    check("update_history_filter".equals(UpdateHistory.PREF_FILTER) && UpdateHistory.MAX_FILTER_CHARS == 16
+            && UpdateHistory.isValidFilter("all") && UpdateHistory.isValidFilter("success")
+            && UpdateHistory.isValidFilter("failure")
+            && !UpdateHistory.isValidFilter("bogus") && !UpdateHistory.isValidFilter("")
+            && !UpdateHistory.isValidFilter(null) && !UpdateHistory.isValidFilter(" success ")
+            && !UpdateHistory.isValidFilter(repeat('a', 17))
+            && !UpdateHistory.isValidFilter("ok") && !UpdateHistory.isValidFilter("http403"),
+        "v1.3.19 check filter: PREF_FILTER is update_history_filter, MAX_FILTER_CHARS 16, and only all/success/failure pass isValidFilter");
+    check("success".equals(UpdateHistory.sanitizeStoredFilter("success"))
+            && "failure".equals(UpdateHistory.sanitizeStoredFilter("failure"))
+            && "all".equals(UpdateHistory.sanitizeStoredFilter("all"))
+            && "".equals(UpdateHistory.sanitizeStoredFilter("bogus"))
+            && "".equals(UpdateHistory.sanitizeStoredFilter(repeat('x', 17)))
+            && "".equals(UpdateHistory.sanitizeStoredFilter(null))
+            && "success".equals(UpdateHistory.effectiveFilter("success", new ArrayList<>()))
+            && "failure".equals(UpdateHistory.effectiveFilter("failure", twelveChecks))
+            && "all".equals(UpdateHistory.effectiveFilter("bogus", twelveChecks))
+            && "all".equals(UpdateHistory.effectiveFilter(null, twelveChecks))
+            && "success".equals(UpdateHistory.effectiveFilter("success", null)),
+        "v1.3.19 check filter: sanitizeStoredFilter cleans damaged values and effectiveFilter keeps a restored choice (all three chips are always drawn)");
+    String mainV1319 = read("src/dev/warage/padfont/MainActivity.java");
+    String onCreateV1319 = methodBody(mainV1319, "protected void onCreate(Bundle state)");
+    String cleanV1319 = methodBody(mainV1319, "private void cleanCheckFilterPref(SharedPreferences prefs)");
+    String recordCheckV1319 = methodBody(mainV1319, "private void recordCheckHistory(boolean ok, long atMs, String error, long elapsedMs)");
+    String clearCheckV1319 = methodBody(mainV1319, "private void clearCheckHistory()");
+    check(mainV1319.contains("private static final String P_UPDATE_HISTORY_FILTER = \"update_history_filter\";")
+            && mainV1319.contains("private static final String P_UPDATE_HISTORY_FILTER_LEGACY = \"update_check_history_filter\";")
+            && onCreateV1319.contains("cleanCheckFilterPref(getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE));")
+            && cleanV1319.contains("UpdateHistory.sanitizeStoredFilter((String) rawNew)")
+            && cleanV1319.contains("UpdateHistory.sanitizeStoredFilter((String) rawOld)")
+            && cleanV1319.contains("ed.remove(P_UPDATE_HISTORY_FILTER_LEGACY);")
+            && cleanV1319.contains("ed.putString(P_UPDATE_HISTORY_FILTER, validLegacy);")
+            && cleanV1319.contains("ed.remove(P_UPDATE_HISTORY_FILTER);")
+            && recordCheckV1319.contains("synchronized (CHECK_HISTORY_LOCK) {")
+            && clearCheckV1319.contains("synchronized (CHECK_HISTORY_LOCK) {")
+            && clearCheckV1319.contains(".putString(P_UPDATE_HISTORY_FILTER, UpdateHistory.FILTER_ALL)")
+            && mainV1319.contains("private static final Object CHECK_HISTORY_LOCK = new Object();")
+            && mainV1319.contains("UpdateHistory.effectiveFilter(\n              UpdateHistory.sanitizeStoredFilter(savedCheckFilter), checkHistory);")
+            && !mainV1319.contains("UpdateHistory.normalizeFilter(safeStringPref(uiPrefs, P_UPDATE_HISTORY_FILTER"),
+        "v1.3.19 check filter wiring: update_history_filter pref with legacy migration in cleanCheckFilterPref at onCreate, render sanitizes/effective-filters, and [기록 비우기] resets to 전체 under CHECK_HISTORY_LOCK");
+
+    // ---- v1.3.19 D. [진단 공유] header: failure-class counts + success-rate trend ----
+    DownloadHistory.Record dOkV1319 = new DownloadHistory.Record("ok", 1790000200000L, 120L, "PadFont-1.3.19.apk", "");
+    DownloadHistory.Record d403V1319 = new DownloadHistory.Record("failed", 1790000201000L, 90L, "", "HTTP 403 rate limit");
+    DownloadHistory.Record dTimeoutV1319 = new DownloadHistory.Record("failed", 1790000202000L, 80L, "", "connect timed out");
+    DownloadHistory.Record dCancelV1319 = new DownloadHistory.Record("canceled", 1790000203000L, 50L, "", "interrupted");
+    check("HTTP 403 1 · HTTP 5xx 0 · 시간 초과 1 · 체크섬 불일치 0 · 체크섬 파일 손상 0 · 저장 공간 부족 0 · 그 밖의 실패 0"
+            .equals(DownloadHistory.categoryCountsLine(Arrays.asList(dOkV1319, d403V1319, dTimeoutV1319, dCancelV1319)))
+            && "실패 없음".equals(DownloadHistory.categoryCountsLine(Arrays.asList(dOkV1319, dCancelV1319)))
+            && "".equals(DownloadHistory.categoryCountsLine(null))
+            && "".equals(DownloadHistory.categoryCountsLine(new ArrayList<>())),
+        "v1.3.19 categoryCountsLine: failure-class counts in chip order, 실패 없음 when nothing failed, empty without records");
+    check("다운로드 실패 분류: HTTP 403 1 · HTTP 5xx 0 · 시간 초과 1 · 체크섬 불일치 0 · 체크섬 파일 손상 0 · 저장 공간 부족 0 · 그 밖의 실패 0 · 성공률 추세 · 이전 2건 0% → 최신 1건 100% (상승)"
+            .equals(UpdateHistory.diagShareDownloadLine(Arrays.asList(dOkV1319, dTimeoutV1319, d403V1319)))
+            && "다운로드 실패 분류: 실패 없음"
+                .equals(UpdateHistory.diagShareDownloadLine(Arrays.asList(dOkV1319)))
+            && "".equals(UpdateHistory.diagShareDownloadLine(null))
+            && UpdateHistory.diagShareDownloadLine(Arrays.asList(dCancelV1319, dOkV1319))
+                .endsWith("성공률 추세 · 이전 1건 100% → 최신 1건 0% (하락)"),
+        "v1.3.19 diagShareDownloadLine: 다운로드 실패 분류 counts plus the success-rate trend (omitted with one record)");
+    String reportV1319 = UpdateHistory.diagnostics("1.3.19", "성공", "v1.3.19 · 최신", "0.64 MB", "", "408e290b…fd239d", null);
+    String share4V1319 = UpdateHistory.diagShareBody("1.3.19", reportV1319, "all", null);
+    String share5NullV1319 = UpdateHistory.diagShareBody("1.3.19", reportV1319, "all", null, null);
+    String share5V1319 =
+        UpdateHistory.diagShareBody(
+            "1.3.19", reportV1319, "all", null, Arrays.asList(dOkV1319, dTimeoutV1319, d403V1319));
+    String[] share5Lines = share5V1319.split("\n", 3);
+    check(share4V1319.equals(share5NullV1319)
+            && share5Lines[0].equals("PadFont v1.3.19 업데이트 진단")
+            && share5Lines[1].equals(
+                "다운로드 실패 분류: HTTP 403 1 · HTTP 5xx 0 · 시간 초과 1 · 체크섬 불일치 0 · 체크섬 파일 손상 0 · 저장 공간 부족 0 · 그 밖의 실패 0 · 성공률 추세 · 이전 2건 0% → 최신 1건 100% (상승)")
+            && share5Lines[2].startsWith("\n" + reportV1319)
+            && share5V1319.length() <= UpdateHistory.MAX_REPORT_CHARS
+            && UpdateHistory.diagShareBody("1.3.19", "", "all", null, Arrays.asList(dOkV1319)).isEmpty(),
+        "v1.3.19 diagShareBody (5-arg): the download failure-class counts + trend form a second header line above the report; null downloads keep the 4-arg body and an empty report stays empty");
+    for (String code : Lang.CODES) {
+      check(Lang.hasKey("update_dl_no_failures") && !Lang.t(code, "update_dl_no_failures").equals("update_dl_no_failures")
+              && Lang.hasKey("update_diag_dl_classes") && Lang.format(code, "update_diag_dl_classes", "x").contains("x")
+              && !Lang.format(code, "update_diag_dl_classes", "x").equals("update_diag_dl_classes"),
+          "v1.3.19 Lang (" + code + "): update_dl_no_failures and update_diag_dl_classes exist");
+    }
+    String shareSrcV1319 = methodBody(mainV1319, "private void shareUpdateDiagnostics()");
+    String diagSrcV1319 = methodBody(mainV1319, "private String buildUpdateDiagnostics()");
+    check(shareSrcV1319.contains("java.util.List<DownloadHistory.Record> dlHist = downloadHistory();")
+            && shareSrcV1319.contains("UpdateHistory.diagShareBody(version, report, currentFilter, checkHist, dlHist)")
+            && shareSrcV1319.contains("UpdateHistory.effectiveFilter(")
+            && diagSrcV1319.contains("UpdateHistory.effectiveFilter(")
+            && diagSrcV1319.contains("UpdateHistory.sanitizeStoredFilter("),
+        "v1.3.19 share wiring: [진단 공유] passes the stored download records to the 5-arg diagShareBody, and both diagnostics and share read the check filter through sanitize + effectiveFilter");
+
+    // ---- v1.3.19 E. empty-history restored filter: no orphan class chip ----
+    DownloadHistory.Record d5xxV1319 =
+        new DownloadHistory.Record("failed", 1790000205000L, 85L, "", "HTTP 503 Service Unavailable");
+    check(Arrays.asList("all", "ok").equals(DownloadHistory.visibleFilters(new ArrayList<>(), "http5xx"))
+            && Arrays.asList("all", "ok").equals(DownloadHistory.visibleFilters(null, "space"))
+            && "http5xx".equals(DownloadHistory.effectiveFilter("http5xx", new ArrayList<>()))
+            && Arrays.asList("all", "ok", "http5xx")
+                .equals(DownloadHistory.visibleFilters(Arrays.asList(d5xxV1319, dOkV1319), DownloadHistory.effectiveFilter("http5xx", Arrays.asList(d5xxV1319, dOkV1319))))
+            && "HTTP 5xx 1".equals(DownloadHistory.chipLabel("http5xx", Arrays.asList(d5xxV1319)))
+            && Arrays.asList("all", "ok", "http5xx")
+                .equals(DownloadHistory.visibleFilters(Arrays.asList(d5xxV1319), "http5xx")),
+        "v1.3.19 orphan chip guard: a restored failure-class filter on an empty history draws no 0-count chip; once a matching record arrives the chip appears with its count");
+    List<UpdateHistory.Record> allOkChecksV1319 = Arrays.asList(
+        new UpdateHistory.Record(true, 1790000200000L, "", 100L),
+        new UpdateHistory.Record(true, 1790000201000L, "", 100L));
+    check("success".equals(UpdateHistory.effectiveFilter("success", allOkChecksV1319))
+            && "failure".equals(UpdateHistory.effectiveFilter("failure", allOkChecksV1319)),
+        "v1.3.19 check filter: 전체 · 성공 · 실패 chips are always drawn, so a restored 성공 · 실패 filter is kept even with 0 matching records");
+
+    // ---- v1.3.19 F. strict integer-literal times + unknown results skipped in download stats ----
+    check(UpdateHistory.parse("[{\"ok\":true,\"at\":1.7e12}]").isEmpty()
+            && UpdateHistory.parse("[{\"ok\":true,\"at\":1.7900001e12}]").isEmpty()
+            && DownloadHistory.parse("[{\"result\":\"ok\",\"at\":1.79e12}]").isEmpty()
+            && UpdateHistory.parse("[{\"ok\":true,\"at\":1790000100000}]").size() == 1
+            && DownloadHistory.parse("[{\"result\":\"ok\",\"at\":1790000100000}]").size() == 1,
+        "v1.3.19 audit: a stored check/download time must be a true JSON integer literal — exponent and fractional literals (1.7e12 · 1.79e12) are refused");
+    DownloadHistory.Record bogusV1319 = new DownloadHistory.Record("bogus", 1790000204000L, 70L, "x.apk", "y");
+    List<DownloadHistory.Record> withBogusV1319 = Arrays.asList(bogusV1319, dOkV1319, dOkV1319);
+    check(DownloadHistory.validCount(withBogusV1319) == 2
+            && "성공 2 · 취소 0 · 실패 0".equals(DownloadHistory.countsLine(withBogusV1319))
+            && DownloadHistory.statsLine(withBogusV1319).startsWith("최근 2건 중 성공 2건 (100%)")
+            && DownloadHistory.trendLine(Arrays.asList(bogusV1319, dOkV1319)).isEmpty()
+            && "".equals(DownloadHistory.countsLine(Arrays.asList(bogusV1319)))
+            && "".equals(DownloadHistory.statsLine(Arrays.asList(bogusV1319)))
+            && "".equals(DownloadHistory.categoryCountsLine(Arrays.asList(bogusV1319))),
+        "v1.3.19 audit: an unknown download result code is skipped by validCount · countsLine · statsLine · trendLine · categoryCountsLine");
+    check(UpdateHistory.recordsSummary(Arrays.asList(allOkChecksV1319.get(0), allOkChecksV1319.get(1)), withBogusV1319)
+            .equals("확인 2건(성공률 100%) · 다운로드 2건(성공률 100%)")
+            && UpdateHistory.recordsSummary(null, Arrays.asList(bogusV1319)).isEmpty(),
+        "v1.3.19 audit: the compressed record summary skips an unknown download result code too");
+
+    // ---- v1.3.19 G. install-compatibility archive fields + InstallArchiveCache ----
+    AppUpdater.InstallArchive instV1319 =
+        new AppUpdater.InstallArchive("  dev.warage.padfont  ", "  ABCDEF  ", -7L);
+    check("dev.warage.padfont".equals(instV1319.packageName)
+            && "abcdef".equals(instV1319.signers)
+            && instV1319.versionCode == 0L
+            && "".equals(new AppUpdater.InstallArchive(null, null, 5L).packageName)
+            && "".equals(new AppUpdater.InstallArchive(null, null, 5L).signers)
+            && new AppUpdater.InstallArchive("p", "s", 5L).versionCode == 5L
+            && new AppUpdater.InstallArchive(repeat('a', 300), "s", 1L).packageName.length() == 255,
+        "v1.3.19 InstallArchive: package name trimmed · signers lower-cased · negative versionCode clamps to 0 · long values clipped");
+    check(InstallCheck.OK.equals(InstallCheck.check("dev.warage.padfont", instV1319.packageName, "abcdef", instV1319.signers, 62L, 63L))
+            && InstallCheck.SIGNER_MISMATCH.equals(InstallCheck.check("dev.warage.padfont", "dev.warage.padfont", "111111", "222222", 62L, 63L))
+            && InstallCheck.DOWNGRADE.equals(InstallCheck.check("dev.warage.padfont", "dev.warage.padfont", "abcdef", "abcdef", 63L, 62L))
+            && InstallCheck.PACKAGE_MISMATCH.equals(InstallCheck.check("dev.warage.padfont", "other.pkg", "abcdef", "abcdef", 62L, 63L))
+            && InstallCheck.OK.equals(InstallCheck.check("dev.warage.padfont", "", "abcdef", "", 62L, 0L)),
+        "v1.3.19 InstallArchive fields drive InstallCheck: same key ok, different key signer_mismatch, lower code downgrade, other package mismatch, unknown archive fields never block");
+    File instDirV1319 = Files.createTempDirectory("padfont-v1319-install").toFile();
+    File instApkV1319 = new File(instDirV1319, "PadFont-1.3.19.apk");
+    writeText(instApkV1319, "pk-install-test");
+    AppUpdater.InstallArchiveCache instCacheV1319 = new AppUpdater.InstallArchiveCache();
+    boolean instFreshV1319 = instCacheV1319.matches(instApkV1319);
+    instCacheV1319.store(instApkV1319, instV1319);
+    boolean instSecondV1319 = instCacheV1319.matches(instApkV1319);
+    check(!instFreshV1319 && instSecondV1319 && instCacheV1319.value() == instV1319
+            && instCacheV1319.hits == 1 && instCacheV1319.misses == 1,
+        "v1.3.19 InstallArchiveCache: first lookup misses, store remembers the fields, the same path · size · mtime is reused (hits=1 misses=1)");
+    writeText(instApkV1319, "pk-install-test-changed");
+    check(!instCacheV1319.matches(instApkV1319) && instCacheV1319.value() == null
+            && instCacheV1319.hits == 1 && instCacheV1319.misses == 1,
+        "v1.3.19 InstallArchiveCache: a changed file (new size) misses at once and clears the stale fields");
+    instCacheV1319.store(instApkV1319, new AppUpdater.InstallArchive("dev.warage.padfont", "abcdef", 63L));
+    check(instCacheV1319.matches(instApkV1319) && instCacheV1319.hits == 2 && instCacheV1319.value().versionCode == 63L,
+        "v1.3.19 InstallArchiveCache: re-storing after the change matches again (hits=2)");
+    int instMissesBeforeNullV1319 = instCacheV1319.misses;
+    instCacheV1319.store(instApkV1319, null);
+    check(instCacheV1319.misses == instMissesBeforeNullV1319 && !instCacheV1319.matches(instApkV1319)
+            && instCacheV1319.value() == null,
+        "v1.3.19 InstallArchiveCache: storing null is refused and clears the entry");
+    instCacheV1319.store(instApkV1319, instV1319);
+    instCacheV1319.clear();
+    check(!instCacheV1319.matches(instApkV1319) && instCacheV1319.value() == null
+            && !instCacheV1319.matches(null) && !instCacheV1319.matches(new File(instDirV1319, "missing.apk")),
+        "v1.3.19 InstallArchiveCache: clear() drops the remembered fields; null and a missing file never match");
+    File instLinkV1319 = new File(instDirV1319, "link.apk");
+    boolean instLinkMadeV1319 = false;
+    try {
+      Files.createSymbolicLink(instLinkV1319.toPath(), instApkV1319.toPath());
+      instLinkMadeV1319 = true;
+    } catch (Exception ignored) {
+    }
+    if (instLinkMadeV1319) {
+      instCacheV1319.store(instApkV1319, instV1319);
+      int instMissesBeforeLinkV1319 = instCacheV1319.misses;
+      check(!instCacheV1319.matches(instLinkV1319) && instCacheV1319.value() == null
+              && "".equals(AppUpdater.SignerCache.cacheKey(instLinkV1319)),
+          "v1.3.19 InstallArchiveCache NOFOLLOW: a symbolic link never matches and clears the remembered fields");
+      instCacheV1319.store(instLinkV1319, instV1319);
+      check(instCacheV1319.misses == instMissesBeforeLinkV1319 && instCacheV1319.value() == null,
+          "v1.3.19 InstallArchiveCache NOFOLLOW: storing a symbolic link is refused (nothing cached)");
+    } else {
+      check(true, "v1.3.19 InstallArchiveCache NOFOLLOW: symbolic links unavailable on this filesystem (skipped)");
+      check(true, "v1.3.19 InstallArchiveCache NOFOLLOW: symbolic links unavailable on this filesystem (skipped)");
+    }
+    String mainV1319b = read("src/dev/warage/padfont/MainActivity.java");
+    String installCompatV1319 = methodBody(mainV1319b, "private String installCompatibility(File apk)");
+    String readArchiveV1319 = methodBody(mainV1319b, "private PendingArchive readPendingArchive(File apk)");
+    String refreshV1319 = methodBody(mainV1319b, "private void refreshPendingSummary()");
+    check(countOf(mainV1319b, "getPackageArchiveInfo(") == 2
+            && countOf(readArchiveV1319, "getPackageArchiveInfo(") == 2
+            && !installCompatV1319.contains("getPackageArchiveInfo(")
+            && installCompatV1319.contains("pendingInstallCache.matches(apk)")
+            && installCompatV1319.contains("PendingArchive archive = readPendingArchive(apk);")
+            && installCompatV1319.contains("pendingInstallCache.store(apk, archive.install);")
+            && installCompatV1319.contains("pendingSignerCache.store(apk, archive.fingerprint, archive.signerState);")
+            && installCompatV1319.contains("pendingMetaCache.store(apk, archive.meta);")
+            && readArchiveV1319.contains("new AppUpdater.InstallArchive(archivePkg, archiveSigners, archiveCode)")
+            && readArchiveV1319.contains("archiveSigners = signerFingerprints(archive);")
+            && refreshV1319.contains("final boolean installHit = pendingInstallCache.matches(apk);")
+            && refreshV1319.contains("if (!installHit && archive != null) {")
+            && refreshV1319.contains("pendingInstallCache.store(apk, archive.install);")
+            && countOf(mainV1319b, "pendingInstallCache.clear();") == 3
+            && mainV1319b.contains("private static final AppUpdater.InstallArchiveCache pendingInstallCache =\n      new AppUpdater.InstallArchiveCache();"),
+        "v1.3.19 installCompatibility archive sharing: the only two getPackageArchiveInfo calls live in readPendingArchive; installCompatibility reuses the InstallArchive cache or that single read (no third read), and refreshPendingSummary fills/clears the same cache");
+
+    // ---- v1.3.19 H. summary dialog height cap + scroll container (NarrowLayout) ----
+    check(NarrowLayout.DIALOG_MAX_HEIGHT_PERCENT == 85 && NarrowLayout.DIALOG_MIN_SCROLL_DP == 72f
+            && NarrowLayout.dialogMaxHeightPx(0) == 0 && NarrowLayout.dialogMaxHeightPx(-5) == 0
+            && NarrowLayout.dialogMaxHeightPx(700) == 595
+            && NarrowLayout.dialogMaxHeightPx(2000) == 1700
+            && NarrowLayout.dialogScrollMaxPx(1700, 1400, 216) == 300
+            && NarrowLayout.dialogScrollMaxPx(1700, 1700, 216) == 216
+            && NarrowLayout.dialogScrollMaxPx(1700, 2600, 216) == 216
+            && NarrowLayout.dialogVisibleScrollPx(100, 300) == 100
+            && NarrowLayout.dialogVisibleScrollPx(500, 300) == 300
+            && NarrowLayout.dialogVisibleScrollPx(0, 300) == 0
+            && NarrowLayout.dialogVisibleScrollPx(100, 0) == 0,
+        "v1.3.19 dialog height budget: 85 % of the screen caps the box, the scroll body gets the rest after chrome (min 72 dp), and visible height is min(content, cap)");
+    String summaryV1319 = methodBody(mainV1319b, "private void showUpdateSummaryDialog()");
+    check(summaryV1319.contains("int maxHeightPx =\n        NarrowLayout.dialogMaxHeightPx(getResources().getDisplayMetrics().heightPixels);")
+            && summaryV1319.contains("GlassDialogBox box = new GlassDialogBox(this, maxHeightPx);")
+            && summaryV1319.contains("CappedScrollView sv = new CappedScrollView(this);")
+            && summaryV1319.contains("sv.addView(body, new FrameLayout.LayoutParams(-1, -2));")
+            && summaryV1319.contains("box.addView(sv, new LinearLayout.LayoutParams(-1, -2));")
+            && summaryV1319.contains("body.setTextIsSelectable(true);")
+            && mainV1319b.contains("static final class CappedScrollView extends ScrollView {")
+            && mainV1319b.contains("static final class GlassDialogBox extends LinearLayout {")
+            && mainV1319b.contains("scroll.setMaxHeight(NarrowLayout.dialogScrollMaxPx(cap, chrome, minScrollPx));")
+            && mainV1319b.contains("NarrowLayout.dialogScrollMaxPx(cap, chrome, minScrollPx)"),
+        "v1.3.19 summary dialog: the [기록 요약] box is a GlassDialogBox capped at 85 % of the screen whose CappedScrollView gets the remaining budget after padding · title · five stacked buttons");
+    check(!summaryV1319.contains("Views.cappedScroll("),
+        "v1.3.19 summary dialog: the old fixed 50 % Views.cappedScroll body is replaced by the height-budgeted CappedScrollView inside GlassDialogBox");
+
   }
 
   private static int countOf(String text, String needle) {
@@ -5279,6 +5620,21 @@ public final class AppUpdaterTest {
       else if (c == '}' && --depth == 0) return src.substring(i, k + 1);
     }
     return "";
+  }
+
+  /**
+   * v1.3.19: 11 download records — newest ok, 9 older failures, then an 11th oldest ok. The
+   * newest-10 window drops the 11th: older 9 = 0% → latest 100% (up); without the window cap the
+   * older 10 would read 10%.
+   */
+  private static List<DownloadHistory.Record> trendWindowV1319(long t0) {
+    DownloadHistory.Record ok = new DownloadHistory.Record("ok", t0, 100L, "PadFont-1.3.19.apk", "");
+    DownloadHistory.Record fail = new DownloadHistory.Record("failed", t0, 200L, "", "connect timed out");
+    List<DownloadHistory.Record> all = new ArrayList<>();
+    all.add(ok);
+    for (int i = 0; i < 9; i++) all.add(fail);
+    all.add(ok);
+    return all;
   }
 
   private static void check(boolean ok, String label) {

@@ -111,8 +111,15 @@ public final class MainActivity extends Activity {
   private static final String P_UPDATE_SHA_APK = "update_sha_apk";
   /** v1.3.5: last three update-check results as compact JSON (UpdateHistory). */
   private static final String P_UPDATE_HISTORY = "update_check_history";
-  /** v1.3.9: 전체/성공/실패 filter chip of the check history (ui prefs, cleared with the history). */
-  private static final String P_UPDATE_HISTORY_FILTER = "update_check_history_filter";
+  /**
+   * v1.3.9: 전체/성공/실패 filter chip of the check history (ui prefs, cleared with the history).
+   * v1.3.19 (PadCTS v1.3.20 · PadGuard v0.3.12 parity): stored under the sibling apps' shared key
+   * {@code update_history_filter} (UpdateHistory.PREF_FILTER); the v1.3.9–v1.3.18 key
+   * {@code update_check_history_filter} is migrated once at start-up (cleanCheckFilterPref).
+   */
+  private static final String P_UPDATE_HISTORY_FILTER = "update_history_filter";
+  /** v1.3.19: the v1.3.9–v1.3.18 check filter key — read once for migration and removed. */
+  private static final String P_UPDATE_HISTORY_FILTER_LEGACY = "update_check_history_filter";
   /** v1.3.9: whether the update popup's "확인 기록 자세히" section is expanded (ui prefs). */
   private static final String P_UPDATE_HISTORY_OPEN = "update_history_open";
   /** v1.3.11: the last download outcome (time, result code, file, cleaned reason) for diagnostics. */
@@ -154,6 +161,14 @@ public final class MainActivity extends Activity {
    * undone by a concurrent append or lose a record.
    */
   private static final Object UPDATE_DOWNLOAD_HISTORY_LOCK = new Object();
+  /**
+   * v1.3.19 audit (PadGuard v0.3.12 · PayCal v0.6.5 parity): the check history pref is also a
+   * read-modify-write — the check worker appends its outcome on its own thread while the main
+   * thread can clear the history ([기록 비우기] on the card, the popup or the [기록 요약]
+   * shortcut). Both sides hold this lock so a clear can never be undone by a concurrent append
+   * that read the older list before it.
+   */
+  private static final Object CHECK_HISTORY_LOCK = new Object();
   /**
    * v1.3.11: immutable download-progress snapshot (the worker replaces it, the UI reads it). One
    * volatile reference means the screen never sees a mixed state like retry=1 with the previous
@@ -206,6 +221,14 @@ public final class MainActivity extends Activity {
    */
   private static final AppUpdater.PendingMetaCache pendingMetaCache =
       new AppUpdater.PendingMetaCache();
+  /**
+   * v1.3.19: install-compatibility fields (package name · signing history · version code) of the
+   * waiting APK, filled by the same single archive read that fills the signer and metadata caches
+   * — the pre-install check (installCompatibility) reuses it instead of calling
+   * getPackageArchiveInfo a second time.
+   */
+  private static final AppUpdater.InstallArchiveCache pendingInstallCache =
+      new AppUpdater.InstallArchiveCache();
   /**
    * v1.3.18 (PadGuard v0.3.11 parity): recent 4-second window of (elapsed ms, bytes) progress
    * samples feeding the remaining-time estimate — a stalled or bursty second no longer distorts
@@ -430,6 +453,8 @@ public final class MainActivity extends Activity {
     loadUpdateState();
     // v1.3.7: drop accordion state left over from removed sections (open.*/help.* whitelist).
     cleanOrphanAccordionPrefs();
+    // v1.3.19: start-up hygiene + one-time migration of the remembered check filter.
+    cleanCheckFilterPref(getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE));
     refreshPendingSummary();
     installedSignerFp = installedSignerFingerprint();
     adoptUpdateDownload();
@@ -2240,8 +2265,17 @@ public final class MainActivity extends Activity {
       if (!historySummary.isEmpty()) Views.caption(body, historySummary);
       // v1.3.9: 전체/성공/실패 filter chips with counts — kept in the ui prefs across rotation,
       // theme and language changes; they flow onto a second line in a 360 dp window.
+      // v1.3.19 (PadCTS v1.3.20 · PadGuard v0.3.12 parity): the selected filter is remembered in
+      // the "ui" prefs (update_history_filter) across app restarts; only 전체 · 성공 · 실패 within
+      // 16 chars are accepted, the restored value is cleaned at start-up, and all three chips are
+      // always drawn so the restored filter is kept even with 0 successes or an empty history.
+      final String savedCheckFilter = safeStringPref(uiPrefs, P_UPDATE_HISTORY_FILTER, "");
       final String currentFilter =
-          UpdateHistory.normalizeFilter(safeStringPref(uiPrefs, P_UPDATE_HISTORY_FILTER, ""));
+          UpdateHistory.effectiveFilter(
+              UpdateHistory.sanitizeStoredFilter(savedCheckFilter), checkHistory);
+      if (!currentFilter.equals(savedCheckFilter)) {
+        uiPrefs.edit().putString(P_UPDATE_HISTORY_FILTER, currentFilter).apply();
+      }
       ViewGroup filterRow = Views.chipFlow(this);
       for (String f : UpdateHistory.FILTERS) {
         filterRow.addView(
@@ -2250,9 +2284,7 @@ public final class MainActivity extends Activity {
                 UpdateHistory.chipLabel(f, checkHistory),
                 f.equals(currentFilter),
                 () -> {
-                  if (f.equals(
-                      UpdateHistory.normalizeFilter(
-                          safeStringPref(uiPrefs, P_UPDATE_HISTORY_FILTER, "")))) return;
+                  if (f.equals(currentFilter)) return;
                   uiPrefs.edit().putString(P_UPDATE_HISTORY_FILTER, f).apply();
                   if (Tabs.SETTINGS.equals(tab)) render();
                 }));
@@ -2634,11 +2666,18 @@ public final class MainActivity extends Activity {
     final String fingerprint;
     final int signerState;
     final AppUpdater.PendingMeta meta;
+    /** v1.3.19: package name · signing history · version code from the same single read. */
+    final AppUpdater.InstallArchive install;
 
-    PendingArchive(String fingerprint, int signerState, AppUpdater.PendingMeta meta) {
+    PendingArchive(
+        String fingerprint,
+        int signerState,
+        AppUpdater.PendingMeta meta,
+        AppUpdater.InstallArchive install) {
       this.fingerprint = fingerprint == null ? "" : fingerprint;
       this.signerState = signerState;
       this.meta = meta;
+      this.install = install;
     }
   }
 
@@ -2649,6 +2688,9 @@ public final class MainActivity extends Activity {
    * ({@link #signerStateFor(android.content.pm.PackageInfo)}) and the manifest metadata
    * ({@link #pendingMeta(android.content.pm.PackageInfo, long)}) from that one result. A symbolic
    * link, directory or special file is never handed to PackageManager (null).
+   * v1.3.19: the same read also yields the install-compatibility fields (package name · signing
+   * history fingerprints · version code) for {@link #installCompatibility(File)} — this is the
+   * only getPackageArchiveInfo call in the app.
    */
   private PendingArchive readPendingArchive(File apk) {
     if (apk == null || AppUpdater.isSymlink(apk) || !AppUpdater.isRegularNoFollow(apk)) return null;
@@ -2668,8 +2710,22 @@ public final class MainActivity extends Activity {
       }
     } catch (RuntimeException ignored) {
     }
+    String archivePkg = "";
+    String archiveSigners = "";
+    long archiveCode = 0L;
+    if (archive != null) {
+      try {
+        archivePkg = archive.packageName == null ? "" : archive.packageName;
+        archiveSigners = signerFingerprints(archive);
+        archiveCode = archive.getLongVersionCode();
+      } catch (RuntimeException ignored) {
+      }
+    }
     return new PendingArchive(
-        archiveSignerFingerprint(archive), signerStateFor(archive), pendingMeta(archive, size));
+        archiveSignerFingerprint(archive),
+        signerStateFor(archive),
+        pendingMeta(archive, size),
+        new AppUpdater.InstallArchive(archivePkg, archiveSigners, archiveCode));
   }
 
   /**
@@ -2694,6 +2750,8 @@ public final class MainActivity extends Activity {
       pendingSignerCache.clear();
       // v1.3.18: …and the cached manifest metadata.
       pendingMetaCache.clear();
+      // v1.3.19: …and the cached install-compatibility fields.
+      pendingInstallCache.clear();
       // v1.3.4 audit + v1.3.5: no pending APK means no full-SHA toggle — drop its remembered
       // open state and APK marker.
       clearShaToggle(getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE));
@@ -2715,7 +2773,9 @@ public final class MainActivity extends Activity {
           final AppUpdater.PendingMeta meta;
           final boolean signerHit = pendingSignerCache.matches(apk);
           final boolean metaHit = pendingMetaCache.matches(apk);
-          if (signerHit && metaHit && pendingMetaCache.meta() != null) {
+          // v1.3.19: the install-compatibility fields share the same single read and cache.
+          final boolean installHit = pendingInstallCache.matches(apk);
+          if (signerHit && metaHit && installHit && pendingMetaCache.meta() != null) {
             signer = pendingSignerCache.state();
             signerFp = pendingSignerCache.fingerprint();
             meta = pendingMetaCache.meta();
@@ -2737,6 +2797,9 @@ public final class MainActivity extends Activity {
             } else {
               meta = archive == null ? null : archive.meta;
               pendingMetaCache.store(apk, meta);
+            }
+            if (!installHit && archive != null) {
+              pendingInstallCache.store(apk, archive.install);
             }
           }
           // v1.3.3: manifest metadata is parsed on the worker thread (never on the UI thread) and
@@ -2803,11 +2866,15 @@ public final class MainActivity extends Activity {
   /** v1.3.9: the same append with the check's elapsed time in milliseconds (stored as "ms"). */
   private void recordCheckHistory(boolean ok, long atMs, String error, long elapsedMs) {
     try {
-      SharedPreferences p = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
-      String updated =
-          UpdateHistory.append(
-              safeStringPref(p, P_UPDATE_HISTORY, ""), ok, atMs, ok ? "" : error, elapsedMs);
-      if (!updated.isEmpty()) p.edit().putString(P_UPDATE_HISTORY, updated).apply();
+      // v1.3.19 audit: the same lock clearCheckHistory holds — a check finishing at the moment
+      // of [기록 비우기] can no longer write its pre-clear list back over the clear.
+      synchronized (CHECK_HISTORY_LOCK) {
+        SharedPreferences p = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
+        String updated =
+            UpdateHistory.append(
+                safeStringPref(p, P_UPDATE_HISTORY, ""), ok, atMs, ok ? "" : error, elapsedMs);
+        if (!updated.isEmpty()) p.edit().putString(P_UPDATE_HISTORY, updated).apply();
+      }
     } catch (RuntimeException ignored) {
     }
   }
@@ -2819,14 +2886,57 @@ public final class MainActivity extends Activity {
    */
   private void clearCheckHistory() {
     try {
-      getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE)
-          .edit()
-          .remove(P_UPDATE_HISTORY)
-          // v1.3.9: clearing the history also resets the 전체/성공/실패 filter chip.
-          .remove(P_UPDATE_HISTORY_FILTER)
-          // v1.3.11: and the popup's history collapse state (the next history starts collapsed).
-          .remove(P_UPDATE_HISTORY_OPEN)
-          .apply();
+      // v1.3.19 audit: the same CHECK_HISTORY_LOCK the check worker holds, and the remembered
+      // check filter (update_history_filter) resets to 전체 instead of being left behind.
+      synchronized (CHECK_HISTORY_LOCK) {
+        getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .remove(P_UPDATE_HISTORY)
+            // v1.3.9: clearing the history also resets the 전체/성공/실패 filter chip.
+            .putString(P_UPDATE_HISTORY_FILTER, UpdateHistory.FILTER_ALL)
+            // v1.3.11: and the popup's history collapse state (the next history starts collapsed).
+            .remove(P_UPDATE_HISTORY_OPEN)
+            .apply();
+      }
+    } catch (RuntimeException ignored) {
+    }
+  }
+
+  /**
+   * v1.3.19 (PadCTS v1.3.20 · PadGuard v0.3.12 parity): start-up hygiene for the remembered check
+   * filter ({@code update_history_filter}) — a value that is not a String, is not one of 전체 ·
+   * 성공 · 실패, or is longer than {@link UpdateHistory#MAX_FILTER_CHARS} is removed; the
+   * v1.3.9–v1.3.18 key {@code update_check_history_filter} is migrated once (a valid legacy value
+   * fills the new key when it is absent) and then removed.
+   */
+  private void cleanCheckFilterPref(SharedPreferences prefs) {
+    if (prefs == null) return;
+    try {
+      java.util.Map<String, ?> all = snapshotPrefs(prefs);
+      boolean hasNew = all.containsKey(P_UPDATE_HISTORY_FILTER);
+      Object rawNew = all.get(P_UPDATE_HISTORY_FILTER);
+      String validNew = rawNew instanceof String ? UpdateHistory.sanitizeStoredFilter((String) rawNew) : "";
+      String validLegacy = "";
+      if (all.containsKey(P_UPDATE_HISTORY_FILTER_LEGACY)) {
+        Object rawOld = all.get(P_UPDATE_HISTORY_FILTER_LEGACY);
+        validLegacy =
+            rawOld instanceof String ? UpdateHistory.sanitizeStoredFilter((String) rawOld) : "";
+      }
+      SharedPreferences.Editor ed = prefs.edit();
+      boolean write = false;
+      if (hasNew && validNew.isEmpty()) {
+        ed.remove(P_UPDATE_HISTORY_FILTER);
+        write = true;
+      }
+      if (!hasNew && !validLegacy.isEmpty()) {
+        ed.putString(P_UPDATE_HISTORY_FILTER, validLegacy);
+        write = true;
+      }
+      if (all.containsKey(P_UPDATE_HISTORY_FILTER_LEGACY)) {
+        ed.remove(P_UPDATE_HISTORY_FILTER_LEGACY);
+        write = true;
+      }
+      if (write) ed.apply();
     } catch (RuntimeException ignored) {
     }
   }
@@ -2904,8 +3014,9 @@ public final class MainActivity extends Activity {
             .remove(P_UPDATE_LAST_DL_FILE)
             .remove(P_UPDATE_LAST_DL_DETAIL)
             // v1.3.16 audit (PayCal v0.6.3 parity): the download filter chip belongs to the
-            // records — clearing them resets the filter to 전체 as well.
-            .remove(P_UPDATE_DL_FILTER)
+            // records — clearing them resets the filter to 전체 as well (v1.3.19: written as
+            // "all" like PadGuard, so an empty history never restores a dangling class filter).
+            .putString(P_UPDATE_DL_FILTER, DownloadHistory.FILTER_ALL)
             .apply();
       } catch (RuntimeException ignored) {
       }
@@ -3169,6 +3280,8 @@ public final class MainActivity extends Activity {
       pendingSignerCache.clear();
       // v1.3.18: …and its cached manifest metadata.
       pendingMetaCache.clear();
+      // v1.3.19: …and its cached install-compatibility fields.
+      pendingInstallCache.clear();
       refreshPendingSummary();
       clearShaToggle(p);
       try {
@@ -3252,7 +3365,10 @@ public final class MainActivity extends Activity {
     // added to the report.
     SharedPreferences uiPrefs = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
     String currentFilter =
-        UpdateHistory.normalizeFilter(safeStringPref(uiPrefs, P_UPDATE_HISTORY_FILTER, ""));
+        UpdateHistory.effectiveFilter(
+            UpdateHistory.sanitizeStoredFilter(
+                safeStringPref(uiPrefs, P_UPDATE_HISTORY_FILTER, "")),
+            hist);
     String filterStats = UpdateHistory.filterStatsLine(currentFilter, hist);
     String collapseLine =
         UpdateHistory.collapseStateLine(
@@ -3319,10 +3435,17 @@ public final class MainActivity extends Activity {
     // (EXTRA_SUBJECT: "PadFont v1.3.10 진단") and a body header (version · 필터 선택: … ·
     // 확인 요약: …) above the same report; the [진단 복사] clipboard copy stays the plain report.
     SharedPreferences uiPrefs = getSharedPreferences(Lang.PREFS, Context.MODE_PRIVATE);
+    java.util.List<UpdateHistory.Record> checkHist = checkHistory();
     String currentFilter =
-        UpdateHistory.normalizeFilter(safeStringPref(uiPrefs, P_UPDATE_HISTORY_FILTER, ""));
+        UpdateHistory.effectiveFilter(
+            UpdateHistory.sanitizeStoredFilter(
+                safeStringPref(uiPrefs, P_UPDATE_HISTORY_FILTER, "")),
+            checkHist);
     String version = versionLabel();
-    report = UpdateHistory.diagShareBody(version, report, currentFilter, checkHistory());
+    // v1.3.19 (PadCTS v1.3.21 · PadGuard v0.3.12 · PayCal v0.6.5 parity): the share header also
+    // carries the download failure-class counts and the success-rate trend (diagShareBody 5-arg).
+    java.util.List<DownloadHistory.Record> dlHist = downloadHistory();
+    report = UpdateHistory.diagShareBody(version, report, currentFilter, checkHist, dlHist);
     if (report.isEmpty()) return;
     Intent send = new Intent(Intent.ACTION_SEND);
     send.setType("text/plain");
@@ -3352,7 +3475,14 @@ public final class MainActivity extends Activity {
     final java.util.List<DownloadHistory.Record> downloads = downloadHistory();
     final String bodyText = UpdateHistory.summaryDialogBody(checks, downloads);
     if (bodyText.isEmpty()) return;
-    LinearLayout box = new LinearLayout(this);
+    // v1.3.19 (PadCTS v1.3.21 · PayCal v0.2.5 · SmoothOS v0.6.0 parity): the box is capped at
+    // 85 % of the screen height and the body scrolls inside a CappedScrollView whose cap is the
+    // remaining budget after the padding · title · stacked buttons are measured, so five buttons
+    // (복사 · 확인 기록 지우기 · 다운로드 기록 지우기 · 공유 · 닫기) are never pushed off a short
+    // screen or a large font.
+    int maxHeightPx =
+        NarrowLayout.dialogMaxHeightPx(getResources().getDisplayMetrics().heightPixels);
+    GlassDialogBox box = new GlassDialogBox(this, maxHeightPx);
     box.setOrientation(LinearLayout.VERTICAL);
     box.setBackground(LiquidGlassDrawable.dialog(this));
     int pad = Views.dp(this, UiSpec.DIALOG_PADDING);
@@ -3365,13 +3495,9 @@ public final class MainActivity extends Activity {
     body.setLineSpacing(0, 1.18f);
     body.setTextIsSelectable(true);
     body.setPadding(0, Views.dp(this, UiSpec.GROUP_GAP), 0, Views.dp(this, UiSpec.GROUP_GAP));
-    box.addView(
-        Views.cappedScroll(
-            this,
-            body,
-            Math.min(
-                Views.dp(this, 420),
-                (int) (getResources().getDisplayMetrics().heightPixels * 0.5f))));
+    CappedScrollView sv = new CappedScrollView(this);
+    sv.addView(body, new FrameLayout.LayoutParams(-1, -2));
+    box.addView(sv, new LinearLayout.LayoutParams(-1, -2));
     final AlertDialog[] holder = new AlertDialog[1];
     LinearLayout buttons = Views.buttonColumn(box);
     Views.button(
@@ -3425,6 +3551,106 @@ public final class MainActivity extends Activity {
       w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0x00000000));
       int width = (int) (getResources().getDisplayMetrics().widthPixels * 0.9f);
       w.setLayout(Math.min(width, Views.dp(this, 520)), ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+  }
+
+  /**
+   * v1.3.19 (PadCTS v1.3.21 · PayCal v0.2.5 CappedScrollView parity): a ScrollView that measures
+   * its content up to a maximum height (px) and scrolls beyond it — short content keeps its own
+   * height. Its LayoutParams stay (MATCH_PARENT, WRAP_CONTENT) and are never changed while
+   * measuring.
+   */
+  static final class CappedScrollView extends ScrollView {
+    private int maxHeightPx;
+
+    CappedScrollView(Context c) {
+      super(c);
+      setFillViewport(false);
+      setVerticalScrollBarEnabled(true);
+    }
+
+    void setMaxHeight(int px) {
+      int next = Math.max(0, px);
+      if (next != maxHeightPx) {
+        maxHeightPx = next;
+        requestLayout();
+      }
+    }
+
+    int getMaxHeight() {
+      return maxHeightPx;
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+      int mode = View.MeasureSpec.getMode(heightMeasureSpec);
+      int size = View.MeasureSpec.getSize(heightMeasureSpec);
+      int cap = maxHeightPx;
+      if (mode == View.MeasureSpec.AT_MOST || mode == View.MeasureSpec.EXACTLY) {
+        if (cap <= 0 || size <= 0) cap = size;
+        else cap = Math.min(cap, size);
+      }
+      super.onMeasure(
+          widthMeasureSpec,
+          View.MeasureSpec.makeMeasureSpec(Math.max(0, cap), View.MeasureSpec.AT_MOST));
+    }
+  }
+
+  /**
+   * v1.3.19 (PadCTS v1.3.21 · PayCal v0.2.5 FormDialogBox parity): the Liquid Glass dialog box.
+   * Its height is capped at maxHeightPx (85 % of the screen from NarrowLayout.dialogMaxHeightPx);
+   * before the scroll child is measured, the chrome outside it (padding · title · buttons) is
+   * measured and the scroll area gets the rest of the budget (at least 72 dp) through
+   * NarrowLayout.dialogScrollMaxPx.
+   */
+  static final class GlassDialogBox extends LinearLayout {
+    private final int maxHeightPx;
+    private final int minScrollPx;
+
+    GlassDialogBox(Context c, int maxHeightPx) {
+      super(c);
+      this.maxHeightPx = Math.max(0, maxHeightPx);
+      this.minScrollPx =
+          Math.round(
+              c.getResources().getDisplayMetrics().density * NarrowLayout.DIALOG_MIN_SCROLL_DP);
+      setOrientation(VERTICAL);
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+      int mode = View.MeasureSpec.getMode(heightMeasureSpec);
+      int size = View.MeasureSpec.getSize(heightMeasureSpec);
+      boolean windowBounded = mode == View.MeasureSpec.AT_MOST || mode == View.MeasureSpec.EXACTLY;
+      int cap = maxHeightPx;
+      if (windowBounded && size > 0) cap = cap <= 0 ? size : Math.min(cap, size);
+      CappedScrollView scroll = null;
+      int chrome = getPaddingTop() + getPaddingBottom();
+      for (int i = 0; i < getChildCount(); i++) {
+        View child = getChildAt(i);
+        if (child.getVisibility() == GONE) continue;
+        if (child instanceof CappedScrollView) {
+          scroll = (CappedScrollView) child;
+          LinearLayout.LayoutParams slp = (LinearLayout.LayoutParams) child.getLayoutParams();
+          chrome += slp.topMargin + slp.bottomMargin;
+          continue;
+        }
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) child.getLayoutParams();
+        int ml = lp.leftMargin, mr = lp.rightMargin, mt = lp.topMargin, mb = lp.bottomMargin;
+        int childWSpec =
+            getChildMeasureSpec(
+                widthMeasureSpec, getPaddingLeft() + getPaddingRight() + ml + mr, lp.width);
+        int childHSpec =
+            getChildMeasureSpec(
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), 0, lp.height);
+        child.measure(childWSpec, childHSpec);
+        chrome += child.getMeasuredHeight() + mt + mb;
+      }
+      if (scroll != null) {
+        scroll.setMaxHeight(NarrowLayout.dialogScrollMaxPx(cap, chrome, minScrollPx));
+      }
+      super.onMeasure(
+          widthMeasureSpec,
+          View.MeasureSpec.makeMeasureSpec(Math.max(0, cap), View.MeasureSpec.AT_MOST));
     }
   }
 
@@ -5675,7 +5901,10 @@ public final class MainActivity extends Activity {
     // statistics line and the same filter/empty text as the card are shown here too.
     final java.util.List<UpdateHistory.Record> dialogHistory = checkHistory();
     final String dialogFilter =
-        UpdateHistory.normalizeFilter(safeStringPref(uiPrefs, P_UPDATE_HISTORY_FILTER, ""));
+        UpdateHistory.effectiveFilter(
+            UpdateHistory.sanitizeStoredFilter(
+                safeStringPref(uiPrefs, P_UPDATE_HISTORY_FILTER, "")),
+            dialogHistory);
     final java.util.List<UpdateHistory.Record> dialogShown =
         UpdateHistory.filter(dialogHistory, dialogFilter);
     final boolean historyCollapsible = UpdateHistory.collapsible(dialogShown);
@@ -5962,6 +6191,8 @@ public final class MainActivity extends Activity {
               pendingSignerCache.clear();
               // v1.3.18: …and its cached manifest metadata.
               pendingMetaCache.clear();
+              // v1.3.19: …and its cached install-compatibility fields.
+              pendingInstallCache.clear();
             }
           } catch (Throwable t) {
             final String msg = t.getMessage() == null ? t.toString() : t.getMessage();
@@ -6410,21 +6641,27 @@ public final class MainActivity extends Activity {
     } catch (PackageManager.NameNotFoundException | RuntimeException e) {
       // Unknown installed values simply skip that check; the system installer is still final.
     }
-    String archivePkg = null;
-    String archiveSigners = "";
-    long archiveCode = 0;
-    try {
-      android.content.pm.PackageInfo archive =
-          getPackageManager()
-              .getPackageArchiveInfo(apk.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
-      if (archive != null) {
-        archivePkg = archive.packageName;
-        archiveSigners = signerFingerprints(archive);
-        archiveCode = archive.getLongVersionCode();
-      }
-    } catch (RuntimeException e) {
-      // Unreadable archive: nothing to compare, let the installer decide.
+    // v1.3.19: the archive fields come from the cache/one read shared with the card summary
+    // (readPendingArchive · SignerCache · PendingMetaCache · InstallArchiveCache) instead of a
+    // second getPackageArchiveInfo call right before the installer opens.
+    AppUpdater.InstallArchive install = null;
+    if (pendingInstallCache.matches(apk)) {
+      install = pendingInstallCache.value();
     }
+    if (install == null) {
+      PendingArchive archive = readPendingArchive(apk);
+      if (archive != null) {
+        pendingInstallCache.store(apk, archive.install);
+        if (!pendingSignerCache.matches(apk)) {
+          pendingSignerCache.store(apk, archive.fingerprint, archive.signerState);
+        }
+        if (!pendingMetaCache.matches(apk)) pendingMetaCache.store(apk, archive.meta);
+        install = archive.install;
+      }
+    }
+    String archivePkg = install == null ? "" : install.packageName;
+    String archiveSigners = install == null ? "" : install.signers;
+    long archiveCode = install == null ? 0L : install.versionCode;
     return InstallCheck.check(
         getPackageName(), archivePkg, mineSigners, archiveSigners, mineCode, archiveCode);
   }

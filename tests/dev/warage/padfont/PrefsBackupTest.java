@@ -23,13 +23,13 @@ public final class PrefsBackupTest {
     for (String k : AccordionPrefs.KEYS) {
       if (!allKeys.contains("open." + k) || !allKeys.contains("help." + k)) everySection = false;
     }
-    check(everySection && allKeys.contains("update_history_open") && allKeys.contains("update_check_history_filter")
+    check(everySection && allKeys.contains("update_history_open") && allKeys.contains("update_history_filter")
             && allKeys.contains("update_records_open") && allKeys.contains("update_download_history_filter")
             && PrefsBackup.RECORDS_OPEN_KEY.equals("update_records_open")
             && PrefsBackup.DL_FILTER_KEY.equals("update_download_history_filter"),
-        "PrefsBackup: every open.*/help.* key plus update_history_open, update_records_open, update_check_history_filter and update_download_history_filter is whitelisted");
+        "PrefsBackup: every open.*/help.* key plus update_history_open, update_records_open, update_history_filter and update_download_history_filter is whitelisted");
     check(PrefsBackup.isAllowedKey("open.home.status") && PrefsBackup.isAllowedKey("help.guide.faq")
-            && PrefsBackup.isAllowedKey("update_history_open") && PrefsBackup.isAllowedKey("update_check_history_filter")
+            && PrefsBackup.isAllowedKey("update_history_open") && PrefsBackup.isAllowedKey("update_history_filter")
             && PrefsBackup.isAllowedKey("update_records_open") && PrefsBackup.isAllowedKey("update_download_history_filter")
             && !PrefsBackup.isAllowedKey("lang") && !PrefsBackup.isAllowedKey("theme_mode")
             && !PrefsBackup.isAllowedKey("open.unknown.section") && !PrefsBackup.isAllowedKey("open.")
@@ -38,7 +38,7 @@ public final class PrefsBackupTest {
         "PrefsBackup.isAllowedKey accepts only exact whitelisted keys (no lang, theme or foreign open.* keys)");
     check(PrefsBackup.isBooleanKey("open.home.status") && PrefsBackup.isBooleanKey("update_history_open")
             && PrefsBackup.isBooleanKey("update_records_open")
-            && !PrefsBackup.isBooleanKey("update_check_history_filter")
+            && !PrefsBackup.isBooleanKey("update_history_filter")
             && !PrefsBackup.isBooleanKey("update_download_history_filter")
             && !PrefsBackup.isBooleanKey("lang")
             && !PrefsBackup.isBooleanKey(null) && PrefsBackup.isValidFilter("all")
@@ -64,7 +64,7 @@ public final class PrefsBackupTest {
     prefs.put("help.guide.faq", Boolean.FALSE);
     prefs.put("update_history_open", Boolean.TRUE);
     prefs.put("update_records_open", Boolean.TRUE);
-    prefs.put("update_check_history_filter", "success");
+    prefs.put("update_history_filter", "success");
     prefs.put("update_download_history_filter", "http403");
     prefs.put("open.settings.update", Boolean.TRUE);
     // Everything below must never appear in the backup.
@@ -79,22 +79,22 @@ public final class PrefsBackupTest {
             && json.contains("\"help.guide.faq\":false")
             && json.contains("\"update_history_open\":true")
             && json.contains("\"update_records_open\":true")
-            && json.contains("\"update_check_history_filter\":\"success\"")
+            && json.contains("\"update_history_filter\":\"success\"")
             && json.contains("\"update_download_history_filter\":\"http403\"")
             && json.contains("\"open.settings.update\":true"),
         "PrefsBackup.export: whitelisted booleans and both filters are written: " + json);
     check(!json.contains("lang") && !json.contains("theme_mode") && !json.contains("removed")
             && !json.contains("evil") && !json.contains("_bad") && !json.contains(" "),
         "PrefsBackup.export: foreign keys and outer whitespace are never written");
-    int filterPos = json.indexOf("\"update_check_history_filter\"");
+    int filterPos = json.indexOf("\"update_history_filter\"");
     int dlFilterPos = json.indexOf("\"update_download_history_filter\"");
     int histOpenPos = json.indexOf("\"update_history_open\"");
     int recOpenPos = json.indexOf("\"update_records_open\"");
     int helpPos = json.indexOf("\"help.guide.faq\"");
     int openPos = json.indexOf("\"open.home.status\"");
-    check(helpPos > 0 && helpPos < openPos && openPos < filterPos && filterPos < dlFilterPos
-            && dlFilterPos < histOpenPos && histOpenPos < recOpenPos,
-        "PrefsBackup.export: keys are sorted deterministically (help. < open. < update_check_ < update_download_ < update_history_ < update_records_)");
+    check(helpPos > 0 && helpPos < openPos && openPos < dlFilterPos && dlFilterPos < filterPos
+            && filterPos < histOpenPos && histOpenPos < recOpenPos,
+        "PrefsBackup.export: keys are sorted deterministically (help. < open. < update_download_history_filter < update_history_filter < update_history_open < update_records_open)");
     String empty = PrefsBackup.export(null);
     check("{\"app\":\"PadFont\",\"schema\":1,\"prefs\":{}}".equals(empty),
         "PrefsBackup.export(null) is a valid empty snapshot");
@@ -123,11 +123,30 @@ public final class PrefsBackupTest {
             && Boolean.FALSE.equals(r.values.get("help.guide.faq"))
             && Boolean.TRUE.equals(r.values.get("update_history_open"))
             && Boolean.TRUE.equals(r.values.get("update_records_open"))
-            && "success".equals(r.values.get("update_check_history_filter"))
+            && "success".equals(r.values.get("update_history_filter"))
             && "http403".equals(r.values.get("update_download_history_filter")),
         "PrefsBackup: a valid backup round-trips with only the whitelisted values (7 entries incl. the v1.3.17 keys)");
     check(PrefsBackup.export(r.values).equals(json),
         "PrefsBackup: export -> parse -> export is idempotent");
+    // ---- 3b. v1.3.19: the v1.3.10–v1.3.18 backup filter key is accepted and mapped ----
+    PrefsBackup.Restore legacy =
+        PrefsBackup.parse(
+            "{\"app\":\"PadFont\",\"schema\":1,\"prefs\":{\"update_check_history_filter\":\"failure\",\"update_records_open\":true}}");
+    check(legacy.ok && legacy.ignored == 0 && legacy.values.size() == 2
+            && "failure".equals(legacy.values.get(PrefsBackup.FILTER_KEY))
+            && !legacy.values.containsKey("update_check_history_filter")
+            && !PrefsBackup.isAllowedKey("update_check_history_filter")
+            && !PrefsBackup.export(prefs).contains("update_check_history_filter"),
+        "v1.3.19 PrefsBackup: a v1.3.10–v1.3.18 dump's update_check_history_filter is accepted on restore and stored under update_history_filter (never exported, not a whitelisted key)");
+    PrefsBackup.Restore both =
+        PrefsBackup.parse(
+            "{\"app\":\"PadFont\",\"schema\":1,\"prefs\":{\"update_history_filter\":\"success\",\"update_check_history_filter\":\"failure\"}}");
+    PrefsBackup.Restore badLegacy =
+        PrefsBackup.parse(
+            "{\"app\":\"PadFont\",\"schema\":1,\"prefs\":{\"update_check_history_filter\":\"bogus\"}}");
+    check(both.ok && "success".equals(both.values.get(PrefsBackup.FILTER_KEY)) && both.ignored == 0
+            && badLegacy.ok && badLegacy.values.isEmpty() && badLegacy.ignored == 1,
+        "v1.3.19 PrefsBackup: the new update_history_filter wins over a legacy key in the same dump, and an invalid legacy value is ignored");
 
     // ---- 4. parse refuses a foreign or damaged document (never throws) ----
     String[] badDocs = {
@@ -169,7 +188,7 @@ public final class PrefsBackupTest {
             + "\"help.guide.faq\":false,"
             + "\"update_history_open\":1,"
             + "\"update_records_open\":\"true\","
-            + "\"update_check_history_filter\":\"bogus\","
+            + "\"update_history_filter\":\"bogus\","
             + "\"update_download_history_filter\":\"bogus\","
             + "\"open.removed.section\":true,"
             + "\"lang\":\"ko\","
@@ -185,7 +204,7 @@ public final class PrefsBackupTest {
             && mr.ignored == 11,
         "PrefsBackup.parse keeps only whitelisted, correctly typed entries and counts the 11 dropped ones (got " + mr.ignored + ")");
     String wrongFilter =
-        "{\"app\":\"PadFont\",\"schema\":1,\"prefs\":{\"update_check_history_filter\":42,\"update_history_open\":\"x\"}}";
+        "{\"app\":\"PadFont\",\"schema\":1,\"prefs\":{\"update_history_filter\":42,\"update_history_open\":\"x\"}}";
     PrefsBackup.Restore wr = PrefsBackup.parse(wrongFilter);
     check(wr.ok && wr.values.isEmpty() && wr.ignored == 2,
         "PrefsBackup.parse drops a non-string filter and a non-boolean history toggle");
@@ -235,6 +254,8 @@ public final class PrefsBackupTest {
             && src.contains("public static String export(Map<String, ?> prefs)")
             && src.contains("public static Restore parse(String json)")
             && src.contains("public static final String RECORDS_OPEN_KEY = \"update_records_open\";")
+            && src.contains("public static final String FILTER_KEY = \"update_history_filter\";")
+            && src.contains("public static final String LEGACY_FILTER_KEY = \"update_check_history_filter\";")
             && src.contains("public static final String DL_FILTER_KEY = \"update_download_history_filter\";")
             && src.contains("public static boolean isValidDownloadFilter(String filter) {")
             && src.contains("return DownloadHistory.isFilterKey(filter);")

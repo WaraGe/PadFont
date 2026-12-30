@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PadFont v1.3.10 → v1.3.17 — screen-state backup/restore JSON (accordion open/help state +
+// PadFont v1.3.10 → v1.3.19 — screen-state backup/restore JSON (accordion open/help state +
 // update-history collapse/filter + record-area expand state + download-history filter),
-// pure Java so the JVM tests pin every boundary.
+// pure Java so the JVM tests pin every boundary. v1.3.19: the check filter key follows the
+// sibling apps' update_history_filter; a v1.3.10–v1.3.18 backup's update_check_history_filter is
+// still accepted on restore and mapped to the new key.
 package dev.warage.padfont;
 
 import java.util.ArrayList;
@@ -15,7 +17,8 @@ import java.util.TreeMap;
  * v1.3.10 (v1.3.9 next candidate 1): the settings backup JSON for screen state — the accordion
  * open/help booleans of every {@link AccordionPrefs#KEYS} section (17 sections × 2 = 34 keys),
  * the update popup's history toggle ({@code update_history_open}) and the check-history filter
- * chip ({@code update_check_history_filter}).
+ * chip ({@code update_history_filter} — v1.3.19; v1.3.10–v1.3.18 wrote
+ * {@code update_check_history_filter}, which restore still accepts and maps to the new key).
  *
  * <p>v1.3.17 (v1.3.16 candidate 2): the record-area expand state ({@code update_records_open},
  * boolean) and the download-history filter chip ({@code update_download_history_filter}, one of
@@ -29,7 +32,7 @@ import java.util.TreeMap;
  *
  * <pre>
  * {"app":"PadFont","schema":1,"prefs":{"help.guide.faq":false,"open.home.status":true,
- *  "update_check_history_filter":"success","update_download_history_filter":"http403",
+ *  "update_history_filter":"success","update_download_history_filter":"http403",
  *  "update_history_open":true,"update_records_open":true}}
  * </pre>
  *
@@ -58,8 +61,13 @@ public final class PrefsBackup {
   public static final String HISTORY_OPEN_KEY = "update_history_open";
   /** v1.3.17: the update card's record-area expand toggle pref (boolean, 기록 펼치기/접기). */
   public static final String RECORDS_OPEN_KEY = "update_records_open";
-  /** The check-history filter chip pref (all/success/failure). */
-  public static final String FILTER_KEY = "update_check_history_filter";
+  /** The check-history filter chip pref (all/success/failure) — the sibling apps' key since v1.3.19. */
+  public static final String FILTER_KEY = "update_history_filter";
+  /**
+   * v1.3.19: the key v1.3.10–v1.3.18 wrote in backups. Restore accepts it (only when the new key
+   * is absent) and stores it under {@link #FILTER_KEY}; it is never exported or applied as-is.
+   */
+  public static final String LEGACY_FILTER_KEY = "update_check_history_filter";
   /** v1.3.17: the download-history filter chip pref (all/ok/http403/http5xx/timeout/checksum/shaasset/space/other). */
   public static final String DL_FILTER_KEY = "update_download_history_filter";
   /** Longest backup JSON accepted (a full snapshot is under 1.5 KB). */
@@ -193,6 +201,7 @@ public final class PrefsBackup {
     if (!(prefsObj instanceof Map)) return new Restore(false, null, 0, "prefs");
     Map<?, ?> prefs = (Map<?, ?>) prefsObj;
     TreeMap<String, Object> out = new TreeMap<>();
+    String legacyFilter = null;
     int ignored = 0;
     for (Map.Entry<?, ?> e : prefs.entrySet()) {
       Object rawKey = e.getKey();
@@ -208,12 +217,19 @@ public final class PrefsBackup {
       } else if (FILTER_KEY.equals(key)) {
         if (v instanceof String && isValidFilter((String) v)) out.put(key, v);
         else ignored++;
+      } else if (LEGACY_FILTER_KEY.equals(key)) {
+        // v1.3.19: a backup from v1.3.10–v1.3.18 keeps its remembered check filter.
+        if (v instanceof String && isValidFilter((String) v)) legacyFilter = (String) v;
+        else ignored++;
       } else if (DL_FILTER_KEY.equals(key)) {
         if (v instanceof String && isValidDownloadFilter((String) v)) out.put(key, v);
         else ignored++;
       } else {
         ignored++;
       }
+    }
+    if (legacyFilter != null && !out.containsKey(FILTER_KEY)) {
+      out.put(FILTER_KEY, legacyFilter);
     }
     return new Restore(true, Collections.unmodifiableMap(out), ignored, "");
   }

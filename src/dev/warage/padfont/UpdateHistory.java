@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PadFont v1.3.6 → v1.3.10 — the last five update-check results (success/failure, time, elapsed ms,
+// PadFont v1.3.6 → v1.3.19 — the last ten update-check results (success/failure, time, elapsed ms,
 // classified reason), per-failure next-step guidance, failure summary and success rate, 전체/성공/실패
-// filter chips with counts, diagnostics text, token-masked reasons, the 16 s budget timeout label
-// and the share template (subject · header · filter/summary line), pure Java.
+// filter chips with counts, diagnostics text, token-masked reasons, the 16 s budget timeout label,
+// the remembered check filter (update_history_filter) and the share template (subject · header ·
+// filter/summary line + download failure-class counts and success-rate trend), pure Java.
+// v1.3.19: ten-record window (MAX_RECORDS 10 · MAX_RAW_CHARS 16,384 · drop-oldest guard, 3/5-record
+// compatibility), PadCTS v1.3.21 · PadGuard v0.3.12 · PayCal v0.6.5 parity.
 package dev.warage.padfont;
 
 import java.util.ArrayList;
@@ -67,8 +70,8 @@ import java.util.regex.Pattern;
 public final class UpdateHistory {
   private UpdateHistory() {}
 
-  /** v1.3.9: entries kept for the card (five lines; was three in v1.3.5–v1.3.8). */
-  public static final int MAX_RECORDS = 5;
+  /** Entries kept for the card (v1.3.9: five lines; v1.3.19: ten lines). */
+  public static final int MAX_RECORDS = 10;
   /**
    * v1.3.9: sane upper bound for a stored check elapsed time — the check itself is budgeted at
    * {@link UpdateCheck#TOTAL_MS} (16 s), so anything past 60 s is a damaged value and is not shown.
@@ -76,8 +79,12 @@ public final class UpdateHistory {
   public static final long MAX_ELAPSED_MS = 60000L;
   /** Longest failure reason on one line (surrogate-safe clip with an ellipsis). */
   public static final int MAX_ERROR_CHARS = 120;
-  /** Stored history text longer than this is treated as damaged and not read. */
-  public static final int MAX_RAW_CHARS = 4096;
+  /**
+   * Stored history text longer than this is treated as damaged and not read. v1.3.19: raised from
+   * 4,096 to 16,384 for the ten-record window; {@link #append} drops the oldest records whenever
+   * the serialized value would exceed it, so the next read never rejects the whole history.
+   */
+  public static final int MAX_RAW_CHARS = 16384;
   /** Longest raw failure text inspected before cleaning (guards against huge exception text). */
   static final int MAX_RAW_ERROR_CHARS = 4096;
   /**
@@ -99,6 +106,16 @@ public final class UpdateHistory {
   public static final String FILTER_FAILURE = "failure";
   /** v1.3.9: the three filter chips in display order (전체 · 성공 · 실패). */
   public static final String[] FILTERS = {FILTER_ALL, FILTER_SUCCESS, FILTER_FAILURE};
+  /**
+   * v1.3.19 (PadCTS v1.3.20 · PadGuard v0.3.12 · PayCal v0.6.5 parity): the shared "ui"
+   * preference that remembers the selected check-history filter across app restarts — the same
+   * key the sibling apps use ({@code update_history_filter}). Accepts only one of the three filter
+   * keys and at most {@link #MAX_FILTER_CHARS} characters ({@link #sanitizeStoredFilter(String)});
+   * a damaged or unknown value is cleaned away at start-up, and [기록 비우기] resets it to 전체.
+   */
+  public static final String PREF_FILTER = "update_history_filter";
+  /** v1.3.19: longest stored filter value accepted (the longest real key is "failure" = 7). */
+  public static final int MAX_FILTER_CHARS = 16;
 
   /** v1.3.9: GitHub hosts whose bare host name is a desktop-JVM UnknownHostException message. */
   private static final String[] GITHUB_HOSTS = {
@@ -474,6 +491,30 @@ public final class UpdateHistory {
     return FILTER_ALL;
   }
 
+  /** v1.3.19: true when {@code raw} is exactly one of the three check-filter keys within the length cap. */
+  public static boolean isValidFilter(String raw) {
+    if (raw == null || raw.isEmpty() || raw.length() > MAX_FILTER_CHARS) return false;
+    return FILTER_ALL.equals(raw) || FILTER_SUCCESS.equals(raw) || FILTER_FAILURE.equals(raw);
+  }
+
+  /**
+   * v1.3.19: a filter value read back from prefs — the key itself when valid, or "" for a
+   * damaged / unknown / over-long value so the caller removes it instead of keeping garbage.
+   */
+  public static String sanitizeStoredFilter(String raw) {
+    return isValidFilter(raw) ? raw : "";
+  }
+
+  /**
+   * v1.3.19 (PadGuard v0.3.12 · PayCal v0.6.5 parity): the filter actually shown for the check
+   * history. All three chips (전체 · 성공 · 실패) are always drawn, so the restored selection is
+   * kept as it is even with 0 successes or an empty history; only an unknown value falls back to
+   * 전체 ({@link #normalizeFilter(String)}).
+   */
+  public static String effectiveFilter(String saved, List<Record> records) {
+    return normalizeFilter(saved);
+  }
+
   /** v1.3.9: localized filter chip name — 전체 · 성공 · 실패. */
   public static String filterLabel(String filter) {
     String f = normalizeFilter(filter);
@@ -490,8 +531,12 @@ public final class UpdateHistory {
     List<Record> out = new ArrayList<>();
     if (source == null) return Collections.unmodifiableList(out);
     String f = normalizeFilter(filter);
+    int seen = 0;
     for (Record r : source) {
       if (r == null) continue;
+      // v1.3.19 audit: the filter never looks past the newest MAX_RECORDS (10) stored records.
+      if (seen >= MAX_RECORDS) break;
+      seen++;
       if (FILTER_SUCCESS.equals(f) && !r.ok) continue;
       if (FILTER_FAILURE.equals(f) && r.ok) continue;
       out.add(r);
@@ -512,8 +557,12 @@ public final class UpdateHistory {
     if (source == null) return 0;
     String f = normalizeFilter(filter);
     int n = 0;
+    int seen = 0;
     for (Record r : source) {
       if (r == null) continue;
+      // v1.3.19 audit: the chip badge counts the same newest MAX_RECORDS window as filter().
+      if (seen >= MAX_RECORDS) break;
+      seen++;
       if (FILTER_SUCCESS.equals(f) && !r.ok) continue;
       if (FILTER_FAILURE.equals(f) && r.ok) continue;
       n++;
@@ -571,7 +620,9 @@ public final class UpdateHistory {
     int n = 0;
     if (shown != null) {
       for (Record r : shown) {
-        if (r != null) n++;
+        if (r == null) continue;
+        // v1.3.19 audit: the announced count uses the same newest MAX_RECORDS window.
+        if (++n >= MAX_RECORDS) break;
       }
     }
     return Lang.f("update_history_toggle_a11y", n, toggleLabel(expanded));
@@ -719,6 +770,9 @@ public final class UpdateHistory {
     Map<String, Integer> reasons = new java.util.LinkedHashMap<>();
     for (Record r : records) {
       if (r == null) continue;
+      // v1.3.19 audit: count only the newest MAX_RECORDS records (10) so the summary always
+      // matches rateLine / filterStatsLine / checkTrendLine when a longer list is passed.
+      if (ok + fail >= MAX_RECORDS) break;
       if (r.ok) {
         ok++;
         continue;
@@ -801,9 +855,13 @@ public final class UpdateHistory {
     if (downloads != null) {
       for (DownloadHistory.Record r : downloads) {
         if (r == null) continue;
+        // v1.3.19 audit: an unknown result code ("") is not a valid outcome — skip it the same
+        // way DownloadHistory.filter / statsLine / countsLine do.
+        String res = DownloadHistory.normalizeResult(r.result);
+        if (res.isEmpty()) continue;
         if (dlTotal >= DownloadHistory.MAX_RECORDS) break;
         dlTotal++;
-        if (DownloadHistory.RESULT_OK.equals(r.result)) dlOk++;
+        if (DownloadHistory.RESULT_OK.equals(res)) dlOk++;
       }
     }
     if (checkTotal == 0 && dlTotal == 0) return "";
@@ -1208,7 +1266,9 @@ public final class UpdateHistory {
     if (records == null) return "";
     int valid = 0;
     for (Record r : records) {
-      if (r != null) valid++;
+      if (r == null) continue;
+      // v1.3.19 audit: the same newest MAX_RECORDS window count() and filter() use.
+      if (++valid >= MAX_RECORDS) break;
     }
     if (valid == 0) return "";
     String f = normalizeFilter(filter);
@@ -1228,6 +1288,21 @@ public final class UpdateHistory {
    */
   public static String diagShareBody(
       String version, String report, String filter, List<Record> records) {
+    return diagShareBody(version, report, filter, records, null);
+  }
+
+  /**
+   * v1.3.19 (PadCTS v1.3.21 · PadGuard v0.3.12 · PayCal v0.6.5 parity): the same share body with
+   * a second header line for the download records — failure-class counts and the success-rate
+   * trend ({@link #diagShareDownloadLine}) sit under the version · filter · summary header and
+   * above the report. No download records (or null) keeps the 4-argument result unchanged.
+   */
+  public static String diagShareBody(
+      String version,
+      String report,
+      String filter,
+      List<Record> records,
+      List<DownloadHistory.Record> downloads) {
     String rep = report == null ? "" : report.trim();
     if (rep.isEmpty()) return "";
     String v = safeShareVersion(version);
@@ -1254,7 +1329,25 @@ public final class UpdateHistory {
         }
       }
     }
+    String dlLine = diagShareDownloadLine(downloads);
+    if (!dlLine.isEmpty()) header.append('\n').append(cleanLine(dlLine));
     return header + "\n\n" + rep;
+  }
+
+  /**
+   * v1.3.19 (PadCTS v1.3.21 · PadGuard v0.3.12 · PayCal v0.6.5 parity): the download summary line
+   * of the [진단 공유] header — failure-class counts in chip order and the success-rate trend,
+   * {@code 다운로드 실패 분류: HTTP 403 1 · HTTP 5xx 0 · … · 성공률 추세 · 이전 2건 50% → 최신 1건 100% (상승)}
+   * (six languages). "" when there is no download record; a list without failures reads
+   * {@code 실패 없음} and the trend is omitted with fewer than two records.
+   */
+  public static String diagShareDownloadLine(List<DownloadHistory.Record> downloads) {
+    String counts = DownloadHistory.categoryCountsLine(downloads);
+    if (counts.isEmpty()) return "";
+    String line = Lang.f("update_diag_dl_classes", counts);
+    String trend = DownloadHistory.trendLine(downloads);
+    if (!trend.isEmpty()) line += " \u00b7 " + trend;
+    return line;
   }
 
   /**
@@ -1304,19 +1397,15 @@ public final class UpdateHistory {
   }
 
   /**
-   * An integral JSON number inside the sane time range (0 &lt; at ≤ {@link #MAX_AT_MS}), or -1
-   * (booleans, strings, NaN/Infinity, fractions and 1e300 are refused before any narrowing cast).
+   * v1.3.9, v1.3.19 audit: the stored check time must be a true JSON integer literal
+   * (Long/Integer/Short/Byte) inside the sane range — an exponent ({@code 1.7e12}) or a
+   * fractional literal the parser read as a Double is refused, the same rule
+   * {@link DownloadHistory#wholeElapsed(Object)} applies to its own {@code ms} field.
    */
   static long wholeNumber(Object v) {
     if (v instanceof Long || v instanceof Integer || v instanceof Short || v instanceof Byte) {
       long n = ((Number) v).longValue();
       return n > 0L && n <= MAX_AT_MS ? n : -1L;
-    }
-    if (v instanceof Number) {
-      double d = ((Number) v).doubleValue();
-      if (Double.isNaN(d) || Double.isInfinite(d) || d != Math.rint(d)) return -1L;
-      if (d <= 0.0 || d > (double) MAX_AT_MS) return -1L;
-      return (long) d;
     }
     return -1L;
   }
@@ -1346,6 +1435,19 @@ public final class UpdateHistory {
       if (r != null) all.add(r);
     }
     if (all.isEmpty()) return "";
+    String json = serialize(all);
+    // v1.3.19 audit (PadCTS v1.3.21 · PadGuard v0.3.12 · PayCal v0.6.5 parity): ten sanitized
+    // records fit in MAX_RAW_CHARS (16,384), but if a hostile value ever overflows it, drop the
+    // oldest records instead of writing a value parse() would reject whole on the next read.
+    while (json.length() > MAX_RAW_CHARS && all.size() > 1) {
+      all.remove(all.size() - 1);
+      json = serialize(all);
+    }
+    return json.length() <= MAX_RAW_CHARS ? json : "";
+  }
+
+  /** v1.3.19: one place that serialises the check records as compact JSON. */
+  private static String serialize(List<Record> all) {
     StringBuilder b = new StringBuilder("[");
     for (int i = 0; i < all.size(); i++) {
       Record r = all.get(i);

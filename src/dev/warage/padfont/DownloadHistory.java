@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// PadFont v1.3.12 → v1.3.18 — last three update-download outcomes (result · time · elapsed ms ·
+// PadFont v1.3.12 → v1.3.19 — last ten update-download outcomes (result · time · elapsed ms ·
 // file · reason) with failed/success detail dialogs, the [다시 다운로드] shortcut, pending-APK
 // cleanup, [복사] / long-press copy, one-line statistics, separate checksum / API digest labels,
-// failure-class filter chips (HTTP 5xx · 그 밖의 실패 included), the success-rate trend line and
-// the signing-key line of the waiting APK, pure Java.
-// PadCTS v1.3.14 → v1.3.20, SmoothOS v0.5.4 → v0.5.6, PayCal v0.6.1 → v0.6.4 parity.
+// failure-class filter chips (HTTP 5xx · 그 밖의 실패 included), the success-rate trend line, the
+// failure-class counts line of the [진단 공유] header and the signing-key line of the waiting APK,
+// pure Java.
+// PadCTS v1.3.14 → v1.3.21, SmoothOS v0.5.4 → v0.6.0, PayCal v0.6.1 → v0.6.5, PadGuard v0.3.12
+// parity.
 package dev.warage.padfont;
 
 import java.util.ArrayList;
@@ -13,7 +15,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * PadFont v1.3.12 (PadCTS v1.3.14 parity): the last {@link #MAX_RECORDS} (3) update-download
+ * PadFont v1.3.12 (PadCTS v1.3.14 parity): the last {@link #MAX_RECORDS} (v1.3.19: 10 — was 3) update-download
  * outcomes, shown on the UPDATE card as {@code 다운로드 기록 (최근 3건)} with their own {@code
  * [기록 비우기]} and in the diagnostics report. Each record is structured:
  *
@@ -50,12 +52,15 @@ import java.util.Map;
 public final class DownloadHistory {
   private DownloadHistory() {}
 
-  /** Records kept for the card and the diagnostics report (최근 3건). */
-  public static final int MAX_RECORDS = 3;
+  /** Records kept for the card and the diagnostics report (v1.3.19: 최근 10건 — was 3). */
+  public static final int MAX_RECORDS = 10;
   /** Result code of a verified download (the newest pending APK is on disk). */
   public static final String RESULT_OK = "ok";
-  /** Longest stored JSON text read back ({@code 3} worst-case records round-trip comfortably). */
-  public static final int MAX_RAW_CHARS = 4096;
+  /**
+   * Longest stored JSON text read back (v1.3.19: 10 worst-case records round-trip comfortably —
+   * raised from 4,096; {@link #append} drops the oldest records when a value would exceed it).
+   */
+  public static final int MAX_RAW_CHARS = 16384;
   /** Longest file name kept in one record. */
   public static final int MAX_FILE_CHARS = 80;
   /** Longest failure/cancel reason kept in one record. */
@@ -241,12 +246,14 @@ public final class DownloadHistory {
     return Lang.f("update_dl_detail_sha_asset", cause);
   }
 
-  /** v1.3.16 (PadGuard v0.3.9 parity): number of non-null download records (bounded by MAX_RECORDS). */
+  /** v1.3.16 (PadGuard v0.3.9 parity): number of non-null valid download records (bounded by MAX_RECORDS). */
   public static int validCount(List<Record> records) {
     int n = 0;
     if (records != null) {
       for (Record r : records) {
         if (r == null) continue;
+        // v1.3.19 audit: an unknown result code ("") is not a valid outcome.
+        if (normalizeResult(r.result).isEmpty()) continue;
         if (++n >= MAX_RECORDS) break;
       }
     }
@@ -268,11 +275,15 @@ public final class DownloadHistory {
     Map<String, Integer> reasons = new java.util.LinkedHashMap<>();
     for (Record r : records) {
       if (r == null) continue;
+      // v1.3.19 audit: a record whose result code is unknown (normalized to "") is not a valid
+      // outcome — filter(), trendLine() and parse() already skip it, so the counts skip it too.
+      String res = normalizeResult(r.result);
+      if (res.isEmpty()) continue;
       if (total >= MAX_RECORDS) break;
       total++;
-      if (RESULT_OK.equals(r.result)) {
+      if (RESULT_OK.equals(res)) {
         ok++;
-      } else if ("canceled".equals(r.result)) {
+      } else if ("canceled".equals(res)) {
         canceled++;
       } else {
         failed++;
@@ -464,19 +475,20 @@ public final class DownloadHistory {
   }
 
   /**
-   * v1.3.17 (PadCTS v1.3.19 parity): the chips the card draws — 전체 and 성공 always, then each
-   * failure class that has at least one matching record (a zero-count class badge never clutters
-   * the card). The selected filter stays in the list even when its count drops to 0 so the
-   * selected chip is always visible and the user can switch away.
+   * v1.3.17 (PadCTS v1.3.19 parity), v1.3.19 audit (PayCal v0.6.6 parity): the chips the card
+   * draws — 전체 and 성공 always, then each failure class that has at least one matching record
+   * (a zero-count class badge never clutters the card). A selected filter whose records have all
+   * rotated out is already mapped back to 전체 by {@link #effectiveFilter(String, List)}, and a
+   * remembered class filter restored on an empty history draws no orphan 0-count chip: only a
+   * class with records is listed here.
    */
   public static List<String> visibleFilters(List<Record> records, String selected) {
     List<String> out = new ArrayList<>();
-    String current = normalizeFilter(selected);
     out.add(FILTER_ALL);
     out.add(FILTER_OK);
     for (int i = 2; i < FILTER_KEYS.length; i++) {
       String k = FILTER_KEYS[i];
-      if (k.equals(current) || countFilter(records, k) > 0) out.add(k);
+      if (countFilter(records, k) > 0) out.add(k);
     }
     return out;
   }
@@ -845,9 +857,12 @@ public final class DownloadHistory {
     long sum = 0L;
     for (Record r : records) {
       if (r == null) continue;
+      // v1.3.19 audit: unknown result codes are skipped, the same window filter() / trendLine() use.
+      String res = normalizeResult(r.result);
+      if (res.isEmpty()) continue;
       if (total >= MAX_RECORDS) break;
       total++;
-      if (RESULT_OK.equals(r.result)) ok++;
+      if (RESULT_OK.equals(res)) ok++;
       long e = cleanElapsed(r.elapsedMs);
       if (e > 0L) {
         sum += e;
@@ -862,6 +877,36 @@ public final class DownloadHistory {
     long avg = Math.round((double) sum / timed);
     if (avg < 0L) avg = 0L;
     return Lang.f("update_dl_stats", total, ok, pct, String.format(Locale.ROOT, "%,d", avg));
+  }
+
+  /**
+   * v1.3.19 (PadCTS v1.3.21 · PadGuard v0.3.12 · PayCal v0.6.5 parity): failure-class counts for
+   * the [진단 공유] header — {@code HTTP 403 1 · HTTP 5xx 0 · 시간 초과 1 · 체크섬 불일치 0 · 체크섬 파일 손상 0 · 저장 공간 부족 0 · 그 밖의 실패 0}
+   * in chip order with the same localized names. "" when there is no valid record; the
+   * no-failure sentence ({@code 실패 없음}) when no record failed.
+   */
+  public static String categoryCountsLine(List<Record> records) {
+    if (validCount(records) == 0) return "";
+    int failures = 0;
+    int seen = 0;
+    if (records != null) {
+      for (Record r : records) {
+        if (r == null) continue;
+        if (seen >= MAX_RECORDS) break;
+        seen++;
+        String res = normalizeResult(r.result);
+        if (res.isEmpty() || RESULT_OK.equals(res) || "canceled".equals(res)) continue;
+        failures++;
+      }
+    }
+    if (failures == 0) return Lang.t("update_dl_no_failures");
+    StringBuilder sb = new StringBuilder();
+    for (int i = 2; i < FILTER_KEYS.length; i++) {
+      String k = FILTER_KEYS[i];
+      if (sb.length() > 0) sb.append(" \u00b7 ");
+      sb.append(filterLabel(k)).append(' ').append(countFilter(records, k));
+    }
+    return sb.toString();
   }
 
   /**
@@ -1019,6 +1064,19 @@ public final class DownloadHistory {
       if (r != null) all.add(r);
     }
     if (all.isEmpty()) return "";
+    String json = serialize(all);
+    // v1.3.19 audit (PadCTS v1.3.21 · PadGuard v0.3.12 · PayCal v0.6.5 parity): ten sanitized
+    // records fit in MAX_RAW_CHARS (16,384), but if a hostile value ever overflows it, drop the
+    // oldest records instead of writing a value parse() would reject whole on the next read.
+    while (json.length() > MAX_RAW_CHARS && all.size() > 1) {
+      all.remove(all.size() - 1);
+      json = serialize(all);
+    }
+    return json.length() <= MAX_RAW_CHARS ? json : "";
+  }
+
+  /** v1.3.19: one place that serialises the download records as compact JSON. */
+  private static String serialize(List<Record> all) {
     StringBuilder b = new StringBuilder("[");
     for (int i = 0; i < all.size(); i++) {
       Record r = all.get(i);
