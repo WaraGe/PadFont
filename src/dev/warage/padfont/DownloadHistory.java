@@ -135,6 +135,24 @@ public final class DownloadHistory {
     }
   }
 
+  /**
+   * v2.0.0 audit: builds the first record of an upgraded install from the legacy v1.3.11
+   * single last-download keys ({@code update_last_dl_result} · {@code update_last_dl_at} ·
+   * {@code update_last_dl_file} · {@code update_last_dl_detail}), or returns null when those
+   * stored values are damaged. {@link #Record} normalizes an unknown result code to "" and keeps
+   * {@code atMs} as given, so before a damaged legacy value (an unknown result code or a time
+   * outside the sane range, e.g. year 3000 or a negative epoch) still became a list entry: the
+   * card drew a download block with "최근 0건" records and [기록 비우기] counted and confirmed a
+   * record that no aggregate ever showed. Only a known result code and a time inside
+   * 1..{@link #MAX_TIME_MS} seed the record; anything else is ignored exactly like a damaged
+   * stored JSON history.
+   */
+  public static Record legacyRecord(String result, long atMs, String file, String detail) {
+    String res = normalizeResult(result);
+    if (res.isEmpty() || atMs <= 0L || atMs > MAX_TIME_MS) return null;
+    return new Record(res, atMs, 0L, file, detail, "", "");
+  }
+
   /** v1.3.14: true for one of the three failure result codes (space · sha · failed). */
   private static boolean isFailureCode(String code) {
     return "space".equals(code) || "sha".equals(code) || "failed".equals(code);

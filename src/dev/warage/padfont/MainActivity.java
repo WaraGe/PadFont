@@ -3054,7 +3054,13 @@ public final class MainActivity extends Activity {
    */
   private static String boundedNotes(String body) {
     if (body == null) return "";
-    return body.length() > 8000 ? body.substring(0, 8000) : body;
+    if (body.length() <= 8000) return body;
+    // v2.0.0 audit: never cut an emoji / supplementary character's surrogate pair in half at the
+    // 8,000-character bound (same rule as Diagnostics.clip and buildNotes) — a lone high
+    // surrogate cannot be stored cleanly in the prefs XML and came back as '?'.
+    int end = 8000;
+    if (Character.isHighSurrogate(body.charAt(end - 1))) end--;
+    return body.substring(0, end);
   }
 
   /**
@@ -3375,12 +3381,15 @@ public final class MainActivity extends Activity {
     String result = safeStringPref(p, P_UPDATE_LAST_DL_RESULT, "");
     long at = safeLongPref(p, P_UPDATE_LAST_DL_AT, 0L);
     if (result.isEmpty() || at <= 0L) return list;
-    list.add(
-        new DownloadHistory.Record(
+    // v2.0.0 audit: seed only a valid legacy outcome (known result code, sane time) through the
+    // shared rule — a damaged single key no longer becomes a phantom "최근 0건" record.
+    DownloadHistory.Record legacy =
+        DownloadHistory.legacyRecord(
             result,
             at,
             safeStringPref(p, P_UPDATE_LAST_DL_FILE, ""),
-            safeStringPref(p, P_UPDATE_LAST_DL_DETAIL, "")));
+            safeStringPref(p, P_UPDATE_LAST_DL_DETAIL, ""));
+    if (legacy != null) list.add(legacy);
     return list;
   }
 
@@ -6859,6 +6868,13 @@ public final class MainActivity extends Activity {
           // v1.3.13: monotonic download duration in ms (System.nanoTime around the retry core).
           long elapsedMs = 0L;
           long dlStartNanos = 0L;
+          // v2.0.0 audit: a failure after the .part was renamed into the canonical name (for
+          // example an Error inside the SHA-256 verification) used to leave that unverified file
+          // at PadFont-<version>.apk while ok=false pruned nothing. wroteApk/verified tell the
+          // catch block whether the file at that name is this try's (unverified) output; an
+          // earlier verified APK that was never replaced stays untouched.
+          boolean wroteApk = false;
+          boolean verified = false;
           try {
             if (!dir.isDirectory() && !dir.mkdirs()) {
               throw new IOException("cache/updates mkdirs failed");
@@ -6922,6 +6938,7 @@ public final class MainActivity extends Activity {
                         if (target != null) target.onDownloadProgress(bytesRead, totalBytes);
                       });
                 });
+            wroteApk = true;
             // Progress goes to whichever screen owns the callback right now (nil when the
             // screen is gone and nobody adopted the flight yet).
             UPDATE_MAIN.post(
@@ -6948,6 +6965,7 @@ public final class MainActivity extends Activity {
             } else {
               // v1.1.5: a verified new APK is in place — remove older PadFont-*.apk files and
               // stale *.part files from cache/updates (after the commit, never before).
+              verified = true;
               AppUpdater.pruneUpdateDownloads(dir, apk.getName());
               message = Lang.t("update_install_ready");
               resultCode = "ok";
@@ -6993,6 +7011,12 @@ public final class MainActivity extends Activity {
             }
             apk = null;
             ok = false;
+            if (wroteApk && !verified) {
+              // v2.0.0 audit: drop this try's unverified output (verifySha256 already deleted a
+              // hash mismatch; this covers an Error/exception between the rename and the verdict).
+              //noinspection ResultOfMethodCallIgnored
+              new File(dir, apkName).delete();
+            }
           } finally {
             // v1.3.9: clear the interrupt flag so the pooled worker thread stays reusable.
             Thread.interrupted();

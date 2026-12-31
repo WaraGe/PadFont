@@ -118,8 +118,15 @@ unmount_all() {
 }
 
 install_boot_hook() {
-  if [ -z "${FONT_BOOT_DIR:-}" ]; then
-    if [ -n "${FONT_DRY:-}" ] || [ ! -d "$BOOT_DIR" ]; then return 0; fi
+  if [ -z "${FONT_BOOT_DIR:-}" ] && [ -n "${FONT_DRY:-}" ]; then return 0; fi
+  if [ -n "${FONT_DRY:-}" ]; then
+    # Dry runs never create directories; only an existing boot dir gets a hook file.
+    [ -d "$BOOT_DIR" ] || return 0
+  else
+    # v2.0.0 audit: a device whose /data/adb/post-fs-data.d does not exist yet (fresh KernelSU)
+    # used to skip the hook silently while apply still reported success — the font was mounted
+    # now but a cold reboot no longer re-applied it. Create the standard directory (root) first.
+    [ -d "$BOOT_DIR" ] || mkdir -p "$BOOT_DIR" 2>/dev/null || return 0
   fi
   [ -d "$BOOT_DIR" ] || return 0
   if [ -f "$POST_FS" ] && ! head -n 3 "$POST_FS" | grep -qF "$HOOK_HEADER"; then
@@ -157,7 +164,10 @@ case "$cmd" in
     [ -f "$LIST" ] || { set_status off; echo "applied 0"; exit 0; }
     unmount_all
     count=0
-    while IFS='|' read -r src dst; do
+    # v2.0.0 audit: `read` returns non-zero on a last line without a trailing newline, so the
+    # plain `while read` dropped that entry silently (a hand-edited or cut-short mounts.list
+    # mounted one target fewer than it listed). `|| [ -n "$src" ]` keeps the final partial line.
+    while IFS='|' read -r src dst || [ -n "$src" ]; do
       [ -n "$src" ] && [ -n "$dst" ] || continue
       if ! is_allowed_target "$dst"; then
         unmount_all
@@ -169,6 +179,15 @@ case "$cmd" in
         unmount_all
         set_status "error: disallowed source $src"
         echo "Disallowed source: $src" >&2
+        exit 1
+      fi
+      # v2.0.0 audit (path safety): a symbolic link placed inside the font directory passed the
+      # prefix check and `-f` follows it, so it could bind-mount a file from outside the staged
+      # set over a system font/XML (and chown/chcon its target). Only regular staged files mount.
+      if [ -L "$src" ]; then
+        unmount_all
+        set_status "error: symlink source $src"
+        echo "Symlink source: $src" >&2
         exit 1
       fi
       if [ ! -f "$src" ]; then

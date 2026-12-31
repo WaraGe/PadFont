@@ -211,6 +211,41 @@ fi
 hookstale=$(find "$BOOT" -maxdepth 1 -name 'padfont.sh.new*' 2>/dev/null | wc -l | tr -d ' ')
 if [ "$hookstale" = "0" ]; then ok "no per-PID hook temp files left behind"; else fail "stale hook temp files: $hookstale"; fi
 
+echo "[21] v2.0.0 audit: final mounts.list line without a trailing newline is still applied"
+printf '%s|%s\n%s|%s' "$D/custom.ttf" '/system/fonts/SysSans-En-Regular.ttf' "$D/xml/fonts.xml" '/system/etc/fonts.xml' > "$D/mounts.list"
+run apply
+if [ "$rc" -eq 0 ] && contains "$out" "applied 2" && [ "$(cat "$D/status")" = "active 2" ]; then ok "last line without newline -> applied 2"; else fail "no-newline list rc=$rc out=$out status=$(cat "$D/status")"; fi
+
+# second variant: only the single last line lacks a newline, list otherwise normal
+printf '%s|%s\n%s|%s' "$D/custom.ttf" '/system/fonts/Roboto-Regular.ttf' "$D/xml/fonts.xml" '/system/etc/fonts.xml' > "$D/mounts.list"
+run apply
+if [ "$rc" -eq 0 ] && contains "$out" "applied 2"; then ok "mixed newline/EOF list -> applied 2"; else fail "mixed newline list rc=$rc out=$out"; fi
+
+# empty line at the end still ignored (no phantom mount)
+printf '%s|%s\n' "$D/custom.ttf" '/system/fonts/Roboto-Regular.ttf' > "$D/mounts.list"
+run apply
+if [ "$rc" -eq 0 ] && contains "$out" "applied 1"; then ok "single newline-terminated line -> applied 1"; else fail "single line rc=$rc out=$out"; fi
+
+echo "[22] v2.0.0 audit: symbolic-link source inside the font dir is refused"
+ln -sf "$D/custom.ttf" "$D/link.ttf"
+printf '%s|%s\n' "$D/link.ttf" '/system/fonts/Roboto-Regular.ttf' > "$D/mounts.list"
+run apply
+if [ "$rc" -eq 1 ] && contains "$out" "Symlink source" && contains "$(cat "$D/status")" "symlink source"; then ok "symlink source rejected"; else fail "symlink source rc=$rc out=$out status=$(cat "$D/status")"; fi
+rm -f "$D/link.ttf"
+printf '%s|%s\n' "$D/custom.ttf" '/system/fonts/Roboto-Regular.ttf' > "$D/mounts.list"
+
+if grep -qF 'if [ -L "$src" ]; then' "$SCRIPT"; then ok "apply checks -L on every source"; else fail "symlink source check missing"; fi
+if grep -qF 'read -r src dst || [ -n "$src" ]' "$SCRIPT"; then ok "read loop keeps the final no-newline entry"; else fail "no-newline read guard missing"; fi
+
+if grep -qF 'mkdir -p "$BOOT_DIR"' "$SCRIPT"; then ok "boot hook creates a missing post-fs-data.d in real mode"; else fail "boot dir creation missing"; fi
+MISSING_BOOT="$TMP/no-such-boot-dir"
+if [ ! -d "$MISSING_BOOT" ]; then
+  out=$(FONT_DRY=1 FONT_DIR="$D" FONT_MOUNTS="$MOUNTS" FONT_BOOT_DIR="$MISSING_BOOT" sh "$SCRIPT" apply 2>&1); rc=$?
+  if [ "$rc" -eq 0 ] && [ ! -d "$MISSING_BOOT" ]; then ok "dry run never creates the boot dir"; else fail "dry run boot dir rc=$rc exists=$([ -d "$MISSING_BOOT" ] && echo yes || echo no)"; fi
+else
+  fail "missing boot dir unexpectedly exists"
+fi
+
 echo ""
 if [ "$fails" -gt 0 ]; then
   echo "FAIL: font.sh tests ($passes passed, $fails failed)" >&2

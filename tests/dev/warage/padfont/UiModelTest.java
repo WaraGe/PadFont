@@ -838,8 +838,8 @@ public final class UiModelTest {
 
     // ---- 9. v1.2.8 version + documentation coherence (v1.2.7 history kept) ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"1.3.24\"")
-            && manifest.contains("android:versionCode=\"68\""),
+    check(manifest.contains("android:versionName=\"2.0.0\"")
+            && manifest.contains("android:versionCode=\"69\""),
         "manifest is v1.3.24 / versionCode 68");
     String changelog = read("CHANGELOG.md");
     check(changelog.contains("## v1.3.8") && changelog.contains("## v1.3.7") && changelog.contains("## v1.3.6") && changelog.contains("## v1.3.5") && changelog.contains("## v1.3.4") && changelog.contains("## v1.3.3") && changelog.contains("## v1.3.2") && changelog.contains("## v1.3.1") && changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
@@ -3170,7 +3170,8 @@ public final class UiModelTest {
     check(mainV1312.contains("private static final String P_UPDATE_DOWNLOAD_HISTORY = \"update_download_history\";")
             && dlHistV1312.contains("DownloadHistory.parse(safeStringPref(p, P_UPDATE_DOWNLOAD_HISTORY, \"\"))")
             && dlHistV1312.contains("safeStringPref(p, P_UPDATE_LAST_DL_RESULT, \"\")")
-            && dlHistV1312.contains("new DownloadHistory.Record(")
+            // v2.0.0 audit: the legacy single-key seed goes through DownloadHistory.legacyRecord (validated).
+            && dlHistV1312.contains("DownloadHistory.legacyRecord(")
             && clearDlV1312.contains(".remove(P_UPDATE_DOWNLOAD_HISTORY)")
             && clearDlV1312.contains(".remove(P_UPDATE_LAST_DL_AT)")
             && clearDlV1312.contains(".remove(P_UPDATE_LAST_DL_DETAIL)"),
@@ -4663,7 +4664,98 @@ public final class UiModelTest {
     v1323UiTests();
     v1324UiTests();
 
+    // v2.0.0 final stabilisation section (own method for the same 64 KB limit).
+    v200UiTests();
+
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
+  }
+
+  private static void v200UiTests() throws Exception {
+    String mainV200 = read("src/dev/warage/padfont/MainActivity.java");
+    String updaterV200 = read("src/dev/warage/padfont/AppUpdater.java");
+    String dlV200 = read("src/dev/warage/padfont/DownloadHistory.java");
+    String fontShV200 = read("assets/padfont/font.sh");
+    String manifestV200 = read("AndroidManifest.xml");
+    check(manifestV200.contains("android:versionName=\"2.0.0\"")
+            && manifestV200.contains("android:versionCode=\"69\"")
+            && updaterV200.contains("USER_AGENT = \"PadFont/2.0.0\";")
+            && !updaterV200.contains("PadFont/1.3.24"),
+        "v2.0.0: manifest is 2.0.0 / versionCode 69 and the User-Agent is PadFont/2.0.0 (no 1.3.24 UA left)");
+    check(fontShV200.contains("read -r src dst || [ -n \"$src\" ]")
+            && fontShV200.contains("if [ -L \"$src\" ]; then")
+            && fontShV200.contains("error: symlink source $src")
+            && fontShV200.contains("[ -d \"$BOOT_DIR\" ] || mkdir -p \"$BOOT_DIR\""),
+        "v2.0.0 font.sh audit: no-newline last entry kept, symlink sources refused, missing post-fs-data.d created in real mode");
+    check(dlV200.contains("public static Record legacyRecord(String result, long atMs, String file, String detail) {")
+            && dlV200.contains("if (res.isEmpty() || atMs <= 0L || atMs > MAX_TIME_MS) return null;"),
+        "v2.0.0 DownloadHistory.legacyRecord: known result code and sane time only, else null");
+    String dlHistV200 = methodBody(mainV200, "private java.util.List<DownloadHistory.Record> downloadHistory()");
+    check(dlHistV200.contains("DownloadHistory.legacyRecord(")
+            && !dlHistV200.contains("new DownloadHistory.Record("),
+        "v2.0.0 downloadHistory(): the legacy single last-download key is seeded only through the validated helper");
+    String startUpdV200 = methodBody(mainV200, "private void startUpdate(final AppUpdater.Release rel)");
+    check(startUpdV200.contains("boolean wroteApk = false;")
+            && startUpdV200.contains("boolean verified = false;")
+            && startUpdV200.contains("wroteApk = true;")
+            && startUpdV200.contains("verified = true;")
+            && startUpdV200.indexOf("verified = true;") < startUpdV200.indexOf("AppUpdater.pruneUpdateDownloads(dir, apk.getName());")
+            && startUpdV200.contains("if (wroteApk && !verified) {")
+            && startUpdV200.contains("new File(dir, apkName).delete();")
+            && startUpdV200.indexOf("wroteApk = true;") > startUpdV200.indexOf("AppUpdater.downloadToFile("),
+        "v2.0.0 startUpdate: verified is set before pruning and only this try's unverified APK (after the .part rename) is deleted on failure");
+    String boundedV200 = methodBody(mainV200, "private static String boundedNotes(String body)");
+    check(boundedV200.contains("int end = 8000;")
+            && boundedV200.contains("if (Character.isHighSurrogate(body.charAt(end - 1))) end--;")
+            && boundedV200.contains("return body.substring(0, end);"),
+        "v2.0.0 boundedNotes: the 8,000-character bound drops a high surrogate instead of splitting a pair");
+
+    String notes200 = read("docs/releases/v2.0.0.md");
+    check(notes200.contains("PadFont v2.0.0") && notes200.contains("PadFont-2.0.0.apk")
+            && notes200.contains("versionCode 69") && notes200.contains("2.0.0")
+            && notes200.contains("중국롬") && notes200.contains("글로벌롬")
+            && notes200.contains("legacyRecord") && notes200.contains("wroteApk")
+            && notes200.contains("symlink source") && notes200.contains("boundedNotes")
+            && notes200.contains("font.sh") && notes200.contains("12,886") && notes200.contains("302")
+            && !notes200.contains("PLACEHOLDER"),
+        "docs/releases/v2.0.0.md records the final Chinese-ROM OPD2515 stabilisation release, the six audit fixes, the APK and the live 302 check");
+    check(notes200.contains("2cf4e75bc79e5fee0c2969678ca7496f1c98c9c8017b4f0932636f2ae1bf55f1")
+            && notes200.contains("663,678"),
+        "docs/releases/v2.0.0.md carries the APK size and SHA-256");
+    check(read("CHANGELOG.md").contains("## v2.0.0")
+            && read("CHANGELOG.md").indexOf("## v2.0.0") < read("CHANGELOG.md").indexOf("## v1.3.24"),
+        "CHANGELOG.md records v2.0.0 above v1.3.24");
+    boolean readmes200 = true;
+    for (String path : new String[] {"README.md", "GUIDE-v1.0.md", "docs/README.en.md",
+        "docs/README.zh.md", "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
+      String r = read(path);
+      if (!r.contains("v2.0.0") || !r.contains("releases/v2.0.0.md")) readmes200 = false;
+    }
+    check(readmes200, "all six READMEs + GUIDE carry the v2.0.0 summary and the v2.0.0 release notes link");
+    check(read("README.md").contains("중국롬 OPD2515 전용 최종 안정화 릴리스")
+            && read("README.md").contains("글로벌롬(OPD2516 등)에서는 검증하지 않았습니다")
+            && read("GUIDE-v1.0.md").contains("중국롬 OPD2515 전용 최종 안정화 릴리스")
+            && read("docs/README.en.md").contains("not verified on the global ROM")
+            && read("docs/README.zh.md").contains("未在国际版")
+            && read("docs/README.ja.md").contains("グローバル版")
+            && read("docs/README.ru.md").contains("на глобальной прошивке")
+            && read("docs/README.th.md").contains("รอมโกลบอล"),
+        "v2.0.0: every README/guide states the Chinese-ROM OPD2515-only final stabilisation scope and that the global ROM is not verified");
+    boolean switchLinks200 = true;
+    for (String path : new String[] {"README.md", "docs/README.en.md", "docs/README.zh.md",
+        "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
+      String r = read(path);
+      String head = r.substring(0, Math.min(700, r.length()));
+      if (countOf(head, "README.") < 5 || !head.contains("日本語") || !head.contains("ไทย")
+          || !head.contains("한국어")) switchLinks200 = false;
+    }
+    check(switchLinks200, "v2.0.0: all six READMEs keep the six-language switch links (한국어 | English | 中文 | 日本語 | Русский | ไทย)");
+    check(read("res/drawable/op_ic_info.xml").contains("M12,3 A9,9")
+            && read("src/dev/warage/padfont/Views.java").contains("header.setMinimumHeight(dp(c, UiSpec.TOUCH_MIN));")
+            && read("res/values/colors.xml").contains("<color name=\"op_background\">#FFFFFFFF</color>")
+            && read("res/values-night/colors.xml").contains("<color name=\"op_background\">#FF000000</color>")
+            && !read("src/dev/warage/padfont/UpdateStorage.java").contains("MiB")
+            && !read("docs/releases/v2.0.0.md").contains("MiB"),
+        "v2.0.0 rules kept: round ⓘ icon, 48 dp whole accordion header, pure #FFFFFF / #000000 backdrop, decimal-only units");
   }
 
   private static void v1322UiTests() throws Exception {

@@ -44,7 +44,7 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/1.3.24".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/1.3.24");
+    check("PadFont/2.0.0".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/2.0.0");
     // v1.1.9: only a manual check / check-then-install shows the busy state (busy line +
     // disabled update buttons); the silent daily auto check must not touch the UI state.
     check(!AppUpdater.checkShowsBusy(false, false),
@@ -281,7 +281,7 @@ public final class AppUpdaterTest {
     // ---- 6. Static source checks: timeouts, User-Agent, no cleartext ----
     String updaterSrc = read("src/dev/warage/padfont/AppUpdater.java");
     for (String needle : new String[] {
-      "https://api.github.com/repos/", "PadFont/1.3.24", "setConnectTimeout(connectTimeoutMs)",
+      "https://api.github.com/repos/", "PadFont/2.0.0", "setConnectTimeout(connectTimeoutMs)",
       "setReadTimeout(readTimeoutMs)", "MessageDigest.getInstance(\"SHA-256\")",
       "setRequestProperty(\"User-Agent\", USER_AGENT)", "MAX_NOTES_LINES = 6", "TIMEOUT_MS = 8000"
     }) {
@@ -826,8 +826,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"1.3.24\""), "manifest versionName 1.3.24");
-    check(manifest.contains("android:versionCode=\"68\""), "manifest versionCode 68");
+    check(manifest.contains("android:versionName=\"2.0.0\""), "manifest versionName 2.0.0");
+    check(manifest.contains("android:versionCode=\"69\""), "manifest versionCode 69");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");
@@ -1383,7 +1383,7 @@ public final class AppUpdaterTest {
             && updaterV134.contains("public static long cleanAssetSize(long size)")
             && updaterV134.contains("this.size = cleanAssetSize(size);")
             && updaterV134.contains("this.apkSize = cleanAssetSize(apkSize);")
-            && updaterV134.contains("USER_AGENT = \"PadFont/1.3.24\";"),
+            && updaterV134.contains("USER_AGENT = \"PadFont/2.0.0\";"),
         "v1.3.4: AppUpdater source applies cleanAssetSize to Asset and Release.apkSize and carries the current 1.3.15 User-Agent");
 
     // ---- v1.3.5: release-path asset binding (SmoothOS v0.4.5 · PadRemote v0.1.24 · PadCTS v1.3.6) ----
@@ -2643,7 +2643,7 @@ public final class AppUpdaterTest {
     String updaterV139 = read("src/dev/warage/padfont/AppUpdater.java");
     String updateCheckV139 = read("src/dev/warage/padfont/UpdateCheck.java");
     String historyV139 = read("src/dev/warage/padfont/UpdateHistory.java");
-    check(updaterV139.contains("USER_AGENT = \"PadFont/1.3.24\";")
+    check(updaterV139.contains("USER_AGENT = \"PadFont/2.0.0\";")
             && updaterV139.contains("interface RetryListener {")
             && updaterV139.contains("void onRetry(int retry, int totalRetries);")
             && updaterV139.contains("public static long downloadToFile(String url, File dst, RetryListener listener)")
@@ -4361,7 +4361,7 @@ public final class AppUpdaterTest {
             && updSrcV1315.contains("public static boolean isSymlink(File f) {")
             && updSrcV1315.contains("static boolean isRegularNoFollow(File f) {")
             && updSrcV1315.contains("return Long.valueOf(Long.parseLong(token));")
-            && updSrcV1315.contains("USER_AGENT = \"PadFont/1.3.24\";"),
+            && updSrcV1315.contains("USER_AGENT = \"PadFont/2.0.0\";"),
         "v1.3.15 source: AppUpdater deletes only the link for a symbolic pending file, keeps directories, and the JSON parser preserves integer literals as Long");
 
 
@@ -5228,6 +5228,9 @@ public final class AppUpdaterTest {
 
     // v1.3.24 section runs in its own method (keeps main() under the 64 KB bytecode limit).
     v1324Tests();
+
+    // v2.0.0 final stabilisation section (own method for the same 64 KB limit).
+    v200Tests();
 
     System.out.println("PASS: AppUpdater + manifest JVM tests (" + checks + " checks)");
   }
@@ -6970,6 +6973,114 @@ public final class AppUpdaterTest {
         "v1.3.24 diagnostics: the report stays capped at MAX_REPORT_CHARS even with long added lines");
 
     System.out.println("PASS: AppUpdater v1.3.24 checks (" + checks + ")");
+  }
+
+  // ==================================================================== v2.0.0 final release
+  private static void v200Tests() throws Exception {
+    // ---- A. major-version arithmetic and release binding for 2.0.0 ----
+    check("PadFont/2.0.0".equals(AppUpdater.USER_AGENT),
+        "v2.0.0 User-Agent is PadFont/2.0.0");
+    check(AppUpdater.isNewer("1.3.24", "v2.0.0")
+            && !AppUpdater.isNewer("2.0.0", "v2.0.0")
+            && AppUpdater.isNewer("2.0.0", "v2.0.1")
+            && AppUpdater.compareVersions("2.0.0", "1.3.24") > 0
+            && AppUpdater.compareVersions("v2.0.0", "2.0.0") == 0
+            && AppUpdater.compareVersions("1.3.24", "1.3.9") > 0,
+        "v2.0.0 version comparison: 1.3.24 < 2.0.0 (major bump), 2.0.0 == v2.0.0, numeric 24 > 9 stays per-part");
+    check(AppUpdater.isValidVersion("2.0.0") && AppUpdater.canonicalReleaseTag("v2.0.0")
+            && !AppUpdater.canonicalReleaseTag("2.0.0") && !AppUpdater.canonicalReleaseTag("V2.0.0")
+            && !AppUpdater.canonicalReleaseTag("v")
+            && AppUpdater.safeApkName("PadFont-2.0.0.apk")
+            && AppUpdater.releaseDownloadPath(
+                "/WaraGe/PadFont/releases/download/v2.0.0/PadFont-2.0.0.apk")
+            && AppUpdater.releaseDownloadPath(
+                "/WaraGe/PadFont/releases/download/v2.0.0/PadFont-2.0.0.apk.sha256")
+            && !AppUpdater.releaseDownloadPath(
+                "/WaraGe/PadFont/releases/download/v2.0.0/PadFont-1.3.24.apk")
+            && AppUpdater.isAllowedDownloadUrl(
+                "https://github.com/WaraGe/PadFont/releases/download/v2.0.0/PadFont-2.0.0.apk"),
+        "v2.0.0: canonical tag v2.0.0, PadFont-2.0.0.apk (+ .sha256) bound to the release and accepted by the download policy");
+    String sha200 =
+        "2222222222222222222222222222222222222222222222222222222222222222";
+    String rel200 =
+        "{\"tag_name\":\"v2.0.0\",\"name\":\"PadFont v2.0.0\",\"body\":\"final\",\"draft\":false,\"prerelease\":false,"
+            + "\"html_url\":\"https://github.com/WaraGe/PadFont/releases/tag/v2.0.0\",\"assets\":["
+            + "{\"name\":\"PadFont-2.0.0.apk\",\"browser_download_url\":\"https://github.com/WaraGe/PadFont/releases/download/v2.0.0/PadFont-2.0.0.apk\",\"size\":123456,\"digest\":\"sha256:"
+            + sha200
+            + "\"},"
+            + "{\"name\":\"PadFont-2.0.0.apk.sha256\",\"browser_download_url\":\"https://github.com/WaraGe/PadFont/releases/download/v2.0.0/PadFont-2.0.0.apk.sha256\",\"size\":85}]}";
+    AppUpdater.Release parsed200 = AppUpdater.parseLatestRelease(rel200);
+    check("2.0.0".equals(parsed200.version) && "v2.0.0".equals(parsed200.displayTag())
+            && "PadFont-2.0.0.apk".equals(parsed200.apkName)
+            && parsed200.apkSize == 123456L && sha200.equals(parsed200.digestSha256)
+            && "PadFont-2.0.0.apk.sha256".equals(parsed200.shaName),
+        "v2.0.0 parseLatestRelease: tag v2.0.0 resolves PadFont-2.0.0.apk + .sha256 and the API digest");
+    String relOnlyOld =
+        rel200.replace("PadFont-2.0.0.apk\"", "PadFont-1.3.24.apk\"");
+    AppUpdater.Release parsedOld = AppUpdater.parseLatestRelease(relOnlyOld);
+    check(parsedOld.apkName == null && parsedOld.digestSha256 == null,
+        "v2.0.0 parseLatestRelease: a v2.0.0 release carrying only an older PadFont-1.3.24.apk offers no APK (version-bound asset rule)");
+
+    // ---- B. v2.0.0 audit: legacy single last-download key seed is validated (DownloadHistory.legacyRecord) ----
+    long at200 = 1767170000000L;
+    DownloadHistory.Record legacyOk =
+        DownloadHistory.legacyRecord(
+            "ok", at200, "PadFont-1.3.24.apk", "");
+    check(legacyOk != null && "ok".equals(legacyOk.result) && legacyOk.atMs == at200
+            && legacyOk.elapsedMs == 0L && "PadFont-1.3.24.apk".equals(legacyOk.file)
+            && legacyOk.detail.isEmpty() && legacyOk.shaExpected.isEmpty()
+            && legacyOk.shaActual.isEmpty(),
+        "v2.0.0 DownloadHistory.legacyRecord: a valid legacy outcome seeds one record (result · time · file, no elapsed / SHA)");
+    DownloadHistory.Record legacyUpper =
+        DownloadHistory.legacyRecord(" FAILED ", at200, "f", "HTTP 503");
+    check(legacyUpper != null && "failed".equals(legacyUpper.result)
+            && "HTTP 503".equals(legacyUpper.detail),
+        "v2.0.0 DownloadHistory.legacyRecord: the legacy result code is trimmed and lower-cased");
+    check(DownloadHistory.legacyRecord("weird", at200, "f", "d") == null
+            && DownloadHistory.legacyRecord("", at200, "f", "d") == null
+            && DownloadHistory.legacyRecord(null, at200, "f", "d") == null
+            && DownloadHistory.legacyRecord("canceled", 0L, "f", "d") == null
+            && DownloadHistory.legacyRecord("canceled", -5L, "f", "d") == null
+            && DownloadHistory.legacyRecord("canceled", DownloadHistory.MAX_TIME_MS + 1L, "f", "d")
+                == null
+            && DownloadHistory.legacyRecord("space", DownloadHistory.MAX_TIME_MS, "f", "d") != null,
+        "v2.0.0 DownloadHistory.legacyRecord: an unknown result code or a time outside 1..MAX_TIME_MS is refused (no phantom 최근 0건 record), MAX_TIME_MS itself still accepted");
+    DownloadHistory.Record legacyClean =
+        DownloadHistory.legacyRecord("failed", at200, "PadFont-\\u001b[31m.apk", "x\u0000y\u202E");
+    check(legacyClean != null && !legacyClean.file.contains("\u001b")
+            && !legacyClean.detail.contains("\u0000") && !legacyClean.detail.contains("\u202E")
+            && legacyClean.detail.length() <= DownloadHistory.MAX_DETAIL_CHARS,
+        "v2.0.0 DownloadHistory.legacyRecord: legacy name/detail still pass the sanitizer (controls and bidi dropped)");
+    DownloadHistory.Record legacyCanceled =
+        DownloadHistory.legacyRecord("canceled", at200, "", "");
+    String rebuilt200 =
+        DownloadHistory.append(
+            "", legacyCanceled.result, legacyCanceled.atMs, 0L, legacyCanceled.file,
+            legacyCanceled.detail);
+    List<DownloadHistory.Record> back200 = DownloadHistory.parse(rebuilt200);
+    check(back200.size() == 1 && "canceled".equals(back200.get(0).result)
+            && back200.get(0).atMs == at200
+            && DownloadHistory.validCount(back200) == 1
+            && DownloadHistory.failureCount(back200) == 0
+            && DownloadHistory.countsLine(back200).contains("1"),
+        "v2.0.0 legacy seed round-trip: a validated legacy record survives append → parse and counts as one canceled download");
+
+    // ---- C. bounded release notes keep surrogate pairs intact at the 8,000-char bound ----
+    String mainSrc200 = read("src/dev/warage/padfont/MainActivity.java");
+    check(mainSrc200.contains("if (Character.isHighSurrogate(body.charAt(end - 1))) end--;")
+            && mainSrc200.contains("int end = 8000;"),
+        "v2.0.0 boundedNotes: the 8,000-character bound never splits a surrogate pair");
+    check(mainSrc200.contains("DownloadHistory.legacyRecord(")
+            && !mainSrc200.contains("list.add(\n        new DownloadHistory.Record("),
+        "v2.0.0 MainActivity.downloadHistory seeds the legacy single key only through DownloadHistory.legacyRecord");
+    check(mainSrc200.contains("boolean wroteApk = false;")
+            && mainSrc200.contains("wroteApk = true;")
+            && mainSrc200.contains("verified = true;")
+            && mainSrc200.contains("if (wroteApk && !verified) {")
+            && mainSrc200.contains("new File(dir, apkName).delete();"),
+        "v2.0.0 startUpdate: a failure after the .part rename deletes this try's unverified APK (an earlier verified file that was never replaced stays)");
+
+    System.out.println("PASS: AppUpdater v2.0.0 checks (" + checks + ")");
   }
 
   private static void check(boolean ok, String label) {

@@ -23,7 +23,7 @@ import java.util.Map;
 
 /**
  * Update checker for PadFont. It asks the public GitHub Releases API for the latest release of
- * {@link #REPO} (8-second connect/read timeout, {@code User-Agent: PadFont/1.3.8}), compares the
+ * {@link #REPO} (8-second connect/read timeout, {@code User-Agent: PadFont/2.0.0}), compares the
  * tag with the installed version, extracts this release's own {@code PadFont-<version>.apk} and
  * its {@code .sha256} asset (or the API {@code digest}) and verifies the downloaded APK before
  * it is handed to the system installer. If the API is rate-limited (403) it falls back to the
@@ -50,7 +50,7 @@ public final class AppUpdater {
   public static final String RELEASES_TAG_BASE = "https://github.com/" + REPO + "/releases/tag/";
   public static final String RELEASES_DOWNLOAD_BASE =
       "https://github.com/" + REPO + "/releases/download/";
-  public static final String USER_AGENT = "PadFont/1.3.24";
+  public static final String USER_AGENT = "PadFont/2.0.0";
   public static final int TIMEOUT_MS = 8000;
   public static final int DOWNLOAD_READ_TIMEOUT_MS = 30000;
   public static final long MAX_APK_BYTES = 64L * 1024L * 1024L;
