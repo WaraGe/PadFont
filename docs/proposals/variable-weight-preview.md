@@ -37,6 +37,24 @@ if ((flags & 1) == 0 && min <= initial && initial <= max && min < max
 }
 ```
 
+## 추가 검증 · 같은 크기의 다른 글꼴을 선택한 다음 화면을 회전할 때
+
+[선택 파일 저장](https://github.com/WaraGe/PadFont/blob/1303eed7e6839689de97a79b52fe6a0e2cde635f/src/dev/warage/padfont/MainActivity.java#L554-L569)은 경로와 축 존재 여부를 보관한다. [재생성 분기](https://github.com/WaraGe/PadFont/blob/1303eed7e6839689de97a79b52fe6a0e2cde635f/src/dev/warage/padfont/MainActivity.java#L618-L645)에서 저장한 메타데이터가 있으면 Info를 즉시 되살리고 [restoreCoverage](https://github.com/WaraGe/PadFont/blob/1303eed7e6839689de97a79b52fe6a0e2cde635f/src/dev/warage/padfont/MainActivity.java#L5761-L5774)로 문자 지원 범위만 다시 읽는다. [파일 교체 경로](https://github.com/WaraGe/PadFont/blob/1303eed7e6839689de97a79b52fe6a0e2cde635f/src/dev/warage/padfont/MainActivity.java#L5587-L5636)는 선택할 때마다 같은 캐시 파일 이름을 쓴다. 슬라이더를 추가할 때 파일 경로와 크기만 비교하면 이전 글꼴의 굵기 값이 남을 수 있다.
+
+저장소의 parseFvar를 JVM에 분리해 길이가 같은 합성 테이블 세 개를 읽었다. 전체 글꼴 파일을 사용하지 않았고 시스템 글꼴에도 접근하지 않았다.
+
+| 길이 | wght 최소 / 기본 / 최대 | 숨김 | 기존 반환값 | 새 미리보기 기대 |
+|---|---|---|---|---|
+| 36바이트 | 100 / 400 / 900 | 아니요 | true, false | 기본 400 |
+| 36바이트 | 300 / 550 / 700 | 아니요 | true, false | 기본 550 |
+| 36바이트 | 300 / 550 / 700 | 예 | true, false | 조절기 숨김 |
+
+기존 반환값은 지원 축의 종류를 알려 주는 용도로 정확하다. 조절 범위와 숨김 상태를 복원할 근거로는 부족하다.
+
+1. 선택이 성공할 때마다 별도의 선택 번호를 발급한다. 실패한 선택은 이전 번호와 유효한 미리보기를 유지한다. 다른 글꼴 선택 후 늦게 끝난 축 조회는 폐기한다.
+2. [화면 상태 저장](https://developer.android.com/topic/libraries/architecture/saving-states)에는 작은 숫자만 둔다. 재생성 후 캐시에서 축을 다시 읽고 같은 선택임을 확인하기 전에는 값을 적용하지 않는다. 앱 재실행으로 선택 동일성을 확인할 수 없으면 파일의 기본값으로 시작한다.
+3. 첫 파일을 850으로 조정 → 둘째 파일 선택 → 화면 회전 시 550으로 시작해야 한다. 셋째 파일로 바꾸면 TalkBack 탐색에서도 조절기가 사라져야 한다. 이 시나리오는 향후 기능의 검증 기준이며 현재 앱의 화면 오류를 확인한 것은 아니다. 별도 폰트 재배포나 신규 의존성은 필요 없다.
+
 ## 다음 구현에서 확인할 조건
 
 - [ ] 기본값이 400이 아닌 가변 폰트에서 최소·기본·최대가 다르게 보이고 기본 패널은 그대로다.
