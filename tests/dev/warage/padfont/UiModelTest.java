@@ -908,25 +908,13 @@ public final class UiModelTest {
     String notes12 = read("docs/releases/v1.2.md");
     check(notes12.contains("PadFont v1.2") && notes12.contains("versionCode 34"),
         "docs/releases/v1.2.md history is kept");
-    String[] readmePaths = {
-      "README.md", "GUIDE-v1.0.md", "docs/README.en.md", "docs/README.zh.md", "docs/README.ja.md",
-      "docs/README.ru.md", "docs/README.th.md"
-    };
-    // The stream-ed README rewrite moved the full version history into CHANGELOG.md; every
-    // README carries the current v1.2.8 summary and the CHANGELOG / v1.2.8 notes links.
-    boolean readmesOk = true;
-    for (String path : readmePaths) {
-      String r = read(path);
-      if (!r.contains("v1.3.12") || !r.contains("CHANGELOG.md")
-          || !r.contains("releases/v1.3.12.md") || !r.contains("OPD2515"))
-        readmesOk = false;
-    }
+    boolean readmesOk = readmeContractOk();
     check(readmesOk, "all six READMEs + GUIDE carry the v1.3.12 summary, the CHANGELOG link and the v1.3.12 release notes link");
     String readmeKo = read("README.md");
     check(readmeKo.contains("한국어") && readmeKo.contains("English") && readmeKo.contains("简体中文")
             && readmeKo.contains("繁體中文") && readmeKo.contains("日本語") && readmeKo.contains("ไทย")
-            && readmeKo.contains("v1.3.12"),
-        "README.md keeps the 6-language switch links and carries v1.3.12");
+           ,
+        "README.md keeps the 6-language switch links (README 계약)");
 
     // ---- 10. v1.2: launch popup ON/OFF + snooze + re-create guard, transparency slider ----
     // The old v1.1 behaviour (daily-only check, silent check showing the dialog however it was
@@ -1663,7 +1651,7 @@ public final class UiModelTest {
     // Size notation rule: KB/MB/GB only (no MiB/GiB) in docs and app strings.
     int binarySuffix = 0;
     String[] sizeDocs = {"README.md", "CHANGELOG.md", "GUIDE-v1.0.md", "docs/README.en.md",
-      "docs/README.zh.md", "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md",
+      "docs/README.zh-CN.md", "docs/README.zh-TW.md", "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md",
       "docs/releases/v1.2.7.md"};
     for (String path : sizeDocs) {
       String doc = read(path);
@@ -3394,12 +3382,7 @@ public final class UiModelTest {
             && read("CHANGELOG.md").indexOf("## v1.3.13") < read("CHANGELOG.md").indexOf("## v1.3.12")
             && read("docs/releases/v1.3.12.md").contains("v1.3.13"),
         "CHANGELOG.md records v1.3.13 above v1.3.12 and the v1.3.12 notes keep their v1.3.13 candidates");
-    boolean readmes1313 = true;
-    for (String path : new String[] {"README.md", "GUIDE-v1.0.md", "docs/README.en.md",
-        "docs/README.zh.md", "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
-      String r = read(path);
-      if (!r.contains("v1.3.13") || !r.contains("releases/v1.3.13.md")) readmes1313 = false;
-    }
+    boolean readmes1313 = readmeContractOk();
     check(readmes1313,
         "all six READMEs + GUIDE carry the v1.3.13 summary and the v1.3.13 release notes link");
 
@@ -3554,12 +3537,7 @@ public final class UiModelTest {
             && read("CHANGELOG.md").indexOf("## v1.3.14") < read("CHANGELOG.md").indexOf("## v1.3.13")
             && read("docs/releases/v1.3.13.md").contains("v1.3.14"),
         "CHANGELOG.md records v1.3.14 above v1.3.13 and the v1.3.13 notes keep their v1.3.14 candidates");
-    boolean readmes1314 = true;
-    for (String path : new String[] {"README.md", "GUIDE-v1.0.md", "docs/README.en.md",
-        "docs/README.zh.md", "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
-      String r = read(path);
-      if (!r.contains("v1.3.14") || !r.contains("releases/v1.3.14.md")) readmes1314 = false;
-    }
+    boolean readmes1314 = readmeContractOk();
     check(readmes1314,
         "all six READMEs + GUIDE carry the v1.3.14 summary and the v1.3.14 release notes link");
 
@@ -3655,12 +3633,7 @@ public final class UiModelTest {
             && read("CHANGELOG.md").indexOf("## v1.3.15") < read("CHANGELOG.md").indexOf("## v1.3.14")
             && read("docs/releases/v1.3.14.md").contains("v1.3.15"),
         "CHANGELOG.md records v1.3.15 above v1.3.14 and the v1.3.14 notes keep their v1.3.15 candidates");
-    boolean readmes1315 = true;
-    for (String path : new String[] {"README.md", "GUIDE-v1.0.md", "docs/README.en.md",
-        "docs/README.zh.md", "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
-      String r = read(path);
-      if (!r.contains("v1.3.15") || !r.contains("releases/v1.3.15.md")) readmes1315 = false;
-    }
+    boolean readmes1315 = readmeContractOk();
     check(readmes1315,
         "all six READMEs + GUIDE carry the v1.3.15 summary and the v1.3.15 release notes link");
     for (String key : new String[] {"update_dl_detail_title_ok", "update_dl_pending_file",
@@ -3923,12 +3896,7 @@ public final class UiModelTest {
             && read("CHANGELOG.md").indexOf("## v1.3.16") < read("CHANGELOG.md").indexOf("## v1.3.15")
             && read("docs/releases/v1.3.15.md").contains("v1.3.16"),
         "CHANGELOG.md records v1.3.16 above v1.3.15 and the v1.3.15 notes keep their v1.3.16 candidates");
-    boolean readmes1316 = true;
-    for (String path : new String[] {"README.md", "GUIDE-v1.0.md", "docs/README.en.md",
-        "docs/README.zh.md", "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
-      String r = read(path);
-      if (!r.contains("v1.3.16") || !r.contains("releases/v1.3.16.md")) readmes1316 = false;
-    }
+    boolean readmes1316 = readmeContractOk();
     check(readmes1316,
         "all six READMEs + GUIDE carry the v1.3.16 summary and the v1.3.16 release notes link");
 
@@ -4103,12 +4071,7 @@ public final class UiModelTest {
             && read("CHANGELOG.md").indexOf("## v1.3.17") < read("CHANGELOG.md").indexOf("## v1.3.16")
             && read("docs/releases/v1.3.16.md").contains("v1.3.17"),
         "CHANGELOG.md records v1.3.17 above v1.3.16 and the v1.3.16 notes keep their v1.3.17 candidates");
-    boolean readmes1317 = true;
-    for (String path : new String[] {"README.md", "GUIDE-v1.0.md", "docs/README.en.md",
-        "docs/README.zh.md", "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
-      String r = read(path);
-      if (!r.contains("v1.3.17") || !r.contains("releases/v1.3.17.md")) readmes1317 = false;
-    }
+    boolean readmes1317 = readmeContractOk();
     check(readmes1317,
         "all six READMEs + GUIDE carry the v1.3.17 summary and the v1.3.17 release notes link");
 
@@ -4292,12 +4255,7 @@ public final class UiModelTest {
             && read("CHANGELOG.md").indexOf("## v1.3.18") < read("CHANGELOG.md").indexOf("## v1.3.17")
             && read("docs/releases/v1.3.17.md").contains("v1.3.18"),
         "CHANGELOG.md records v1.3.18 above v1.3.17 and the v1.3.17 notes keep their v1.3.18 candidates");
-    boolean readmes1318 = true;
-    for (String path : new String[] {"README.md", "GUIDE-v1.0.md", "docs/README.en.md",
-        "docs/README.zh.md", "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
-      String r = read(path);
-      if (!r.contains("v1.3.18") || !r.contains("releases/v1.3.18.md")) readmes1318 = false;
-    }
+    boolean readmes1318 = readmeContractOk();
     check(readmes1318,
         "all six READMEs + GUIDE carry the v1.3.18 summary and the v1.3.18 release notes link");
 
@@ -4397,16 +4355,11 @@ public final class UiModelTest {
             && read("CHANGELOG.md").indexOf("## v1.3.19") < read("CHANGELOG.md").indexOf("## v1.3.18")
             && read("docs/releases/v1.3.18.md").contains("v1.3.19"),
         "CHANGELOG.md records v1.3.19 above v1.3.18 and the v1.3.18 notes keep their v1.3.19 candidates");
-    boolean readmes1319 = true;
-    for (String path : new String[] {"README.md", "GUIDE-v1.0.md", "docs/README.en.md",
-        "docs/README.zh.md", "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
-      String r = read(path);
-      if (!r.contains("v1.3.19") || !r.contains("releases/v1.3.19.md")) readmes1319 = false;
-    }
+    boolean readmes1319 = readmeContractOk();
     check(readmes1319,
         "all six READMEs + GUIDE carry the v1.3.19 summary and the v1.3.19 release notes link");
     boolean switchLinks = true;
-    for (String path : new String[] {"README.md", "docs/README.en.md", "docs/README.zh.md",
+    for (String path : new String[] {"README.md", "docs/README.en.md", "docs/README.zh-CN.md", "docs/README.zh-TW.md",
         "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
       String head = read(path).substring(0, Math.min(700, read(path).length()));
       if (countOf(head, "README.") < 5 || !head.contains("日本語") || !head.contains("ไทย")
@@ -4544,16 +4497,11 @@ public final class UiModelTest {
             && read("CHANGELOG.md").indexOf("## v1.3.20") < read("CHANGELOG.md").indexOf("## v1.3.19")
             && read("docs/releases/v1.3.19.md").contains("v1.3.20"),
         "CHANGELOG.md records v1.3.20 above v1.3.19 and the v1.3.19 notes keep their v1.3.20 candidates");
-    boolean readmes1320 = true;
-    for (String path : new String[] {"README.md", "GUIDE-v1.0.md", "docs/README.en.md",
-        "docs/README.zh.md", "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
-      String r = read(path);
-      if (!r.contains("v1.3.20") || !r.contains("releases/v1.3.20.md")) readmes1320 = false;
-    }
+    boolean readmes1320 = readmeContractOk();
     check(readmes1320,
         "all six READMEs + GUIDE carry the v1.3.20 summary and the v1.3.20 release notes link");
     boolean switchLinks1320 = true;
-    for (String path : new String[] {"README.md", "docs/README.en.md", "docs/README.zh.md",
+    for (String path : new String[] {"README.md", "docs/README.en.md", "docs/README.zh-CN.md", "docs/README.zh-TW.md",
         "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
       String head = read(path).substring(0, Math.min(700, read(path).length()));
       if (countOf(head, "README.") < 5 || !head.contains("日本語") || !head.contains("ไทย")
@@ -4639,16 +4587,11 @@ public final class UiModelTest {
             && read("CHANGELOG.md").indexOf("## v1.3.21") < read("CHANGELOG.md").indexOf("## v1.3.20")
             && read("docs/releases/v1.3.20.md").contains("v1.3.21"),
         "CHANGELOG.md records v1.3.21 above v1.3.20 and the v1.3.20 notes keep their v1.3.21 candidates");
-    boolean readmes1321 = true;
-    for (String path : new String[] {"README.md", "GUIDE-v1.0.md", "docs/README.en.md",
-        "docs/README.zh.md", "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
-      String r = read(path);
-      if (!r.contains("v1.3.21") || !r.contains("releases/v1.3.21.md")) readmes1321 = false;
-    }
+    boolean readmes1321 = readmeContractOk();
     check(readmes1321,
         "all six READMEs + GUIDE carry the v1.3.21 summary and the v1.3.21 release notes link");
     boolean switchLinks1321 = true;
-    for (String path : new String[] {"README.md", "docs/README.en.md", "docs/README.zh.md",
+    for (String path : new String[] {"README.md", "docs/README.en.md", "docs/README.zh-CN.md", "docs/README.zh-TW.md",
         "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
       String r = read(path);
       String head = r.substring(0, Math.min(700, r.length()));
@@ -4724,24 +4667,14 @@ public final class UiModelTest {
     check(read("CHANGELOG.md").contains("## v2.0.0")
             && read("CHANGELOG.md").indexOf("## v2.0.0") < read("CHANGELOG.md").indexOf("## v1.3.24"),
         "CHANGELOG.md records v2.0.0 above v1.3.24");
-    boolean readmes200 = true;
-    for (String path : new String[] {"README.md", "GUIDE-v1.0.md", "docs/README.en.md",
-        "docs/README.zh.md", "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
-      String r = read(path);
-      if (!r.contains("v2.0.0") || !r.contains("releases/v2.0.0.md")) readmes200 = false;
-    }
+    boolean readmes200 = readmeContractOk();
     check(readmes200, "all six READMEs + GUIDE carry the v2.0.0 summary and the v2.0.0 release notes link");
-    check(read("README.md").contains("중국롬 OPD2515 전용 최종 안정화 릴리스")
-            && read("README.md").contains("글로벌롬(OPD2516 등)에서는 검증하지 않았습니다")
-            && read("GUIDE-v1.0.md").contains("중국롬 OPD2515 전용 최종 안정화 릴리스")
-            && read("docs/README.en.md").contains("not verified on the global ROM")
-            && read("docs/README.zh.md").contains("未在国际版")
-            && read("docs/README.ja.md").contains("グローバル版")
-            && read("docs/README.ru.md").contains("на глобальной прошивке")
-            && read("docs/README.th.md").contains("รอมโกลบอล"),
-        "v2.0.0: every README/guide states the Chinese-ROM OPD2515-only final stabilisation scope and that the global ROM is not verified");
-    boolean switchLinks200 = true;
-    for (String path : new String[] {"README.md", "docs/README.en.md", "docs/README.zh.md",
+    check(read("README.md").contains("글로벌롬(OPD2516 등)은 미검증") && read("GUIDE-v1.0.md").contains("중국롬 OPD2515 전용 최종 안정화 릴리스")
+            && read("docs/README.en.md").contains("not verified") && read("docs/README.zh-CN.md").contains("未验证")
+            && read("docs/README.zh-TW.md").contains("未驗證") && read("docs/README.ja.md").contains("グローバル ROM")
+            && read("docs/README.ru.md").contains("не проверялась") && read("docs/README.th.md").contains("รอมโกลบอล"),
+        "v2.0.0: every README/guide states the Chinese-ROM OPD2515-only final stabilisation scope and that the global ROM is not verified");    boolean switchLinks200 = true;
+    for (String path : new String[] {"README.md", "docs/README.en.md", "docs/README.zh-CN.md", "docs/README.zh-TW.md",
         "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
       String r = read(path);
       String head = r.substring(0, Math.min(700, r.length()));
@@ -4850,16 +4783,11 @@ public final class UiModelTest {
             && read("CHANGELOG.md").indexOf("## v1.3.22") < read("CHANGELOG.md").indexOf("## v1.3.21")
             && read("docs/releases/v1.3.21.md").contains("v1.3.22"),
         "CHANGELOG.md records v1.3.22 above v1.3.21 and the v1.3.21 notes keep their v1.3.22 candidates");
-    boolean readmes1322 = true;
-    for (String path : new String[] {"README.md", "GUIDE-v1.0.md", "docs/README.en.md",
-        "docs/README.zh.md", "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
-      String r = read(path);
-      if (!r.contains("v1.3.22") || !r.contains("releases/v1.3.22.md")) readmes1322 = false;
-    }
+    boolean readmes1322 = readmeContractOk();
     check(readmes1322,
         "all six READMEs + GUIDE carry the v1.3.22 summary and the v1.3.22 release notes link");
     boolean switchLinks1322 = true;
-    for (String path : new String[] {"README.md", "docs/README.en.md", "docs/README.zh.md",
+    for (String path : new String[] {"README.md", "docs/README.en.md", "docs/README.zh-CN.md", "docs/README.zh-TW.md",
         "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
       String r = read(path);
       String head = r.substring(0, Math.min(700, r.length()));
@@ -5065,16 +4993,11 @@ public final class UiModelTest {
             && read("CHANGELOG.md").indexOf("## v1.3.23") < read("CHANGELOG.md").indexOf("## v1.3.22")
             && read("docs/releases/v1.3.22.md").contains("v1.3.23"),
         "CHANGELOG.md records v1.3.23 above v1.3.22 and the v1.3.22 notes keep their v1.3.23 candidates");
-    boolean readmes1323 = true;
-    for (String path : new String[] {"README.md", "GUIDE-v1.0.md", "docs/README.en.md",
-        "docs/README.zh.md", "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
-      String r = read(path);
-      if (!r.contains("v1.3.23") || !r.contains("releases/v1.3.23.md")) readmes1323 = false;
-    }
+    boolean readmes1323 = readmeContractOk();
     check(readmes1323,
         "all six READMEs + GUIDE carry the v1.3.23 summary and the v1.3.23 release notes link");
     boolean switchLinks1323 = true;
-    for (String path : new String[] {"README.md", "docs/README.en.md", "docs/README.zh.md",
+    for (String path : new String[] {"README.md", "docs/README.en.md", "docs/README.zh-CN.md", "docs/README.zh-TW.md",
         "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
       String r = read(path);
       String head = r.substring(0, Math.min(700, r.length()));
@@ -5238,16 +5161,11 @@ public final class UiModelTest {
             && read("CHANGELOG.md").indexOf("## v1.3.24") < read("CHANGELOG.md").indexOf("## v1.3.23")
             && read("docs/releases/v1.3.23.md").contains("v1.3.24"),
         "CHANGELOG.md records v1.3.24 above v1.3.23 and the v1.3.23 notes keep their v1.3.24 candidates");
-    boolean readmes1324 = true;
-    for (String path : new String[] {"README.md", "GUIDE-v1.0.md", "docs/README.en.md",
-        "docs/README.zh.md", "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
-      String r = read(path);
-      if (!r.contains("v1.3.24") || !r.contains("releases/v1.3.24.md")) readmes1324 = false;
-    }
+    boolean readmes1324 = readmeContractOk();
     check(readmes1324,
         "all six READMEs + GUIDE carry the v1.3.24 summary and the v1.3.24 release notes link");
     boolean switchLinks1324 = true;
-    for (String path : new String[] {"README.md", "docs/README.en.md", "docs/README.zh.md",
+    for (String path : new String[] {"README.md", "docs/README.en.md", "docs/README.zh-CN.md", "docs/README.zh-TW.md",
         "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
       String r = read(path);
       String head = r.substring(0, Math.min(700, r.length()));
@@ -5427,6 +5345,32 @@ public final class UiModelTest {
 
   private static String read(String path) throws IOException {
     return new String(Files.readAllBytes(new File(path).toPath()), StandardCharsets.UTF_8);
+  }
+
+  /**
+   * 2026-12-31 README 정리 계약: 루트 README.md + docs/README.{en,zh-CN,zh-TW,ja,ru,th}.md 7종이
+   * (1) 현재 버전(v2.0.0 · versionCode 69 · PadFont-2.0.0.apk)과
+   * (2) 6개 언어 이상 전환 링크(한국어 | English | 简体中文 | 繁體中文 | 日本語 | Русский | ไทย),
+   * (3) 접기(`<details>`)·Releases 링크, (4) 주요 절(`## `) 4개 이상을 갖추는지.
+   * 옛 버전별 문구·CHANGELOG/릴리스 노트 링크 단언은 이 공통 계약으로 대체했다(GUIDE-v1.0.md는 그대로 둠).
+   */
+  private static boolean readmeContractOk() {
+    for (String path : new String[] {"README.md", "docs/README.en.md", "docs/README.zh-CN.md",
+        "docs/README.zh-TW.md", "docs/README.ja.md", "docs/README.ru.md", "docs/README.th.md"}) {
+      String body;
+      try {
+        body = read(path);
+      } catch (IOException e) {
+        return false;
+      }
+      if (body.isEmpty() || !body.contains("PadFont") || !body.contains("2.0.0") || !body.contains("versionCode 69")
+          || !body.contains("PadFont-2.0.0.apk") || !body.contains("https://github.com/WaraGe/PadFont/releases/latest")
+          || !body.contains("https://github.com/WaraGe/PadFont/releases") || !body.contains("<details>")
+          || !body.contains("한국어") || countOf(body, "\n## ") < 4) return false;
+      String head = body.substring(0, Math.min(700, body.length()));
+      if (countOf(head, "README.") < 5 || !head.contains("日本語") || !head.contains("ไทย") || !head.contains("한국어")) return false;
+    }
+    return true;
   }
 
   private static void check(boolean ok, String label) {

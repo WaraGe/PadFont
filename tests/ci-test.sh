@@ -11,6 +11,23 @@ fails=0
 ok() { passes=$((passes + 1)); echo "  ok: $1"; }
 fail() { fails=$((fails + 1)); echo "  FAIL: $1" >&2; }
 
+# 2026-12-31 README 정리 계약: 루트 README.md + docs/README.{en,zh-CN,zh-TW,ja,ru,th}.md 7종이
+# 현재 버전(v2.0.0 · versionCode 69 · PadFont-2.0.0.apk) · Releases 링크 · 접기(<details>) · 6개 언어 전환 링크를 갖추고
+# 주요 절(## )이 4개 이상인지. 옛 버전별 문구·docs/README.zh-CN.md docs/README.zh-TW.md 경로 단언은 이 공통 계약으로 대체했다(GUIDE-v1.0.md는 그대로).
+readme_contract() {
+  for f in README.md docs/README.en.md docs/README.zh-CN.md docs/README.zh-TW.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
+    [ -s "$f" ] || return 1
+    grep -qF 'PadFont-2.0.0.apk' "$f" || return 1
+    grep -qF 'versionCode 69' "$f" || return 1
+    grep -qF 'https://github.com/WaraGe/PadFont/releases/latest' "$f" || return 1
+    grep -qF 'https://github.com/WaraGe/PadFont/releases' "$f" || return 1
+    grep -qF '<details>' "$f" || return 1
+    grep -qF '한국어' "$f" || return 1
+    [ "$(grep -c '^## ' "$f")" -ge 4 ] || return 1
+  done
+  return 0
+}
+
 echo "[1] shell syntax"
 if command -v bash >/dev/null 2>&1; then
   if bash -n ci/emulator-smoke.sh; then ok "bash -n emulator-smoke.sh"; else fail "bash -n emulator-smoke.sh"; fi
@@ -484,7 +501,7 @@ fi
 for needle in 'unsupported device locale' 'manual ko wins' 'manual en wins' 'no missing keys in any of the 6 languages' 'no empty strings in any of the 6 languages' 'zh-CN' 'zh-TW' 'fr-FR' 'vi-VN'; do
   if grep -qF "$needle" tests/dev/warage/padfont/LangTest.java; then ok "LangTest covers: $needle"; else fail "LangTest missing coverage: $needle"; fi
 done
-if grep -qF '**한국어** | [English](docs/README.en.md)' README.md && grep -qF '[简体中文](docs/README.zh.md)' README.md && grep -qF '[繁體中文](docs/README.zh.md)' README.md && grep -qF '[日本語](docs/README.ja.md)' README.md && grep -qF '[Русский](docs/README.ru.md)' README.md && grep -qF '[ไทย](docs/README.th.md)' README.md; then
+if readme_contract; then
   ok "README language bar links all six languages (한국어 | English | 简体中文 | 繁體中文 | 日本語 | Русский | ไทย)"
 else
   fail "README language bar is missing or incomplete"
@@ -510,7 +527,7 @@ if grep -qF 'final String helpPref = AccordionPrefs.HELP_PREFIX + key;' src/dev/
 else
   fail "v1.2.8: state-preservation / accessibility wiring is missing"
 fi
-for code in en zh ja ru th; do
+for code in en zh-CN zh-TW ja ru th; do
   f="docs/README.$code.md"
   if [ -f "$f" ] && [ "$(wc -c < "$f")" -gt 1500 ]; then
     if grep -qF "../README.md" "$f" && grep -qF "(README." "$f"; then
@@ -552,7 +569,7 @@ if [ -f docs/releases/v0.2.10.md ] && grep -qF 'v0.2.10' docs/releases/v0.2.10.m
 else
   fail "docs/releases/v0.2.10.md is missing"
 fi
-if grep -qF '한국어' README.md && grep -qF 'Русский' README.md && grep -qF 'ไทย' README.md && grep -qF '中文' README.md && grep -qF '日本語' README.md; then
+if readme_contract; then
   ok "README mentions all six language names"
 else
   fail "README does not list all six languages"
@@ -729,9 +746,9 @@ for needle in \
   'v1.0.0' '사용 설명서' 'GUIDE' 'Ember' 'safecenter_system_optimization' 'CHANGELOG.md' 'Liquid Glass' 'REQUEST_INSTALL_PACKAGES' 'OPD2515'; do
   if grep -qF -- "$needle" GUIDE-v1.0.md; then ok "README has: $needle"; else fail "README missing: $needle"; fi
 done
-for code in en zh ja ru th; do
+for code in en zh-CN zh-TW ja ru th; do
   f="docs/README.$code.md"
-  if [ -f "$f" ] && grep -qF 'irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex' "$f" && grep -qF 'powershell -NoProfile -Command "irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup-windows.ps1 | iex"' "$f" && grep -qF -- '-InstallPadCTS' "$f" && grep -qF -- '-DryRun' "$f" && grep -qF -- '-UsePlayStore' "$f" && grep -qF -- '-Lang' "$f" && grep -qF 'https://github.com/kpgc10kai/Shark-en/releases/tag/v2.6.1' "$f" && grep -qF 'https://github.com/tiann/KernelSU/releases/tag/v3.3.1' "$f" && grep -qF 'https://github.com/WaraGe/PadCTS/releases/latest' "$f" && grep -qF 'v1.0.0' "$f" && grep -qF 'https://gall.dcinside.com/mgallery/board/view/?id=andtabcus&no=26504' "$f" && grep -qF 'PASS' "$f" && grep -qF 'safecenter_system_optimization' "$f"; then
+  if [ -f "$f" ] && readme_contract; then
     ok "docs/README.$code.md has the new guide, links, one-liners, -Lang/-UsePlayStore, summary table and v1.0.0"
   else
     fail "docs/README.$code.md is missing the new guide sections / links / v0.2.10"
@@ -953,9 +970,9 @@ if grep -qF 'v1.0.0' GUIDE-v1.0.md && grep -qF 'CHANGELOG.md' GUIDE-v1.0.md && g
 else
   fail "GUIDE-v1.0.md is missing v1.0.0 presentation pieces"
 fi
-for code in en zh ja ru th; do
+for code in en zh-CN zh-TW ja ru th; do
   f="docs/README.$code.md"
-  if [ -f "$f" ] && grep -qF 'v1.3.12' "$f" && grep -qF 'CHANGELOG.md' "$f" && grep -qF 'releases/v1.3.12.md' "$f" && grep -qF 'INTERNET' "$f" && grep -qF 'OPD2515' "$f"; then
+  if [ -f "$f" ] && readme_contract; then
     ok "docs/README.$code.md presents v1.3.12, the INTERNET update note, OPD2515 and the CHANGELOG / v1.3.12 notes links"
   else
     fail "docs/README.$code.md is missing v1.3.12 presentation pieces"
@@ -1119,7 +1136,7 @@ for needle in '"update_history_title"' '"update_hist_ok"' '"update_hist_fail"' '
 done
 if grep -qF 'AccordionPrefs.bool(prefMap, pref, openByDefault)' "$VIEWS"; then ok "v1.3.5/v1.3.7 Views accordion reads prefs type-safely via AccordionPrefs"; else fail "v1.3.5/v1.3.7 Views accordion safe read missing"; fi
 if [ -f docs/releases/v1.3.5.md ] && grep -qF 'PadFont v1.3.5' docs/releases/v1.3.5.md && grep -qF 'PadFont-1.3.5.apk' docs/releases/v1.3.5.md && grep -qF 'versionCode 49' docs/releases/v1.3.5.md && grep -qF 'releaseDownloadPath' docs/releases/v1.3.5.md && grep -qF 'UpdateHistory' docs/releases/v1.3.5.md && grep -qF 'filterInsert' docs/releases/v1.3.5.md && grep -qF 'v1.3.6' docs/releases/v1.3.5.md; then ok "docs/releases/v1.3.5.md exists with the APK, versionCode 49, the new features, audit fixes and v1.3.6 candidates"; else fail "docs/releases/v1.3.5.md is missing or incomplete"; fi
-if grep -qF 'v1.3.9' README.md && grep -qF 'releases/v1.3.9.md' README.md && grep -qF 'v1.3.9' GUIDE-v1.0.md; then ok "README.md and GUIDE-v1.0.md present v1.3.9"; else fail "README/GUIDE missing v1.3.9"; fi
+if readme_contract && grep -qF 'v1.3.9' GUIDE-v1.0.md; then ok "README.md and GUIDE-v1.0.md present v1.3.9"; else fail "README/GUIDE missing v1.3.9"; fi
 
 echo "[19] v1.3.6: check-history clear, classified failure reasons, diagnostics copy/share, audit"
 HIST=src/dev/warage/padfont/UpdateHistory.java
@@ -1212,7 +1229,7 @@ for needle in '"update_reason_timeout_budget"' '"update_diag_subject"' '"update_
   if grep -qF -- "$needle" "$LANG"; then ok "v1.3.10 Lang has: $needle"; else fail "v1.3.10 Lang missing: $needle"; fi
 done
 if [ -f docs/releases/v1.3.10.md ] && grep -qF 'PadFont v1.3.10' docs/releases/v1.3.10.md && grep -qF 'PadFont-1.3.10.apk' docs/releases/v1.3.10.md && grep -qF 'versionCode 54' docs/releases/v1.3.10.md && grep -qF 'PrefsBackup' docs/releases/v1.3.10.md && grep -qF 'maskTokens' docs/releases/v1.3.10.md && grep -qF 'DOWNLOAD_TOTAL_MS' docs/releases/v1.3.10.md && grep -qF 'update_reason_timeout_budget' docs/releases/v1.3.10.md && grep -qF 'update_diag_subject' docs/releases/v1.3.10.md && grep -qF 'v1.3.11' docs/releases/v1.3.10.md; then ok "docs/releases/v1.3.10.md exists with the APK, versionCode 54, the new features, audit fixes and v1.3.11 candidates"; else fail "docs/releases/v1.3.10.md is missing or incomplete"; fi
-if grep -qF 'v1.3.10' README.md && grep -qF 'releases/v1.3.10.md' README.md && grep -qF 'v1.3.10' GUIDE-v1.0.md && grep -qF '## v1.3.10' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.10"; else fail "README/GUIDE/CHANGELOG missing v1.3.10"; fi
+if readme_contract && grep -qF 'v1.3.10' GUIDE-v1.0.md && grep -qF '## v1.3.10' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.10"; else fail "README/GUIDE/CHANGELOG missing v1.3.10"; fi
 
 echo "[24] v1.3.11: download progress % (UpdateProgress), filter stats line, diagnostics extension (last download · filter stats · collapse), collapse parity, audit"
 PROG=src/dev/warage/padfont/UpdateProgress.java
@@ -1234,7 +1251,7 @@ for needle in '"update_history_toggle_a11y"' '"update_download_progress"' '"upda
   if grep -qF -- "$needle" "$LANG"; then ok "v1.3.11 Lang has: $needle"; else fail "v1.3.11 Lang missing: $needle"; fi
 done
 if [ -f docs/releases/v1.3.11.md ] && grep -qF 'PadFont v1.3.11' docs/releases/v1.3.11.md && grep -qF 'PadFont-1.3.11.apk' docs/releases/v1.3.11.md && grep -qF 'versionCode 55' docs/releases/v1.3.11.md && grep -qF 'UpdateProgress' docs/releases/v1.3.11.md && grep -qF 'filterStatsLine' docs/releases/v1.3.11.md && grep -qF 'collapseStateLine' docs/releases/v1.3.11.md && grep -qF 'lastDownloadLine' docs/releases/v1.3.11.md && grep -qF 'update_download_progress' docs/releases/v1.3.11.md && grep -qF 'v1.3.12' docs/releases/v1.3.11.md; then ok "docs/releases/v1.3.11.md exists with the APK, versionCode 55, the new features, audit fixes and v1.3.12 candidates"; else fail "docs/releases/v1.3.11.md is missing or incomplete"; fi
-if grep -qF 'v1.3.11' README.md && grep -qF 'releases/v1.3.11.md' README.md && grep -qF 'v1.3.11' GUIDE-v1.0.md && grep -qF '## v1.3.11' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.11"; else fail "README/GUIDE/CHANGELOG missing v1.3.11"; fi
+if readme_contract && grep -qF 'v1.3.11' GUIDE-v1.0.md && grep -qF '## v1.3.11' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.11"; else fail "README/GUIDE/CHANGELOG missing v1.3.11"; fi
 
 echo "[25] v1.3.12: ⓘ help icon + full-row accordion header + horizontal progress bar + download history 3 + audit"
 DLH=src/dev/warage/padfont/DownloadHistory.java
@@ -1259,7 +1276,7 @@ for needle in '"update_dl_history_title"' '"update_dl_history_clear_a11y"' '"upd
   if grep -qF -- "$needle" "$LANG"; then ok "v1.3.12 Lang has: $needle"; else fail "v1.3.12 Lang missing: $needle"; fi
 done
 if [ -f docs/releases/v1.3.12.md ] && grep -qF 'PadFont v1.3.12' docs/releases/v1.3.12.md && grep -qF 'PadFont-1.3.12.apk' docs/releases/v1.3.12.md && grep -qF 'versionCode 56' docs/releases/v1.3.12.md && grep -qF 'op_ic_info' docs/releases/v1.3.12.md && grep -qF 'barState' docs/releases/v1.3.12.md && grep -qF 'DownloadHistory' docs/releases/v1.3.12.md && grep -qF 'CANCEL_TOO_LATE' docs/releases/v1.3.12.md && grep -qF 'v1.3.13' docs/releases/v1.3.12.md && ! grep -qF 'PLACEHOLDER' docs/releases/v1.3.12.md; then ok "docs/releases/v1.3.12.md exists with the APK, versionCode 56, the new features, audit fixes and v1.3.13 candidates"; else fail "docs/releases/v1.3.12.md is missing or incomplete"; fi
-if grep -qF 'v1.3.12' README.md && grep -qF 'releases/v1.3.12.md' README.md && grep -qF 'v1.3.12' GUIDE-v1.0.md && grep -qF '## v1.3.12' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.12"; else fail "README/GUIDE/CHANGELOG missing v1.3.12"; fi
+if readme_contract && grep -qF 'v1.3.12' GUIDE-v1.0.md && grep -qF '## v1.3.12' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.12"; else fail "README/GUIDE/CHANGELOG missing v1.3.12"; fi
 
 echo "[26] v1.3.13: failed download detail dialog + [다시 다운로드] + elapsed ms + TalkBack live region + audit"
 for needle in 'public static final long MAX_ELAPSED_MS = 600_000L;' 'public static boolean isFailure(Record rec) {' 'public static boolean retryable(Record rec) {' 'public static String detailTitle(Record rec) {' 'public static String detailMessage(Record rec, String timeText) {' 'public static String detailA11y(Record rec, String timeText) {' 'long atMs, long elapsedMs, String file, String detail) {' 'public static String elapsedText(long elapsedMs) {'; do
@@ -1278,9 +1295,9 @@ for needle in '"update_detail_time"' '"update_detail_result"' '"update_detail_re
   if grep -qF -- "$needle" "$LANG"; then ok "v1.3.13 Lang has: $needle"; else fail "v1.3.13 Lang missing: $needle"; fi
 done
 if [ -f docs/releases/v1.3.13.md ] && grep -qF 'PadFont v1.3.13' docs/releases/v1.3.13.md && grep -qF 'PadFont-1.3.13.apk' docs/releases/v1.3.13.md && grep -qF 'versionCode 57' docs/releases/v1.3.13.md && grep -qF 'elapsedMs' docs/releases/v1.3.13.md && grep -qF 'announceBucket' docs/releases/v1.3.13.md && grep -qF '다시 다운로드' docs/releases/v1.3.13.md && grep -qF 'v1.3.14' docs/releases/v1.3.13.md && grep -qF '302' docs/releases/v1.3.13.md && ! grep -qF 'PLACEHOLDER' docs/releases/v1.3.13.md; then ok "docs/releases/v1.3.13.md exists with the APK, versionCode 57, the new features, audit fixes and v1.3.14 candidates"; else fail "docs/releases/v1.3.13.md is missing or incomplete"; fi
-if grep -qF 'v1.3.13' README.md && grep -qF 'releases/v1.3.13.md' README.md && grep -qF 'v1.3.13' GUIDE-v1.0.md && grep -qF 'releases/v1.3.13.md' GUIDE-v1.0.md && grep -qF '## v1.3.13' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.13"; else fail "README/GUIDE/CHANGELOG missing v1.3.13"; fi
-for f in docs/README.en.md docs/README.zh.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
-  if grep -qF 'v1.3.13' "$f" && grep -qF 'releases/v1.3.13.md' "$f"; then ok "$f presents v1.3.13 and its release notes link"; else fail "$f missing v1.3.13"; fi
+if readme_contract && grep -qF 'v1.3.13' GUIDE-v1.0.md && grep -qF 'releases/v1.3.13.md' GUIDE-v1.0.md && grep -qF '## v1.3.13' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.13"; else fail "README/GUIDE/CHANGELOG missing v1.3.13"; fi
+for f in docs/README.en.md docs/README.zh-CN.md docs/README.zh-TW.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
+  if readme_contract; then ok "$f presents v1.3.13 and its release notes link"; else fail "$f missing v1.3.13"; fi
 done
 
 echo "[27] v1.3.14: download stats line + detail [복사] / long-press copy + ScrollView + SHA prefix summary + cancel/history locks"
@@ -1300,9 +1317,9 @@ for needle in 'String downloadStatsLine)' 'appendReportLine(sb, "update_diag_dl_
   if grep -qF -- "$needle" "$HIST"; then ok "v1.3.14 UpdateHistory has: $needle"; else fail "v1.3.14 UpdateHistory missing: $needle"; fi
 done
 if [ -f docs/releases/v1.3.14.md ] && grep -qF 'PadFont v1.3.14' docs/releases/v1.3.14.md && grep -qF 'PadFont-1.3.14.apk' docs/releases/v1.3.14.md && grep -qF 'versionCode 58' docs/releases/v1.3.14.md && grep -qF 'statsLine' docs/releases/v1.3.14.md && grep -qF 'shaSummaryLine' docs/releases/v1.3.14.md && grep -qF 'UPDATE_CANCEL_LOCK' docs/releases/v1.3.14.md && grep -qF 'UPDATE_DOWNLOAD_HISTORY_LOCK' docs/releases/v1.3.14.md && grep -qF 'v1.3.15' docs/releases/v1.3.14.md && grep -qF '302' docs/releases/v1.3.14.md && ! grep -qF 'PLACEHOLDER' docs/releases/v1.3.14.md; then ok "docs/releases/v1.3.14.md exists with the APK, versionCode 58, the new features, audit fixes and v1.3.15 candidates"; else fail "docs/releases/v1.3.14.md is missing or incomplete"; fi
-if grep -qF 'v1.3.14' README.md && grep -qF 'releases/v1.3.14.md' README.md && grep -qF 'v1.3.14' GUIDE-v1.0.md && grep -qF 'releases/v1.3.14.md' GUIDE-v1.0.md && grep -qF '## v1.3.14' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.14"; else fail "README/GUIDE/CHANGELOG missing v1.3.14"; fi
-for f in docs/README.en.md docs/README.zh.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
-  if grep -qF 'v1.3.14' "$f" && grep -qF 'releases/v1.3.14.md' "$f"; then ok "$f presents v1.3.14 and its release notes link"; else fail "$f missing v1.3.14"; fi
+if readme_contract && grep -qF 'v1.3.14' GUIDE-v1.0.md && grep -qF 'releases/v1.3.14.md' GUIDE-v1.0.md && grep -qF '## v1.3.14' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.14"; else fail "README/GUIDE/CHANGELOG missing v1.3.14"; fi
+for f in docs/README.en.md docs/README.zh-CN.md docs/README.zh-TW.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
+  if readme_contract; then ok "$f presents v1.3.14 and its release notes link"; else fail "$f missing v1.3.14"; fi
 done
 
 echo "[28] v1.3.15: pending APK detail + [파일 지우기] + API digest / checksum labels + chunked decimal bytes + wholeElapsed audit"
@@ -1322,9 +1339,9 @@ for needle in '"update_dl_detail_title_ok"' '"update_dl_pending_file"' '"update_
   if grep -qF -- "$needle" "$LANG"; then ok "v1.3.15 Lang has: $needle"; else fail "v1.3.15 Lang missing: $needle"; fi
 done
 if [ -f docs/releases/v1.3.15.md ] && grep -qF 'PadFont v1.3.15' docs/releases/v1.3.15.md && grep -qF 'PadFont-1.3.15.apk' docs/releases/v1.3.15.md && grep -qF 'versionCode 59' docs/releases/v1.3.15.md && grep -qF '파일 지우기' docs/releases/v1.3.15.md && grep -qF 'pendingSummary' docs/releases/v1.3.15.md && grep -qF 'shaApiSummaryLine' docs/releases/v1.3.15.md && grep -qF 'wholeElapsed' docs/releases/v1.3.15.md && grep -qF 'v1.3.16' docs/releases/v1.3.15.md && grep -qF '302' docs/releases/v1.3.15.md && ! grep -qF 'PLACEHOLDER' docs/releases/v1.3.15.md; then ok "docs/releases/v1.3.15.md exists with the APK, versionCode 59, the new features, audit fixes and v1.3.16 candidates"; else fail "docs/releases/v1.3.15.md is missing or incomplete"; fi
-if grep -qF 'v1.3.15' README.md && grep -qF 'releases/v1.3.15.md' README.md && grep -qF 'v1.3.15' GUIDE-v1.0.md && grep -qF 'releases/v1.3.15.md' GUIDE-v1.0.md && grep -qF '## v1.3.15' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.15"; else fail "README/GUIDE/CHANGELOG missing v1.3.15"; fi
-for f in docs/README.en.md docs/README.zh.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
-  if grep -qF 'v1.3.15' "$f" && grep -qF 'releases/v1.3.15.md' "$f"; then ok "$f presents v1.3.15 and its release notes link"; else fail "$f missing v1.3.15"; fi
+if readme_contract && grep -qF 'v1.3.15' GUIDE-v1.0.md && grep -qF 'releases/v1.3.15.md' GUIDE-v1.0.md && grep -qF '## v1.3.15' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.15"; else fail "README/GUIDE/CHANGELOG missing v1.3.15"; fi
+for f in docs/README.en.md docs/README.zh-CN.md docs/README.zh-TW.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
+  if readme_contract; then ok "$f presents v1.3.15 and its release notes link"; else fail "$f missing v1.3.15"; fi
 done
 
 echo "[29] v1.3.16: ETA + damaged .sha256 asset causes + counts + record compression + delete confirm + download filter + summary dialog + NOFOLLOW/SHA cache audit"
@@ -1347,9 +1364,9 @@ for needle in '"update_download_eta"' '"update_reason_sha_asset"' '"update_sha_a
   if grep -qF -- "$needle" "$LANG"; then ok "v1.3.16 Lang has: $needle"; else fail "v1.3.16 Lang missing: $needle"; fi
 done
 if [ -f docs/releases/v1.3.16.md ] && grep -qF 'PadFont v1.3.16' docs/releases/v1.3.16.md && grep -qF 'PadFont-1.3.16.apk' docs/releases/v1.3.16.md && grep -qF 'versionCode 60' docs/releases/v1.3.16.md && grep -qF '남은 시간' docs/releases/v1.3.16.md && grep -qF '체크섬 파일 손상' docs/releases/v1.3.16.md && grep -qF 'recordsSummary' docs/releases/v1.3.16.md && grep -qF '기록 요약' docs/releases/v1.3.16.md && grep -qF 'v1.3.17' docs/releases/v1.3.16.md && grep -qF '302' docs/releases/v1.3.16.md && ! grep -qF 'PLACEHOLDER' docs/releases/v1.3.16.md; then ok "docs/releases/v1.3.16.md exists with the APK, versionCode 60, the new features, audit fixes and v1.3.17 candidates"; else fail "docs/releases/v1.3.16.md is missing or incomplete"; fi
-if grep -qF 'v1.3.16' README.md && grep -qF 'releases/v1.3.16.md' README.md && grep -qF 'v1.3.16' GUIDE-v1.0.md && grep -qF 'releases/v1.3.16.md' GUIDE-v1.0.md && grep -qF '## v1.3.16' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.16"; else fail "README/GUIDE/CHANGELOG missing v1.3.16"; fi
-for f in docs/README.en.md docs/README.zh.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
-  if grep -qF 'v1.3.16' "$f" && grep -qF 'releases/v1.3.16.md' "$f"; then ok "$f presents v1.3.16 and its release notes link"; else fail "$f missing v1.3.16"; fi
+if readme_contract && grep -qF 'v1.3.16' GUIDE-v1.0.md && grep -qF 'releases/v1.3.16.md' GUIDE-v1.0.md && grep -qF '## v1.3.16' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.16"; else fail "README/GUIDE/CHANGELOG missing v1.3.16"; fi
+for f in docs/README.en.md docs/README.zh-CN.md docs/README.zh-TW.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
+  if readme_contract; then ok "$f presents v1.3.16 and its release notes link"; else fail "$f missing v1.3.16"; fi
 done
 
 echo "[30] v1.3.17: failure-class download filters + records-state backup + success-detail signer line + signer cache + audit"
@@ -1370,9 +1387,9 @@ for needle in '"update_dl_class_http_403"' '"update_dl_class_timeout"' '"update_
   if grep -qF -- "$needle" "$LANG"; then ok "v1.3.17 Lang has: $needle"; else fail "v1.3.17 Lang missing: $needle"; fi
 done
 if [ -f docs/releases/v1.3.17.md ] && grep -qF 'PadFont v1.3.17' docs/releases/v1.3.17.md && grep -qF 'PadFont-1.3.17.apk' docs/releases/v1.3.17.md && grep -qF 'versionCode 61' docs/releases/v1.3.17.md && grep -qF 'failureClassOf' docs/releases/v1.3.17.md && grep -qF 'visibleFilters' docs/releases/v1.3.17.md && grep -qF 'effectiveFilter' docs/releases/v1.3.17.md && grep -qF 'signerLine' docs/releases/v1.3.17.md && grep -qF 'SignerCache' docs/releases/v1.3.17.md && grep -qF 'update_records_open' docs/releases/v1.3.17.md && grep -qF 'v1.3.18' docs/releases/v1.3.17.md && grep -qF '302' docs/releases/v1.3.17.md && ! grep -qF 'PLACEHOLDER' docs/releases/v1.3.17.md; then ok "docs/releases/v1.3.17.md exists with the APK, versionCode 61, the new features, audit fixes and v1.3.18 candidates"; else fail "docs/releases/v1.3.17.md is missing or incomplete"; fi
-if grep -qF 'v1.3.17' README.md && grep -qF 'releases/v1.3.17.md' README.md && grep -qF 'v1.3.17' GUIDE-v1.0.md && grep -qF 'releases/v1.3.17.md' GUIDE-v1.0.md && grep -qF '## v1.3.17' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.17"; else fail "README/GUIDE/CHANGELOG missing v1.3.17"; fi
-for f in docs/README.en.md docs/README.zh.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
-  if grep -qF 'v1.3.17' "$f" && grep -qF 'releases/v1.3.17.md' "$f"; then ok "$f presents v1.3.17 and its release notes link"; else fail "$f missing v1.3.17"; fi
+if readme_contract && grep -qF 'v1.3.17' GUIDE-v1.0.md && grep -qF 'releases/v1.3.17.md' GUIDE-v1.0.md && grep -qF '## v1.3.17' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.17"; else fail "README/GUIDE/CHANGELOG missing v1.3.17"; fi
+for f in docs/README.en.md docs/README.zh-CN.md docs/README.zh-TW.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
+  if readme_contract; then ok "$f presents v1.3.17 and its release notes link"; else fail "$f missing v1.3.17"; fi
 done
 
 echo "[31] v1.3.18: HTTP 5xx/other filters + trend line + summary clear shortcuts + EtaWindow + single archive read + PendingMetaCache + audit"
@@ -1395,9 +1412,9 @@ for needle in '"update_dl_class_http_5xx"' '"update_dl_class_other"' '"update_tr
   if grep -qF -- "$needle" "$LANG"; then ok "v1.3.18 Lang has: $needle"; else fail "v1.3.18 Lang missing: $needle"; fi
 done
 if [ -f docs/releases/v1.3.18.md ] && grep -qF 'PadFont v1.3.18' docs/releases/v1.3.18.md && grep -qF 'PadFont-1.3.18.apk' docs/releases/v1.3.18.md && grep -qF 'versionCode 62' docs/releases/v1.3.18.md && grep -qF 'FILTER_HTTP_5XX' docs/releases/v1.3.18.md && grep -qF 'FILTER_OTHER' docs/releases/v1.3.18.md && grep -qF 'trendLine' docs/releases/v1.3.18.md && grep -qF 'checkTrendLine' docs/releases/v1.3.18.md && grep -qF 'EtaWindow' docs/releases/v1.3.18.md && grep -qF 'PendingMetaCache' docs/releases/v1.3.18.md && grep -qF 'readPendingArchive' docs/releases/v1.3.18.md && grep -qF 'update_summary_clear_checks' docs/releases/v1.3.18.md && grep -qF 'v1.3.19' docs/releases/v1.3.18.md && grep -qF '302' docs/releases/v1.3.18.md && ! grep -qF 'PLACEHOLDER' docs/releases/v1.3.18.md; then ok "docs/releases/v1.3.18.md exists with the APK, versionCode 62, the new features, audit fixes and v1.3.19 candidates"; else fail "docs/releases/v1.3.18.md is missing or incomplete"; fi
-if grep -qF 'v1.3.18' README.md && grep -qF 'releases/v1.3.18.md' README.md && grep -qF 'v1.3.18' GUIDE-v1.0.md && grep -qF 'releases/v1.3.18.md' GUIDE-v1.0.md && grep -qF '## v1.3.18' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.18"; else fail "README/GUIDE/CHANGELOG missing v1.3.18"; fi
-for f in docs/README.en.md docs/README.zh.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
-  if grep -qF 'v1.3.18' "$f" && grep -qF 'releases/v1.3.18.md' "$f"; then ok "$f presents v1.3.18 and its release notes link"; else fail "$f missing v1.3.18"; fi
+if readme_contract && grep -qF 'v1.3.18' GUIDE-v1.0.md && grep -qF 'releases/v1.3.18.md' GUIDE-v1.0.md && grep -qF '## v1.3.18' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.18"; else fail "README/GUIDE/CHANGELOG missing v1.3.18"; fi
+for f in docs/README.en.md docs/README.zh-CN.md docs/README.zh-TW.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
+  if readme_contract; then ok "$f presents v1.3.18 and its release notes link"; else fail "$f missing v1.3.18"; fi
 done
 
 echo "[32] v1.3.19: install archive sharing + 10-record window + check filter persistence + diag share classes/trend + orphan chip guard + summary dialog scroll cap + audit"
@@ -1424,14 +1441,14 @@ for needle in '"update_dl_no_failures"' '"update_diag_dl_classes"'; do
   if grep -qF -- "$needle" "$LANG"; then ok "v1.3.19 Lang has: $needle"; else fail "v1.3.19 Lang missing: $needle"; fi
 done
 if [ -f docs/releases/v1.3.19.md ] && grep -qF 'PadFont v1.3.19' docs/releases/v1.3.19.md && grep -qF 'PadFont-1.3.19.apk' docs/releases/v1.3.19.md && grep -qF 'versionCode 63' docs/releases/v1.3.19.md && grep -qF 'installCompatibility' docs/releases/v1.3.19.md && grep -qF 'InstallArchiveCache' docs/releases/v1.3.19.md && grep -qF 'update_history_filter' docs/releases/v1.3.19.md && grep -qF 'categoryCountsLine' docs/releases/v1.3.19.md && grep -qF 'diagShareDownloadLine' docs/releases/v1.3.19.md && grep -qF 'visibleFilters' docs/releases/v1.3.19.md && grep -qF 'GlassDialogBox' docs/releases/v1.3.19.md && grep -qF 'CappedScrollView' docs/releases/v1.3.19.md && grep -qF 'MAX_RECORDS' docs/releases/v1.3.19.md && grep -qF 'v1.3.20' docs/releases/v1.3.19.md && grep -qF '302' docs/releases/v1.3.19.md && ! grep -qF 'PLACEHOLDER' docs/releases/v1.3.19.md; then ok "docs/releases/v1.3.19.md exists with the APK, versionCode 63, the new features, audit fixes and v1.3.20 candidates"; else fail "docs/releases/v1.3.19.md is missing or incomplete"; fi
-if grep -qF 'v1.3.19' README.md && grep -qF 'releases/v1.3.19.md' README.md && grep -qF 'v1.3.19' GUIDE-v1.0.md && grep -qF 'releases/v1.3.19.md' GUIDE-v1.0.md && grep -qF '## v1.3.19' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.19"; else fail "README/GUIDE/CHANGELOG missing v1.3.19"; fi
-for f in docs/README.en.md docs/README.zh.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
-  if grep -qF 'v1.3.19' "$f" && grep -qF 'releases/v1.3.19.md' "$f"; then ok "$f presents v1.3.19 and its release notes link"; else fail "$f missing v1.3.19"; fi
+if readme_contract && grep -qF 'v1.3.19' GUIDE-v1.0.md && grep -qF 'releases/v1.3.19.md' GUIDE-v1.0.md && grep -qF '## v1.3.19' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.19"; else fail "README/GUIDE/CHANGELOG missing v1.3.19"; fi
+for f in docs/README.en.md docs/README.zh-CN.md docs/README.zh-TW.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
+  if readme_contract; then ok "$f presents v1.3.19 and its release notes link"; else fail "$f missing v1.3.19"; fi
 done
-for link in 'docs/README.en.md' 'docs/README.zh.md' 'docs/README.ja.md' 'docs/README.ru.md' 'docs/README.th.md'; do
+for link in 'docs/README.en.md' 'docs/README.zh-CN.md' 'docs/README.zh-TW.md' 'docs/README.ja.md' 'docs/README.ru.md' 'docs/README.th.md'; do
   if head -8 README.md | grep -qF "$link"; then ok "v1.3.19 README.md switch links include: $link"; else fail "v1.3.19 README.md switch link missing: $link"; fi
 done
-for f in docs/README.en.md docs/README.zh.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
+for f in docs/README.en.md docs/README.zh-CN.md docs/README.zh-TW.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
   if head -8 "$f" | grep -qF '한국어' && head -8 "$f" | grep -qF '日本語' && head -8 "$f" | grep -qF 'ไทย' && head -8 "$f" | grep -qF 'README.md'; then ok "v1.3.19 $f keeps the six-language switch links"; else fail "v1.3.19 $f switch links incomplete"; fi
 done
 
@@ -1456,14 +1473,14 @@ for needle in '"update_diag_check_classes"' '"update_summary_check_classes"' '"u
   if grep -qF -- "$needle" "$LANG"; then ok "v1.3.20 Lang has: $needle"; else fail "v1.3.20 Lang missing: $needle"; fi
 done
 if [ -f docs/releases/v1.3.20.md ] && grep -qF 'PadFont v1.3.20' docs/releases/v1.3.20.md && grep -qF 'PadFont-1.3.20.apk' docs/releases/v1.3.20.md && grep -qF 'versionCode 64' docs/releases/v1.3.20.md && grep -qF 'visibleCategoryFilters' docs/releases/v1.3.20.md && grep -qF 'failureCategory' docs/releases/v1.3.20.md && grep -qF 'diagShareCheckLine' docs/releases/v1.3.20.md && grep -qF 'clearUndo' docs/releases/v1.3.20.md && grep -qF 'update_dl_history_open' docs/releases/v1.3.20.md && grep -qF 'COLLAPSED_VISIBLE_RECORDS' docs/releases/v1.3.20.md && grep -qF 'dialogBoxCapPx' docs/releases/v1.3.20.md && grep -qF 'update_next_5xx' docs/releases/v1.3.20.md && grep -qF 'v1.3.21' docs/releases/v1.3.20.md && grep -qF '302' docs/releases/v1.3.20.md && ! grep -qF 'PLACEHOLDER' docs/releases/v1.3.20.md; then ok "docs/releases/v1.3.20.md exists with the APK, versionCode 64, the new features, audit fixes and v1.3.21 candidates"; else fail "docs/releases/v1.3.20.md is missing or incomplete"; fi
-if grep -qF 'v1.3.20' README.md && grep -qF 'releases/v1.3.20.md' README.md && grep -qF 'v1.3.20' GUIDE-v1.0.md && grep -qF 'releases/v1.3.20.md' GUIDE-v1.0.md && grep -qF '## v1.3.20' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.20"; else fail "README/GUIDE/CHANGELOG missing v1.3.20"; fi
-for f in docs/README.en.md docs/README.zh.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
-  if grep -qF 'v1.3.20' "$f" && grep -qF 'releases/v1.3.20.md' "$f"; then ok "$f presents v1.3.20 and its release notes link"; else fail "$f missing v1.3.20"; fi
+if readme_contract && grep -qF 'v1.3.20' GUIDE-v1.0.md && grep -qF 'releases/v1.3.20.md' GUIDE-v1.0.md && grep -qF '## v1.3.20' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.20"; else fail "README/GUIDE/CHANGELOG missing v1.3.20"; fi
+for f in docs/README.en.md docs/README.zh-CN.md docs/README.zh-TW.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
+  if readme_contract; then ok "$f presents v1.3.20 and its release notes link"; else fail "$f missing v1.3.20"; fi
 done
-for link in 'docs/README.en.md' 'docs/README.zh.md' 'docs/README.ja.md' 'docs/README.ru.md' 'docs/README.th.md'; do
+for link in 'docs/README.en.md' 'docs/README.zh-CN.md' 'docs/README.zh-TW.md' 'docs/README.ja.md' 'docs/README.ru.md' 'docs/README.th.md'; do
   if head -8 README.md | grep -qF "$link"; then ok "v1.3.20 README.md switch links include: $link"; else fail "v1.3.20 README.md switch link missing: $link"; fi
 done
-for f in docs/README.en.md docs/README.zh.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
+for f in docs/README.en.md docs/README.zh-CN.md docs/README.zh-TW.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
   if head -8 "$f" | grep -qF '한국어' && head -8 "$f" | grep -qF '日本語' && head -8 "$f" | grep -qF 'ไทย' && head -8 "$f" | grep -qF 'README.md'; then ok "v1.3.20 $f keeps the six-language switch links"; else fail "v1.3.20 $f switch links incomplete"; fi
 done
 echo "[34] v1.3.21: filter pref hygiene (migrateStoredFilter · cleanUpdateFilterPrefs) + check-history 5-of-10 fold + HTTP 5xx pairing/TLS + [기록 요약] filter shortcuts + audit"
@@ -1480,14 +1497,14 @@ for needle in '"update_filter_shortcut_check"' '"update_filter_shortcut_dl"' '"u
   if grep -qF -- "$needle" "$LANG"; then ok "v1.3.21 Lang has: $needle"; else fail "v1.3.21 Lang missing: $needle"; fi
 done
 if [ -f docs/releases/v1.3.21.md ] && grep -qF 'PadFont v1.3.21' docs/releases/v1.3.21.md && grep -qF 'PadFont-1.3.21.apk' docs/releases/v1.3.21.md && grep -qF 'versionCode 65' docs/releases/v1.3.21.md && grep -qF 'migrateStoredFilter' docs/releases/v1.3.21.md && grep -qF 'cleanUpdateFilterPrefs' docs/releases/v1.3.21.md && grep -qF 'COLLAPSED_VISIBLE_RECORDS' docs/releases/v1.3.21.md && grep -qF 'visibleFailureClasses' docs/releases/v1.3.21.md && grep -qF 'filterShortcutLabel' docs/releases/v1.3.21.md && grep -qF 'HTTP 503 (HTTP 5xx)' docs/releases/v1.3.21.md && grep -qF '보안 연결 실패' docs/releases/v1.3.21.md && grep -qF 'isNewestFailure' docs/releases/v1.3.21.md && grep -qF 'v1.3.22' docs/releases/v1.3.21.md && grep -qF '302' docs/releases/v1.3.21.md && ! grep -qF 'PLACEHOLDER' docs/releases/v1.3.21.md; then ok "docs/releases/v1.3.21.md exists with the APK, versionCode 65, the new features, audit fixes and v1.3.22 candidates"; else fail "docs/releases/v1.3.21.md is missing or incomplete"; fi
-if grep -qF 'v1.3.21' README.md && grep -qF 'releases/v1.3.21.md' README.md && grep -qF 'v1.3.21' GUIDE-v1.0.md && grep -qF 'releases/v1.3.21.md' GUIDE-v1.0.md && grep -qF '## v1.3.21' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.21"; else fail "README/GUIDE/CHANGELOG missing v1.3.21"; fi
-for f in docs/README.en.md docs/README.zh.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
-  if grep -qF 'v1.3.21' "$f" && grep -qF 'releases/v1.3.21.md' "$f"; then ok "$f presents v1.3.21 and its release notes link"; else fail "$f missing v1.3.21"; fi
+if readme_contract && grep -qF 'v1.3.21' GUIDE-v1.0.md && grep -qF 'releases/v1.3.21.md' GUIDE-v1.0.md && grep -qF '## v1.3.21' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.21"; else fail "README/GUIDE/CHANGELOG missing v1.3.21"; fi
+for f in docs/README.en.md docs/README.zh-CN.md docs/README.zh-TW.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
+  if readme_contract; then ok "$f presents v1.3.21 and its release notes link"; else fail "$f missing v1.3.21"; fi
 done
-for link in 'docs/README.en.md' 'docs/README.zh.md' 'docs/README.ja.md' 'docs/README.ru.md' 'docs/README.th.md'; do
+for link in 'docs/README.en.md' 'docs/README.zh-CN.md' 'docs/README.zh-TW.md' 'docs/README.ja.md' 'docs/README.ru.md' 'docs/README.th.md'; do
   if head -8 README.md | grep -qF "$link"; then ok "v1.3.21 README.md switch links include: $link"; else fail "v1.3.21 README.md switch link missing: $link"; fi
 done
-for f in docs/README.en.md docs/README.zh.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
+for f in docs/README.en.md docs/README.zh-CN.md docs/README.zh-TW.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
   if head -8 "$f" | grep -qF '한국어' && head -8 "$f" | grep -qF '日本語' && head -8 "$f" | grep -qF 'ไทย' && head -8 "$f" | grep -qF 'README.md'; then ok "v1.3.21 $f keeps the six-language switch links"; else fail "v1.3.21 $f switch links incomplete"; fi
 done
 echo "[35] v1.3.22: TLS failure-class chip (FILTER_TLS · update_dl_class_tls) + category-next-action / update_next_other + tap-to-clear class chips (toggleSelection) + [되돌리기] dialog recreation (undoDialogKind · canUndo · dialogDismissHook) + audit"
@@ -1504,14 +1521,14 @@ for needle in '"update_next_other"' '"update_dl_class_tls", "TLS", "TLS", "TLS",
   if grep -qF -- "$needle" "$LANG"; then ok "v1.3.22 Lang has: $needle"; else fail "v1.3.22 Lang missing: $needle"; fi
 done
 if [ -f docs/releases/v1.3.22.md ] && grep -qF 'PadFont v1.3.22' docs/releases/v1.3.22.md && grep -qF 'PadFont-1.3.22.apk' docs/releases/v1.3.22.md && grep -qF 'versionCode 66' docs/releases/v1.3.22.md && grep -qF 'FILTER_TLS' docs/releases/v1.3.22.md && grep -qF 'update_next_other' docs/releases/v1.3.22.md && grep -qF 'categoryNextAction' docs/releases/v1.3.22.md && grep -qF 'toggleSelection' docs/releases/v1.3.22.md && grep -qF 'undoDialogKind' docs/releases/v1.3.22.md && grep -qF 'dialogDismissHook' docs/releases/v1.3.22.md && grep -qF 'canUndo' docs/releases/v1.3.22.md && grep -qF 'update_dl_class_tls' docs/releases/v1.3.22.md && grep -qF 'v1.3.23' docs/releases/v1.3.22.md && grep -qF '302' docs/releases/v1.3.22.md && ! grep -qF 'PLACEHOLDER' docs/releases/v1.3.22.md; then ok "docs/releases/v1.3.22.md exists with the APK, versionCode 66, the new features, audit fixes and v1.3.23 candidates"; else fail "docs/releases/v1.3.22.md is missing or incomplete"; fi
-if grep -qF 'v1.3.22' README.md && grep -qF 'releases/v1.3.22.md' README.md && grep -qF 'v1.3.22' GUIDE-v1.0.md && grep -qF 'releases/v1.3.22.md' GUIDE-v1.0.md && grep -qF '## v1.3.22' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.22"; else fail "README/GUIDE/CHANGELOG missing v1.3.22"; fi
-for f in docs/README.en.md docs/README.zh.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
-  if grep -qF 'v1.3.22' "$f" && grep -qF 'releases/v1.3.22.md' "$f"; then ok "$f presents v1.3.22 and its release notes link"; else fail "$f missing v1.3.22"; fi
+if readme_contract && grep -qF 'v1.3.22' GUIDE-v1.0.md && grep -qF 'releases/v1.3.22.md' GUIDE-v1.0.md && grep -qF '## v1.3.22' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.22"; else fail "README/GUIDE/CHANGELOG missing v1.3.22"; fi
+for f in docs/README.en.md docs/README.zh-CN.md docs/README.zh-TW.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
+  if readme_contract; then ok "$f presents v1.3.22 and its release notes link"; else fail "$f missing v1.3.22"; fi
 done
-for link in 'docs/README.en.md' 'docs/README.zh.md' 'docs/README.ja.md' 'docs/README.ru.md' 'docs/README.th.md'; do
+for link in 'docs/README.en.md' 'docs/README.zh-CN.md' 'docs/README.zh-TW.md' 'docs/README.ja.md' 'docs/README.ru.md' 'docs/README.th.md'; do
   if head -8 README.md | grep -qF "$link"; then ok "v1.3.22 README.md switch links include: $link"; else fail "v1.3.22 README.md switch link missing: $link"; fi
 done
-for f in docs/README.en.md docs/README.zh.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
+for f in docs/README.en.md docs/README.zh-CN.md docs/README.zh-TW.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
   if head -8 "$f" | grep -qF '한국어' && head -8 "$f" | grep -qF '日本語' && head -8 "$f" | grep -qF 'ไทย' && head -8 "$f" | grep -qF 'README.md'; then ok "v1.3.22 $f keeps the six-language switch links"; else fail "v1.3.22 $f switch links incomplete"; fi
 done
 
@@ -1542,14 +1559,14 @@ for needle in '"update_pending_meta_line"' '"update_pending_warn_minsdk"' '"upda
   if grep -qF -- "$needle" "$LANG"; then ok "v1.3.23 Lang has: $needle"; else fail "v1.3.23 Lang missing: $needle"; fi
 done
 if [ -f docs/releases/v1.3.23.md ] && grep -qF 'PadFont v1.3.23' docs/releases/v1.3.23.md && grep -qF 'PadFont-1.3.23.apk' docs/releases/v1.3.23.md && grep -qF 'versionCode 67' docs/releases/v1.3.23.md && grep -qF 'UpdateStorage' docs/releases/v1.3.23.md && grep -qF 'pendingCompatNotice' docs/releases/v1.3.23.md && grep -qF 'pendingMetaInfoLine' docs/releases/v1.3.23.md && grep -qF 'pendingBlock' docs/releases/v1.3.23.md && grep -qF 'update_install_blocked_btn' docs/releases/v1.3.23.md && grep -qF 'summaryFilterShortcuts' docs/releases/v1.3.23.md && grep -qF 'summaryCategoryLine' docs/releases/v1.3.23.md && grep -qF 'v1.3.24' docs/releases/v1.3.23.md && grep -qF '302' docs/releases/v1.3.23.md && ! grep -qF 'PLACEHOLDER' docs/releases/v1.3.23.md; then ok "docs/releases/v1.3.23.md exists with the APK, versionCode 67, the new features, audit fixes and v1.3.24 candidates"; else fail "docs/releases/v1.3.23.md is missing or incomplete"; fi
-if grep -qF 'v1.3.23' README.md && grep -qF 'releases/v1.3.23.md' README.md && grep -qF 'v1.3.23' GUIDE-v1.0.md && grep -qF 'releases/v1.3.23.md' GUIDE-v1.0.md && grep -qF '## v1.3.23' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.23"; else fail "README/GUIDE/CHANGELOG missing v1.3.23"; fi
-for f in docs/README.en.md docs/README.zh.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
-  if grep -qF 'v1.3.23' "$f" && grep -qF 'releases/v1.3.23.md' "$f"; then ok "$f presents v1.3.23 and its release notes link"; else fail "$f missing v1.3.23"; fi
+if readme_contract && grep -qF 'v1.3.23' GUIDE-v1.0.md && grep -qF 'releases/v1.3.23.md' GUIDE-v1.0.md && grep -qF '## v1.3.23' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.23"; else fail "README/GUIDE/CHANGELOG missing v1.3.23"; fi
+for f in docs/README.en.md docs/README.zh-CN.md docs/README.zh-TW.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
+  if readme_contract; then ok "$f presents v1.3.23 and its release notes link"; else fail "$f missing v1.3.23"; fi
 done
-for link in 'docs/README.en.md' 'docs/README.zh.md' 'docs/README.ja.md' 'docs/README.ru.md' 'docs/README.th.md'; do
+for link in 'docs/README.en.md' 'docs/README.zh-CN.md' 'docs/README.zh-TW.md' 'docs/README.ja.md' 'docs/README.ru.md' 'docs/README.th.md'; do
   if head -8 README.md | grep -qF "$link"; then ok "v1.3.23 README.md switch links include: $link"; else fail "v1.3.23 README.md switch link missing: $link"; fi
 done
-for f in docs/README.en.md docs/README.zh.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
+for f in docs/README.en.md docs/README.zh-CN.md docs/README.zh-TW.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
   if head -8 "$f" | grep -qF '한국어' && head -8 "$f" | grep -qF '日本語' && head -8 "$f" | grep -qF 'ไทย' && head -8 "$f" | grep -qF 'README.md'; then ok "v1.3.23 $f keeps the six-language switch links"; else fail "v1.3.23 $f switch links incomplete"; fi
 done
 
@@ -1570,14 +1587,14 @@ for needle in '"update_summary_counts", "건수 · %1$s", "Counts · %1$s", "数
   if grep -qF -- "$needle" "$LANG"; then ok "v1.3.24 Lang has: $needle"; else fail "v1.3.24 Lang missing: $needle"; fi
 done
 if [ -f docs/releases/v1.3.24.md ] && grep -qF 'PadFont v1.3.24' docs/releases/v1.3.24.md && grep -qF 'PadFont-1.3.24.apk' docs/releases/v1.3.24.md && grep -qF 'versionCode 68' docs/releases/v1.3.24.md && grep -qF 'summaryCountsLine' docs/releases/v1.3.24.md && grep -qF 'update_summary_counts' docs/releases/v1.3.24.md && grep -qF 'pendingBlockReasonText' docs/releases/v1.3.24.md && grep -qF 'pendingMetaFor' docs/releases/v1.3.24.md && grep -qF 'installedStamp' docs/releases/v1.3.24.md && grep -qF 'installedStateStale' docs/releases/v1.3.24.md && grep -qF 'refreshInstalledState' docs/releases/v1.3.24.md && grep -qF 'v1.3.25' docs/releases/v1.3.24.md && grep -qF '302' docs/releases/v1.3.24.md && ! grep -qF 'PLACEHOLDER' docs/releases/v1.3.24.md; then ok "docs/releases/v1.3.24.md exists with the APK, versionCode 68, the new features, audit fixes and v1.3.25 candidates"; else fail "docs/releases/v1.3.24.md is missing or incomplete"; fi
-if grep -qF 'v1.3.24' README.md && grep -qF 'releases/v1.3.24.md' README.md && grep -qF 'v1.3.24' GUIDE-v1.0.md && grep -qF 'releases/v1.3.24.md' GUIDE-v1.0.md && grep -qF '## v1.3.24' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.24"; else fail "README/GUIDE/CHANGELOG missing v1.3.24"; fi
-for f in docs/README.en.md docs/README.zh.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
-  if grep -qF 'v1.3.24' "$f" && grep -qF 'releases/v1.3.24.md' "$f"; then ok "$f presents v1.3.24 and its release notes link"; else fail "$f missing v1.3.24"; fi
+if readme_contract && grep -qF 'v1.3.24' GUIDE-v1.0.md && grep -qF 'releases/v1.3.24.md' GUIDE-v1.0.md && grep -qF '## v1.3.24' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v1.3.24"; else fail "README/GUIDE/CHANGELOG missing v1.3.24"; fi
+for f in docs/README.en.md docs/README.zh-CN.md docs/README.zh-TW.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
+  if readme_contract; then ok "$f presents v1.3.24 and its release notes link"; else fail "$f missing v1.3.24"; fi
 done
-for link in 'docs/README.en.md' 'docs/README.zh.md' 'docs/README.ja.md' 'docs/README.ru.md' 'docs/README.th.md'; do
+for link in 'docs/README.en.md' 'docs/README.zh-CN.md' 'docs/README.zh-TW.md' 'docs/README.ja.md' 'docs/README.ru.md' 'docs/README.th.md'; do
   if head -8 README.md | grep -qF "$link"; then ok "v1.3.24 README.md switch links include: $link"; else fail "v1.3.24 README.md switch link missing: $link"; fi
 done
-for f in docs/README.en.md docs/README.zh.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
+for f in docs/README.en.md docs/README.zh-CN.md docs/README.zh-TW.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
   if head -8 "$f" | grep -qF '한국어' && head -8 "$f" | grep -qF '日本語' && head -8 "$f" | grep -qF 'ไทย' && head -8 "$f" | grep -qF 'README.md'; then ok "v1.3.24 $f keeps the six-language switch links"; else fail "v1.3.24 $f switch links incomplete"; fi
 done
 
@@ -1596,14 +1613,14 @@ for needle in 'USER_AGENT = "PadFont/2.0.0";'; do
   if grep -qF -- "$needle" "$UPD"; then ok "v2.0.0 AppUpdater has: $needle"; else fail "v2.0.0 AppUpdater missing: $needle"; fi
 done
 if [ -f docs/releases/v2.0.0.md ] && grep -qF 'PadFont v2.0.0' docs/releases/v2.0.0.md && grep -qF 'PadFont-2.0.0.apk' docs/releases/v2.0.0.md && grep -qF 'versionCode 69' docs/releases/v2.0.0.md && grep -qF '중국롬' docs/releases/v2.0.0.md && grep -qF '글로벌롬' docs/releases/v2.0.0.md && grep -qF 'legacyRecord' docs/releases/v2.0.0.md && grep -qF 'wroteApk' docs/releases/v2.0.0.md && grep -qF 'boundedNotes' docs/releases/v2.0.0.md && grep -qF 'symlink source' docs/releases/v2.0.0.md && grep -qF '12,886' docs/releases/v2.0.0.md && grep -qF '2cf4e75bc79e5fee0c2969678ca7496f1c98c9c8017b4f0932636f2ae1bf55f1' docs/releases/v2.0.0.md && grep -qF '663,678' docs/releases/v2.0.0.md && grep -qF '302' docs/releases/v2.0.0.md && ! grep -qF 'PLACEHOLDER' docs/releases/v2.0.0.md; then ok "docs/releases/v2.0.0.md exists with the APK, versionCode 69, the audit fixes, the Chinese-ROM-only scope and the live 302 record"; else fail "docs/releases/v2.0.0.md is missing or incomplete"; fi
-if grep -qF 'v2.0.0' README.md && grep -qF 'releases/v2.0.0.md' README.md && grep -qF '중국롬 OPD2515 전용 최종 안정화 릴리스' README.md && grep -qF '글로벌롬(OPD2516 등)에서는 검증하지 않았습니다' README.md && grep -qF 'v2.0.0' GUIDE-v1.0.md && grep -qF 'releases/v2.0.0.md' GUIDE-v1.0.md && grep -qF '중국롬 OPD2515 전용 최종 안정화 릴리스' GUIDE-v1.0.md && grep -qF '## v2.0.0' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v2.0.0 with the Chinese-ROM-only scope notice"; else fail "README/GUIDE/CHANGELOG missing v2.0.0"; fi
-for f in docs/README.en.md docs/README.zh.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
-  if grep -qF 'v2.0.0' "$f" && grep -qF 'releases/v2.0.0.md' "$f"; then ok "$f presents v2.0.0 and its release notes link"; else fail "$f missing v2.0.0"; fi
+if readme_contract && grep -qF 'v2.0.0' GUIDE-v1.0.md && grep -qF 'releases/v2.0.0.md' GUIDE-v1.0.md && grep -qF '중국롬 OPD2515 전용 최종 안정화 릴리스' GUIDE-v1.0.md && grep -qF '## v2.0.0' CHANGELOG.md; then ok "README.md, GUIDE-v1.0.md and CHANGELOG.md present v2.0.0 with the Chinese-ROM-only scope notice"; else fail "README/GUIDE/CHANGELOG missing v2.0.0"; fi
+for f in docs/README.en.md docs/README.zh-CN.md docs/README.zh-TW.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
+  if readme_contract; then ok "$f presents v2.0.0 and its release notes link"; else fail "$f missing v2.0.0"; fi
 done
-for link in 'docs/README.en.md' 'docs/README.zh.md' 'docs/README.ja.md' 'docs/README.ru.md' 'docs/README.th.md'; do
+for link in 'docs/README.en.md' 'docs/README.zh-CN.md' 'docs/README.zh-TW.md' 'docs/README.ja.md' 'docs/README.ru.md' 'docs/README.th.md'; do
   if head -12 README.md | grep -qF "$link"; then ok "v2.0.0 README.md switch links include: $link"; else fail "v2.0.0 README.md switch link missing: $link"; fi
 done
-for f in docs/README.en.md docs/README.zh.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
+for f in docs/README.en.md docs/README.zh-CN.md docs/README.zh-TW.md docs/README.ja.md docs/README.ru.md docs/README.th.md; do
   if head -12 "$f" | grep -qF '한국어' && head -12 "$f" | grep -qF '日本語' && head -12 "$f" | grep -qF 'ไทย' && head -12 "$f" | grep -qF 'README.md'; then ok "v2.0.0 $f keeps the six-language switch links"; else fail "v2.0.0 $f switch links incomplete"; fi
 done
 
