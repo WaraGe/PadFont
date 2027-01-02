@@ -197,6 +197,82 @@ public final class UiTokens {
     return dark ? DARK_CANVAS : LIGHT_CANVAS;
   }
 
+  // ------------------------------------------- v2.0.2 GuardWire crystal glass (LiquidDroid port)
+  // The GuardWire crystal-glass renderer (AgslLens/CrystalGlass/CrystalGlassDrawable) feeds an
+  // opaque monochrome glass body colour to the LiquidDroid-adapted AGSL lens; these tokens mirror
+  // GuardWire's optics: power/depth per piece, #FFFFFF/#000000-family base tones and layer alpha.
+  /** AGSL lens optic strength (power) and depth per glass piece. */
+  public static final float GLASS_POWER_CAPSULE = 0.72f;
+  public static final float GLASS_DEPTH_CAPSULE = 0.00f;
+  public static final float GLASS_POWER_PILL = 0.88f;
+  public static final float GLASS_DEPTH_PILL = 0.36f;
+  public static final float GLASS_POWER_BUTTON = 0.78f;
+  public static final float GLASS_DEPTH_BUTTON = 0.14f;
+  public static final float GLASS_POWER_CHIP = 0.74f;
+  public static final float GLASS_DEPTH_CHIP = 0.08f;
+  /** Opaque monochrome glass body tones fed to the lens shader (light/dark). */
+  public static final int GLASS_BASE_CAPSULE_LIGHT = 0xFFF2F2F2;
+  public static final int GLASS_BASE_CAPSULE_DARK = 0xFF101010;
+  public static final int GLASS_BASE_PILL_LIGHT = 0xFFD8D8D8;
+  public static final int GLASS_BASE_PILL_DARK = 0xFF2E2E2E;
+  public static final int GLASS_BASE_SURFACE_LIGHT = 0xFFE8E8E8;
+  public static final int GLASS_BASE_SURFACE_DARK = 0xFF1C1C1C;
+  public static final int GLASS_BASE_PRIMARY_LIGHT = 0xFF111111;
+  public static final int GLASS_BASE_PRIMARY_DARK = 0xFFFFFFFF;
+  /** GuardWire's overall AGSL crystal layer opacity at the default 35% dock transparency. */
+  public static final int GLASS_ALPHA_CAPSULE_LIGHT = 0xE0;
+  public static final int GLASS_ALPHA_CAPSULE_DARK = 0xD8;
+  public static final int GLASS_ALPHA_PILL_LIGHT = 0xE6;
+  public static final int GLASS_ALPHA_PILL_DARK = 0xE8;
+  /** Chip corner radius (16dp, concentric with the 4dp inset). */
+  public static final int CHIP_RADIUS_DP = 16;
+
+  /** Opaque monochrome glass body colour for the floating dock capsule. */
+  public static int glassBaseCapsule(boolean dark) {
+    return dark ? GLASS_BASE_CAPSULE_DARK : GLASS_BASE_CAPSULE_LIGHT;
+  }
+
+  /** Opaque monochrome glass body colour for the sliding selection pill. */
+  public static int glassBasePill(boolean dark) {
+    return dark ? GLASS_BASE_PILL_DARK : GLASS_BASE_PILL_LIGHT;
+  }
+
+  /** Opaque monochrome glass body colour for surface buttons / chips. */
+  public static int glassBaseSurface(boolean dark) {
+    return dark ? GLASS_BASE_SURFACE_DARK : GLASS_BASE_SURFACE_LIGHT;
+  }
+
+  /**
+   * v2.0.2 crystal layer opacity for the dock transparency slider (0 = opaque, 100 = clear):
+   * at the default 35% it equals GuardWire's crystal alpha (capsule 0xE0 light / 0xD8 dark), 0%
+   * reaches fully opaque 255, and 100% shrinks to 48% of the base so the glass stays visible.
+   */
+  public static int glassAlphaCapsule(boolean dark, int percent) {
+    return glassAlphaAt(dark ? GLASS_ALPHA_CAPSULE_DARK : GLASS_ALPHA_CAPSULE_LIGHT, percent);
+  }
+
+  /** v2.0.2 crystal layer opacity for the sliding selection pill (see glassAlphaCapsule). */
+  public static int glassAlphaPill(boolean dark, int percent) {
+    return glassAlphaAt(dark ? GLASS_ALPHA_PILL_DARK : GLASS_ALPHA_PILL_LIGHT, percent);
+  }
+
+  /** Maps a 0..100 dock transparency percent onto a crystal layer alpha around its 35% base. */
+  static int glassAlphaAt(int baseAlphaAtDefault, int percent) {
+    int p = Math.max(0, Math.min(100, percent));
+    int base = Math.max(0, Math.min(255, baseAlphaAtDefault));
+    int def = GlassLevel.DEFAULT_DOCK_PERCENT;
+    if (p < def) return base + (int) Math.round((255 - base) * (def - p) / (double) def);
+    if (p == def) return base;
+    return Math.max(0, base - (int) Math.round(base * 0.52 * (p - def) / (double) (100 - def)));
+  }
+
+  /** Multiplies an 8-bit alpha by an 8-bit drawable-alpha factor (rounded), clamped to 0..255. */
+  public static int scaleAlpha(int baseAlpha, int drawableAlpha) {
+    int a = Math.max(0, Math.min(255, baseAlpha));
+    int f = Math.max(0, Math.min(255, drawableAlpha));
+    return (a * f + 127) / 255;
+  }
+
   /** Composites a translucent colour over an opaque background (contrast verification, pure Java). */
   public static int compositeOver(int rgbWithAlpha, int opaqueBg) {
     int a = (rgbWithAlpha >>> 24) & 0xFF;

@@ -838,8 +838,8 @@ public final class UiModelTest {
 
     // ---- 9. v1.2.8 version + documentation coherence (v1.2.7 history kept) ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"2.0.1\"")
-            && manifest.contains("android:versionCode=\"70\""),
+    check(manifest.contains("android:versionName=\"2.0.2\"")
+            && manifest.contains("android:versionCode=\"71\""),
         "manifest is v1.3.24 / versionCode 68");
     String changelog = read("CHANGELOG.md");
     check(changelog.contains("## v1.3.8") && changelog.contains("## v1.3.7") && changelog.contains("## v1.3.6") && changelog.contains("## v1.3.5") && changelog.contains("## v1.3.4") && changelog.contains("## v1.3.3") && changelog.contains("## v1.3.2") && changelog.contains("## v1.3.1") && changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
@@ -1275,13 +1275,14 @@ public final class UiModelTest {
     // ---- v1.2.6: UI/UX redesign (LiquidGlassTabBar · leem0gi formulas · compare→apply · C17) ----
     // ① Native liquid glass tab bar (pure Android Java, no dependencies).
     String tabBar = read("src/dev/warage/padfont/LiquidGlassTabBar.java");
-    check(tabBar.contains("final class LiquidGlassTabBar extends FrameLayout")
+    check(tabBar.contains("final class LiquidGlassTabBar extends LinearLayout")
             && tabBar.contains("Tabs.TABS")
             && tabBar.contains("R.drawable.op_ic_tab_home") && tabBar.contains("R.drawable.op_ic_tab_settings")
             && tabBar.contains("R.drawable.op_ic_tab_guide") && tabBar.contains("private static int tabIconRes(String id)"),
-        "v1.2.6: LiquidGlassTabBar is a native FrameLayout view (no external dependency)");
-    check(tabBar.contains("LiquidGlassDrawable.capsule(c)") && tabBar.contains("LiquidGlassDrawable.indicator(c)"),
-        "v1.2.6: bar uses the capsule + indicator Liquid Glass drawables");
+        "v1.2.6/v2.0.2: LiquidGlassTabBar is a native LinearLayout view drawing its own crystal glass (no external dependency)");
+    check(tabBar.contains("CrystalGlass.draw(") && tabBar.contains("UiTokens.glassBaseCapsule(")
+            && tabBar.contains("UiTokens.glassBasePill(") && tabBar.contains("protected void onDraw(Canvas canvas)"),
+        "v2.0.2: bar draws the capsule + selection pill through the GuardWire CrystalGlass renderer");
     check(tabBar.contains("onInterceptTouchEvent(MotionEvent ev)") && tabBar.contains("onTouchEvent(MotionEvent ev)"),
         "v1.2.6: drag-to-select touch handling in the bar itself");
     check(tabBar.contains("animateGrabScale(finiteDown)") && tabBar.contains("LiquidGlassTabBarModel.grabScale(grabbed)")
@@ -1291,9 +1292,10 @@ public final class UiModelTest {
     check(tabBar.contains("LiquidGlassDrawable.selectedTabTextColor(ThemePreference.dark(getContext()))")
             && tabBar.contains("getContext().getColor(R.color.op_text_muted)"),
         "v1.2.7: selected tab ink #111111/#FFFFFF, unselected muted");
-    check(tabBar.contains("LiquidGlassTabBarModel.stepSpring(spring, springTarget, dt)")
-            && tabBar.contains("LiquidGlassTabBarModel.settled(spring[0], spring[1], springTarget)"),
-        "v1.2.6: spring snap animated frame by frame from the pure-Java model");
+    check(tabBar.contains("TabBarMath.snapValue(from, to, t)")
+            && tabBar.contains("TabBarMath.SNAP_MS")
+            && tabBar.contains("Spring.value(from, target, 1f / 7f, t)"),
+        "v2.0.2: the pill snaps with GuardWire's 140ms critically damped spring (no overshoot bounce)");
     check(tabBar.contains("LiquidGlassTabBarModel.emphasisScale(pos - i)"),
         "v1.2.6: tabs flex/scale as the pill passes over them (ripple emphasis)");
     check(tabBar.contains("UiSpec.BAR_PADDING") && tabBar.contains("UiSpec.ICON_TAB")
@@ -4610,6 +4612,9 @@ public final class UiModelTest {
     // v2.0.0 final stabilisation section (own method for the same 64 KB limit).
     v200UiTests();
 
+    // v2.0.2 GuardWire / LiquidDroid crystal glass dock (own method for the same 64 KB limit).
+    v202CrystalGlass();
+
     System.out.println("PASS: UI model JVM tests (" + checks + " checks)");
   }
 
@@ -4619,11 +4624,11 @@ public final class UiModelTest {
     String dlV200 = read("src/dev/warage/padfont/DownloadHistory.java");
     String fontShV200 = read("assets/padfont/font.sh");
     String manifestV200 = read("AndroidManifest.xml");
-    check(manifestV200.contains("android:versionName=\"2.0.1\"")
-            && manifestV200.contains("android:versionCode=\"70\"")
-            && updaterV200.contains("USER_AGENT = \"PadFont/2.0.1\";")
+    check(manifestV200.contains("android:versionName=\"2.0.2\"")
+            && manifestV200.contains("android:versionCode=\"71\"")
+            && updaterV200.contains("USER_AGENT = \"PadFont/2.0.2\";")
             && !updaterV200.contains("PadFont/1.3.24"),
-        "v2.0.1: manifest is 2.0.1 / versionCode 70 and the User-Agent is PadFont/2.0.1 (no 1.3.24 UA left)");
+        "v2.0.2: manifest is 2.0.2 / versionCode 71 and the User-Agent is PadFont/2.0.2 (no 1.3.24 UA left)");
     check(fontShV200.contains("read -r src dst || [ -n \"$src\" ]")
             && fontShV200.contains("if [ -L \"$src\" ]; then")
             && fontShV200.contains("error: symlink source $src")
@@ -4689,6 +4694,416 @@ public final class UiModelTest {
             && !read("src/dev/warage/padfont/UpdateStorage.java").contains("MiB")
             && !read("docs/releases/v2.0.0.md").contains("MiB"),
         "v2.0.0 rules kept: round ⓘ icon, 48 dp whole accordion header, pure #FFFFFF / #000000 backdrop, decimal-only units");
+  }
+
+  /**
+   * v2.0.2 — GuardWire crystal glass (LiquidDroid Apache-2.0 AGSL lens + Canvas crystal fallback)
+   * ported into PadFont: the six ported files, the 140ms critically damped motion, the compact
+   * 320dp centred dock with its Settings width field, the monochrome glass tokens, the #18129
+   * window-insets guard, the attribution and the release pins.
+   */
+  private static void v202CrystalGlass() throws Exception {
+    Lang.setActive("ko");
+    String pkg = "package dev.warage.padfont;";
+    String agsl = readQuiet("src/dev/warage/padfont/AgslLens.java");
+    String crystal = readQuiet("src/dev/warage/padfont/CrystalGlass.java");
+    String glassDrawable = readQuiet("src/dev/warage/padfont/CrystalGlassDrawable.java");
+    String spring = readQuiet("src/dev/warage/padfont/Spring.java");
+    String math = readQuiet("src/dev/warage/padfont/TabBarMath.java");
+    String bar = readQuiet("src/dev/warage/padfont/LiquidGlassTabBar.java");
+    String dock = readQuiet("src/dev/warage/padfont/GlassDock.java");
+    String main = readQuiet("src/dev/warage/padfont/MainActivity.java");
+    String tokens = readQuiet("src/dev/warage/padfont/UiTokens.java");
+
+    // ---- 1. the six ported GuardWire files exist in the PadFont package
+    for (String src : new String[] {agsl, crystal, glassDrawable, spring, math, bar}) {
+      check(src.contains(pkg), "v2.0.2 ported file is in dev.warage.padfont");
+    }
+    check(agsl.contains("SPDX-License-Identifier: Apache-2.0")
+            && crystal.contains("SPDX-License-Identifier: GPL-3.0-only")
+            && glassDrawable.contains("SPDX-License-Identifier: GPL-3.0-only")
+            && spring.contains("SPDX-License-Identifier: GPL-3.0-only")
+            && math.contains("SPDX-License-Identifier: GPL-3.0-only"),
+        "v2.0.2 ported files keep the Apache-2.0 (GuardWire original) / GPL-3.0-only (PadFont port) headers");
+    check(agsl.contains("LiquidDroid") && crystal.contains("LiquidDroid")
+            && glassDrawable.contains("LiquidDroid") && spring.contains("LiquidDroid")
+            && math.contains("GuardWire"),
+        "v2.0.2 ported files credit LiquidDroid (Apache-2.0) and GuardWire");
+
+    // ---- 2. AgslLens: LiquidDroid lens.wgsl / Optics.kt LENS_SOURCE port
+    check(agsl.contains("@TargetApi(33)") && agsl.contains("import android.graphics.RuntimeShader;")
+            && agsl.contains("uniform shader wall;") && agsl.contains("uniform float2 pixel, origin, extent, tilt;")
+            && agsl.contains("uniform float4 lens;") && agsl.contains("uniform float3 pointer;")
+            && agsl.contains("half4 main(float2 uv)"),
+        "v2.0.2 AgslLens uses the API 33 RuntimeShader with LiquidDroid's lens uniforms");
+    for (String needle : new String[] {
+        "float2 p = uv - extent;", "float2 q = abs(p) - extent + r;",
+        "float d = r - (length(e) + min(max(q.x,q.y),0.0));",
+        "float u = 1.0 - clamp(d / min(14.0 * dp, r * 0.84), 0.0, 1.0);",
+        "float lip = u * u / (1.0 + sqrt(max(0.0, 1.0 - u * u)));",
+        "float2 ray = float2(-0.49, -0.87) + tilt * 0.75 + rel * (touch * 0.022);",
+        "float spec = pow(abs(reflected), 4.0);",
+        "float focus = max(0.0, 1.0 - abs(d / dp - 0.67) * 1.34);",
+        "float rim = exp(-max(d,0.0) / (dp * 1.48));",
+        "float alpha = smoothstep(-0.5,0.5,d);",
+        "return half4(c * alpha, alpha);"
+    }) {
+      check(agsl.contains(needle), "v2.0.2 AgslLens keeps LiquidDroid's lens formula: " + needle);
+    }
+    check(agsl.contains("void draw(") && agsl.contains("shader.setFloatUniform(\"extent\", w / 2f, h / 2f);")
+            && agsl.contains("shader.setFloatUniform(\"lens\", radiusPx, power, density, depth);")
+            && agsl.contains("shader.setFloatUniform(\"pointer\", pointerX, pointerY, energy);")
+            && agsl.contains("canvas.translate(left, top);"),
+        "v2.0.2 AgslLens.draw sets extent/lens/pointer uniforms and draws the piece rect");
+    check(!agsl.contains("RenderEffect") && !agsl.contains("Bitmap"),
+        "v2.0.2 AgslLens uses a uniform base colour, no blur/bitmap");
+
+    // ---- 3. CrystalGlass crash guard: every RuntimeShader call falls back to Canvas
+    check(crystal.contains("static boolean agslReady(Canvas canvas)")
+            && crystal.contains("static volatile boolean forceCanvas;")
+            && crystal.contains("private static volatile boolean shaderUnavailable;")
+            && crystal.contains("Build.VERSION.SDK_INT >= 33")
+            && crystal.contains("&& canvas != null")
+            && crystal.contains("&& canvas.isHardwareAccelerated();"),
+        "v2.0.2 CrystalGlass uses AGSL only on API 33+ hardware canvases");
+    check(crystal.contains("AgslLens created = new AgslLens(key);")
+            && crystal.contains("catch (Throwable failed)") && crystal.contains("disableAgsl(failed);")
+            && crystal.contains("shaderUnavailable = true;") && crystal.contains("CACHE.clear();"),
+        "v2.0.2 shader construction failure disables AGSL permanently instead of crashing");
+    int lensReady = crystal.indexOf("AgslLens ready = lens(baseColor);");
+    int fallbackCall = crystal.indexOf("canvasFallback(canvas, left, top, right, bottom, r, fallbackFill, dark);");
+    int catchDraw = crystal.indexOf("catch (Throwable failed)", lensReady);
+    check(lensReady > 0 && catchDraw > lensReady && fallbackCall > catchDraw
+            && crystal.substring(lensReady, fallbackCall).contains("disableAgsl(failed);")
+            && crystal.substring(lensReady, fallbackCall).contains("ready.draw("),
+        "v2.0.2 the AgslLens draw call and uniform updates are guarded and fall back to Canvas crystal");
+    check(crystal.contains("private static void canvasFallback(")
+            && crystal.contains("private static void plainFallback(")
+            && crystal.contains("new LinearGradient(") && crystal.contains("canvas.clipPath(PATH);")
+            && crystal.contains("STROKE.setShader(") && crystal.contains("SHEEN.setShader("),
+        "v2.0.2 Canvas crystal fallback draws the translucent fill, alpha-gradient specular rim, sheen and glint");
+    int canvasTry = crystal.indexOf("try {\n      canvasFallback(");
+    check(canvasTry > 0 && crystal.indexOf("plainFallback(canvas, left, top, right, bottom, r, fallbackFill);") > canvasTry,
+        "v2.0.2 even a Canvas fallback error drops to a plain solid rounded fill (never throws)");
+    check(crystal.contains("static int fallbackFill(boolean dark, int kind)")
+            && crystal.contains("case 3:") && crystal.contains("0xF4111111") && crystal.contains("0xF4FFFFFF"),
+        "v2.0.2 fallback fills are monochrome (primary #111111 light / #FFFFFF dark)");
+    check(crystal.contains("UiTokens.SPECULAR_RIM_DP * density") && crystal.contains("PadFontCrystalGlass"),
+        "v2.0.2 Canvas fallback rim uses the 1.5dp specular token and logs under PadFontCrystalGlass");
+
+    // ---- 4. CrystalGlassDrawable: capsule/pill/button/chip glass drawables
+    check(glassDrawable.contains("final class CrystalGlassDrawable extends Drawable")
+            && glassDrawable.contains("static final int KIND_SURFACE = 0;")
+            && glassDrawable.contains("static final int KIND_ACCENT = 1;")
+            && glassDrawable.contains("static final int KIND_DANGER = 2;")
+            && glassDrawable.contains("static CrystalGlassDrawable capsule(Context context, boolean dark)")
+            && glassDrawable.contains("static CrystalGlassDrawable pill(Context context, boolean dark)")
+            && glassDrawable.contains("static CrystalGlassDrawable button(Context context, boolean dark, int kind)")
+            && glassDrawable.contains("static CrystalGlassDrawable chip(Context context, boolean dark, boolean selected)"),
+        "v2.0.2 CrystalGlassDrawable offers capsule/pill/button/chip crystal glass factories");
+    check(glassDrawable.contains("CrystalGlass.draw(") && glassDrawable.contains("UiTokens.scaleAlpha(glassAlpha, drawableAlpha)")
+            && glassDrawable.contains("UiTokens.TAB_OUTER_RADIUS_DP * d")
+            && glassDrawable.contains("UiTokens.tabPillRadiusDp() * d")
+            && glassDrawable.contains("UiTokens.BUTTON_RADIUS_DP * d"),
+        "v2.0.2 CrystalGlassDrawable draws through CrystalGlass with concentric radii and alpha scaling");
+
+    // ---- 5. Spring: critically damped (no overshoot), response-time convention, JVM-testable
+    check(spring.contains("public final class Spring") && !spring.contains("import android"),
+        "v2.0.2 Spring is pure Java (desktop JVM testable)");
+    check(Math.abs(Spring.fraction(0.02f, 0f)) < 1e-6f, "Spring fraction at elapsed 0 is 0");
+    check(Math.abs(Spring.fraction(0.02f, -1f)) < 1e-6f, "Spring negative elapsed clamps to 0");
+    check(Spring.fraction(0f, 1f) == 1f, "zero response is instant (1)");
+    float f1 = Spring.fraction(0.02f, 0.02f);
+    float f7 = Spring.fraction(0.02f, 0.14f);
+    check(Math.abs(f1 - 0.26424f) < 0.001f, "critically damped response at u=1 is 0.264 (" + f1 + ")");
+    check(Math.abs(f7 - 0.99270f) < 0.001f && f7 < 1f, "7 response times reach ~99.3% (" + f7 + ")");
+    float prevF = 0f;
+    boolean monotonic = true;
+    for (int i = 1; i <= 100; i++) {
+      float v = Spring.fraction(0.02f, 0.14f * i / 100f);
+      if (v < prevF || v > 1f) monotonic = false;
+      prevF = v;
+    }
+    check(monotonic, "v2.0.2 Spring is monotonic and never overshoots past 1 (no ting-ting bounce)");
+    check(Math.abs(Spring.value(5f, 5f, 0.02f, 0.07f) - 5f) < 1e-6f, "Spring.value with from==to stays put");
+    float mid = Spring.value(0f, 10f, 0.02f, 0.05f);
+    check(mid > 0f && mid < 10f, "Spring.value stays between from and to (" + mid + ")");
+    check(Spring.durationMs(0.02f) == 140L, "Spring.durationMs(0.02s) = 140 ms");
+    check(Spring.durationMs(0.01f) == 70L, "Spring.durationMs(0.01s) = 70 ms");
+
+    // ---- 6. TabBarMath: 140ms fast snap + calm spring + GuardWire geometry + dock width
+    check(TabBarMath.SNAP_MS == 140L && TabBarMath.FAST_SNAP_MS == 140L && TabBarMath.GRAB_MS == 120L,
+        "v2.0.2 TabBarMath: 140ms snap baseline and 120ms grab spring");
+    check(TabBarMath.springFraction(0f) == 0f && TabBarMath.springFraction(1f) == 1f
+            && TabBarMath.springFraction(0.5f) > 0.85f && TabBarMath.springFraction(0.5f) < 0.88f,
+        "v2.0.2 springFraction is the critically damped 140ms curve (~0.864 at half)");
+    boolean snapMonotonic = true;
+    float prevS = 0f;
+    for (int i = 1; i <= 50; i++) {
+      float v = TabBarMath.snapValue(2f, 4f, i / 50f);
+      if (v < prevS || v > 4f) snapMonotonic = false;
+      prevS = v;
+    }
+    check(snapMonotonic && TabBarMath.snapValue(2f, 4f, 1f) == 4f && TabBarMath.snapValue(1f, 3f, 0f) == 1f,
+        "v2.0.2 snapValue is monotonic to the target with no overshoot (no ting-ting bounce)");
+    check(math.contains("SNAP_MS = 140L") && math.contains("FAST_SNAP_MS = 140L")
+            && math.contains("Spring.fraction(1f / 7f, t)"),
+        "v2.0.2 TabBarMath source pins the 140ms snap and critically damped Spring curve");
+    float[] box = {10f, 10f, 50f, 30f};
+    TabBarMath.scaleRectInside(box, 1.2f, 0f, 0f, 60f, 40f);
+    check(box[0] >= 0f && box[1] >= 0f && box[2] <= 60f && box[3] <= 40f, "TabBarMath.scaleRectInside clips inside the capsule");
+    float[] nanBox = {10f, 10f, 50f, 30f};
+    TabBarMath.scaleRectInside(nanBox, Float.NaN, 0f, 0f, 60f, 40f);
+    check(nanBox[2] == 50f && nanBox[3] == 30f, "TabBarMath.scaleRectInside treats NaN as 1");
+    check(TabBarMath.dragPosition(4f, 320, 3, 4) == 0f
+            && TabBarMath.dragPosition(4f + 104f, 320, 3, 4) == 0.5f
+            && TabBarMath.indexAtX(4f + 104f, 320, 3, 4) == 1
+            && TabBarMath.nearestIndex(1.6f, 3) == 2
+            && TabBarMath.pillLeft(2f, 320, 3, 4) == 4f + 2f * 104f,
+        "v2.0.2 GuardWire TabBarMath geometry (320dp dock: 104dp cells, padded) is kept");
+
+    // ---- 7. UiTokens: monochrome GuardWire crystal optics + dock transparency mapping
+    check(Math.abs(UiTokens.GLASS_POWER_CAPSULE - 0.72f) < 1e-6 && UiTokens.GLASS_DEPTH_CAPSULE == 0f
+            && Math.abs(UiTokens.GLASS_POWER_PILL - 0.88f) < 1e-6 && Math.abs(UiTokens.GLASS_DEPTH_PILL - 0.36f) < 1e-6
+            && Math.abs(UiTokens.GLASS_POWER_BUTTON - 0.78f) < 1e-6 && Math.abs(UiTokens.GLASS_DEPTH_BUTTON - 0.14f) < 1e-6
+            && Math.abs(UiTokens.GLASS_POWER_CHIP - 0.74f) < 1e-6 && Math.abs(UiTokens.GLASS_DEPTH_CHIP - 0.08f) < 1e-6,
+        "v2.0.2 UiTokens mirrors GuardWire's power/depth optics (capsule 0.72/0, pill 0.88/0.36, button 0.78/0.14, chip 0.74/0.08)");
+    check(UiTokens.GLASS_BASE_CAPSULE_LIGHT == 0xFFF2F2F2 && UiTokens.GLASS_BASE_CAPSULE_DARK == 0xFF101010
+            && UiTokens.GLASS_BASE_PILL_LIGHT == 0xFFD8D8D8 && UiTokens.GLASS_BASE_PILL_DARK == 0xFF2E2E2E
+            && UiTokens.glassBaseCapsule(false) == UiTokens.GLASS_BASE_CAPSULE_LIGHT
+            && UiTokens.glassBaseCapsule(true) == UiTokens.GLASS_BASE_CAPSULE_DARK
+            && UiTokens.glassBasePill(false) == UiTokens.GLASS_BASE_PILL_LIGHT
+            && UiTokens.glassBasePill(true) == UiTokens.GLASS_BASE_PILL_DARK,
+        "v2.0.2 crystal glass base tones are #F2F2F2/#101010 (capsule) and #D8D8D8/#2E2E2E (pill)");
+    for (int c : new int[] {UiTokens.glassBaseCapsule(false), UiTokens.glassBaseCapsule(true),
+        UiTokens.glassBasePill(false), UiTokens.glassBasePill(true), UiTokens.glassBaseSurface(false),
+        UiTokens.glassBaseSurface(true), UiTokens.GLASS_BASE_PRIMARY_LIGHT, UiTokens.GLASS_BASE_PRIMARY_DARK}) {
+      int r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF;
+      check(r == g && g == b, "v2.0.2 crystal glass base tone is strictly monochrome (" + Integer.toHexString(c) + ")");
+    }
+    check(UiTokens.glassAlphaCapsule(false, 35) == 0xE0 && UiTokens.glassAlphaCapsule(true, 35) == 0xD8
+            && UiTokens.glassAlphaPill(false, 35) == 0xE6 && UiTokens.glassAlphaPill(true, 35) == 0xE8,
+        "v2.0.2 default 35% dock transparency equals GuardWire's crystal layer alphas (E0/D8 capsule, E6/E8 pill)");
+    check(UiTokens.glassAlphaCapsule(false, 0) == 255 && UiTokens.glassAlphaCapsule(true, 0) == 255
+            && UiTokens.glassAlphaCapsule(false, 100) == 108 && UiTokens.glassAlphaCapsule(true, 100) == 104
+            && UiTokens.glassAlphaPill(false, 100) == 110 && UiTokens.glassAlphaPill(true, 100) == 111
+            && UiTokens.glassAlphaCapsule(false, -20) == 255 && UiTokens.glassAlphaCapsule(false, 250) == 108,
+        "v2.0.2 dock transparency slider maps 0% opaque 255 → 100% 48% of base, clamped at both ends");
+    for (boolean dk : new boolean[] {false, true}) {
+      boolean mono = true;
+      int prevA = 256;
+      for (int p = 0; p <= 100; p++) {
+        int a = UiTokens.glassAlphaCapsule(dk, p);
+        int b = UiTokens.glassAlphaPill(dk, p);
+        if (a > prevA || b <= 0 || b > 255) mono = false;
+        prevA = a;
+      }
+      check(mono, "v2.0.2 crystal alpha decreases monotonically with the dock transparency slider (dark=" + dk + ")");
+    }
+    check(tokens.contains("static int glassAlphaAt(int baseAlphaAtDefault, int percent)")
+            && tokens.contains("GLASS_ALPHA_CAPSULE_LIGHT = 0xE0")
+            && tokens.contains("GLASS_ALPHA_CAPSULE_DARK = 0xD8")
+            && tokens.contains("GLASS_ALPHA_PILL_LIGHT = 0xE6")
+            && tokens.contains("GLASS_ALPHA_PILL_DARK = 0xE8")
+            && tokens.contains("public static int scaleAlpha(int baseAlpha, int drawableAlpha)"),
+        "v2.0.2 UiTokens pins GuardWire's crystal layer alphas and scaleAlpha");
+    check(UiTokens.scaleAlpha(0xE0, 255) == 0xE0 && UiTokens.scaleAlpha(0xE0, 0) == 0
+            && UiTokens.scaleAlpha(255, 128) == 128 && UiTokens.scaleAlpha(-5, 300) == 0,
+        "v2.0.2 scaleAlpha multiplies 8-bit alphas and clamps");
+
+    // ---- 8. LiquidGlassTabBar: CrystalGlass onDraw, calm spring, 140ms snap, monochrome inks
+    check(countOf(bar, "CrystalGlass.draw(") == 2
+            && bar.contains("UiTokens.glassBaseCapsule(dark)")
+            && bar.contains("UiTokens.glassAlphaCapsule(dark, dockPercent)")
+            && bar.contains("UiTokens.glassBasePill(dark)")
+            && bar.contains("UiTokens.glassAlphaPill(dark, dockPercent)")
+            && bar.contains("CrystalGlass.fallbackFill(dark, 0)")
+            && bar.contains("CrystalGlass.fallbackFill(dark, 1)"),
+        "v2.0.2 LiquidGlassTabBar draws both crystal pieces through CrystalGlass with slider-driven alphas");
+    check(bar.contains("TabBarMath.SNAP_MS") && bar.contains("TabBarMath.snapValue(from, to, t)")
+            && bar.contains("Spring.value(from, target, 1f / 7f, t)") && bar.contains("TabBarMath.GRAB_MS"),
+        "v2.0.2 tab bar uses the 140ms critically damped snap and 120ms grab/energy springs");
+    check(bar.contains("final class LiquidGlassTabBar extends LinearLayout")
+            && bar.contains("void setDockPercent(int percent)")
+            && bar.contains("protected void onDraw(Canvas canvas)")
+            && bar.contains("setWillNotDraw(false);"),
+        "v2.0.2 tab bar is a custom-drawn crystal LinearLayout with a live dock transparency setter");
+    String barNoComments = stripComments(bar);
+    for (String banned : new String[] {"LinearGradient", "RadialGradient", "RenderEffect", "RuntimeShader"}) {
+      check(!barNoComments.contains(banned), "v2.0.2 LiquidGlassTabBar crystal code has no " + banned);
+    }
+    check(bar.contains("private long lastBoundaryTickMs;") && bar.contains("lastBoundaryTickMs = 0L;")
+            && bar.contains("LiquidGlassTabBarModel.crossedBoundary(prevPos, pos)")
+            && bar.contains("LiquidGlassTabBarModel.boundaryHapticDue(lastBoundaryTickMs, now)")
+            && bar.contains("LiquidGlassTabBarModel.isTapWithin(")
+            && bar.contains("boolean wasDragging = dragging;")
+            && bar.contains("boolean finiteDown =") && bar.contains("grabbing = finiteDown;")
+            && bar.contains("if (count == 0) return super.onTouchEvent(ev);")
+            && bar.contains("Float.isInfinite(dx)")
+            && bar.contains("case MotionEvent.ACTION_POINTER_UP:")
+            && bar.contains("case MotionEvent.ACTION_CANCEL:"),
+        "v2.0.2 the crystal bar keeps every v1.2.6-v1.3.1 touch guard (boundary tick, nan/infinite down+move, multi-finger cancel, tap-within)");
+
+    // ---- 9. compact 320dp centred dock: GlassDock width forwarding + MainActivity wiring
+    check(dock.contains("static void setDockWidthPx(View bar, int widthPx)")
+            && dock.contains("lp.width = widthPx;")
+            && dock.contains("parent.setLayoutParams(lp);")
+            && dock.contains("View parent = bar.getParent() instanceof View"),
+        "v2.0.2 GlassDock forwards a live dock width to the wrapper LayoutParams");
+    String navLp = methodBody(main, "private FrameLayout.LayoutParams navLayoutParams()");
+    check(navLp.contains("TabBarMath.widthFromStore(langStore())")
+            && navLp.contains("TabBarMath.clampWidthDp")
+            && navLp.contains("Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL")
+            && navLp.contains("Views.dp(this, UiSpec.BAR_HEIGHT)")
+            && navLp.contains("Views.dp(this, UiSpec.BAR_BOTTOM_MARGIN)"),
+        "v2.0.2 navLayoutParams centres the compact dock (320dp default via TabBarMath)");
+    String dockCard = methodBody(main, "private void buildDockWidthCard(LinearLayout body)");
+    check(dockCard.contains("TabBarMath.MIN_WIDTH_DP") && dockCard.contains("TabBarMath::widthStep")
+            && dockCard.contains("TabBarMath.widthMaxDp(screenWidthDp)")
+            && dockCard.contains("TabBarMath.widthFromStore(store)")
+            && dockCard.contains("TabBarMath.saveWidth(store, dp)")
+            && dockCard.contains("applyDockWidthLive(dp)")
+            && dockCard.contains("Lang.t(\"dock_width_scope\")")
+            && dockCard.contains("Lang.t(\"dock_width_hint\")")
+            && dockCard.contains("Lang.t(\"dock_width_slider_desc\")")
+            && dockCard.contains("Lang.f(\"dock_width_caption\", rangeText)")
+            && dockCard.contains("field.draftKey = \"dock_width\";")
+            && dockCard.contains("GlassLevel.validateRangedInput(TabBarMath.widthDigits(raw), minWidthDp, maxWidthDp)")
+            && dockCard.contains("buildNumberFieldCard(body, field);"),
+        "v2.0.2 Settings dock width field reuses the unified numeric card (240..screen−32dp, 10dp steps) with range validation");
+    String dockSlider = methodBody(main, "private void buildGlassSliderCard(LinearLayout body, final boolean dock)");
+    check(dockSlider.contains("if (dock) buildDockWidthCard(body);")
+            && dockSlider.contains("buildNumberFieldCard(body, field);"),
+        "v2.0.2 the dock transparency accordion also carries the width field (accordion key count unchanged)");
+    String applyWidth = methodBody(main, "private void applyDockWidthLive(int widthDp)");
+    check(applyWidth.contains("TabBarMath.clampWidthDp(widthDp, screenWidthDp)")
+            && applyWidth.contains("GlassDock.setDockWidthPx(navBar, w);"),
+        "v2.0.2 applyDockWidthLive clamps to the screen and forwards to GlassDock.setDockWidthPx");
+    String nav = methodBody(main, "private View buildNavBar()");
+    check(nav.contains("new LiquidGlassTabBar(this)") && nav.contains("bar.setDockPercent(GlassLevel.dockFromStore(langStore()));"),
+        "v2.0.2 buildNavBar constructs the crystal LiquidGlassTabBar with the saved dock transparency");
+    String dockLive = methodBody(main, "private void applyDockPercentLive(int percent)");
+    check(dockLive.contains("applyGlassPercent(frame, percent, true);")
+            && dockLive.contains("navBar.setDockPercent(percent);"),
+        "v2.0.2 the dock transparency slider updates the crystal bar live");
+    check(main.contains("out.putString(\"draft.dock_width\", dockWidthDraft);")
+            && main.contains("restoreDraft(\"dock_width\", state.getString(\"draft.dock_width\"));")
+            && main.contains("if (\"dock_width\".equals(key)) return dockWidthDraft;")
+            && main.contains("private String dockWidthDraft;"),
+        "v2.0.2 invalid/blank dock width drafts survive recreation like the other numeric fields");
+
+    // ---- 10. dock width rules (pure Java, TabBarMath)
+    check("dock_width_dp".equals(TabBarMath.P_WIDTH) && TabBarMath.DEFAULT_WIDTH_DP == 320
+            && TabBarMath.MIN_WIDTH_DP == 240 && TabBarMath.MAX_WIDTH_DP == 720
+            && TabBarMath.WIDTH_STEP_DP == 10 && TabBarMath.WIDTH_SIDE_MARGIN_DP == 16,
+        "v2.0.2 dock width tokens: 320dp default, 240..720dp, 10dp step, 16dp margin");
+    check(TabBarMath.clampWidth(100) == 240 && TabBarMath.clampWidth(999) == 720 && TabBarMath.clampWidth(320) == 320
+            && TabBarMath.widthMaxDp(360) == 328 && TabBarMath.widthMaxDp(1280) == 720 && TabBarMath.widthMaxDp(240) == 240,
+        "v2.0.2 clampWidth / widthMaxDp bound the dock (screen − 32dp, 240..720dp)");
+    check(TabBarMath.clampWidthDp(320, 360) == 320 && TabBarMath.clampWidthDp(400, 360) == 328
+            && TabBarMath.clampWidthDp(100, 360) == 240 && TabBarMath.clampWidthDp(720, 1280) == 720
+            && TabBarMath.clampWidthDp(500, 400) == 368 && TabBarMath.clampWidthDp(320, 200) == 240,
+        "v2.0.2 clampWidthDp fits the dock to the window (360dp phone → 328 max, 400dp window → 368)");
+    check(TabBarMath.widthFromStore(null) == 320 && TabBarMath.widthFromStore(new MapStore()) == 320,
+        "v2.0.2 missing dock width falls back to 320dp");
+    MapStore ws = new MapStore();
+    ws.data.put(TabBarMath.P_WIDTH, "400");
+    check(TabBarMath.widthFromStore(ws) == 400, "stored dock width 400");
+    ws.data.put(TabBarMath.P_WIDTH, " 300 ");
+    check(TabBarMath.widthFromStore(ws) == 300, "stored dock width trims blanks");
+    ws.data.put(TabBarMath.P_WIDTH, "400dp");
+    check(TabBarMath.widthFromStore(ws) == 400, "stored dock width accepts a dp suffix");
+    ws.data.put(TabBarMath.P_WIDTH, "9999");
+    check(TabBarMath.widthFromStore(ws) == 720, "stored dock width clamps to 720dp");
+    ws.data.put(TabBarMath.P_WIDTH, "bogus");
+    check(TabBarMath.widthFromStore(ws) == 320, "corrupt dock width falls back to 320dp");
+    MapStore wsave = new MapStore();
+    TabBarMath.saveWidth(wsave, 400);
+    check("400".equals(wsave.read(TabBarMath.P_WIDTH, null)), "saveWidth writes 400");
+    TabBarMath.saveWidth(wsave, 999);
+    check("720".equals(wsave.read(TabBarMath.P_WIDTH, null)), "saveWidth clamps to 720");
+    TabBarMath.saveWidth(null, 400);
+    check("320 dp".equals(TabBarMath.widthLabel(320)) && "240 dp".equals(TabBarMath.widthLabel(10))
+            && "720 dp".equals(TabBarMath.widthLabel(900)),
+        "v2.0.2 widthLabel formats and clamps the dock width");
+    check(TabBarMath.widthStep(320, 10) == 330 && TabBarMath.widthStep(320, -10) == 310
+            && TabBarMath.widthStep(720, 10) == 720 && TabBarMath.widthStep(240, -10) == 240,
+        "v2.0.2 widthStep moves 10dp and stops at the range edges");
+    check("400".equals(TabBarMath.widthDigits(" 400 DP ")) && "".equals(TabBarMath.widthDigits(null)),
+        "v2.0.2 widthDigits strips blanks and the dp unit");
+    check(GlassLevel.validateRangedInput(TabBarMath.widthDigits("320"), 240, 328) == GlassLevel.INPUT_OK
+            && GlassLevel.validateRangedInput(TabBarMath.widthDigits("400"), 240, 328) == GlassLevel.INPUT_OUT_OF_RANGE
+            && GlassLevel.rangedInputValue(TabBarMath.widthDigits("400 dp"), 240, 328) == -1
+            && GlassLevel.rangedInputValue(TabBarMath.widthDigits("400 dp"), 240, 720) == 400,
+        "v2.0.2 the width field rejects values beyond the current screen limit (400 > 328 on a 360dp window)");
+
+    // ---- 11. GuardWire #18129 guard: insets controller only after setContentView, null/try-catch safe
+    String onCreate = methodBody(main, "protected void onCreate(Bundle state)");
+    int scv = onCreate.indexOf("setContentView(frame);");
+    int renderAt = onCreate.indexOf("render();");
+    check(scv > 0 && renderAt > scv, "v2.0.2 setContentView(frame) runs before render()/styleSystemBars (#18129 order)");
+    check(onCreate.substring(0, scv).indexOf("getInsetsController") < 0,
+        "v2.0.2 onCreate never calls getInsetsController before setContentView");
+    String sysBars = methodBody(main, "private void styleSystemBars()");
+    check(sysBars.contains("try {") && sysBars.contains("catch (RuntimeException ignored)")
+            && sysBars.contains("Window w = getWindow();") && sysBars.contains("if (w == null) return;")
+            && sysBars.contains("View decor = w.getDecorView();") && sysBars.contains("if (decor == null) return;")
+            && sysBars.contains("if (!decor.isAttachedToWindow()) {") && sysBars.contains("decor.post(this::applySystemBarsNow);")
+            && !sysBars.contains("getInsetsController()"),
+        "v2.0.2 styleSystemBars defers to decor.post and null/try-catch guards before touching insets");
+    String sysNow = methodBody(main, "private void applySystemBarsNow()");
+    check(sysNow.contains("try {") && sysNow.contains("catch (RuntimeException ignored)")
+            && sysNow.contains("Window w = getWindow();") && sysNow.contains("if (w == null) return;")
+            && sysNow.contains("WindowInsetsController c = w.getInsetsController();") && sysNow.contains("if (c != null)")
+            && sysNow.contains("View d = w.getDecorView();") && sysNow.contains("if (d == null) return;"),
+        "v2.0.2 applySystemBarsNow null-checks window/insets controller/decor and catches RuntimeException");
+    check(countOf(main, "getInsetsController()") == 1, "v2.0.2 only one guarded getInsetsController call exists");
+    check(crystal.contains("catch (Throwable failed)") && countOf(crystal, "catch (Throwable failed)") >= 3,
+        "v2.0.2 RuntimeShader construction, draw and Canvas fallback are all try/catch (Throwable) guarded");
+
+    // ---- 12. attribution + release pins
+    String notices = readQuiet("THIRD_PARTY_NOTICES.md");
+    String notice = readQuiet("NOTICE");
+    check(notices.contains("LiquidDroid") && notices.contains("Apache") && notices.contains("NiladriHazra/LiquidDroid")
+            && notices.contains("lens.wgsl") && notices.contains("Optics.kt") && notices.contains("GuardWire")
+            && notices.contains("AgslLens.java") && notices.contains("CrystalGlass.java")
+            && notices.contains("NOTICE"),
+        "v2.0.2 THIRD_PARTY_NOTICES.md attributes the LiquidDroid / GuardWire crystal glass port (Apache-2.0)");
+    check(notice.contains("LiquidDroid") && notice.contains("Apache") && notice.contains("NiladriHazra/LiquidDroid")
+            && notice.contains("2.0.2") && notice.length() > 300,
+        "v2.0.2 NOTICE carries the LiquidDroid Apache-2.0 attribution");
+    String manifest = readQuiet("AndroidManifest.xml");
+    check(manifest.contains("android:versionCode=\"71\"") && manifest.contains("android:versionName=\"2.0.2\""),
+        "v2.0.2 manifest is versionCode 71 / versionName 2.0.2");
+    check(countOf(manifest, "<uses-permission ") == 2, "v2.0.2 keeps exactly 2 permissions");
+    check(AppUpdater.USER_AGENT.equals("PadFont/2.0.2"), "v2.0.2 User-Agent PadFont/2.0.2");
+    for (String code : Lang.CODES) {
+      for (String k : new String[] {"dock_width_scope", "dock_width_slider_desc", "dock_width_hint",
+          "dock_width_caption", "a11y_num_dec_dp", "a11y_num_inc_dp"}) {
+        String v = Lang.t(code, k);
+        check(!v.equals(k) && !v.trim().isEmpty(), code + " translates " + k);
+      }
+      check(Lang.t(code, "dock_width_caption").contains("%1$s"), code + " dock_width_caption carries the range placeholder");
+    }
+    check(Lang.keyCount() == 769, "v2.0.2 string table holds 769 keys (763 + 6 dock width keys)");
+    Lang.setActive("ko");
+  }
+
+  private static String readQuiet(String path) {
+    try {
+      return read(path);
+    } catch (IOException e) {
+      return "";
+    }
+  }
+
+  private static String stripComments(String s) {
+    StringBuilder out = new StringBuilder(s.length());
+    for (String line : s.split("\\n", -1)) {
+      int idx = line.indexOf("//");
+      out.append(idx >= 0 ? line.substring(0, idx) : line).append('\n');
+    }
+    return out.toString();
   }
 
   private static void v1322UiTests() throws Exception {
@@ -5349,7 +5764,7 @@ public final class UiModelTest {
 
   /**
    * 2026-12-31 README 정리 계약: 루트 README.md + docs/README.{en,zh-CN,zh-TW,ja,ru,th}.md 7종이
-   * (1) 현재 버전(v2.0.1 · versionCode 70 · PadFont-2.0.1.apk)과
+   * (1) 현재 버전(v2.0.2 · versionCode 71 · PadFont-2.0.2.apk)과
    * (2) 6개 언어 이상 전환 링크(한국어 | English | 简体中文 | 繁體中文 | 日本語 | Русский | ไทย),
    * (3) 접기(`<details>`)·Releases 링크, (4) 주요 절(`## `) 4개 이상을 갖추는지.
    * 옛 버전별 문구·CHANGELOG/릴리스 노트 링크 단언은 이 공통 계약으로 대체했다(GUIDE-v1.0.md는 그대로 둠).
@@ -5363,8 +5778,8 @@ public final class UiModelTest {
       } catch (IOException e) {
         return false;
       }
-      if (body.isEmpty() || !body.contains("PadFont") || !body.contains("2.0.1") || !body.contains("versionCode 70")
-          || !body.contains("PadFont-2.0.1.apk") || !body.contains("https://github.com/WaraGe/PadFont/releases/latest")
+      if (body.isEmpty() || !body.contains("PadFont") || !body.contains("2.0.2") || !body.contains("versionCode 71")
+          || !body.contains("PadFont-2.0.2.apk") || !body.contains("https://github.com/WaraGe/PadFont/releases/latest")
           || !body.contains("Disable system optimization") || !body.contains("Turn on anyway")
           || !body.contains("https://github.com/WaraGe/PadFont/releases") || !body.contains("<details>")
           || !body.contains("한국어") || countOf(body, "\n## ") < 4) return false;

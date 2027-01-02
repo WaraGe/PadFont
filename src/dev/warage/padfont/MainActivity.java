@@ -480,6 +480,8 @@ public final class MainActivity extends Activity {
   private GlassLevel.Draft glassDraftCard;
   /** Draft of the preview font size sp field (12–40 sp). */
   private PreviewSize.Draft previewDraft;
+  /** v2.0.2: draft of the compact dock width dp field (blank / rejected entries only). */
+  private String dockWidthDraft;
   /**
    * v1.3.1: true while render()/renderPageContent() rebuilds the page. Text fields lose focus
    * when their view is detached during a rebuild — that is not a user commit, so the focus-loss
@@ -575,6 +577,8 @@ public final class MainActivity extends Activity {
     out.putString("draft.glass_dock", glassDraftDock == null ? null : glassDraftDock.text);
     out.putString("draft.glass_card", glassDraftCard == null ? null : glassDraftCard.text);
     out.putString("draft.preview_sp", previewDraft == null ? null : previewDraft.text);
+    // v2.0.2: compact dock width dp field draft.
+    out.putString("draft.dock_width", dockWidthDraft);
     out.putInt("scrollY", currentScrollY());
     // v1.2.8: remember the top visible section (child index + offset) so rotation/recreation
     // keeps the same section on top even when line wrapping or row heights change.
@@ -608,6 +612,7 @@ public final class MainActivity extends Activity {
     restoreDraft("glass_dock", state.getString("draft.glass_dock"));
     restoreDraft("glass_card", state.getString("draft.glass_card"));
     restoreDraft("preview_sp", state.getString("draft.preview_sp"));
+    restoreDraft("dock_width", state.getString("draft.dock_width"));
     String ci = state.getString("checkedItem");
     if (Readiness.validItem(ci)) checkedItem = ci;
     String path = state.getString("pickedPath");
@@ -834,24 +839,52 @@ public final class MainActivity extends Activity {
   }
 
   private void styleSystemBars() {
-    boolean dark = ThemePreference.dark(this);
-    Window w = getWindow();
-    if (Build.VERSION.SDK_INT >= 30) {
-      WindowInsetsController c = w.getInsetsController();
-      if (c != null) {
-        int mask =
-            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-        c.setSystemBarsAppearance(dark ? 0 : mask, mask);
+    // v2.0.2 (GuardWire v0.0.2 crash #18129 guard): the window insets controller must only be
+    // read after setContentView() and on the window's DecorView — never before the content
+    // view exists (DecorView.getWindowInsetsController() on a null object reference). render()
+    // runs after setContentView(frame); when the decor is not attached yet the call is posted to
+    // it, and every step is null-checked + try/catch guarded so a window quirk never crashes.
+    try {
+      Window w = getWindow();
+      if (w == null) return;
+      View decor = w.getDecorView();
+      if (decor == null) return;
+      if (!decor.isAttachedToWindow()) {
+        decor.post(this::applySystemBarsNow);
+        return;
       }
-    } else {
-      w.setStatusBarColor(ink(R.color.op_background));
-      w.setNavigationBarColor(ink(R.color.op_background));
-      View d = w.getDecorView();
-      int flags =
-          View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-      int cur = d.getSystemUiVisibility();
-      d.setSystemUiVisibility(dark ? (cur & ~flags) : (cur | flags));
+      applySystemBarsNow();
+    } catch (RuntimeException ignored) {
+      // Status-bar icon tint is cosmetic — a detached window/decor must never crash the app.
+    }
+  }
+
+  /** Applies the light/dark status + navigation bar icon tint (see {@link #styleSystemBars}). */
+  private void applySystemBarsNow() {
+    try {
+      boolean dark = ThemePreference.dark(this);
+      Window w = getWindow();
+      if (w == null) return;
+      if (Build.VERSION.SDK_INT >= 30) {
+        WindowInsetsController c = w.getInsetsController();
+        if (c != null) {
+          int mask =
+              WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                  | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+          c.setSystemBarsAppearance(dark ? 0 : mask, mask);
+        }
+      } else {
+        View d = w.getDecorView();
+        if (d == null) return;
+        w.setStatusBarColor(ink(R.color.op_background));
+        w.setNavigationBarColor(ink(R.color.op_background));
+        int flags =
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        int cur = d.getSystemUiVisibility();
+        d.setSystemUiVisibility(dark ? (cur & ~flags) : (cur | flags));
+      }
+    } catch (RuntimeException ignored) {
+      // Status-bar icon tint is cosmetic — never crash on a vendor window quirk.
     }
   }
 
@@ -1007,12 +1040,13 @@ public final class MainActivity extends Activity {
   }
 
   private FrameLayout.LayoutParams navLayoutParams() {
-    int width =
-        getResources().getDisplayMetrics().widthPixels - Views.dp(this, UiSpec.PAGE_SIDE_NARROW * 2);
-    width = Math.min(width, Views.dp(this, UiSpec.BAR_MAX_WIDTH));
+    // v2.0.2 (GuardWire crystal glass port): compact centred floating dock — 320 dp default,
+    // user adjustable 240..720 dp (bounded by screen − 32 dp), always centred horizontally.
+    int screenWidthDp = getResources().getConfiguration().screenWidthDp;
+    int widthDp = TabBarMath.clampWidthDp(TabBarMath.widthFromStore(langStore()), screenWidthDp);
     FrameLayout.LayoutParams lp =
         new FrameLayout.LayoutParams(
-            Math.max(width, Views.dp(this, UiSpec.BAR_MIN_WIDTH)),
+            Views.dp(this, widthDp),
             Views.dp(this, UiSpec.BAR_HEIGHT),
             Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
     lp.setMargins(0, 0, 0, Views.dp(this, UiSpec.BAR_BOTTOM_MARGIN));
@@ -1020,14 +1054,16 @@ public final class MainActivity extends Activity {
   }
 
   /**
-   * v1.2.6: floating Liquid Glass capsule bar (LiquidGlassTabBar) — 28 dp outer radius, 4 dp
-   * padding, 24 dp selection pill (concentric), drag-to-select with 1.05 grab scale and a spring
-   * snap. The bar reports user selections through {@link #selectTab(String)}.
+   * v2.0.2: GuardWire crystal liquid-glass floating bar (LiquidGlassTabBar) — 28 dp outer
+   * radius, 4 dp padding, 24 dp selection pill (concentric), 140ms critically damped snap. The
+   * bar draws through {@link CrystalGlass} (LiquidDroid AGSL lens on API 33+, Canvas crystal
+   * fallback otherwise) and reports user selections through {@link #selectTab(String)}.
    */
   private View buildNavBar() {
     LiquidGlassTabBar bar = new LiquidGlassTabBar(this);
     bar.setListener(this::selectTab);
     bar.setSelectedTab(tab, false);
+    bar.setDockPercent(GlassLevel.dockFromStore(langStore()));
     navBar = bar;
     return bar;
   }
@@ -1603,12 +1639,26 @@ public final class MainActivity extends Activity {
     if ("glass_dock".equals(key)) return glassDraftDock == null ? null : glassDraftDock.text;
     if ("glass_card".equals(key)) return glassDraftCard == null ? null : glassDraftCard.text;
     if ("preview_sp".equals(key)) return previewDraft == null ? null : previewDraft.text;
+    if ("dock_width".equals(key)) return dockWidthDraft;
     return null;
   }
 
   /** v1.3.1: stores one field's pending raw text, or clears the draft when {@code raw} is null. */
   private void rememberDraft(String key, String raw) {
     if (key == null) return;
+    if ("dock_width".equals(key)) {
+      if (raw == null) {
+        dockWidthDraft = null;
+      } else {
+        String t = GlassLevel.draftText(raw);
+        int maxWidthDp = TabBarMath.widthMaxDp(getResources().getConfiguration().screenWidthDp);
+        int minWidthDp = Math.min(TabBarMath.MIN_WIDTH_DP, maxWidthDp);
+        boolean valid = GlassLevel.validateRangedInput(TabBarMath.widthDigits(t), minWidthDp, maxWidthDp)
+            == GlassLevel.INPUT_OK;
+        dockWidthDraft = valid ? null : t;
+      }
+      return;
+    }
     if ("preview_sp".equals(key)) {
       if (raw == null) {
         previewDraft = null;
@@ -1682,6 +1732,49 @@ public final class MainActivity extends Activity {
             if (GlassLevel.cardFromStore(store) != p) GlassLevel.saveCard(store, p);
             applyCardPercentLive(p);
           }
+        };
+    buildNumberFieldCard(body, field);
+    // v2.0.2: the dock accordion also carries the compact dock width (240..screen−32 dp, 10 dp
+    // steps, 320 dp default) so the same accordion updates both crystal dock look and size.
+    if (dock) buildDockWidthCard(body);
+  }
+
+  /**
+   * v2.0.2 (GuardWire crystal glass port): compact centred dock width — 320 dp default, editable
+   * by numeric keypad / −+ in 10 dp steps (240 dp .. min(720 dp, screen − 32 dp)). Values outside
+   * the range show the inline error and are never applied; valid values save and resize the dock
+   * immediately.
+   */
+  private void buildDockWidthCard(LinearLayout body) {
+    final Lang.Store store = langStore();
+    final int screenWidthDp = getResources().getConfiguration().screenWidthDp;
+    final int maxWidthDp = TabBarMath.widthMaxDp(screenWidthDp);
+    final int minWidthDp = Math.min(TabBarMath.MIN_WIDTH_DP, maxWidthDp);
+    final int startDp = TabBarMath.clampWidthDp(TabBarMath.widthFromStore(store), screenWidthDp);
+    final String rangeText = minWidthDp + "~" + maxWidthDp + " dp";
+    NumberField field = new NumberField();
+    field.labelText = Lang.t("dock_width_scope");
+    field.unit = "dp";
+    field.min = minWidthDp;
+    field.max = maxWidthDp;
+    field.start = startDp;
+    field.rangeText = rangeText;
+    field.sliderDesc = Lang.t("dock_width_slider_desc");
+    field.endMin = TabBarMath.widthLabel(minWidthDp);
+    field.endMax = TabBarMath.widthLabel(maxWidthDp);
+    field.caption = Lang.f("dock_width_caption", rangeText);
+    field.hint = Lang.t("dock_width_hint");
+    field.decKey = "a11y_num_dec_dp";
+    field.incKey = "a11y_num_inc_dp";
+    field.draftKey = "dock_width";
+    field.label = TabBarMath::widthLabel;
+    field.validate = raw -> GlassLevel.validateRangedInput(TabBarMath.widthDigits(raw), minWidthDp, maxWidthDp);
+    field.valueOf = raw -> GlassLevel.rangedInputValue(TabBarMath.widthDigits(raw), minWidthDp, maxWidthDp);
+    field.step = TabBarMath::widthStep;
+    field.apply =
+        dp -> {
+          if (TabBarMath.widthFromStore(store) != dp) TabBarMath.saveWidth(store, dp);
+          applyDockWidthLive(dp);
         };
     buildNumberFieldCard(body, field);
   }
@@ -2169,11 +2262,20 @@ public final class MainActivity extends Activity {
   }
 
   /**
-   * v1.2.7: dock slider live update — only the capsule bar and its selection pill change (cards
-   * are never touched). There is no backdrop blur layer any more (blur 0 %).
+   * v1.2.7/v2.0.2: dock slider live update — only the crystal capsule bar and its selection pill
+   * change (cards are never touched). There is no backdrop blur layer any more (blur 0 %).
    */
   private void applyDockPercentLive(int percent) {
     applyGlassPercent(frame, percent, true);
+    if (navBar != null) navBar.setDockPercent(percent);
+  }
+
+  /** v2.0.2: applies a newly entered compact dock width to the floating bar immediately. */
+  private void applyDockWidthLive(int widthDp) {
+    if (navBar == null) return;
+    int screenWidthDp = getResources().getConfiguration().screenWidthDp;
+    int w = Views.dp(this, TabBarMath.clampWidthDp(widthDp, screenWidthDp));
+    GlassDock.setDockWidthPx(navBar, w);
   }
 
   /** v1.2.1: card slider live update — only card surfaces (and the popup) change. */

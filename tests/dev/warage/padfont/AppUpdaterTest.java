@@ -44,7 +44,7 @@ public final class AppUpdaterTest {
         "https://api.github.com/repos/WaraGe/PadFont/releases/latest"
             .equals(AppUpdater.RELEASES_LATEST_API),
         "latest release API URL");
-    check("PadFont/2.0.1".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/2.0.1");
+    check("PadFont/2.0.2".equals(AppUpdater.USER_AGENT), "User-Agent is PadFont/2.0.2");
     // v1.1.9: only a manual check / check-then-install shows the busy state (busy line +
     // disabled update buttons); the silent daily auto check must not touch the UI state.
     check(!AppUpdater.checkShowsBusy(false, false),
@@ -281,7 +281,7 @@ public final class AppUpdaterTest {
     // ---- 6. Static source checks: timeouts, User-Agent, no cleartext ----
     String updaterSrc = read("src/dev/warage/padfont/AppUpdater.java");
     for (String needle : new String[] {
-      "https://api.github.com/repos/", "PadFont/2.0.1", "setConnectTimeout(connectTimeoutMs)",
+      "https://api.github.com/repos/", "PadFont/2.0.2", "setConnectTimeout(connectTimeoutMs)",
       "setReadTimeout(readTimeoutMs)", "MessageDigest.getInstance(\"SHA-256\")",
       "setRequestProperty(\"User-Agent\", USER_AGENT)", "MAX_NOTES_LINES = 6", "TIMEOUT_MS = 8000"
     }) {
@@ -826,8 +826,8 @@ public final class AppUpdaterTest {
         "no storage permissions");
     check(!manifest.contains("POST_NOTIFICATIONS") && !manifest.contains("FOREGROUND_SERVICE"),
         "no notification/foreground-service permissions");
-    check(manifest.contains("android:versionName=\"2.0.1\""), "manifest versionName 2.0.1");
-    check(manifest.contains("android:versionCode=\"70\""), "manifest versionCode 70");
+    check(manifest.contains("android:versionName=\"2.0.2\""), "manifest versionName 2.0.2");
+    check(manifest.contains("android:versionCode=\"71\""), "manifest versionCode 71");
     check(manifest.contains("android:name=\".UpdateFileProvider\""), "UpdateFileProvider declared");
     check(manifest.contains("android:authorities=\"dev.warage.padfont.updates\""),
         "UpdateFileProvider authority");
@@ -1383,7 +1383,7 @@ public final class AppUpdaterTest {
             && updaterV134.contains("public static long cleanAssetSize(long size)")
             && updaterV134.contains("this.size = cleanAssetSize(size);")
             && updaterV134.contains("this.apkSize = cleanAssetSize(apkSize);")
-            && updaterV134.contains("USER_AGENT = \"PadFont/2.0.1\";"),
+            && updaterV134.contains("USER_AGENT = \"PadFont/2.0.2\";"),
         "v1.3.4: AppUpdater source applies cleanAssetSize to Asset and Release.apkSize and carries the current 1.3.15 User-Agent");
 
     // ---- v1.3.5: release-path asset binding (SmoothOS v0.4.5 · PadRemote v0.1.24 · PadCTS v1.3.6) ----
@@ -2643,7 +2643,7 @@ public final class AppUpdaterTest {
     String updaterV139 = read("src/dev/warage/padfont/AppUpdater.java");
     String updateCheckV139 = read("src/dev/warage/padfont/UpdateCheck.java");
     String historyV139 = read("src/dev/warage/padfont/UpdateHistory.java");
-    check(updaterV139.contains("USER_AGENT = \"PadFont/2.0.1\";")
+    check(updaterV139.contains("USER_AGENT = \"PadFont/2.0.2\";")
             && updaterV139.contains("interface RetryListener {")
             && updaterV139.contains("void onRetry(int retry, int totalRetries);")
             && updaterV139.contains("public static long downloadToFile(String url, File dst, RetryListener listener)")
@@ -4361,7 +4361,7 @@ public final class AppUpdaterTest {
             && updSrcV1315.contains("public static boolean isSymlink(File f) {")
             && updSrcV1315.contains("static boolean isRegularNoFollow(File f) {")
             && updSrcV1315.contains("return Long.valueOf(Long.parseLong(token));")
-            && updSrcV1315.contains("USER_AGENT = \"PadFont/2.0.1\";"),
+            && updSrcV1315.contains("USER_AGENT = \"PadFont/2.0.2\";"),
         "v1.3.15 source: AppUpdater deletes only the link for a symbolic pending file, keeps directories, and the JSON parser preserves integer literals as Long");
 
 
@@ -6978,11 +6978,11 @@ public final class AppUpdaterTest {
   // ==================================================================== v2.0.0 final release
   private static void v200Tests() throws Exception {
     // ---- A. major-version arithmetic and release binding for 2.0.0 ----
-    check("PadFont/2.0.1".equals(AppUpdater.USER_AGENT),
-        "v2.0.1 User-Agent is PadFont/2.0.1");
+    check("PadFont/2.0.2".equals(AppUpdater.USER_AGENT),
+        "v2.0.2 User-Agent is PadFont/2.0.2");
     check(AppUpdater.isNewer("1.3.24", "v2.0.0")
             && !AppUpdater.isNewer("2.0.0", "v2.0.0")
-            && AppUpdater.isNewer("2.0.0", "v2.0.1")
+            && AppUpdater.isNewer("2.0.0", "v2.0.2")
             && AppUpdater.compareVersions("2.0.0", "1.3.24") > 0
             && AppUpdater.compareVersions("v2.0.0", "2.0.0") == 0
             && AppUpdater.compareVersions("1.3.24", "1.3.9") > 0,

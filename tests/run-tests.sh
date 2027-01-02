@@ -44,6 +44,8 @@ mkdir -p build/test-classes
   src/dev/warage/padfont/PickedCache.java \
   src/dev/warage/padfont/UiSpec.java \
   src/dev/warage/padfont/LiquidGlassTabBarModel.java \
+  src/dev/warage/padfont/Spring.java \
+  src/dev/warage/padfont/TabBarMath.java \
   src/dev/warage/padfont/GlyphClass.java \
   tests/dev/warage/padfont/FontInspectorTest.java \
   tests/dev/warage/padfont/LangTest.java \

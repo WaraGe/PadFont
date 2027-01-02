@@ -413,8 +413,9 @@ public final class LangTest {
             + " checks, over=" + iconOver + ")");
     check(NarrowLayout.iconLabelSp(360) == 11f && NarrowLayout.iconLabelSp(560) == 12f,
         "v1.2.7 icon label size: 11 sp narrow (< 560 dp), 12 sp wide");
-    // Tab labels (3-up capsule): the dock is at most 440 dp wide and 360-32=328 dp here.
-    double tabCell360 = (Math.min(440f, 360f - 32f) - 10f) / 3f;
+    // Tab labels (3-up capsule): v2.0.2 compact centred dock is 320 dp wide (360−32=328 dp max
+    // on a 360 dp window), so each cell is (320 − 2×4 dp padding) / 3 = 104 dp.
+    double tabCell360 = (Math.min(320f, 360f - 32f) - 8f) / 3f;
     check(maxTabLabel <= tabCell360,
         "tab labels fit the 3-up dock even at 360 dp (" + Math.round(maxTabLabel) + " ≤ "
             + Math.round(tabCell360) + " dp)");

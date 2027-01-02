@@ -10,9 +10,9 @@
 
 [![Latest release](https://img.shields.io/github/v/release/WaraGe/PadFont?label=release&color=B45309)](https://github.com/WaraGe/PadFont/releases/latest) [![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)](../LICENSE) ![Android](https://img.shields.io/badge/Android-9%2B-3DDC84) ![Device](https://img.shields.io/badge/OPPO%20Pad%20Mini-OPD2515-B45309) ![Languages](https://img.shields.io/badge/languages-7-555)
 
-[**⬇ Скачать последнюю версию (PadFont-2.0.1.apk)**](https://github.com/WaraGe/PadFont/releases/latest) · [История изменений (Releases)](https://github.com/WaraGe/PadFont/releases) · [Подробное руководство (GUIDE-v1.0.md)](../GUIDE-v1.0.md)
+[**⬇ Скачать последнюю версию (PadFont-2.0.2.apk)**](https://github.com/WaraGe/PadFont/releases/latest) · [История изменений (Releases)](https://github.com/WaraGe/PadFont/releases) · [Подробное руководство (GUIDE-v1.0.md)](../GUIDE-v1.0.md)
 
-Текущая версия **2.0.1** (versionCode 70) · пакет `dev.warage.padfont` · [подробное руководство](../GUIDE-v1.0.md)
+Текущая версия **2.0.2** (versionCode 71) · пакет `dev.warage.padfont` · [подробное руководство](../GUIDE-v1.0.md)
 
 </div>
 
@@ -61,7 +61,7 @@
 
 ## Установка и использование
 
-1. Скачайте `PadFont-2.0.1.apk` со страницы [Releases](https://github.com/WaraGe/PadFont/releases/latest) и установите. Целостность проверяется файлом `.sha256`.
+1. Скачайте `PadFont-2.0.2.apk` со страницы [Releases](https://github.com/WaraGe/PadFont/releases/latest) и установите. Целостность проверяется файлом `.sha256`.
 2. Подготовьте временный root: запустите Shizuku → в Shark-en выберите **Root manager → KernelSU** и нажмите **[One-click root]** (дождитесь `DONE`) → разрешите PadFont в **Суперпользователь** KernelSU → нажмите **Проверить снова** на главном экране PadFont. Если временный root уже есть, этот шаг можно пропустить.
 3. В разделе **FONT** на главном экране выберите файл `.ttf`/`.otf`, область применения и нажмите **Применить шрифт** → **Мягкая перезагрузка** (экран может погаснуть на 10–20 с).
 4. После включения проверьте шрифт в системных настройках. После полной перезагрузки используйте **Повторно применить сохранённый шрифт → Мягкая перезагрузка**, а для возврата к штатному — **Восстановить штатный → Мягкая перезагрузка**.

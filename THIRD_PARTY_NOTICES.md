@@ -24,6 +24,24 @@ projects below.
   `/data/adb/post-fs-data.d/padfont.sh`) and does **not** include any Xposed, Vector, Zygisk or
   launcher hook code from Ember.
 
+## LiquidDroid (Apache License 2.0) — crystal glass lens shader, via GuardWire
+
+- Source: <https://github.com/NiladriHazra/LiquidDroid>
+- License: Apache License 2.0
+- What PadFont adapts (v2.0.2, GPL-3.0-only port from GuardWire v0.0.2, itself Apache-2.0):
+  - `src/dev/warage/padfont/AgslLens.java` — LiquidDroid's `launcher/Optics.kt` `LENS_SOURCE` and
+    `library/glass/src/lens.wgsl` AGSL lens shader (rounded-box distance field, circular sag lip,
+    directional light ray `(−0.49, −0.87)`, `pow(|n·l|, 4)` specular, focus/rim falloff, mist and
+    glow), fed a uniform monochrome glass base colour instead of a wallpaper bitmap.
+  - `src/dev/warage/padfont/CrystalGlass.java` · `CrystalGlassDrawable.java` — the crystal lens
+    renderer (API 33+ RuntimeShader with a guarded API 28–32 Canvas crystal fallback and a
+    plain solid last resort), ported from GuardWire (`app/src/com/adguard/vpn/wireguard/`).
+  - `src/dev/warage/padfont/Spring.java` · `TabBarMath.java` · `LiquidGlassTabBar.java` — the
+    critically damped 140 ms snap / calm press-lift spring (LiquidDroid `BoundedSpring` response
+    convention) and the crystal floating tab bar built on it.
+- No Rust or Compose binary from LiquidDroid is embedded; PadFont's port is pure Android Java.
+- The packaged summary is in `NOTICE` at the repository root.
+
 ## Material Design icons (Apache License 2.0)
 
 - Source: <https://fonts.google.com/icons>

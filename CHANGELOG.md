@@ -2,6 +2,18 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v2.0.2 (2027-01-03) — GuardWire / LiquidDroid 크리스탈 유리 독 교체 · 140ms 차분한 임계 감쇠 모션 · 콤팩트 320dp 중앙 독 + 너비 설정 · #18129 insets 가드 · LiquidDroid Apache-2.0 표기 (정식)
+
+- **하단 유리 탭바 전면 교체 (GuardWire / LiquidDroid 크리스탈 유리)**: GuardWire v0.0.2의 `AgslLens` · `CrystalGlass` · `CrystalGlassDrawable` · `Spring` · `TabBarMath` · `LiquidGlassTabBar` 6개 파일을 `dev.warage.padfont` 패키지로 이식했습니다. API 33+ 하드웨어 캔버스에서는 LiquidDroid(`NiladriHazra/LiquidDroid`, Apache-2.0)의 `Optics.kt` `LENS_SOURCE` · `lens.wgsl` AGSL 렌즈(RuntimeShader)가 굴절 립·스페큘러·포커스 링·글로우를 그리고, API 28–32·소프트웨어 캔버스·셰이더 오류에서는 순수 Canvas 크리스탈(반투명 채움 + 알파 그라데이션 스페큘러 림 + 상단 렌즈 시인 + 하단 반사 조각)로 자동 폴백합니다. `RuntimeShader` 생성·uniform·draw·Canvas 폴백·단색 폴백까지 모두 `try/catch (Throwable)`로 가드해 크래시가 없습니다.
+- **팅팅거리지 않는 140ms 모션**: 기존 오버슈트 스프링을 임계 감쇠 `TabBarMath.snapValue`(140ms)로 바꾸고, 누름 리프트는 120ms `Spring.value`로 1.07× 알약 확대 + AGSL 터치 하이라이트를 구동합니다. v1.2.6~v1.3.1 터치 가드(45ms 경계 햅틱, NaN/무한 거부, 다중 터치 취소, `isTapWithin`, `wasDragging`)는 유지했습니다.
+- **모노크롬 크리스탈 + 콤팩트 320dp 중앙 독**: 유리 바탕색은 `#F2F2F2`/`#101010`(캡슐) · `#D8D8D8`/`#2E2E2E`(알약) 모노크롬만 사용합니다. 독은 320dp 기본의 콤팩트 중앙 플로팅 캡슐로 바뀌고, 설정 → 하단 바 투명도 아코디언 안의 **하단 바 너비** 숫자 칸(240~720dp, 10dp 스텝, 화면 − 32dp 자동 제한, 잘못된 입력은 오류 안내·저장 차단, 초안 유지)으로 즉시 조절됩니다. 투명도 슬라이더(기본 35%)는 크리스탈 레이어 불투명도(0% 255 → 35% E0/D8·E6/E8 → 100% 기본의 48%)로 연결됩니다.
+- **#18129 크래시 가드**: `MainActivity.styleSystemBars()`는 `setContentView(frame)` 이후에만 동작하고, DecorView가 미부착이면 `decor.post(this::applySystemBarsNow)`로 미루며 window/decor/insets controller null 확인 + `try/catch (RuntimeException)` 가드를 둡니다.
+- **출처 표기**: `THIRD_PARTY_NOTICES.md`에 LiquidDroid(Apache-2.0) · GuardWire 크리스탈 글래스 이식 절을 추가하고 루트에 `NOTICE`를 추가했습니다.
+- **버전**: `v2.0.2` (`versionName="2.0.2"`, `versionCode="71"`) · User-Agent `PadFont/2.0.2` · 서명 원래 키 `408e290b…fd239d` v3-only · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지 · 새 외부 의존성 0개 · 문자열 769키(+6: 하단 바 너비 6키, 6개 언어).
+- **APK**: `PadFont-2.0.2.apk` — 675,966 bytes · 675.97 KB · 0.68 MB · SHA-256 `63208c34860eebc8dc4548da6cda01d158bbf0f9796d1b28c62c9f8d597b3846`.
+- **테스트**: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 566 · Lang 5,563 · Guide 733 · AppUpdater+manifest 1,288 · UI model 2,455(v2.0.2 `v202CrystalGlass` +150) · SliderTouchTest 49 · CompareSample 405 · PrefsBackup 29 · font.sh 40 · CI 도우미 2,134(`[40] v2.0.2` +129) = **13,262체크**.
+- **릴리스 노트**: [docs/releases/v2.0.2.md](docs/releases/v2.0.2.md) · GitHub `Latest` 릴리스와 라이브 302 검증 실측은 업로드 뒤 이 노트와 릴리스 노트에 기록합니다.
+
 ## v2.0.1 (2027-01-02) — 글로벌롬 Shizuku 안내 추가 (`Permission limited` → 개발자 옵션 권한 모니터링 사용 안 함 · ColorOS 16.0.7+ 글로벌롬 `Disable system optimization` 숨김 → English 설정 검색 `Turn on anyway`) · 6개 언어 가이드·PS1·문서 (정식)
 
 - **글로벌롬 Shizuku 안내**: Shizuku가 `Permission limited`로 실패하거나 ADB 권한 부여가 거부되면 **개발자 옵션 → 권한 모니터링 사용 안 함**을 켜도록 안내합니다. **ColorOS 16.0.7+ 글로벌롬**은 항목 이름이 **`Disable system optimization`**으로 바뀌고 숨겨져 있을 수 있어, 시스템 언어를 **English**로 바꿔 설정 검색에서 찾아 켜고(**`Turn on anyway`**) 언어를 되돌리는 순서까지 적었습니다.

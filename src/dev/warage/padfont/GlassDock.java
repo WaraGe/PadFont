@@ -2,6 +2,7 @@
 package dev.warage.padfont;
 
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityManager;
 import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
@@ -10,15 +11,17 @@ import android.widget.ScrollView;
 /**
  * Floating dock host for the capsule tab bar.
  *
- * <p>v1.2.1–v1.2.6 captured the page behind the dock into a RenderNode and applied a 12 dp
- * {@code RenderEffect} blur. v1.2.7 steering ("서리 블러 0% · 전체 다 선명한 반투명 크리스탈
- * 유리") removed that backdrop blur completely:
+ * <p>v2.0.2 (GuardWire crystal glass port): the bar itself is drawn by {@link LiquidGlassTabBar}
+ * through {@link CrystalGlass} (LiquidDroid-adapted AGSL lens on API 33+ hardware canvases, pure
+ * Canvas crystal fallback below or on any RuntimeShader error — no frosted backdrop / RenderEffect
+ * blur anywhere). The dock is a compact centred capsule (320 dp default, adjustable 240..720 dp in
+ * Settings → 하단 바) and this wrapper owns the scroll auto-hide animation plus the live width
+ * updates. (Legacy notes: v1.2.1–v1.2.6 captured the page behind the dock into a RenderNode and
+ * applied a 12 dp RenderEffect blur — removed in v1.2.7, blur stays 0 %.)
+ *
  * <ul>
  *   <li>no RenderEffect / RenderNode snapshot — content behind the dock stays sharp and readable
- *       through the clear translucent capsule;</li>
- *   <li>the capsule's glass look comes from {@link LiquidGlassDrawable} alone: low-alpha clear
- *       glass, 1 dp hairline, specular rim + top lens highlight, and the two shadows drawn
- *       outside the glass;</li>
+ *       through the crystal capsule;</li>
  *   <li>the auto-hide travel on scroll (hide when scrolling down, come back on scroll up) is
  *       unchanged.</li>
  * </ul>
@@ -35,6 +38,22 @@ final class GlassDock {
     dock.addView(bar, -1, -1);
     page.setOnScrollChangeListener(new DockScroll(dock, d));
     return dock;
+  }
+
+  /**
+   * v2.0.2: updates the compact centred dock width live from the Settings width field. The bar
+   * fills the wrapper FrameLayout that MainActivity lays out with navLayoutParams(), so the width
+   * is written to that wrapper's LayoutParams (centred by Gravity.CENTER_HORIZONTAL).
+   */
+  static void setDockWidthPx(View bar, int widthPx) {
+    if (bar == null || widthPx <= 0) return;
+    View parent = bar.getParent() instanceof View ? (View) bar.getParent() : null;
+    if (parent == null) return;
+    ViewGroup.LayoutParams lp = parent.getLayoutParams();
+    if (lp != null && lp.width != widthPx) {
+      lp.width = widthPx;
+      parent.setLayoutParams(lp);
+    }
   }
 
   /** Scroll listener for the floating dock: runs the auto-hide travel logic only. */

@@ -10,9 +10,9 @@
 
 [![Latest release](https://img.shields.io/github/v/release/WaraGe/PadFont?label=release&color=B45309)](https://github.com/WaraGe/PadFont/releases/latest) [![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)](../LICENSE) ![Android](https://img.shields.io/badge/Android-9%2B-3DDC84) ![Device](https://img.shields.io/badge/OPPO%20Pad%20Mini-OPD2515-B45309) ![Languages](https://img.shields.io/badge/languages-7-555)
 
-[**⬇ ดาวน์โหลดเวอร์ชันล่าสุด (PadFont-2.0.1.apk)**](https://github.com/WaraGe/PadFont/releases/latest) · [ประวัติการเปลี่ยนแปลง (Releases)](https://github.com/WaraGe/PadFont/releases) · [คู่มือติดตั้งละเอียด (GUIDE-v1.0.md)](../GUIDE-v1.0.md)
+[**⬇ ดาวน์โหลดเวอร์ชันล่าสุด (PadFont-2.0.2.apk)**](https://github.com/WaraGe/PadFont/releases/latest) · [ประวัติการเปลี่ยนแปลง (Releases)](https://github.com/WaraGe/PadFont/releases) · [คู่มือติดตั้งละเอียด (GUIDE-v1.0.md)](../GUIDE-v1.0.md)
 
-เวอร์ชันปัจจุบัน **2.0.1** (versionCode 70) · แพ็กเกจ `dev.warage.padfont` · [คู่มือติดตั้งละเอียด](../GUIDE-v1.0.md)
+เวอร์ชันปัจจุบัน **2.0.2** (versionCode 71) · แพ็กเกจ `dev.warage.padfont` · [คู่มือติดตั้งละเอียด](../GUIDE-v1.0.md)
 
 </div>
 
@@ -61,7 +61,7 @@
 
 ## ติดตั้งและใช้งาน
 
-1. ดาวน์โหลด `PadFont-2.0.1.apk` จาก [Releases](https://github.com/WaraGe/PadFont/releases/latest) แล้วติดตั้ง ตรวจสอบความถูกต้องได้ด้วย `.sha256`
+1. ดาวน์โหลด `PadFont-2.0.2.apk` จาก [Releases](https://github.com/WaraGe/PadFont/releases/latest) แล้วติดตั้ง ตรวจสอบความถูกต้องได้ด้วย `.sha256`
 2. เตรียมรูทชั่วคราว: เริ่ม Shizuku → ใน Shark-en เลือก **Root manager → KernelSU** แล้วกด **[One-click root]** (รอ `DONE`) → อนุญาต PadFont ใน KernelSU **ซูเปอร์ยูสเซอร์** → กด **ตรวจสอบอีกครั้ง** ในหน้าแรก PadFont (ถ้ามีรูทชั่วคราวอยู่แล้วข้ามขั้นนี้ได้)
 3. ใน **FONT** บนหน้าแรก เลือกไฟล์ `.ttf`/`.otf` เลือกขอบเขต แล้วกด **ใช้ฟอนต์** → **รีบูตแบบซอฟต์** (หน้าจออาจดับ 10~20 วินาที)
 4. เมื่อเปิดขึ้นมา ตรวจฟอนต์ในตั้งค่าระบบ หลังรีบูตเต็มใช้ **ใช้ฟอนต์ที่บันทึกไว้อีกครั้ง → รีบูตแบบซอฟต์** และหากต้องการกลับเป็นฟอนต์เดิมใช้ **คืนค่าออร์จินัล → รีบูตแบบซอฟต์**

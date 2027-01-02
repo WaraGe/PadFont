@@ -10,9 +10,9 @@
 
 [![Latest release](https://img.shields.io/github/v/release/WaraGe/PadFont?label=release&color=B45309)](https://github.com/WaraGe/PadFont/releases/latest) [![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)](../LICENSE) ![Android](https://img.shields.io/badge/Android-9%2B-3DDC84) ![Device](https://img.shields.io/badge/OPPO%20Pad%20Mini-OPD2515-B45309) ![Languages](https://img.shields.io/badge/languages-7-555)
 
-[**⬇ 下载最新版本（PadFont-2.0.1.apk）**](https://github.com/WaraGe/PadFont/releases/latest) · [更新记录（Releases）](https://github.com/WaraGe/PadFont/releases) · [详细安装指南（GUIDE-v1.0.md）](../GUIDE-v1.0.md)
+[**⬇ 下载最新版本（PadFont-2.0.2.apk）**](https://github.com/WaraGe/PadFont/releases/latest) · [更新记录（Releases）](https://github.com/WaraGe/PadFont/releases) · [详细安装指南（GUIDE-v1.0.md）](../GUIDE-v1.0.md)
 
-当前版本 **2.0.1**（versionCode 70） · 包名 `dev.warage.padfont` · [详细安装指南](../GUIDE-v1.0.md)
+当前版本 **2.0.2**（versionCode 71） · 包名 `dev.warage.padfont` · [详细安装指南](../GUIDE-v1.0.md)
 
 </div>
 
@@ -61,7 +61,7 @@
 
 ## 安装与使用
 
-1. 从 [Releases](https://github.com/WaraGe/PadFont/releases/latest) 下载 `PadFont-2.0.1.apk` 并安装。可用 `.sha256` 校验完整性。
+1. 从 [Releases](https://github.com/WaraGe/PadFont/releases/latest) 下载 `PadFont-2.0.2.apk` 并安装。可用 `.sha256` 校验完整性。
 2. 准备临时 root：启动 Shizuku → 在 Shark-en 选择 **Root manager → KernelSU** 后点 **[One-click root]**（确认 `DONE`）→ 在 KernelSU **超级用户**中允许 PadFont → 在 PadFont 首页点**重新检查**。已临时 root 可跳过。
 3. 在首页 **FONT** 选择 `.ttf`/`.otf` 文件并选择应用范围，点**应用字体** → **软重启**（屏幕可能熄灭 10~20 秒）。
 4. 重新亮起后在系统设置确认字体。完全重启后用**重新应用已保存字体 → 软重启**，要回到原厂字体则**恢复原厂 → 软重启**。

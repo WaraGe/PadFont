@@ -10,9 +10,9 @@
 
 [![Latest release](https://img.shields.io/github/v/release/WaraGe/PadFont?label=release&color=B45309)](https://github.com/WaraGe/PadFont/releases/latest) [![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)](../LICENSE) ![Android](https://img.shields.io/badge/Android-9%2B-3DDC84) ![Device](https://img.shields.io/badge/OPPO%20Pad%20Mini-OPD2515-B45309) ![Languages](https://img.shields.io/badge/languages-7-555)
 
-[**⬇ Download the latest release (PadFont-2.0.1.apk)**](https://github.com/WaraGe/PadFont/releases/latest) · [Changelog (Releases)](https://github.com/WaraGe/PadFont/releases) · [Detailed install guide (GUIDE-v1.0.md)](../GUIDE-v1.0.md)
+[**⬇ Download the latest release (PadFont-2.0.2.apk)**](https://github.com/WaraGe/PadFont/releases/latest) · [Changelog (Releases)](https://github.com/WaraGe/PadFont/releases) · [Detailed install guide (GUIDE-v1.0.md)](../GUIDE-v1.0.md)
 
-Current version **2.0.1** (versionCode 70) · package `dev.warage.padfont` · [detailed install guide](../GUIDE-v1.0.md)
+Current version **2.0.2** (versionCode 71) · package `dev.warage.padfont` · [detailed install guide](../GUIDE-v1.0.md)
 
 </div>
 
@@ -61,7 +61,7 @@ Launcher icons you can pick in the app settings (default **Amber** — changed w
 
 ## Install and use
 
-1. Download `PadFont-2.0.1.apk` from [Releases](https://github.com/WaraGe/PadFont/releases/latest) and install it. Check integrity with `.sha256`.
+1. Download `PadFont-2.0.2.apk` from [Releases](https://github.com/WaraGe/PadFont/releases/latest) and install it. Check integrity with `.sha256`.
 2. Prepare temporary root: start Shizuku → in Shark-en choose **Root manager → KernelSU** and tap **[One-click root]** (wait for `DONE`) → allow PadFont under KernelSU **Superuser** → tap **Re-check** on PadFont's home. Skip this if temporary root is already active.
 3. In **FONT** on the home screen pick a `.ttf`/`.otf` file, choose the scope and tap **Apply font** → **Soft reboot** (the screen may go dark for 10–20 s).
 4. After it comes back, check the font in system settings. After a full reboot use **Re-apply saved font → Soft reboot**; to return to the stock font use **Restore stock → Soft reboot**.

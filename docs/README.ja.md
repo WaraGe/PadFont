@@ -10,9 +10,9 @@
 
 [![Latest release](https://img.shields.io/github/v/release/WaraGe/PadFont?label=release&color=B45309)](https://github.com/WaraGe/PadFont/releases/latest) [![License](https://img.shields.io/badge/license-GPL--3.0--only-blue)](../LICENSE) ![Android](https://img.shields.io/badge/Android-9%2B-3DDC84) ![Device](https://img.shields.io/badge/OPPO%20Pad%20Mini-OPD2515-B45309) ![Languages](https://img.shields.io/badge/languages-7-555)
 
-[**⬇ 最新版をダウンロード（PadFont-2.0.1.apk）**](https://github.com/WaraGe/PadFont/releases/latest) · [変更履歴（Releases）](https://github.com/WaraGe/PadFont/releases) · [詳しいインストールガイド（GUIDE-v1.0.md）](../GUIDE-v1.0.md)
+[**⬇ 最新版をダウンロード（PadFont-2.0.2.apk）**](https://github.com/WaraGe/PadFont/releases/latest) · [変更履歴（Releases）](https://github.com/WaraGe/PadFont/releases) · [詳しいインストールガイド（GUIDE-v1.0.md）](../GUIDE-v1.0.md)
 
-現在のバージョン **2.0.1**（versionCode 70） · パッケージ `dev.warage.padfont` · [詳しいインストールガイド](../GUIDE-v1.0.md)
+現在のバージョン **2.0.2**（versionCode 71） · パッケージ `dev.warage.padfont` · [詳しいインストールガイド](../GUIDE-v1.0.md)
 
 </div>
 
@@ -61,7 +61,7 @@
 
 ## インストールと使い方
 
-1. [Releases](https://github.com/WaraGe/PadFont/releases/latest) から `PadFont-2.0.1.apk` をダウンロードしてインストールします。`.sha256` で整合性を確認できます。
+1. [Releases](https://github.com/WaraGe/PadFont/releases/latest) から `PadFont-2.0.2.apk` をダウンロードしてインストールします。`.sha256` で整合性を確認できます。
 2. 一時 root を準備します：Shizuku を起動 → Shark-en で **Root manager → KernelSU** を選び **[One-click root]**（`DONE` を確認）→ KernelSU の**スーパーユーザー**で PadFont を許可 → PadFont ホームの**再確認**。すでに一時 root がある場合は省略できます。
 3. ホームの **FONT** で `.ttf`/`.otf` ファイルを選び適用範囲を選んでから**フォント適用** → **ソフト再起動**を押します（画面が 10〜20 秒消えることがあります）。
 4. 再び点灯したらシステム設定でフォントを確認します。完全再起動後は**保存したフォントを再適用 → ソフト再起動**、既定フォントに戻すには**純正復元 → ソフト再起動**を押します。
