@@ -8,9 +8,9 @@
 
 **Change the system font on the OPPO Pad Mini (OPD2515 · ColorOS 17) with a TTF/OTF file**
 
-[**⬇ Download the latest release (PadFont-2.0.0.apk)**](https://github.com/WaraGe/PadFont/releases/latest) · [Changelog (Releases)](https://github.com/WaraGe/PadFont/releases)
+[**⬇ Download the latest release (PadFont-2.0.1.apk)**](https://github.com/WaraGe/PadFont/releases/latest) · [Changelog (Releases)](https://github.com/WaraGe/PadFont/releases)
 
-Current version **2.0.0** (versionCode 69) · package `dev.warage.padfont` · [Detailed install guide](../GUIDE-v1.0.md)
+Current version **2.0.1** (versionCode 70) · package `dev.warage.padfont` · [Detailed install guide](../GUIDE-v1.0.md)
 
 </div>
 
@@ -35,7 +35,7 @@ Current version **2.0.0** (versionCode 69) · package `dev.warage.padfont` · [D
 
 ## Install and use
 
-1. Download `PadFont-2.0.0.apk` from [Releases](https://github.com/WaraGe/PadFont/releases/latest) and install it. Check integrity with `.sha256`.
+1. Download `PadFont-2.0.1.apk` from [Releases](https://github.com/WaraGe/PadFont/releases/latest) and install it. Check integrity with `.sha256`.
 2. Prepare temporary root: start Shizuku → in Shark-en choose **Root manager → KernelSU** and tap **[One-click root]** (wait for `DONE`) → allow PadFont in KernelSU **Superuser** → tap **Check again** on the PadFont home. Skip this if temporary root is already active.
 3. On the home **FONT** card pick a `.ttf`/`.otf` file, choose the scope and tap **Apply font** → **Soft reboot** (the screen may go dark for 10–20 s).
 4. After it turns on, check the font in the system Settings app. After a full reboot use **Reapply saved font → Soft reboot**; to return to the stock font use **Restore stock → Soft reboot**.
@@ -53,6 +53,8 @@ Current version **2.0.0** (versionCode 69) · package `dev.warage.padfont` · [D
 2. Install Shizuku, KernelSU v3.3.1 and Shark-en v2.6.1. Pass any ColorOS security warning or slide verification on the tablet screen. **Zygisk Next · Vector · Ember are not needed.**
 3. Start Shizuku until it shows `authorized`; in Shark-en choose **KernelSU** as Root manager and tap **[One-click root]** → `DONE` in the log means success. If it fails, do not tap again in the same boot — reboot and try once more.
 4. Allow PadFont in KernelSU → **Superuser**, then tap **Check again** on the PadFont home and confirm Temporary root (su) is connected. When used with PadCTS, allow each app separately.
+
+**Global ROM Shizuku note** — If Shizuku fails with 'Permission limited' or the ADB permission grant is refused, turn on Developer options → 'Disable permission monitoring'. On ColorOS 16.0.7+ global ROM it may be renamed 'Disable system optimization' and hidden: switch the system language to English, find it in Settings search, turn it on with 'Turn on anyway', then switch back.
 
 For installing several apps at once from a PC, see the Windows (and Linux) commands and step-by-step guide in [GUIDE-v1.0.md](../GUIDE-v1.0.md).
 

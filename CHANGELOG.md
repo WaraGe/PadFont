@@ -2,6 +2,17 @@
 
 PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다운로드는 [README.md](README.md) · [GitHub Releases](https://github.com/WaraGe/PadFont/releases)를 참고하세요.
 
+## v2.0.1 (2027-01-02) — 글로벌롬 Shizuku 안내 추가 (`Permission limited` → 개발자 옵션 권한 모니터링 사용 안 함 · ColorOS 16.0.7+ 글로벌롬 `Disable system optimization` 숨김 → English 설정 검색 `Turn on anyway`) · 6개 언어 가이드·PS1·문서 (정식)
+
+- **글로벌롬 Shizuku 안내**: Shizuku가 `Permission limited`로 실패하거나 ADB 권한 부여가 거부되면 **개발자 옵션 → 권한 모니터링 사용 안 함**을 켜도록 안내합니다. **ColorOS 16.0.7+ 글로벌롬**은 항목 이름이 **`Disable system optimization`**으로 바뀌고 숨겨져 있을 수 있어, 시스템 언어를 **English**로 바꿔 설정 검색에서 찾아 켜고(**`Turn on anyway`**) 언어를 되돌리는 순서까지 적었습니다.
+- **앱 가이드 (`Lang.java`)**: `guide_step1_body` · `guide_step3_body` · `guide_pc_manual` — `ko`/`en`/`zh`/`ja`/`ru`/`th` 6개 언어 모두.
+- **Windows 원클릭 스크립트 (`tools/setup-windows.ps1`)**: `note_devopts` · `next_1` · `next_3` — 6개 언어 모두.
+- **문서**: `GUIDE-v1.0.md`(5분 요약·수동 단계·④ 수동 설치 단계)와 7개 README(`README.md` + `docs/README.{en,zh-CN,zh-TW,ja,ru,th}.md`)의 접기 안내. README는 간결한 6개 언어 구조를 유지하고 버전·다운로드 링크만 `v2.0.1`로 갱신했습니다.
+- **버전**: `v2.0.1` (`versionName="2.0.1"`, `versionCode="70"`) · User-Agent `PadFont/2.0.0`→`PadFont/2.0.1` · 서명 원래 키 `408e290b…fd239d` v3-only · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지 · 새 외부 의존성 0개.
+- **APK**: `PadFont-2.0.1.apk` — 663,678 bytes · 663.68 KB · 0.66 MB · SHA-256 `8906182a2892fc6c46a2f9bf86fecbabb61c96cfc556bd93d8ee460d03b67616`.
+- **테스트**: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 566 · Lang 5,521(v2.0.1 +1) · Guide 733 · AppUpdater+manifest 1,288 · UI model 2,305 · SliderTouchTest 49 · CompareSample 405 · PrefsBackup 29 · font.sh 40 · CI 도우미 2,005(`[39] v2.0.1` +54) = **12,941체크**.
+- **릴리스 노트**: [docs/releases/v2.0.1.md](docs/releases/v2.0.1.md) · GitHub `Latest` 릴리스와 라이브 302 검증 실측은 업로드 뒤 이 노트와 릴리스 노트에 기록합니다.
+
 ## v2.0.0 (2026-12-31) — 최종 안정화 메이저 릴리스 · 중국롬 OPD2515 전용 · 전체 버그 감사(font.sh 마지막 줄 유실 · 심볼릭 링크 소스 · 부팅 훅 디렉터리 · 다운로드 기록 레거시 시드 · 미검증 APK 잔존 · 릴리스 노트 서로게이트) · 문서 정리 (정식)
 
 - **릴리스 성격**: OPPO Pad Mini(**OPD2515 · ColorOS 17 중국롬 CN01**)에서 **임시 루팅(`su`)으로만 동작하는 전용 시스템 폰트 앱**의 **최종 안정화 메이저 릴리스**입니다. 성욱님이 글로벌롬 설치에 성공하시고 "cts, font 같은 것 버전 이제 그만 올리고 지금까지 만든 것 다듬어서 앞버전 올려 릴리즈, 버그 있는지 마지막으로 꼼꼼히 확인"이라고 지시하셔서, 새 기능을 늘리는 대신 지금까지 만든 모든 코드·로직·UI·6개 언어·문서를 다시 감사해 고치고 버전을 `1.3.24` → **`2.0.0`** 으로 올렸습니다. **중국롬 OPD2515 기준 릴리스**이며 글로벌롬(OPD2516 등)에서는 검증하지 않았습니다.

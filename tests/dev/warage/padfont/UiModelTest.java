@@ -838,8 +838,8 @@ public final class UiModelTest {
 
     // ---- 9. v1.2.8 version + documentation coherence (v1.2.7 history kept) ----
     String manifest = read("AndroidManifest.xml");
-    check(manifest.contains("android:versionName=\"2.0.0\"")
-            && manifest.contains("android:versionCode=\"69\""),
+    check(manifest.contains("android:versionName=\"2.0.1\"")
+            && manifest.contains("android:versionCode=\"70\""),
         "manifest is v1.3.24 / versionCode 68");
     String changelog = read("CHANGELOG.md");
     check(changelog.contains("## v1.3.8") && changelog.contains("## v1.3.7") && changelog.contains("## v1.3.6") && changelog.contains("## v1.3.5") && changelog.contains("## v1.3.4") && changelog.contains("## v1.3.3") && changelog.contains("## v1.3.2") && changelog.contains("## v1.3.1") && changelog.contains("## v1.3.0") && changelog.contains("## v1.2.9") && changelog.contains("## v1.2.8") && changelog.contains("## v1.2.7") && changelog.contains("## v1.2.6")
@@ -4619,11 +4619,11 @@ public final class UiModelTest {
     String dlV200 = read("src/dev/warage/padfont/DownloadHistory.java");
     String fontShV200 = read("assets/padfont/font.sh");
     String manifestV200 = read("AndroidManifest.xml");
-    check(manifestV200.contains("android:versionName=\"2.0.0\"")
-            && manifestV200.contains("android:versionCode=\"69\"")
-            && updaterV200.contains("USER_AGENT = \"PadFont/2.0.0\";")
+    check(manifestV200.contains("android:versionName=\"2.0.1\"")
+            && manifestV200.contains("android:versionCode=\"70\"")
+            && updaterV200.contains("USER_AGENT = \"PadFont/2.0.1\";")
             && !updaterV200.contains("PadFont/1.3.24"),
-        "v2.0.0: manifest is 2.0.0 / versionCode 69 and the User-Agent is PadFont/2.0.0 (no 1.3.24 UA left)");
+        "v2.0.1: manifest is 2.0.1 / versionCode 70 and the User-Agent is PadFont/2.0.1 (no 1.3.24 UA left)");
     check(fontShV200.contains("read -r src dst || [ -n \"$src\" ]")
             && fontShV200.contains("if [ -L \"$src\" ]; then")
             && fontShV200.contains("error: symlink source $src")
@@ -5349,7 +5349,7 @@ public final class UiModelTest {
 
   /**
    * 2026-12-31 README 정리 계약: 루트 README.md + docs/README.{en,zh-CN,zh-TW,ja,ru,th}.md 7종이
-   * (1) 현재 버전(v2.0.0 · versionCode 69 · PadFont-2.0.0.apk)과
+   * (1) 현재 버전(v2.0.1 · versionCode 70 · PadFont-2.0.1.apk)과
    * (2) 6개 언어 이상 전환 링크(한국어 | English | 简体中文 | 繁體中文 | 日本語 | Русский | ไทย),
    * (3) 접기(`<details>`)·Releases 링크, (4) 주요 절(`## `) 4개 이상을 갖추는지.
    * 옛 버전별 문구·CHANGELOG/릴리스 노트 링크 단언은 이 공통 계약으로 대체했다(GUIDE-v1.0.md는 그대로 둠).
@@ -5363,8 +5363,9 @@ public final class UiModelTest {
       } catch (IOException e) {
         return false;
       }
-      if (body.isEmpty() || !body.contains("PadFont") || !body.contains("2.0.0") || !body.contains("versionCode 69")
-          || !body.contains("PadFont-2.0.0.apk") || !body.contains("https://github.com/WaraGe/PadFont/releases/latest")
+      if (body.isEmpty() || !body.contains("PadFont") || !body.contains("2.0.1") || !body.contains("versionCode 70")
+          || !body.contains("PadFont-2.0.1.apk") || !body.contains("https://github.com/WaraGe/PadFont/releases/latest")
+          || !body.contains("Disable system optimization") || !body.contains("Turn on anyway")
           || !body.contains("https://github.com/WaraGe/PadFont/releases") || !body.contains("<details>")
           || !body.contains("한국어") || countOf(body, "\n## ") < 4) return false;
       String head = body.substring(0, Math.min(700, body.length()));

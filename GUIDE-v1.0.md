@@ -11,6 +11,7 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 - **Xposed · Vector · Zygisk · Ember 훅 전부 없음** — Ember(`wolfdate25/ember`)에서 발생하던 `system_server`(`oplus.fg`) `DeadObjectException` 소프트 리부트 크래시의 원인이던 훅 계열 코드를 완전히 배제했습니다.
 - **권한은 업데이트용 2개뿐** — `INTERNET` · `REQUEST_INSTALL_PACKAGES`만 요청하며, 둘 다 GitHub 정식 릴리스의 앱 내 업데이트 확인·다운로드·설치에만 씁니다. 루트는 오직 `su -c` 명령 실행에만 사용합니다. 훅은 0개입니다.
 - **`/system` 파티션 무수정** — 글꼴 파일과 패치한 폰트 XML을 임시 `mount --bind`로 덮어쓰기만 합니다. **완전 재부팅하면 항상 순정 폰트로 자동 복귀**하므로 벽돌(bootloop) 위험이 없습니다.
+- **글로벌롬 Shizuku 안내 추가 · 버전 `v2.0.1`(`versionCode 70`) (v2.0.1)** — ColorOS 16.0.7+ 글로벌롬에서 Shizuku가 `Permission limited`로 실패하거나 ADB 권한 부여가 거부될 때 개발자 옵션의 **권한 모니터링 사용 안 함**을 켜는 방법을 앱 가이드 3곳(`guide_step1_body` · `guide_step3_body` · `guide_pc_manual`)과 Windows 원클릭 스크립트(`note_devopts` · `next_1` · `next_3`)에 6개 언어로 넣었습니다. 글로벌롬은 이름이 **`Disable system optimization`**으로 바뀌고 숨겨져 있을 수 있어, 시스템 언어를 English로 바꿔 설정 검색에서 찾아 켜고(`Turn on anyway`) 언어를 되돌리는 순서를 함께 적었습니다. 6개 README에도 접기 안에 짧은 안내를 추가했습니다. 자세한 내용은 [v2.0.1 릴리스 노트](docs/releases/v2.0.1.md).
 - **최종 안정화 메이저 릴리스 · 중국롬 OPD2515 전용 · 전체 버그 감사(font.sh 마지막 줄 유실 · 심볼릭 링크 소스 거부 · 부팅 훅 디렉터리 생성 · 레거시 다운로드 기록 시드 검증 · 미검증 APK 잔존 · 릴리스 노트 서로게이트) · 6개 언어·문서 정리 (v2.0.0)** — 버전을 `1.3.24`에서 **`2.0.0`(`versionCode 69`)** 으로 올린 마지막 안정화 릴리스입니다. 새 기능 없이 `font.sh`·`FontInspector`·`FontRepository`의 폰트 코어, 업데이트/다운로드/설치, 기록 10건·필터 칩·`[되돌리기]`, 저장 공간 정리, UI 규칙, 6개 언어를 전체 감사해 실제 버그 6건을 고쳤습니다. `mounts.list` 마지막 줄에 개행이 없으면 그 항목이 빠지던 `read` EOF 문제, `/data/adb/padfont/` 안 심볼릭 링크 소스가 bind-mount되던 경로 안전 문제, `/data/adb/post-fs-data.d`가 없으면 부팅 훅을 조용히 건너뛰던 문제를 고치고, 다운로드 기록 레거시 시드 검증(`DownloadHistory.legacyRecord`)·미검증 APK 잔존 정리·릴리스 노트 서로게이트 경계를 추가했습니다. **중국롬 OPD2515(ColorOS 17 CN01) 기준 릴리스이며 글로벌롬(OPD2516 등)에서는 검증하지 않았습니다.** 자세한 내용은 [v2.0.0 릴리스 노트](docs/releases/v2.0.0.md).
 - **`[기록 요약]` 건수 줄 압축 · 차단된 대기 APK 업데이트 팝업 `[파일 지우기]` 바로가기 · 설치 상태 캐시 수명주기(`lastUpdateTime`) · 진단 보고서에 대기 APK 정보·호환성 안내·저장 공간 정리 한 줄 · 감사 수정 (v1.3.24)** — `[기록 요약]`의 건수 줄이 사유별 나열을 빼고 `성공 3 · 실패 2` / `성공 1 · 취소 1 · 실패 2`(`건수 · …`, `summaryCountsLine` · `update_summary_counts`)로 짧아지고, 차단된 대기 APK의 업데이트 팝업에 `[파일 지우기]` 바로가기가 붙어 카드와 같은 확인 창을 엽니다(`pendingBlockReasonText` · `pendingMetaFor`). 설치 상태 캐시는 `onResume` 한 번의 스탬프(`versionCode|lastUpdateTime`) 비교로 패키지가 바뀌면 스스로 비워지고(`installedStamp` · `installedStateStale` · `noteInstalledState` · `refreshInstalledState`), 진단 보고서에는 `대기 APK 정보 · versionCode … · minSdk …` · 사전 안내 · `저장 공간 정리 · …` 줄이 추가됩니다(15인자 `diagnostics`). 감사에서 카드 `[업데이트 설치]`가 검증된 대기 APK를 다시 내려받던 문제 · 다른 파일의 메타로 차단을 설명하던 문제 · `installCompatibility`의 매번 `PackageManager` 조회를 고쳤습니다. 자세한 내용은 [v1.3.24 릴리스 노트](docs/releases/v1.3.24.md).
 - **저장 공간 정리 안내 · 대기 APK 메타 사전 안내·성공 상세 메타 줄·차단 시 `[설치할 수 없어요]` 비활성 + `[파일 지우기]` 안내 · `[기록 요약]` 바로가기 최근 실패 우선·교대 배분 · 감사 수정 (v1.3.23)** — `cache/updates`에 남은 오래된 `.idsig`/`.part` 잔존 용량을 십진 `KB`/`MB`로 보여 주고 `[오래된 파일 정리]`로 원탭 정리합니다(`UpdateStorage` · NOFOLLOW·디렉터리 안전). 대기 APK의 `minSdk`가 이 기기 API보다 높거나 `versionCode`가 설치본과 같으면 카드·업데이트 팝업·차단 다이얼로그가 미리 알리고(`pendingCompatNotice` · `InstallCheck.pendingBlock`), 차단이면 `[설치할 수 없어요]` 버튼을 비활성(0.45)으로 두고 `[파일 지우기]`를 안내합니다. 다운로드 성공 상세와 복사 본문에는 `대기 APK 정보 · versionCode … · minSdk …`(`pendingMetaLine` · `pendingMetaInfoLine` · 9인자 `detailMessage`)와 사전 안내가 붙습니다. `[기록 요약]` 바로가기는 남은 자리 1개면 더 최근 실패 쪽, 2개 이상이면 확인 → 다운로드 교대로 배분(`SummaryShortcut` · `summaryFilterShortcuts`)하고 요약 분류 줄(`summaryCategoryLine`)은 0건 분류를 숨깁니다. 감사에서 차단 다이얼로그가 엉뚱한 대기 파일 메타로 설명하던 문제 · `beginInstall`의 빈 차단 상태 줄 · 잔존 정리 함정을 고쳤습니다. 자세한 내용은 [v1.3.23 릴리스 노트](docs/releases/v1.3.23.md).
@@ -69,12 +70,14 @@ OPPO Pad Mini (OPD2515 · ColorOS 17)에서 **임시 루팅(`su`)만으로 시�
 | 순서 | 할 일 | 어디서 |
 |---|---|---|
 | 1 | (선택) PC(Windows)에서 PowerShell·CMD **한 줄**로 KernelSU v3.3.1 · Shizuku · Shark-en · PadFont 자동 설치 | PC |
-| 2 | Shizuku 실행(무선 디버깅/PC ADB) → Shark-en `Root manager: KernelSU` → **[One-click root]** → KernelSU `[슈퍼유저]`에서 PadFont 허용 | 태블릿 (직접 눌러야 함) |
+| 2 | Shizuku 실행(무선 디버깅/PC ADB) → Shark-en `Root manager: KernelSU` → **[One-click root]** → KernelSU `[슈퍼유저]`에서 PadFont 허용 · **글로벌롬에서 Shizuku가 `Permission limited`로 실패하면 개발자 옵션 → 권한 모니터링 사용 안 함** | 태블릿 (직접 눌러야 함) |
 | 3 | PadFont에서 폰트 선택 → 적용 범위 선택 → **[폰트 적용]** → **[소프트 리부팅]** | 태블릿 |
 
 > ⚠️ **일반 재부팅(전원 껐다 켜기)은 쓰지 마세요.** 임시 루팅이 풀리면서 폰트도 순정으로 돌아갑니다.
 > 폰트 적용에는 반드시 **소프트 리부팅**(상단 아이콘 또는 실행 카드의 버튼)만 사용하세요.
 > 다시 임시 루팅한 뒤 **[저장된 폰트 재적용]**을 누르면 저장해 둔 폰트로 되돌릴 수 있습니다.
+
+> 🌐 **글로벌롬 Shizuku 안내 (v2.0.1)** — Shizuku가 `Permission limited`로 실패하거나 ADB 권한 부여가 거부되면: **개발자 옵션 → 권한 모니터링 사용 안 함**을 켜세요. **ColorOS 16.0.7+ 글로벌롬**은 이름이 **`Disable system optimization`**으로 바뀌고 숨겨져 있을 수 있으니, 시스템 언어를 **English**로 바꿔 설정 검색에서 찾아 켜고(`Turn on anyway`) 언어를 되돌리세요.
 
 ---
 
@@ -166,7 +169,7 @@ iex "& { $(irm https://raw.githubusercontent.com/WaraGe/PadFont/main/tools/setup
 Android 보안 때문에 아래는 **태블릿에서 직접 눌러야 합니다**. 스크립트는 앱 설치까지만 자동화합니다.
 
 1. USB 디버깅 허용 팝업 → **허용**
-2. **Shizuku** 실행·활성화 (무선 디버깅 또는 PC ADB) → `authorized`
+2. **Shizuku** 실행·활성화 (무선 디버깅 또는 PC ADB) → `authorized` — Shizuku가 `Permission limited`로 실패하거나 ADB 권한 부여가 거부되면 **개발자 옵션 → 권한 모니터링 사용 안 함**을 켭니다. ColorOS 16.0.7+ 글로벌롬은 `Disable system optimization`으로 바뀌어 숨겨져 있을 수 있으니 시스템 언어를 English로 바꿔 설정 검색에서 찾아 켜고(`Turn on anyway`) 언어를 되돌립니다.
 3. **Shark-en**의 `Root manager: KernelSU` → **[One-click root]** → 로그에 `DONE` (실패 시 연타 금지, 재부팅 후 1회만 재시도)
 4. KernelSU **[슈퍼유저]**에서 PadFont 허용 → PadFont에서 폰트 적용 → **[소프트 리부팅]**
 
@@ -190,8 +193,8 @@ adb uninstall dev.warage.padcts          # PadCTS (설치한 경우)
 같은 내용이 앱 안 **가이드** 탭에도 6개 언어로 들어 있습니다.
 
 1. **개발자 옵션 · USB(또는 무선) 디버깅 켜기** — 설정 → 휴대전화 정보 → `빌드 번호` 7번 탭 → 개발자 옵션 → **USB 디버깅** 켬. PC에 케이블로 연결하거나 같은 Wi-Fi에서 무선 디버깅을 켭니다. (PC 원클릭 설치를 쓸 때 필요)
-2. **Shizuku · KernelSU v3.3.1 · Shark-en v2.6.1 설치** — 위 준비물 표의 링크에서 받거나 PC 원클릭 설치를 쓰세요. ColorOS 보안 경고(`출처를 알 수 없는 앱`)나 슬라이드 인증이 태블릿 화면에 뜨면 화면에서 통과해 주세요. KernelSU는 반드시 **v3.3.1**, Shark-en은 **v2.6.1** 고정입니다.
-3. **Shizuku 실행 + Shark-en [One-click root]** — Shizuku를 무선 디버깅(또는 PC ADB)으로 실행해 `authorized` 상태로 만듭니다. Shark-en에서 Shizuku 연결(`authorized`)을 확인한 뒤 `Root manager`를 **KernelSU**로 고르고 **[One-click root]** → 로그에 `DONE`이 뜨면 성공. 실패하면 같은 부팅에서 연타하지 말고 **재부팅 후 한 번만** 다시 시도하세요.
+2. **Shizuku · KernelSU v3.3.1 · Shark-en v2.6.1 설치** — 위 준비물 표의 링크에서 받거나 PC 원클릭 설치를 쓰세요. ColorOS 보안 경고(`출처를 알 수 없는 앱`)나 슬라이드 인증이 태블릿 화면에 뜨면 화면에서 통과해 주세요. KernelSU는 반드시 **v3.3.1**, Shark-en은 **v2.6.1** 고정입니다. 글로벌롬에서는 설치 뒤 Shizuku가 `Permission limited`로 실패하면 개발자 옵션의 **권한 모니터링 사용 안 함**(ColorOS 16.0.7+ 글로벌롬은 `Disable system optimization`)을 먼저 켭니다.
+3. **Shizuku 실행 + Shark-en [One-click root]** — Shizuku를 무선 디버깅(또는 PC ADB)으로 실행해 `authorized` 상태로 만듭니다. **Shizuku가 `Permission limited`로 실패하거나 ADB 권한 부여가 거부되면 개발자 옵션 → 권한 모니터링 사용 안 함**을 켜세요. ColorOS 16.0.7+ 글로벌롬은 이름이 **`Disable system optimization`**으로 바뀌고 숨겨져 있을 수 있으니, 시스템 언어를 **English**로 바꿔 설정 검색에서 찾아 켜고(**`Turn on anyway`**) 언어를 되돌리세요. Shark-en에서 Shizuku 연결(`authorized`)을 확인한 뒤 `Root manager`를 **KernelSU**로 고르고 **[One-click root]** → 로그에 `DONE`이 뜨면 성공. 실패하면 같은 부팅에서 연타하지 말고 **재부팅 후 한 번만** 다시 시도하세요.
 4. **KernelSU에서 PadFont 허용** — KernelSU 매니저 → **[슈퍼유저]** 탭에서 PadFont를 허용. PadFont로 돌아와 맨 위 **[다시 확인]** → `임시 루팅 (su) 연결됨` 확인.
 5. **PadFont에서 폰트 고르고 적용** — `FONT` 카드에서 `.ttf`/`.otf` 선택 → 적용 범위(`한글 + 영문` / `한글만` / `영문만`) 선택 → **[폰트 적용]**.
 6. **소프트 리부팅** — **[소프트 리부팅]** → 10~20초 뒤 시스템 전체에 적용. **일반 재부팅 금지!**

@@ -8,9 +8,9 @@
 
 **用 TTF·OTF 檔案更換 OPPO Pad Mini（OPD2515 · ColorOS 17）系統字型的應用程式**
 
-[**⬇ 下載最新版本（PadFont-2.0.0.apk）**](https://github.com/WaraGe/PadFont/releases/latest) · [更新紀錄（Releases）](https://github.com/WaraGe/PadFont/releases)
+[**⬇ 下載最新版本（PadFont-2.0.1.apk）**](https://github.com/WaraGe/PadFont/releases/latest) · [更新紀錄（Releases）](https://github.com/WaraGe/PadFont/releases)
 
-目前版本 **2.0.0**（versionCode 69） · 套件名稱 `dev.warage.padfont` · [詳細安裝指南](../GUIDE-v1.0.md)
+目前版本 **2.0.1**（versionCode 70） · 套件名稱 `dev.warage.padfont` · [詳細安裝指南](../GUIDE-v1.0.md)
 
 </div>
 
@@ -35,7 +35,7 @@
 
 ## 安裝與使用
 
-1. 從 [Releases](https://github.com/WaraGe/PadFont/releases/latest) 下載 `PadFont-2.0.0.apk` 並安裝。可用 `.sha256` 驗證完整性。
+1. 從 [Releases](https://github.com/WaraGe/PadFont/releases/latest) 下載 `PadFont-2.0.1.apk` 並安裝。可用 `.sha256` 驗證完整性。
 2. 準備暫時 root：啟動 Shizuku → 在 Shark-en 選擇 **Root manager → KernelSU** 後按 **[One-click root]**（確認 `DONE`）→ 在 KernelSU **超級使用者**中允許 PadFont → 在 PadFont 首頁按**再次檢查**。已有暫時 root 時略過此步。
 3. 在首頁 **FONT** 選擇 `.ttf`/`.otf` 檔案，選擇適用範圍後按**套用字型** → **軟重開機**（螢幕可能熄滅 10~20 秒）。
 4. 重新亮屏後在系統設定中確認字型。完整重開機後用**重新套用已儲存字型 → 軟重開機**；回到預設字型用**還原原廠 → 軟重開機**。
@@ -53,6 +53,8 @@
 2. 安裝 Shizuku、KernelSU v3.3.1、Shark-en v2.6.1。出現 ColorOS 安全警告或滑動驗證時在平板畫面上通過。**不需要 Zygisk Next · Vector · Ember。**
 3. 啟動 Shizuku 確認 `authorized`；在 Shark-en 將 Root manager 選為 **KernelSU** 後按 **[One-click root]**，日誌出現 `DONE` 即成功。失敗時不要在同一次開機中反覆按，重開機後再試一次。
 4. 在 KernelSU → **超級使用者**中允許 PadFont，並在 PadFont 首頁**再次檢查**確認「暫時 root (su)」已連線。與 PadCTS 一起使用時需**分別**允許。
+
+**國際版 Shizuku 提示** — Shizuku 以 'Permission limited' 失敗或 ADB 授權被拒絕時，請開啟開發人員選項 →「關閉權限監控」。ColorOS 16.0.7+ 國際版可能改名為 'Disable system optimization' 且被隱藏：將系統語言改為 English，在設定搜尋中找到並點按 'Turn on anyway' 開啟，再把語言改回來。
 
 想從 PC 一次安裝多個應用程式，請參考 [GUIDE-v1.0.md](../GUIDE-v1.0.md) 中的 Windows（含 Linux）安裝指令與分步說明。
 

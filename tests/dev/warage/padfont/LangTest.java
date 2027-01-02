@@ -655,6 +655,18 @@ public final class LangTest {
             && !mainUi.contains("text.setTextSize(CompareSample.COMPARE_SP);"),
         "v1.3.0: Settings has a preview font size sp field (12–40) via the shared numeric builder, and the Home hero + compare panels follow previewSp()");
 
+    // v2.0.1: global-ROM Shizuku guidance in the three guide keys for all six languages
+    int guideGlobal = 0;
+    for (String code : Lang.CODES) {
+      for (String key : new String[] {"guide_step1_body", "guide_step3_body", "guide_pc_manual"}) {
+        String v = Lang.t(code, key);
+        if (v.contains("Permission limited") && v.contains("Disable system optimization")
+            && v.contains("Turn on anyway") && v.contains("ColorOS 16.0.7")) guideGlobal++;
+      }
+    }
+    check(guideGlobal == 18,
+        "v2.0.1: all 6 languages x 3 guide keys carry the global-ROM Shizuku guidance (" + guideGlobal + "/18)");
+
     System.out.println("PASS: Lang JVM tests (" + checks + " checks)");
   }
 

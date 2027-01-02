@@ -8,9 +8,9 @@
 
 **OPPO Pad Mini(OPD2515 · ColorOS 17)의 시스템 글꼴을 TTF·OTF 파일로 바꾸는 앱**
 
-[**⬇ 최신 버전 내려받기 (PadFont-2.0.0.apk)**](https://github.com/WaraGe/PadFont/releases/latest) · [변경 이력 (Releases)](https://github.com/WaraGe/PadFont/releases)
+[**⬇ 최신 버전 내려받기 (PadFont-2.0.1.apk)**](https://github.com/WaraGe/PadFont/releases/latest) · [변경 이력 (Releases)](https://github.com/WaraGe/PadFont/releases)
 
-지금 버전은 **2.0.0** (versionCode 69) · 패키지 `dev.warage.padfont` · [상세 설치 가이드](GUIDE-v1.0.md)
+지금 버전은 **2.0.1** (versionCode 70) · 패키지 `dev.warage.padfont` · [상세 설치 가이드](GUIDE-v1.0.md)
 
 </div>
 
@@ -35,7 +35,7 @@
 
 ## 설치 및 사용법
 
-1. [Releases](https://github.com/WaraGe/PadFont/releases/latest)에서 `PadFont-2.0.0.apk`를 받아 설치합니다. `.sha256`으로 무결성을 확인할 수 있습니다.
+1. [Releases](https://github.com/WaraGe/PadFont/releases/latest)에서 `PadFont-2.0.1.apk`를 받아 설치합니다. `.sha256`으로 무결성을 확인할 수 있습니다.
 2. 임시 루팅을 준비합니다: Shizuku 시작 → Shark-en에서 **Root manager → KernelSU** 선택 후 **[One-click root]**(`DONE` 확인) → KernelSU **슈퍼유저**에서 PadFont 허용 → PadFont 홈에서 **다시 확인**. 이미 임시 루팅이 되어 있으면 이 단계를 건너뜁니다.
 3. 홈의 **FONT**에서 `.ttf`/`.otf` 파일을 고르고 적용 범위를 선택한 뒤 **폰트 적용** → **소프트 리부팅**을 누릅니다(화면이 10~20초 꺼질 수 있음).
 4. 다시 켜진 뒤 시스템 설정에서 글꼴을 확인합니다. 완전 재부팅 후에는 **저장된 폰트 재적용 → 소프트 리부팅**, 기본 글꼴로 돌아가려면 **순정 복구 → 소프트 리부팅**을 누릅니다.
@@ -53,6 +53,8 @@
 2. Shizuku · KernelSU v3.3.1 · Shark-en v2.6.1을 설치합니다. ColorOS 보안 경고나 밀어서 인증이 뜨면 태블릿 화면에서 통과합니다. **Zygisk Next · Vector · Ember는 필요 없습니다.**
 3. Shizuku를 시작해 `authorized`를 확인하고, Shark-en에서 Root manager를 **KernelSU**로 고른 뒤 **[One-click root]** → 로그에 `DONE`이 나오면 성공입니다. 실패하면 같은 부팅에서 반복하지 말고 재부팅 후 한 번만 다시 시도합니다.
 4. KernelSU → **슈퍼유저**에서 PadFont를 허용하고, PadFont 홈의 **다시 확인**에서 ‘임시 루팅 (su)’가 연결됐는지 봅니다. PadCTS와 함께 쓰면 **앱별로** 허용해야 합니다.
+
+**글로벌롬 Shizuku 안내** — Shizuku가 'Permission limited'로 실패하거나 ADB 권한 부여가 거부되면 개발자 옵션 → '권한 모니터링 사용 안 함'을 켜세요. ColorOS 16.0.7+ 글로벌롬은 'Disable system optimization'으로 바뀌고 숨겨져 있을 수 있으니, 시스템 언어를 English로 바꿔 설정 검색에서 찾아 켜고('Turn on anyway') 언어를 되돌리세요.
 
 PC에서 여러 앱을 한 번에 설치하려면 [GUIDE-v1.0.md](GUIDE-v1.0.md)의 Windows(Linux 포함) 설치 명령과 단계별 안내를 참고하세요.
 

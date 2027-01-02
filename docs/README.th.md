@@ -8,9 +8,9 @@
 
 **แอปเปลี่ยนฟอนต์ระบบบน OPPO Pad Mini (OPD2515 · ColorOS 17) ด้วยไฟล์ TTF/OTF**
 
-[**⬇ ดาวน์โหลดเวอร์ชันล่าสุด (PadFont-2.0.0.apk)**](https://github.com/WaraGe/PadFont/releases/latest) · [ประวัติการเปลี่ยนแปลง (Releases)](https://github.com/WaraGe/PadFont/releases)
+[**⬇ ดาวน์โหลดเวอร์ชันล่าสุด (PadFont-2.0.1.apk)**](https://github.com/WaraGe/PadFont/releases/latest) · [ประวัติการเปลี่ยนแปลง (Releases)](https://github.com/WaraGe/PadFont/releases)
 
-เวอร์ชันปัจจุบัน **2.0.0** (versionCode 69) · แพ็กเกจ `dev.warage.padfont` · [คู่มือติดตั้งละเอียด](../GUIDE-v1.0.md)
+เวอร์ชันปัจจุบัน **2.0.1** (versionCode 70) · แพ็กเกจ `dev.warage.padfont` · [คู่มือติดตั้งละเอียด](../GUIDE-v1.0.md)
 
 </div>
 
@@ -35,7 +35,7 @@
 
 ## ติดตั้งและใช้งาน
 
-1. ดาวน์โหลด `PadFont-2.0.0.apk` จาก [Releases](https://github.com/WaraGe/PadFont/releases/latest) แล้วติดตั้ง ตรวจสอบความถูกต้องด้วย `.sha256` ได้
+1. ดาวน์โหลด `PadFont-2.0.1.apk` จาก [Releases](https://github.com/WaraGe/PadFont/releases/latest) แล้วติดตั้ง ตรวจสอบความถูกต้องด้วย `.sha256` ได้
 2. เตรียมรูทชั่วคราว: เริ่ม Shizuku → ใน Shark-en เลือก **Root manager → KernelSU** แล้วกด **[One-click root]** (รอ `DONE`) → อนุญาต PadFont ใน KernelSU **ซูเปอร์ยูสเซอร์** → กด **ตรวจอีกครั้ง** ในหน้าแรก PadFont หากมีรูทชั่วคราวอยู่แล้วข้ามขั้นนี้ได้
 3. ในหน้าแรกการ์ด **FONT** เลือกไฟล์ `.ttf`/`.otf` เลือกขอบเขต แล้วกด **ใช้ฟอนต์** → **รีบูตซอฟต์** (หน้าจออาจดับ 10~20 วินาที)
 4. เมื่อเปิดขึ้นมา ตรวจฟอนต์ใน Settings ของระบบ หลังรีบูตเต็มใช้ **ใช้ฟอนต์ที่บันทึกไว้ซ้ำ → รีบูตซอฟต์**; กลับเป็นฟอนต์เริ่มต้นใช้ **คืนค่าออร์จินัล → รีบูตซอฟต์**
@@ -53,6 +53,8 @@
 2. ติดตั้ง Shizuku, KernelSU v3.3.1 และ Shark-en v2.6.1 หากมีคำเตือนความปลอดภัยของ ColorOS หรือการยืนยันแบบปัด ให้ผ่านบนหน้าจอแท็บเล็ต **ไม่ต้องใช้ Zygisk Next · Vector · Ember**
 3. เริ่ม Shizuku จนขึ้น `authorized`; ใน Shark-en เลือก Root manager เป็น **KernelSU** แล้วกด **[One-click root]** → โลโก้ `DONE` ในล็อกคือสำเร็จ หากล้มเหลวอย่ากดซ้ำในการบูตเดิม ให้รีบูตแล้วลองอีกครั้งเดียว
 4. อนุญาต PadFont ใน KernelSU → **ซูเปอร์ยูสเซอร์** แล้วกด **ตรวจอีกครั้ง** ในหน้าแรก PadFont เพื่อยืนยันว่ามี 'รูทชั่วคราว (su)' เชื่อมต่อ หากใช้คู่กับ PadCTS ต้องอนุญาต **แยกแต่ละแอป**
+
+**หมายเหตุ Shizuku บนโกลบอลรอม** — หาก Shizuku ล้มเหลวด้วย 'Permission limited' หรือการให้สิทธิ์ ADB ถูกปฏิเสธ ให้เปิดตัวเลือกนักพัฒนา → 'ปิดการตรวจสอบสิทธิ์' (ColorOS 16.0.7+ โกลบอลรอมอาจเปลี่ยนชื่อเป็น 'Disable system optimization' และซ่อนอยู่: เปลี่ยนภาษาระบบเป็น English ค้นหาในตั้งค่า เปิดด้วย 'Turn on anyway' แล้วเปลี่ยนกลับ)
 
 หากต้องการติดตั้งหลายแอปจาก PC พร้อมกัน ดูคำสั่ง Windows (รวม Linux) และขั้นตอนใน [GUIDE-v1.0.md](../GUIDE-v1.0.md)
 

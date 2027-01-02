@@ -8,9 +8,9 @@
 
 **TTF・OTF ファイルで OPPO Pad Mini（OPD2515 · ColorOS 17）のシステムフォントを変えるアプリ**
 
-[**⬇ 最新版をダウンロード（PadFont-2.0.0.apk）**](https://github.com/WaraGe/PadFont/releases/latest) · [変更履歴（Releases）](https://github.com/WaraGe/PadFont/releases)
+[**⬇ 最新版をダウンロード（PadFont-2.0.1.apk）**](https://github.com/WaraGe/PadFont/releases/latest) · [変更履歴（Releases）](https://github.com/WaraGe/PadFont/releases)
 
-現在のバージョン **2.0.0**（versionCode 69） · パッケージ `dev.warage.padfont` · [詳しいインストールガイド](../GUIDE-v1.0.md)
+現在のバージョン **2.0.1**（versionCode 70） · パッケージ `dev.warage.padfont` · [詳しいインストールガイド](../GUIDE-v1.0.md)
 
 </div>
 
@@ -35,7 +35,7 @@
 
 ## インストールと使い方
 
-1. [Releases](https://github.com/WaraGe/PadFont/releases/latest) から `PadFont-2.0.0.apk` をダウンロードしてインストールします。`.sha256` で整合性を確認できます。
+1. [Releases](https://github.com/WaraGe/PadFont/releases/latest) から `PadFont-2.0.1.apk` をダウンロードしてインストールします。`.sha256` で整合性を確認できます。
 2. 一時 root を準備します：Shizuku を開始 → Shark-en で **Root manager → KernelSU** を選んで **[One-click root]**（`DONE` を確認）→ KernelSU の**スーパーユーザー**で PadFont を許可 → PadFont ホームで**再確認**。すでに一時 root がある場合はこの手順を飛ばします。
 3. ホームの **FONT** で `.ttf`/`.otf` を選び、適用範囲を選んで**フォント適用** → **ソフト再起動**を押します（画面が 10〜20 秒消えることがあります）。
 4. 再び点いたらシステム設定でフォントを確認します。完全再起動後は**保存したフォントを再適用 → ソフト再起動**、標準フォントに戻すには**純正復元 → ソフト再起動**を押します。
@@ -53,6 +53,8 @@
 2. Shizuku・KernelSU v3.3.1・Shark-en v2.6.1 をインストールします。ColorOS のセキュリティ警告やスライド認証が出たらタブレット画面で通します。**Zygisk Next・Vector・Ember は不要です。**
 3. Shizuku を開始して `authorized` を確認し、Shark-en で Root manager を **KernelSU** にして **[One-click root]** → ログに `DONE` が出れば成功。失敗したら同じ起動で繰り返さず、再起動して一度だけやり直します。
 4. KernelSU → **スーパーユーザー**で PadFont を許可し、PadFont ホームの**再確認**で「一時 root (su)」が接続しているのを確認します。PadCTS と併用する場合は**アプリごとに**許可します。
+
+**グローバル ROM の Shizuku 案内** — Shizuku が 'Permission limited' で失敗したり ADB 権限の付与が拒否されたりする場合は、開発者向けオプション →「権限モニタリングを使用しない」をオンにしてください。ColorOS 16.0.7+ のグローバル ROM では 'Disable system optimization' に名前が変わり隠れている場合があります：システム言語を English にして設定検索で見つけ、'Turn on anyway' でオンにしてから言語を戻します。
 
 PC から複数のアプリをまとめて入れる場合は [GUIDE-v1.0.md](../GUIDE-v1.0.md) の Windows（Linux 含む）コマンドと手順を参照してください。
 
