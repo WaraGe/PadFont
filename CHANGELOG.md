@@ -12,7 +12,7 @@ PadFont의 버전별 전체 변경점입니다. 최신 릴리스 요약과 다�
 - **버전**: `v2.0.2` (`versionName="2.0.2"`, `versionCode="71"`) · User-Agent `PadFont/2.0.2` · 서명 원래 키 `408e290b…fd239d` v3-only · 권한 2개(`INTERNET`, `REQUEST_INSTALL_PACKAGES`) 유지 · 새 외부 의존성 0개 · 문자열 769키(+6: 하단 바 너비 6키, 6개 언어).
 - **APK**: `PadFont-2.0.2.apk` — 675,966 bytes · 675.97 KB · 0.68 MB · SHA-256 `63208c34860eebc8dc4548da6cda01d158bbf0f9796d1b28c62c9f8d597b3846`.
 - **테스트**: `sh tests/run-tests.sh` 전체 통과 — FontInspector+FontRepository 566 · Lang 5,563 · Guide 733 · AppUpdater+manifest 1,288 · UI model 2,455(v2.0.2 `v202CrystalGlass` +150) · SliderTouchTest 49 · CompareSample 405 · PrefsBackup 29 · font.sh 40 · CI 도우미 2,134(`[40] v2.0.2` +129) = **13,262체크**.
-- **릴리스 노트**: [docs/releases/v2.0.2.md](docs/releases/v2.0.2.md) · GitHub `Latest` 릴리스와 라이브 302 검증 실측은 업로드 뒤 이 노트와 릴리스 노트에 기록합니다.
+- **릴리스 노트**: [docs/releases/v2.0.2.md](docs/releases/v2.0.2.md) — GitHub `Latest` 릴리스(id `507804930`) · 실제 302 `Location` 943자 · 정책 경유 1회 다운로드 675,966 B / 317 ms / SHA 일치 · `checkLatest("2.0.1")` 872 ms `updateAvailable=true` 실측을 기록했습니다.
 
 ## v2.0.1 (2027-01-02) — 글로벌롬 Shizuku 안내 추가 (`Permission limited` → 개발자 옵션 권한 모니터링 사용 안 함 · ColorOS 16.0.7+ 글로벌롬 `Disable system optimization` 숨김 → English 설정 검색 `Turn on anyway`) · 6개 언어 가이드·PS1·문서 (정식)
 
